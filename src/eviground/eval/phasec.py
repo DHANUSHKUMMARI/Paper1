@@ -118,8 +118,8 @@ def gpu_setup(
             "Phase C on a T4 needs a passed T4 parity check (notebook 17b) first, "
             "or the labelled T4 deviation (T4_DEVIATION, decided 1 Dec 2026)"
         )
-    if not parity:
-        raise ValueError("the T4 deviation needs the 17b parity record (its numbers are reported)")
+    if not parity or parity.get("pass") is not False:
+        raise ValueError("the T4 deviation needs the 17b parity record with pass False")
     precision = deviation.get("precision")
     if precision not in ("fp16", "fp32"):
         raise ValueError(f"T4 deviation: precision must be fp16 or fp32, not {precision!r}")
@@ -130,6 +130,8 @@ def gpu_setup(
         "p2_pooled_iou": {k: v.get("p2_pooled_iou", {}).get(k) for k in ("t4", "l4")},
         "probe_verdict_agreement": v.get("real_probe_verdict_agreement", {}).get("agreement"),
     }
+    if any(x is None for x in (*failed.values(), *failed["p2_pooled_iou"].values())):
+        raise ValueError(f"the 17b parity record lacks numbers the label must carry: {failed}")
     return {
         "gpu": "T4", "dtype": precision, "probes": {"unified": True, "detection": True},
         "deviation": {"label": f"T4 {precision}, parity failed", "parity_pass": parity.get("pass"),

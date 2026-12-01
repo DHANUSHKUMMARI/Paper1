@@ -346,5 +346,12 @@ def test_t4_deviation_needs_its_inputs():
         phasec.gpu_setup("T4", _FAILED_PARITY, {"precision": "bf16"})
     with pytest.raises(ValueError, match="17b parity record"):
         phasec.gpu_setup("T4", None, {"precision": "fp16"})
+    with pytest.raises(ValueError, match="pass False"):
+        no_pass = {k: v for k, v in _FAILED_PARITY.items() if k != "pass"}
+        phasec.gpu_setup("T4", no_pass, {"precision": "fp16"})
+    partial = {**_FAILED_PARITY, "verdict": {k: v for k, v in _FAILED_PARITY["verdict"].items()
+                                             if k != "edited_per_image_iou"}}  # fmt: skip
+    with pytest.raises(ValueError, match="lacks numbers"):
+        phasec.gpu_setup("T4", partial, {"precision": "fp16"})
     with pytest.raises(ValueError, match="does not apply on an L4"):
         phasec.gpu_setup("L4", None, {"precision": "fp16"})

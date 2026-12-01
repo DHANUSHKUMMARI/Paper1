@@ -90,5 +90,6 @@ def test_test_b_runs_once_and_applies_the_fixed_rule():
     """Research lead, 1 Dec: Test B is not repeated; 17b's result file is never touched."""
     src = _source("17c_t4_fp32_check")
     assert "assert not RESULT.exists()" in src
-    assert "t4_fp32_check_seed" in src and "t4_parity_seed" not in src
+    assert "t4_fp32_check_seed" in src
+    assert "t4_parity_seed" not in src
     assert "parity.fp32_decision(" in src

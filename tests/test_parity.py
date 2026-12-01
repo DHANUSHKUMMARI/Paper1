@@ -96,14 +96,19 @@ def test_fp32_decision_uses_fp32_only_when_both_rules_hold():
     ref = {f"u{i}": "real" for i in range(200)}
     same = dict(ref)
     ok = parity.fp32_decision(same, ref, 0.046, 0.036)  # ratio 1.28
-    assert ok["agreement"] == 1.0 and ok["time_ok"] and ok["precision"] == "fp32"
+    assert ok["agreement"] == 1.0
+    assert ok["time_ok"]
+    assert ok["precision"] == "fp32"
     slow = parity.fp32_decision(same, ref, 0.050, 0.036)  # ratio 1.39 > 1.3
-    assert slow["agreement_ok"] and not slow["time_ok"] and slow["precision"] == "fp16"
+    assert slow["agreement_ok"]
+    assert not slow["time_ok"]
+    assert slow["precision"] == "fp16"
     one_off = dict(ref, u0="edited")  # 199/200 = 0.995: still enough
     assert parity.fp32_decision(one_off, ref, 0.04, 0.04)["precision"] == "fp32"
     two_off = dict(one_off, u1="generated")  # 198/200 = 0.99 < 0.995
     d = parity.fp32_decision(two_off, ref, 0.04, 0.04)
-    assert d["precision"] == "fp16" and d["disagreeing_uids"] == ["u0", "u1"]
+    assert d["precision"] == "fp16"
+    assert d["disagreeing_uids"] == ["u0", "u1"]
 
 
 def test_fp32_decision_needs_every_reference_image():

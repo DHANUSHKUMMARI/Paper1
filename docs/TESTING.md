@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C: seed-42 gate before the full T4 run (research lead, 1 Dec) — 2026-12-01
+
+- **Why:** to spend little CU on the T4 before knowing it behaves. Seed 42's stage A runs first and is a gate; on FAIL the run stops and Phase C waits for an L4. The criteria and exact references are in `docs/CHECKPOINTS.md` ("Phase C T4 gate"), written before any run.
+- **Code:**
+  - **New `src/eviground/eval/gate.py`:**
+    - `verdict` (G1–G4; G2 fails unless exactly 486 dev uids are found);
+    - `check_refs` (the fixed references must equal the Drive CP4 records);
+    - `require_pass` (stage B and C cells need a passed record for the same hardware label);
+    - `on_fail` (writes the record, then `finish`, `release`, raise).
+  - **Notebook 17** (generator `make_nb17.py`):
+    - the order is stage A (s42_p1, s42_p2, s42_p3, det_p1), then the gate cell, then stage B (cc, p3b, p4, p5_det, p5_uni, timings, cp8), then stage C (seeds 123, 2026);
+    - the P2 block adds `p2_dev`, the summary on the dev uids with their count;
+    - the dev split joins the inputs, and the two CP4 records join them on a real run;
+    - the dry run writes a fake dev split and gates with zero references, so it passes end to end through every cell.
+  - Block names, provenance, the cap and the between-block check are unchanged.
+  - The PR #74 items (the Codex fix, the pre-flight, prefetch depth, `empty_cache`, per-block peaks) are already on `main` and are kept.
+- **Tests:**
+  - `tests/test_phase_c_gate.py`, 20 tests: PASS; G1 on a failed, missing, NaN and inf block; G2 on both sides of 0.4601, with 485 dev uids, and on dev uids only; G3 and G4 each failing alone; unified numbers never gating; reused blocks; `check_refs`; `require_pass`; the FAIL order finish → release → raise.
+  - The block order test in `tests/test_notebook_gpu_metadata.py`.
+- **Codex P2 (G2 cohort), fixed:**
+  - `gate.DEV_SPLIT_SHA256` pins the frozen CP4 dev split `1e0792a8f474b54d302e504b785049d6da49a80cc3cc60af6f72981ce2841cbb`. It equals the digest in the CP4 record (`dev_split.dev_sha256`), the one stored in Drive `cp4_dev_split.json`, and the one recomputed from its 20,486 uids (20,000 P1 + 486 P2).
+  - A real run refuses any other split; the dry run keeps the fake world's split.
+  - The split's digest is in `PROV`, so a changed split reruns the blocks. Tests cover the pin and the rerun.
+- **Checks:** ruff clean; pytest 649 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
+
 ## Phase C on a T4: Codex safety check, runtime pre-flight, prefetch depth, per-block memory (research lead, 1 Dec) — 2026-12-01
 
 - **Codex finding (P2, PR #74):** `phasec.gpu_setup` accepted the T4 deviation with any parity record, including one with `pass` missing or `True`, or with a failed number missing. It now raises unless the 17b record has `pass: False` and all four failed numbers (real verdict agreement, median |ΔIoU|, pooled P2 IoU for T4 and L4, probe agreement). Tests cover both refusals. No other `phasec.py` logic changed.

@@ -5,6 +5,24 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C on a T4: Test B result and the explicit T4 override in notebook 17 (1 Dec) — 2026-12-01
+
+- **Test B run** (notebook 17c, T4, commit `6270382`; Drive `runs/checkpoints/t4_fp32_check_seed42.json`):
+  - fp32 agreement 0.96 and time ratio 3.406 → **Phase C precision fp16**;
+  - fp16 agreement 0.9567 reproduces 17b's 13 flips exactly;
+  - fp16 and fp32 agree on 299 of 300 images;
+  - 0.274 CU by rate.
+  - The details are in `docs/CHECKPOINTS.md` (Phase C hardware).
+- **Override:**
+  - `phasec.gpu_setup(choice, parity, deviation)` allows a T4 with a failed parity only when given the deviation. That needs the 17b record and Test B's precision. On a T4 with the deviation, both probes run on the T4 (no mixing). The setup carries the label "T4 fp16, parity failed" and the 17b numbers into every block's provenance.
+  - Notebook 17 adds `T4_DEVIATION = False` (opt-in), reads Test B's file, prints the deviation, and writes `hardware_label` and `deviation` into the result file and `PROV`.
+  - The L4 path is unchanged.
+- **Tests:**
+  - the deviation runs everything on the T4 with the label and the numbers;
+  - missing inputs, a wrong precision, and a deviation on an L4 are refused;
+  - the notebook source opts in explicitly.
+- **Checks:** ruff clean; pytest 624 passed; audit ok; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19 pass.
+
 ## Phase C on a T4 (deviation): Test A sensitivity and the Test B notebook (1 Dec) — 2026-12-01
 
 - **Decision (Dhanush's research lead):** Phase C runs on a T4 as a labelled deviation, and 17b stays FAIL. The Test A numbers are in `docs/CHECKPOINTS.md` (section "Phase C hardware").

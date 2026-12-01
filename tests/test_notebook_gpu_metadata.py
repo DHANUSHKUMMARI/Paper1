@@ -93,3 +93,12 @@ def test_test_b_runs_once_and_applies_the_fixed_rule():
     assert "t4_fp32_check_seed" in src
     assert "t4_parity_seed" not in src
     assert "parity.fp32_decision(" in src
+
+
+def test_phase_c_t4_deviation_is_explicit_and_labelled():
+    """Research lead, 1 Dec: a T4 only with T4_DEVIATION = True and Test B's precision, labelled."""
+    src = _source("17_phase_c_evaluation")
+    assert "T4_DEVIATION = False" in src
+    assert "phasec.gpu_setup(GPU_CHOICE, PARITY, DEVIATION)" in src
+    assert "precision_for_phase_c" in src
+    assert "'hardware_label'" in src

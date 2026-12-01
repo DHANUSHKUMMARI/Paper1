@@ -20,7 +20,8 @@ are read from the result files the notebooks write to Drive.
   - **Dry run:** asserts that every block, including the failing one, has both peaks, that the L4 depth is 64, and that the three resources were measured.
 - **Test:** `test_phase_c_resource_preflight_prefetch_and_block_memory` (notebook source): the thresholds, the check placed before staging, the T4 depth, and `empty_cache` inside the wrapper's `finally`.
 - **Ledger:** balance after Test B 17.53 CU (0.29 by balance); the 20.04 → 17.82 drop (2.22) is recorded as not attributed; the T4 fp16 deviation decision is recorded.
-- **Checks:** ruff clean; pytest 625 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
+- **SonarCloud S5778 (MAJOR)** in `test_t4_deviation_needs_its_inputs`: the record without `pass` is now built outside `pytest.raises`, so one call can raise.
+- **Checks** (rerun after the Sonar fix): ruff clean; pytest 625 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
 
 ## Phase C on a T4: Test B result and the explicit T4 override in notebook 17 (1 Dec) — 2026-12-01
 

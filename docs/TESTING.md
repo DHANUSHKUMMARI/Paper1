@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C on a T4 (deviation): Test A sensitivity and the Test B notebook (1 Dec) — 2026-12-01
+
+- **Decision (Dhanush's research lead):** Phase C runs on a T4 as a labelled deviation, and 17b stays FAIL. The Test A numbers are in `docs/CHECKPOINTS.md` (section "Phase C hardware").
+- **Test A:** computed in the sandbox from Drive's `t4_parity_seed42.json` and `diagnosis_real_seed42_ctx.csv` (read-only), with 10,000 bootstrap resamples (seed 42). The result file was handed to Dhanush to place in `runs/checkpoints/`.
+- **Test B code:**
+  - `runner.set_amp_dtype('fp32')` means no autocast;
+  - `parity.fp32_decision` applies the fixed rule (≥ 0.995 agreement, ≤ 1.3 time ratio);
+  - **notebook 17c** (`17c_t4_fp32_check.ipynb`) runs the 300 frozen real images in fp16 and fp32 in one T4 session, after a warm-up. It refuses if its result file exists, never touches `t4_parity_seed42.json`, and saves P(edited) per image in both precisions.
+- **Tests:** the rule's pass, the time and agreement misses, the 199/200 boundary, a missing image, fp32 meaning no autocast, and the notebook's run-once guard. The 17c dry run is a CI step.
+- **Checks:** ruff clean; pytest 621 passed; audit ok; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19 pass.
+
 ## CP8 Claims-Edit code: plan, generation notebook 19 (T4), and the cp8 block of notebook 17 (Dhanush, 27 Nov) — 2026-11-27
 
 Sandbox only. Nothing has been generated or scored; the T4 smoke test needs Dhanush's word.

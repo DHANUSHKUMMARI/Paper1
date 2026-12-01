@@ -128,6 +128,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/17b_t4_parity.ipynb
 
+      - name: Notebook 17c dry run (Test B, T4 fp32 vs L4 bf16; fake references)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/17c_t4_fp32_check.ipynb
+
       - name: Notebook 13 dry run (unified seeds 123 and 2026)
         env:
           EVIGROUND_DRY_RUN: "1"

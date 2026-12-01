@@ -29,12 +29,13 @@ from eviground.train import checkpoint as ckpt
 from eviground.train.trainer import _collate
 from eviground.utils.seed import seed_everything
 
-AMP_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16}
+AMP_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
 AMP_DTYPE = "bf16"  # as in training (L4); "fp16" on a T4, only after the T4 parity check passed
 
 
 def set_amp_dtype(name: str) -> str:
-    """Set the autocast dtype every predictor uses ('bf16' or 'fp16'); returns it."""
+    """Set the autocast dtype every predictor uses ('bf16', 'fp16', or 'fp32' for no autocast);
+    returns it."""
     global AMP_DTYPE
     if name not in AMP_DTYPES:
         raise ValueError(f"unknown autocast dtype {name!r}; one of {sorted(AMP_DTYPES)}")
@@ -43,8 +44,8 @@ def set_amp_dtype(name: str) -> str:
 
 
 def autocast(device: torch.device, dtype: str | None = None):
-    """Mixed precision on the GPU (``dtype`` or :data:`AMP_DTYPE`); nothing on the CPU."""
-    if device.type == "cuda":
+    """Mixed precision on the GPU (``dtype`` or :data:`AMP_DTYPE`); none on the CPU or in fp32."""
+    if device.type == "cuda" and (dtype or AMP_DTYPE) != "fp32":
         return torch.autocast("cuda", dtype=AMP_DTYPES[dtype or AMP_DTYPE])
     return contextlib.nullcontext()
 

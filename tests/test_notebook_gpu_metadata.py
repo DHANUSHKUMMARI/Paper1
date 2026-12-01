@@ -120,3 +120,27 @@ def test_phase_c_resource_preflight_prefetch_and_block_memory():
     assert "entry['peak_gpu_memory_gb']" in wrapper
     assert "entry['peak_cpu_ram_gb']" in wrapper
     assert "phasec.run_block('cp8'" not in src  # the cp8 block goes through the same wrapper
+
+
+def test_phase_c_block_order_stage_a_gate_stage_b_stage_c():
+    """Research lead, 1 Dec: seed 42 stage A, then the gate, then stage B, then seeds 123/2026."""
+    src = _source("17_phase_c_evaluation")
+    order = [
+        "seed_blocks(SEED)",
+        "RESULTS['det_p1'] = block('det_p1'",
+        "GATE = gate.verdict(",
+        "RESULTS['cc'] = block('cc'",
+        "RESULTS['p3b'] = block('p3b'",
+        "RESULTS['p4'] = block('p4'",
+        "RESULTS['p5_det'] = block('p5_det'",
+        "RESULTS['p5_uni'] = block('p5_uni'",
+        "RESULTS['timings'] = block('timings'",
+        "RESULTS['cp8'] = block('cp8'",
+        "for seed in gate.STAGE_C_SEEDS:",
+    ]
+    pos = [src.index(s) for s in order]
+    assert pos == sorted(pos)
+    # every stage B and C cell checks the gate record first; the FAIL path releases the runtime
+    assert src.count("gate.require_pass(GATE_FILE, PROV['hardware_label'])") == 5
+    assert "gate.on_fail(GATE, GATE_FILE," in src
+    assert "for seed in SEEDS:" not in src  # no loop over all seeds before the gate

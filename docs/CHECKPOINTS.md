@@ -645,3 +645,43 @@ was reused (a pipeline check, not a seed one). Values are on validation crops, a
   - **Real-image accuracy:** L4 bf16 0.900, T4 fp16 0.930, T4 fp32 0.927. 10 of the 12 fp32 flips turn a wrong L4 call into "real".
   - **Compute:** 0.2142 h, 0.274 CU by rate.
 - **Phase C setting:** `GPU_CHOICE = 'T4'` with `T4_DEVIATION = True` (notebook 17). Every output carries the label "T4 fp16, parity failed" and the 17b numbers.
+
+### Phase C T4 gate (seed 42, pre-registered) — 2026-12-01 — not yet run
+
+Decided by Dhanush and his research lead on 1 Dec 2026, before any Phase C block ran. The criteria and
+references below are fixed now and are never changed after results are seen.
+
+- **Order in notebook 17:**
+  - **Stage A (the gate):** `s42_p1`, `s42_p2`, `s42_p3`, `det_p1`.
+  - **The gate cell.**
+  - **Stage B:** `cc`, `p3b`, `p4`, `p5_det`, `p5_uni`, `timings`, `cp8`.
+  - **Stage C (last):** seeds 123 and 2026 (`s123_*`, `s2026_*`).
+  - Block names, provenance, the CU cap and the between-block check are unchanged.
+- **Gate** (`src/eviground/eval/gate.py`; one-sided, a higher value passes):
+
+| | Check | L4 reference (source) | Threshold |
+|---|---|---|---|
+| G1 | Every stage A block is done (or reused on a resume): no crash or OOM, 0 NaN/inf in its outputs | — | all |
+| G2 | Unified seed 42 P2 pooled edited IoU on the **486 P2 dev uids** (`cp4_dev_split.json`) inside the P2 block's records; G2 fails if not exactly 486 are found | 0.5101339042612494, the final context-crop model (Drive `cp4_generalization_gate_seed42_ctx.json`, `p2.model.all.iou_edited`) | ≥ 0.4601339042612494 (−0.05) |
+| G3 | Detection model (`det_p1`) P1 raw mean accuracy over the 8 generators (the CP4 table definition), on the 20,000-image P1 test subset | 0.7846093749999999 (Drive `cp4_generalization_gate_seed42.json`, `p1.detection.raw.mean_acc`) | ≥ 0.7546093749999999 (−0.03) |
+| G4 | Detection model real accuracy on P1 raw real: the mean over generators of `acc_real` | 0.9961197916666666 (same file, `p1.detection.raw`, the mean of `per_generator.acc_real`) | ≥ 0.9661197916666666 (−0.03) |
+
+- **Why the detection model for G3 and G4:**
+  - It is the same model on the L4 and the T4.
+  - The unified P1 values in the CP4 record (raw mean accuracy 0.8809895833333334, real accuracy 0.987578125) come from the **CP3** unified model, not the final context-crop model that Phase C scores.
+  - So they are printed beside the T4 unified seed-42 numbers and **not gated**.
+- **Reported, not gated:**
+  - the P2 pooled edited IoU over all 2,434 P2 images;
+  - Test B's T4 fp16 real accuracy, 0.930 on the 300 validation images (L4 interval 0.863–0.933), cited only as supporting evidence.
+- **Reference check:** at run time the notebook checks that the fixed references equal the values in both Drive records, and stops otherwise.
+- **The gate record** `runs/phase_c/phase_c_gate_seed42.json` holds:
+  - every value, threshold and verdict;
+  - the hardware label;
+  - the references with their source files and the files' SHA-256;
+  - `CU_BALANCE_START`.
+- **PASS:** stages B and C run. Each of their cells first requires a gate record with `pass: true` for the same hardware label.
+- **FAIL:**
+  1. the gate record and `compute_phase_c.json` are saved;
+  2. the runtime is released, so billing stops;
+  3. Run all stops.
+  - No block is retried or tuned. Phase C then waits for an L4, and on the L4 seed 42 runs again, since the lead's rule is one hardware for all of Phase C.

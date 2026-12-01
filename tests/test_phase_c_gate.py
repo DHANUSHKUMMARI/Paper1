@@ -175,3 +175,25 @@ def test_g2_needs_the_frozen_cp4_dev_split():
     gate.check_dev_split({"dev_sha256": gate.DEV_SPLIT_SHA256})
     with pytest.raises(ValueError, match="not the frozen CP4 split"):
         gate.check_dev_split({"dev_sha256": "0" * 64})
+
+
+def test_a_changed_dev_split_forces_the_p2_block_to_rerun(tmp_path):
+    from eviground.eval import phasec
+
+    prov = {"code": "abc", "dev_split": gate.DEV_SPLIT_SHA256}
+    calls = []
+
+    def run(provenance):
+        log = {}
+        phasec.run_block(
+            "s42_p2", 0.0, lambda: calls.append(1) or {"x": 1}, out_dir=tmp_path, log=log,
+            t0=0.0, cu_cap=10.0, clock=lambda: 0.0, provenance=provenance,
+        )
+        return log["blocks"]["s42_p2"]
+
+    assert run(prov)["status"] == "done"
+    assert run(prov)["status"] == "reused"
+    again = run({**prov, "dev_split": "0" * 64})
+    assert again["status"] == "rerun"
+    assert again["changed_inputs"] == ["dev_split"]
+    assert len(calls) == 2

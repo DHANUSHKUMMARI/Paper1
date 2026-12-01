@@ -24,7 +24,11 @@ are read from the result files the notebooks write to Drive.
 - **Tests:**
   - `tests/test_phase_c_gate.py`, 20 tests: PASS; G1 on a failed, missing, NaN and inf block; G2 on both sides of 0.4601, with 485 dev uids, and on dev uids only; G3 and G4 each failing alone; unified numbers never gating; reused blocks; `check_refs`; `require_pass`; the FAIL order finish → release → raise.
   - The block order test in `tests/test_notebook_gpu_metadata.py`.
-- **Checks:** ruff clean; pytest 646 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
+- **Codex P2 (G2 cohort), fixed:**
+  - `gate.DEV_SPLIT_SHA256` pins the frozen CP4 dev split `1e0792a8f474b54d302e504b785049d6da49a80cc3cc60af6f72981ce2841cbb`. It equals the digest in the CP4 record (`dev_split.dev_sha256`), the one stored in Drive `cp4_dev_split.json`, and the one recomputed from its 20,486 uids (20,000 P1 + 486 P2).
+  - A real run refuses any other split; the dry run keeps the fake world's split.
+  - The split's digest is in `PROV`, so a changed split reruns the blocks. Tests cover the pin and the rerun.
+- **Checks:** ruff clean; pytest 649 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
 
 ## Phase C on a T4: Codex safety check, runtime pre-flight, prefetch depth, per-block memory (research lead, 1 Dec) — 2026-12-01
 

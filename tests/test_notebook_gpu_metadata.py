@@ -15,6 +15,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
     [
         ("17_phase_c_evaluation", "L4"),
         ("17b_t4_parity", "T4"),
+        ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),
         ("19_cp8_generation", "T4"),
     ],
@@ -83,3 +84,12 @@ def test_cp8_install_restores_the_hub_pin_after_the_repo_install():
     assert src.index("'-e', REPO]") < src.index("_version('huggingface-hub') != '0.23.4'")
     assert src.index("_version('huggingface-hub') != '0.23.4'") < src.index("*KOLORS_PINS]")
     assert "'huggingface_hub' in sys.modules" in src  # reinstall after import: restart
+
+
+def test_test_b_runs_once_and_applies_the_fixed_rule():
+    """Research lead, 1 Dec: Test B is not repeated; 17b's result file is never touched."""
+    src = _source("17c_t4_fp32_check")
+    assert "assert not RESULT.exists()" in src
+    assert "t4_fp32_check_seed" in src
+    assert "t4_parity_seed" not in src
+    assert "parity.fp32_decision(" in src

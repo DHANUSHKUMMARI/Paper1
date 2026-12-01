@@ -150,3 +150,37 @@ def _agreement(t4: Mapping[str, str], ref: Mapping[str, str], minimum: float) ->
     return {"images": len(agree), "agreement": share, "min": minimum,
             "disagreeing_uids": [u for u in sorted(ref) if t4[u] != ref[u]],
             "pass": share is not None and share >= minimum}  # fmt: skip
+
+
+# Test B (Dhanush's research lead, 1 Dec 2026; rule fixed before the run): the same 300 real
+# parity images on a T4 in fp32, against the L4 bf16 verdicts. Phase C uses fp32 only if the
+# agreement is at least FP32_MIN_AGREEMENT and fp32 costs at most FP32_MAX_TIME_RATIO times fp16
+# per tile (both measured in the same session); otherwise Phase C stays fp16. Run once; the 17b
+# result stays FAIL whatever this says.
+FP32_MIN_AGREEMENT = 0.995
+FP32_MAX_TIME_RATIO = 1.3
+
+
+def fp32_decision(
+    fp32_label: Mapping[str, str],
+    ref_label: Mapping[str, str],
+    fp32_seconds_per_tile: float,
+    fp16_seconds_per_tile: float,
+) -> dict[str, Any]:
+    """Test B's verdict: real-image verdict agreement of fp32 with the L4 and the fp32/fp16
+    time ratio, and ``precision`` ('fp32' or 'fp16') for Phase C on a T4."""
+    uids = sorted(ref_label)
+    missing = [u for u in uids if u not in fp32_label]
+    if missing:
+        raise ValueError(f"{len(missing)} reference images have no fp32 verdict, e.g. {missing[0]}")
+    disagree = [u for u in uids if fp32_label[u] != ref_label[u]]
+    agreement = 1.0 - len(disagree) / len(uids)
+    ratio = float(fp32_seconds_per_tile) / float(fp16_seconds_per_tile)
+    ok_agree = agreement >= FP32_MIN_AGREEMENT
+    ok_time = ratio <= FP32_MAX_TIME_RATIO
+    return {
+        "images": len(uids), "agreement": agreement, "min_agreement": FP32_MIN_AGREEMENT,
+        "disagreeing_uids": disagree, "time_ratio_fp32_over_fp16": ratio,
+        "max_time_ratio": FP32_MAX_TIME_RATIO, "agreement_ok": ok_agree, "time_ok": ok_time,
+        "precision": "fp32" if (ok_agree and ok_time) else "fp16",
+    }  # fmt: skip

@@ -90,3 +90,39 @@ def test_the_probe_criterion_sets_the_outcome():
                               t4_probe_label=dict(probe), ref_probe_label=probe)  # fmt: skip
     assert v["outcome"] == "wait for an L4"
     assert parity.parity_verdict(parity.L4_P2_IOU, dict(e), dict(r), e, r)["probe_pass"] is None
+
+
+def test_fp32_decision_uses_fp32_only_when_both_rules_hold():
+    ref = {f"u{i}": "real" for i in range(200)}
+    same = dict(ref)
+    ok = parity.fp32_decision(same, ref, 0.046, 0.036)  # ratio 1.28
+    assert ok["agreement"] == 1.0
+    assert ok["time_ok"]
+    assert ok["precision"] == "fp32"
+    slow = parity.fp32_decision(same, ref, 0.050, 0.036)  # ratio 1.39 > 1.3
+    assert slow["agreement_ok"]
+    assert not slow["time_ok"]
+    assert slow["precision"] == "fp16"
+    one_off = dict(ref, u0="edited")  # 199/200 = 0.995: still enough
+    assert parity.fp32_decision(one_off, ref, 0.04, 0.04)["precision"] == "fp32"
+    two_off = dict(one_off, u1="generated")  # 198/200 = 0.99 < 0.995
+    d = parity.fp32_decision(two_off, ref, 0.04, 0.04)
+    assert d["precision"] == "fp16"
+    assert d["disagreeing_uids"] == ["u0", "u1"]
+
+
+def test_fp32_decision_needs_every_reference_image():
+    with pytest.raises(ValueError, match="no fp32 verdict"):
+        parity.fp32_decision({"a": "real"}, {"a": "real", "b": "real"}, 1.0, 1.0)
+
+
+def test_fp32_means_no_autocast_on_the_gpu():
+    import contextlib
+
+    import torch
+
+    from eviground.eval import runner
+
+    assert isinstance(runner.autocast(torch.device("cuda"), "fp32"), contextlib.nullcontext)
+    assert runner.set_amp_dtype("fp32") == "fp32"
+    runner.set_amp_dtype("bf16")

@@ -622,3 +622,20 @@ was reused (a pipeline check, not a seed one). Values are on validation crops, a
 - **P7 metrics (pending):** the `cp8` block of notebook 17 on an L4 (Phase C); reports as a notebook 18-style T4 run.
 - **Compute:** notebook 19 in all 2.67 CU by balance (22.71 → 20.04): failed attempts and the smoke test 1.45, the full run 1.22.
 - **Verified by Dhanush:** ☐
+### Phase C hardware: T4 as a labelled deviation; Test A sensitivity of the 17b parity — 2026-12-01
+- **Decision (Dhanush's research lead, 1 Dec 2026):** Phase C runs on a T4 as a labelled deviation, since Colab offers no L4. The notebook 17b parity result (25 Nov) **stays FAIL**: no rerun, no rule change. Tests A and B are diagnostics; they quantify the T4 uncertainty and do not reverse 17b.
+- **Test A** (CPU, 0 CU), from the saved 17b and notebook 08 outputs. Result `runs/checkpoints/17b_t4_sensitivity.json`. The real sample was rebuilt and matched its frozen hash `c9933911af5e…`.
+  - **Flips sit at uncertain images:** 11 of the 13 real-verdict flips are images the L4 already classed wrongly (10 called edited, 1 generated). The flip rate is 11/30 = 0.367 where the L4 was wrong, against 2/270 = 0.0074 where it was right. Proxy for the distance to the threshold: the flipped edited calls marked a median 0.0393 of the image, against 0.087 for those that did not flip.
+  - **Real-image accuracy:** L4 0.900 (95% CI 0.863–0.933). On the T4 it lies between 0.893 and 0.930, inside the L4 CI.
+  - **Per-image edited IoU** (300 images):
+    - mean L4 0.5314, T4 0.5231, with overlapping CIs (0.501–0.562 and 0.494–0.554);
+    - paired difference −0.0083 (CI −0.0141 to −0.0029), so the T4 is slightly but systematically lower;
+    - median |Δ| 0.016; 95th percentile 0.088; 1.3% of images change by more than 0.2.
+  - Pooled P2 IoU difference: −0.0019.
+  - Time per tile T4/L4: 1.411.
+  - **Not computable from the saved outputs:**
+    - the distance to the threshold (no probabilities were saved on either side);
+    - per-class F1 (no edited-image verdicts were saved);
+    - the exact T4 real accuracy (bounds only).
+  - **For the paper:** a "T4 uncertainty" note in the limitations.
+- **Test B** (T4, ≤ 0.5 CU; notebook 17c): pending. The rule was fixed before the run: fp32 for Phase C only if the fp32 verdict agreement with the L4 is ≥ 99.5% **and** the fp32/fp16 time per tile is ≤ 1.3; otherwise fp16. The result is logged either way, and the test is not repeated.

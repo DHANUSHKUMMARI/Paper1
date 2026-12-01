@@ -317,3 +317,41 @@ def test_gpu_setup_allows_a_t4_only_after_a_passed_parity_check():
 def test_estimates_scale_by_time_and_rate():
     est = phasec.scale_estimates({"a": 2.2, "b": 1.1}, time_ratio=2.0, rate_from=2.2, rate_to=1.28)
     assert est == {"a": 2.56, "b": 1.28}
+
+
+_FAILED_PARITY = {
+    "pass": False, "probe_pass": False,
+    "verdict": {"real_verdict_agreement": {"agreement": 0.9567},
+                "edited_per_image_iou": {"median_abs_diff": 0.016},
+                "p2_pooled_iou": {"t4": 0.5083, "l4": 0.5101},
+                "real_probe_verdict_agreement": {"agreement": 0.9867}},
+}  # fmt: skip
+
+
+def test_t4_deviation_runs_everything_on_the_t4_and_labels_it():
+    """Research lead, 1 Dec 2026: Phase C on a T4 as a labelled deviation; 17b stays FAIL."""
+    dev = phasec.gpu_setup("T4", _FAILED_PARITY, {"precision": "fp16", "decided": "2026-12-01"})
+    assert dev["dtype"] == "fp16"
+    assert dev["probes"] == {"unified": True, "detection": True}  # never mixed across hardware
+    assert dev["deviation"]["label"] == "T4 fp16, parity failed"
+    assert dev["deviation"]["parity_pass"] is False
+    assert dev["deviation"]["parity_failed_numbers"]["real_verdict_agreement"] == 0.9567
+    assert dev["deviation"]["decided"] == "2026-12-01"
+    fp32 = phasec.gpu_setup("T4", _FAILED_PARITY, {"precision": "fp32"})
+    assert fp32["deviation"]["label"] == "T4 fp32, parity failed"
+
+
+def test_t4_deviation_needs_its_inputs():
+    with pytest.raises(ValueError, match="precision"):
+        phasec.gpu_setup("T4", _FAILED_PARITY, {"precision": "bf16"})
+    with pytest.raises(ValueError, match="17b parity record"):
+        phasec.gpu_setup("T4", None, {"precision": "fp16"})
+    no_pass = {k: v for k, v in _FAILED_PARITY.items() if k != "pass"}
+    with pytest.raises(ValueError, match="pass False"):
+        phasec.gpu_setup("T4", no_pass, {"precision": "fp16"})
+    partial = {**_FAILED_PARITY, "verdict": {k: v for k, v in _FAILED_PARITY["verdict"].items()
+                                             if k != "edited_per_image_iou"}}  # fmt: skip
+    with pytest.raises(ValueError, match="lacks numbers"):
+        phasec.gpu_setup("T4", partial, {"precision": "fp16"})
+    with pytest.raises(ValueError, match="does not apply on an L4"):
+        phasec.gpu_setup("L4", None, {"precision": "fp16"})

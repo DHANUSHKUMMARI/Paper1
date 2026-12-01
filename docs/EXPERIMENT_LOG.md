@@ -47,6 +47,15 @@ Hours and CU are measured values from `runs/<run>/compute.json`, never estimates
 | 2026-11-28 | CP8 notebook 19 failed attempts 1–2 (`19`): the tokenizers build on Python 3.13, then Colab's peft (fixed in #68, #69) | T4 | not recorded | **0.33 by balance** (22.71 → 22.38, Dhanush) | 22.38 | No pairs generated |
 | 2026-11-28 | CP8 notebook 19 attempts 3–7 and the smoke test (`19`): `NameError` after a restart, the hub pin (#70), a download drop, a system-RAM crash on the 12.7 GB T4 (fixed by the two-stage load, #71), an old cell after the merge; then the 2-pair smoke test | T4 | smoke 0.1308 (others not recorded) | **1.12 by balance** (22.38 → 21.26, Dhanush); the smoke test alone 0.167 by rate | 21.26 | Smoke: 2/2 kept, median 22.21 s/image, peak GPU 12.826 GB, CU estimate for 150 pairs 1.33 |
 | 2026-11-28 | **CP8 generation, full run** (`19`, commit `8c91b24`), Kolors-Inpainting, two-stage load | T4 (standard, 12.7 GB RAM) | 0.989 | **1.22 by balance** (21.26 → 20.04, Dhanush); the record says 1.266 (1.28 CU/h × wall) | 20.04 | 129 attempted: 126 kept, 3 not visible. Drop rule **FAIL**: (21 + 3)/150 = 0.16. Tar `claims_edit` 255 images (129 real + 126 edited), 126 masks, `b4aa62fe97da…` |
+| 2026-11-28 to 2026-12-01 | Not attributed to a recorded run (between the CP8 full run and Test B) | unknown | not recorded | **2.22 by balance** (20.04 → 17.82, Dhanush); cause unknown, flagged to Dhanush | 17.82 | No result file belongs to this spending |
+| 2026-12-01 | Test A, T4 sensitivity of the 17b result, from the saved 17b and notebook 08 outputs (sandbox) | none (sandbox CPU) | n/a | 0 | 17.82 | 11 of the 13 real-verdict flips are images the L4 got wrong (flip rate 11/30 = 0.367 vs 2/270 = 0.0074); real accuracy L4 0.900 (CI 0.863–0.933), T4 bounds 0.893–0.930; per-image IoU paired difference −0.0083 (CI −0.0141 to −0.0029); T4/L4 time per tile 1.411. File `17b_t4_sensitivity.json` |
+| 2026-12-01 | **Test B**, T4 fp32 vs fp16 vs L4 (`17c`, commit `6270382`), unified final configuration seed 42 | T4 | about 0.214 (from the rate figure) | **0.29 by balance** (17.82 → 17.53, Dhanush); the record says 0.274 (1.28 CU/h × wall) | **17.53** | fp32 agreement 0.96 (rule ≥ 0.995) and time ratio 3.406 (rule ≤ 1.3): **fp32 rejected, Phase C precision fp16**. fp16 reproduced the 13 flips; fp16 and fp32 agree on 299/300 |
+
+**Decision recorded (1 Dec 2026, Dhanush's research lead):** Phase C runs entirely on a T4 in **fp16**
+as a labelled deviation ("T4 fp16, parity failed"): the 17b parity check failed (real verdict agreement
+0.9567, median |ΔIoU| 0.0160, probe agreement 0.9867; pooled P2 IoU 0.50825 vs 0.51013 passed) and
+stays FAIL; Test B rejected fp32. `CU_CAP` stays 9.7; `PHASE_C_BALANCE_START = 17.53` for the first
+start and every resume.
 
 ## Runs
 

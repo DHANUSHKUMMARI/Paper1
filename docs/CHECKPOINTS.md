@@ -638,4 +638,10 @@ was reused (a pipeline check, not a seed one). Values are on validation crops, a
     - per-class F1 (no edited-image verdicts were saved);
     - the exact T4 real accuracy (bounds only).
   - **For the paper:** a "T4 uncertainty" note in the limitations.
-- **Test B** (T4, ≤ 0.5 CU; notebook 17c): pending. The rule was fixed before the run: fp32 for Phase C only if the fp32 verdict agreement with the L4 is ≥ 99.5% **and** the fp32/fp16 time per tile is ≤ 1.3; otherwise fp16. The result is logged either way, and the test is not repeated.
+- **Test B** (notebook 17c, T4, commit `6270382`, 1 Dec; result `runs/checkpoints/t4_fp32_check_seed42.json`). The rule was fixed before the run: fp32 for Phase C only if the fp32 verdict agreement with the L4 is ≥ 99.5% **and** the fp32/fp16 time per tile is ≤ 1.3; otherwise fp16.
+  - **Result: fp16.** fp32 agreement with the L4 was 0.96 (12 of 300 differ), and the time ratio fp32/fp16 was 3.406 (0.05441 against 0.01598 s per tile, on the same 1,928 tiles). Both criteria failed. The test is not repeated.
+  - **fp16 reproduced 17b exactly:** agreement 0.9567, and the same 13 images.
+  - **On the T4, fp16 and fp32 agree on 299 of 300 verdicts** (median |ΔP(edited)| 0.00066). The fp32 flips are 12 of fp16's 13. So the gap to the L4 does not come from fp16 precision: the T4 at full precision differs from the L4 bf16 run on the same images. The flips sit nearer the edited threshold: median |P(edited) − 0.5| is 0.136 (fp16) and 0.149 (fp32), against 0.469 over all 300.
+  - **Real-image accuracy:** L4 bf16 0.900, T4 fp16 0.930, T4 fp32 0.927. 10 of the 12 fp32 flips turn a wrong L4 call into "real".
+  - **Compute:** 0.2142 h, 0.274 CU by rate.
+- **Phase C setting:** `GPU_CHOICE = 'T4'` with `T4_DEVIATION = True` (notebook 17). Every output carries the label "T4 fp16, parity failed" and the 17b numbers.

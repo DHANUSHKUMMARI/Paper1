@@ -88,21 +88,55 @@ def session_cap(cu_cap: float, phase_balance_start: float, balance_start: float)
 GPU_DTYPES = {"L4": "bf16", "T4": "fp16"}  # bf16 as in training; fp16 on a T4 (no bf16 there)
 
 
-def gpu_setup(choice: str, parity: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def gpu_setup(
+    choice: str,
+    parity: Mapping[str, Any] | None = None,
+    deviation: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The GPU Phase C runs on (Dhanush, 25 Nov): 'L4' (bf16, the default) or 'T4' (fp16), the
     latter only with a T4 parity result (notebook 17b) whose ``pass`` (the model head) is true.
     ``probes`` says which cached probes may score: both on an L4; on a T4 the unified probe only
     if its own parity criterion passed (``probe_pass``), and never the detection probe, which has
-    no L4 per-image reference (its rows run later on an L4)."""
+    no L4 per-image reference (its rows run later on an L4).
+
+    ``deviation`` (Dhanush's research lead, 1 Dec 2026): a T4 whose parity check failed, as a
+    labelled deviation. It needs the failed parity record and Test B's precision ('fp16' or
+    'fp32', notebook 17c); everything then runs on the T4 in that precision, probes included
+    (Phase C is never mixed across hardware), and the setup carries the label and the parity
+    numbers into every block's provenance."""
     if choice not in GPU_DTYPES:
         raise ValueError(f"GPU must be one of {sorted(GPU_DTYPES)}, not {choice!r}")
-    if choice == "T4" and not (parity and parity.get("pass") is True):
-        raise ValueError("Phase C on a T4 needs a passed T4 parity check (notebook 17b) first")
     if choice == "L4":
-        probes = {"unified": True, "detection": True}
-    else:
+        if deviation:
+            raise ValueError("a T4 deviation does not apply on an L4")
+        return {"gpu": "L4", "dtype": "bf16", "probes": {"unified": True, "detection": True}}
+    if parity and parity.get("pass") is True:
         probes = {"unified": parity.get("probe_pass") is True, "detection": False}
-    return {"gpu": choice, "dtype": GPU_DTYPES[choice], "probes": probes}
+        return {"gpu": "T4", "dtype": GPU_DTYPES["T4"], "probes": probes}
+    if not deviation:
+        raise ValueError(
+            "Phase C on a T4 needs a passed T4 parity check (notebook 17b) first, "
+            "or the labelled T4 deviation (T4_DEVIATION, decided 1 Dec 2026)"
+        )
+    if not parity or parity.get("pass") is not False:
+        raise ValueError("the T4 deviation needs the 17b parity record with pass False")
+    precision = deviation.get("precision")
+    if precision not in ("fp16", "fp32"):
+        raise ValueError(f"T4 deviation: precision must be fp16 or fp32, not {precision!r}")
+    v = parity.get("verdict", {})
+    failed = {
+        "real_verdict_agreement": v.get("real_verdict_agreement", {}).get("agreement"),
+        "edited_median_abs_iou_diff": v.get("edited_per_image_iou", {}).get("median_abs_diff"),
+        "p2_pooled_iou": {k: v.get("p2_pooled_iou", {}).get(k) for k in ("t4", "l4")},
+        "probe_verdict_agreement": v.get("real_probe_verdict_agreement", {}).get("agreement"),
+    }
+    if any(x is None for x in (*failed.values(), *failed["p2_pooled_iou"].values())):
+        raise ValueError(f"the 17b parity record lacks numbers the label must carry: {failed}")
+    return {
+        "gpu": "T4", "dtype": precision, "probes": {"unified": True, "detection": True},
+        "deviation": {"label": f"T4 {precision}, parity failed", "parity_pass": parity.get("pass"),
+                      "parity_failed_numbers": failed, **dict(deviation)},
+    }  # fmt: skip
 
 
 def scale_estimates(

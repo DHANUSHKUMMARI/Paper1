@@ -169,3 +169,9 @@ def test_fail_path_order_finish_release_raise(tmp_path):
         gate.on_fail(record, path, finish=finish, release=lambda: calls.append("release"))
     assert calls == ["finish", "release"]
     assert json.loads(path.read_text())["pass"] is False
+
+
+def test_g2_needs_the_frozen_cp4_dev_split():
+    gate.check_dev_split({"dev_sha256": gate.DEV_SPLIT_SHA256})
+    with pytest.raises(ValueError, match="not the frozen CP4 split"):
+        gate.check_dev_split({"dev_sha256": "0" * 64})

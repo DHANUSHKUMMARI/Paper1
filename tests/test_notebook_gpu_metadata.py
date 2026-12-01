@@ -144,3 +144,9 @@ def test_phase_c_block_order_stage_a_gate_stage_b_stage_c():
     assert src.count("gate.require_pass(GATE_FILE, PROV['hardware_label'])") == 5
     assert "gate.on_fail(GATE, GATE_FILE," in src
     assert "for seed in SEEDS:" not in src  # no loop over all seeds before the gate
+
+
+def test_phase_c_p2_dev_cohort_is_pinned_and_in_provenance():
+    src = _source("17_phase_c_evaluation")
+    assert "gate.check_dev_split(DEV_SPLIT)" in src
+    assert "'dev_split': json.loads(DEV_SPLIT_FILE.read_text())['dev_sha256']" in src

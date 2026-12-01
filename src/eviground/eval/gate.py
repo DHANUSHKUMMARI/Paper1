@@ -29,6 +29,8 @@ STAGE_C_SEEDS = (123, 2026)
 DONE = ("done", "rerun", "reused")
 DET_HEAD, UNI_HEAD = "detection", "unified_s42"  # the P1 table heads notebook 17 writes
 P2_DEV_IMAGES = 486
+# the frozen CP4 dev split (P1 + P2 uids; Drive cp4_dev_split.json, 17 Nov), as in the CP4 record
+DEV_SPLIT_SHA256 = "1e0792a8f474b54d302e504b785049d6da49a80cc3cc60af6f72981ce2841cbb"
 
 CP4_FILE = "cp4_generalization_gate_seed42.json"
 CP4_CTX_FILE = "cp4_generalization_gate_seed42_ctx.json"
@@ -141,6 +143,14 @@ def check_refs(cp4: Mapping[str, Any], cp4_ctx: Mapping[str, Any]) -> None:
         if not math.isclose(v, REFS[k]["value"], rel_tol=0, abs_tol=1e-12):
             ref = REFS[k]
             raise ValueError(f"{k}: reference {ref['value']} differs from {v} in {ref['source']}")
+
+
+def check_dev_split(split: Mapping[str, Any], expected: str = DEV_SPLIT_SHA256) -> None:
+    """G2 compares with the L4 cohort only if the dev split is the frozen one: its uid digest
+    must equal the one recorded with CP4 (a regenerated split passes its own self-check)."""
+    got = split.get("dev_sha256")
+    if got != expected:
+        raise ValueError(f"dev split {got} is not the frozen CP4 split {expected}")
 
 
 def require_pass(path: Path, hardware_label: str) -> dict[str, Any]:

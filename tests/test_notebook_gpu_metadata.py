@@ -102,3 +102,21 @@ def test_phase_c_t4_deviation_is_explicit_and_labelled():
     assert "phasec.gpu_setup(GPU_CHOICE, PARITY, DEVIATION)" in src
     assert "precision_for_phase_c" in src
     assert "'hardware_label'" in src
+
+
+def test_phase_c_resource_preflight_prefetch_and_block_memory():
+    """Research lead, 1 Dec: stop before any CU on a too-small runtime; a shallower prefetch
+    queue on the T4; empty the CUDA cache after every block; log each block's peak memory."""
+    src = _source("17_phase_c_evaluation")
+    assert "MIN_RESOURCES = {'cpu_ram_gb': 12, 'free_disk_gb': 40, 'gpu_memory_gb': 14}" in src
+    assert "runtime too small, stop before any CU is spent" in src
+    # before any staging
+    assert src.index("runtime too small") < src.index("STAGED, STAGE_MIN = {}, {}")
+    assert "PREFETCH = {'workers': 6, 'depth': 16 if GPU_CHOICE == 'T4' else 64}" in src
+    wrapper = src.split("def block(", 1)[1].split("def fetched(", 1)[0]
+    assert "finally:" in wrapper
+    assert "torch.cuda.empty_cache()" in wrapper.split("finally:", 1)[1]
+    assert "torch.cuda.reset_peak_memory_stats()" in wrapper
+    assert "entry['peak_gpu_memory_gb']" in wrapper
+    assert "entry['peak_cpu_ram_gb']" in wrapper
+    assert "phasec.run_block('cp8'" not in src  # the cp8 block goes through the same wrapper

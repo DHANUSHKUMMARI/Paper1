@@ -5,6 +5,23 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C on a T4: Codex safety check, runtime pre-flight, prefetch depth, per-block memory (research lead, 1 Dec) — 2026-12-01
+
+- **Codex finding (P2, PR #74):** `phasec.gpu_setup` accepted the T4 deviation with any parity record, including one with `pass` missing or `True`, or with a failed number missing. It now raises unless the 17b record has `pass: False` and all four failed numbers (real verdict agreement, median |ΔIoU|, pooled P2 IoU for T4 and L4, probe agreement). Tests cover both refusals. No other `phasec.py` logic changed.
+- **Notebook 17** (generator `make_nb17.py`):
+  - **Cell 3 pre-flight:** before any staging or model load, it measures CPU RAM (`/proc/meminfo` MemTotal), free local disk (`paths.local_data`) and GPU total memory. It prints them and stops unless RAM ≥ 12 GB, disk ≥ 40 GB and GPU ≥ 14 GB (GB = 10⁹ bytes; the dry run prints them only).
+  - **`PREFETCH`:** depth 16 when `GPU_CHOICE == 'T4'`, 64 on the L4, 6 workers. Prefetch keeps the order, so results do not depend on the depth, and `PREFETCH` is not part of a block's provenance.
+  - **`block()` wrapper:**
+    - resets the GPU peak at the start;
+    - samples this process's resident memory every 0.5 s;
+    - in a `finally`, writes `peak_gpu_memory_gb` (`torch.cuda.max_memory_allocated`) and `peak_cpu_ram_gb` into the block's log entry for blocks that ran (done, rerun or failed), which goes into the result file's `blocks`;
+    - calls `torch.cuda.empty_cache()` after every block, failed ones included.
+    - The `cp8` block now goes through the same wrapper.
+  - **Dry run:** asserts that every block, including the failing one, has both peaks, that the L4 depth is 64, and that the three resources were measured.
+- **Test:** `test_phase_c_resource_preflight_prefetch_and_block_memory` (notebook source): the thresholds, the check placed before staging, the T4 depth, and `empty_cache` inside the wrapper's `finally`.
+- **Ledger:** balance after Test B 17.53 CU (0.29 by balance); the 20.04 → 17.82 drop (2.22) is recorded as not attributed; the T4 fp16 deviation decision is recorded.
+- **Checks:** ruff clean; pytest 625 passed; `repo_audit --history` 0 findings; the dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b and 19: 9 passed.
+
 ## Phase C on a T4: Test B result and the explicit T4 override in notebook 17 (1 Dec) — 2026-12-01
 
 - **Test B run** (notebook 17c, T4, commit `6270382`; Drive `runs/checkpoints/t4_fp32_check_seed42.json`):

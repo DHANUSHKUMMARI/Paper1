@@ -5,10 +5,10 @@ Checks, all on the ``.tex`` source and the files notebook 20 wrote (``runs/repor
 2. **Claim words** (outperform, state of the art, SOTA, generalizes, robust): each use outside
    comments and the bibliography must carry ``% claim: C<n>`` on its line, and contribution C<n>
    must have at least one PASS row in the RESULTS.md claims–evidence matrix.
-3. **Number tracing:** every decimal number in the body (``0.785``, ``97.5\\%``) must equal, at the
-   printed precision, a value in one of the named table CSVs (``reporting.tables``). A line marked
-   ``% source: <where>`` (a published baseline, a pre-registered threshold) is exempt and listed
-   as declared; the rest are listed as untraced.
+3. **Number tracing:** every decimal number and every percentage in the body (``0.785``,
+   ``97.5\\%``, ``20\\%``) must equal, at the printed precision, a value in one of the named
+   table CSVs (``reporting.tables``). A line marked ``% source: <where>`` (a published baseline,
+   a pre-registered threshold) is exempt and listed as declared; the rest are listed as untraced.
 4. **Secrets:** the repository's own token patterns (``repo_audit.scan_blob``).
 The verdict is PASS only when every list is empty.
 """
@@ -28,7 +28,7 @@ CLAIM_WORDS = re.compile(
 )
 CLAIM_MARK = re.compile(r"%\s*claim:\s*(C[1-4])")
 SOURCE_MARK = re.compile(r"%\s*source:\s*(\S.*)$")
-NUMBER = re.compile(r"(?<![\w.])(\d+\.\d+)(\\%)?")
+NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(\\%)?(?![\d.])")
 TABLE_NAMES = (
     "cp4_dev",
     "faithfulness",
@@ -99,9 +99,9 @@ def numbers(tex: str) -> list[dict[str, Any]]:
         declared = SOURCE_MARK.search(raw[i - 1])
         for m in NUMBER.finditer(code):
             text = m.group(1)
-            decimals = len(text.split(".")[1])
+            decimals = len(text.split(".")[1]) if "." in text else 0
             if decimals < 2 and not m.group(2):
-                continue  # section numbers, versions such as "v1.4": not results
+                continue  # integers, section numbers, versions such as "v1.4": not results
             value = float(text)
             if m.group(2):
                 value, decimals = value / 100, decimals + 2

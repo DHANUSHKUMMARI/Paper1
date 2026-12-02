@@ -17,7 +17,7 @@ Our model outperforms the probe. % claim: C2
 It generalizes to new editors. % claim: C1
 Robustness is reported, and the area is \PENDING{P2}. \CITE{ref}
 SegFormer reaches 0.951 on unseen editors. % source: DiffSeg30k paper, Table 4
-An untraced value 0.4242 here.
+An untraced value 0.4242 here, and 20\% of 3 images in v1.4.
 \bibitem{r1} A paper that generalizes, 2020, 0.999.
 """
 
@@ -52,11 +52,15 @@ def test_robustness_and_the_bibliography_are_not_claims():
 
 def test_numbers_trace_at_the_printed_precision(tmp_path):
     nums = integrity.numbers(TEX)
-    assert [n["text"] for n in nums] == ["0.785", "97.5\\%", "0.951", "0.4242"]
+    assert [n["text"] for n in nums] == ["0.785", "97.5\\%", "0.951", "0.4242", "20\\%"]
+    assert nums[4]["value"] == 0.2
+    assert nums[4]["decimals"] == 2
     assert nums[1]["value"] == 0.975
-    vals = integrity.table_values([_csv(tmp_path, [0.78460937, 0.9753, "PENDING:x"])])
+    vals = integrity.table_values([_csv(tmp_path, [0.78460937, 0.9753, 0.2049, "PENDING:x"])])
     left = [n["text"] for n in integrity.untraced(nums, vals)]
     assert left == ["0.4242"]  # 0.951 is declared by its % source: mark
+    bare = [n["text"] for n in integrity.untraced(nums, [0.785, 0.975, 0.4242])]
+    assert bare == ["20\\%"]
 
 
 def test_check_fails_until_everything_is_clean(tmp_path):

@@ -48,6 +48,30 @@ def p1_head_stats(rows: Sequence[Mapping[str, str]], head: str, version: str, **
     }  # fmt: skip
 
 
+def csv_mismatch(
+    rows: Sequence[Mapping[str, str]], block: Mapping[str, Any], fname: str
+) -> str | None:
+    """None when the CSV is the one its block wrote: the block names it, and the CSV recomputes
+    the block's per-generator image counts and mean accuracy (cp4.p1_table) for every head and
+    version. Otherwise the reason."""
+    from eviground.eval import cp4
+
+    if block.get("csv") != fname:
+        return f"the block names {block.get('csv')!r}"
+    table = cp4.p1_table([{**r, "p_real": float(r["p_real"])} for r in rows])
+    for head, versions in (block.get("table") or {}).items():
+        for version, ref in versions.items():
+            got = (table.get(head) or {}).get(version)
+            if got is None:
+                return f"{head}/{version} missing"
+            counts = {g: v["images"] for g, v in got["per_generator"].items()}
+            if counts != {g: v["images"] for g, v in ref["per_generator"].items()}:
+                return f"{head}/{version} image counts differ"
+            if abs(got["mean_acc"] - ref["mean_acc"]) > 1e-9:
+                return f"{head}/{version} mean accuracy differs"
+    return None
+
+
 def model_vs_probe(rows: Sequence[Mapping[str, str]], head: str, version: str) -> dict[str, Any]:
     """McNemar on the same images: the model head against its own CLIP probe."""
     a, b = p1_rows(rows, head, version), p1_rows(rows, f"{head}_probe", version)
@@ -91,6 +115,12 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         rows = registry.read_csv(Path(phase_c) / fname)
         if registry.is_pending(rows):
             p1[head] = rows
+            continue
+        out["inputs"][fname] = {"file": str(Path(phase_c) / fname),
+                                "sha256": registry.sha256(Path(phase_c) / fname)}  # fmt: skip
+        mismatch = csv_mismatch(rows, blocks[P1_BLOCK[head]], fname)
+        if mismatch:
+            p1[head] = registry.pending(fname, f"CSV does not reproduce its block: {mismatch}")
             continue
         p1[head] = {}
         for version in ("raw", "harmonized"):

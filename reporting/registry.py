@@ -44,8 +44,9 @@ def hardware(block: Mapping[str, Any]) -> str | None:
 
 
 def phase_c_blocks(out_dir: Path, names: Iterable[str]) -> dict[str, Any]:
-    """``block_<name>.json`` for each named block, or PENDING (missing, or the excluded T4
-    attempt). Then one code hash and one hardware label across the blocks that remain."""
+    """``block_<name>.json`` for each named block, or PENDING (missing, the excluded T4 attempt,
+    or no code / hardware provenance). Then one code hash and one hardware label across the
+    blocks that remain."""
     out: dict[str, Any] = {}
     for name in names:
         path = Path(out_dir) / f"block_{name}.json"
@@ -55,6 +56,9 @@ def phase_c_blocks(out_dir: Path, names: Iterable[str]) -> dict[str, Any]:
         block = json.loads(path.read_text())
         if hardware(block) in EXCLUDED_LABELS:
             out[name] = pending(path.name, f"excluded hardware: {hardware(block)}")
+            continue
+        if not (block.get("_provenance") or {}).get("code") or hardware(block) is None:
+            out[name] = pending(path.name, "incomplete provenance (code or hardware missing)")
             continue
         out[name] = {**block, "_file": str(path), "_sha256": sha256(path)}
     check_consistent({k: v for k, v in out.items() if not is_pending(v)})

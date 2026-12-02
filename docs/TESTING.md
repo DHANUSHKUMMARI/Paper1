@@ -5,6 +5,16 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR-20: tables, figures and RESULTS (`reporting/inputs.py`, `tables.py`, `figures.py`, `results_md.py`, notebook 20) — 2026-12-02
+
+- **What:** `docs/ANALYSIS_PLAN.md` section 5. An explicit registry of seven named result files (`reporting/inputs.py`; nothing globbed); long-format table builders where every number is one row with `split`, `version`, `hardware`, source file, key path and SHA-256; a missing file or key becomes `\PENDING{file}` (TeX) or `PENDING:<file> (<why>)` (CSV); Phase C rows come from `phase_c_stats.run` through `registry.phase_c_blocks`; the 1 Dec T4 gate only in "T4 gate attempt (not used for results)" (`check_t4_isolated`); `RESULTS.md` with the C1–C4 claims–evidence matrix, statuses read from recorded verdicts or booleans.
+- **Tables:** `cp4_dev` (dev split, L4), `faithfulness` (CP5), `explanations` (CP6 HR-GT, verdict / region split, sensitivity with flagged masks), `cp8_generation`, `t4_gate_attempt`, `phase_c_test` (all PENDING today).
+- **Notebook 20** (CPU): writes `runs/report/{tables,figures}/` and `RESULTS.md` on Drive; never commits. The dry run uses `reporting/fake.py` with one input deleted and a stray T4 block present.
+- **Local check on the real records** (copied read-only from Drive to the scratchpad, not committed): 166 table values outside Phase C (156 in the four result tables + 10 in the T4 table), 0 PENDING; 14 Phase C values, all PENDING (the only block is the excluded T4 attempt). Matrix: C1 Phase C PENDING, CP4 dev FAIL; C2 CP6 criterion 1 PASS, criterion 2 and ablation 5 PENDING; C3 CP5 validation FAIL, token deletion PASS (decoder, Grad-CAM++); C4 CP8 drop rule FAIL, P7 metrics PENDING.
+- **Not in this PR:** FLOPs (needs the checkpoint; later small PR), latency and memory (notebook 17 `timings`, PENDING), ablation tables (CP9).
+- **Tests:** `tests/test_reporting_tables.py` (9): row fields and hashes, missing file, missing key, hardware from the record, T4 isolation, no glob, TeX `\PENDING` and full-precision CSV, RESULTS.md hashes and matrix statuses, status rules.
+- **Checks:** ruff clean; pytest 684 passed; repo audit ok; 11 notebook dry runs (14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21) passed.
+
 ## Phase C T4 gate run recorded (docs only) — 2026-12-02
 
 - **Run:** notebook 17, stage A and the seed-42 gate, T4 fp16 ("T4 fp16, parity failed"), commit `13b239c`, 1 Dec 2026. Read from Drive `phase_c_gate_seed42.json`, `compute_phase_c.json` and `block_det_p1.json`; the L4 comparison from `cp4_generalization_gate_seed42.json` (SHA-256 `d920ecab…`, equal to the gate record's reference hash).

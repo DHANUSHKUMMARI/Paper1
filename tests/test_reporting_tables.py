@@ -1,0 +1,121 @@
+"""reporting.inputs, reporting.tables and reporting.results_md on a fake Drive."""
+
+import csv
+import json
+
+import pytest
+
+from reporting import fake, inputs, registry, results_md, tables
+
+
+def _drive(tmp_path, skip=()):
+    fake.write(tmp_path, skip)
+    return inputs.load_all(tmp_path)
+
+
+def _all(srcs):
+    return {n: b(srcs) for n, b in tables.BUILDERS.items()}
+
+
+def test_every_row_carries_split_version_hardware_and_its_source_hash(tmp_path):
+    srcs = _drive(tmp_path)
+    for name, rows in _all(srcs).items():
+        assert rows, name
+        for r in rows:
+            assert set(tables.FIELDS) <= set(r)
+            assert r["split"] in ("dev", "val", "test") and r["version"] and r["hardware"]
+            assert r["sha256"] == registry.sha256(tmp_path / r["source"])
+
+
+def test_a_missing_file_is_pending_with_its_name(tmp_path):
+    srcs = _drive(tmp_path, skip=("cp6_analysis",))
+    rows = tables.explanations(srcs)
+    assert all(registry.is_pending(r["value"]) for r in rows)
+    assert rows[0]["value"]["PENDING"] == "cp6_analysis_seed42.json"
+    assert rows[0]["sha256"] == "" and rows[0]["hardware"] == registry.PENDING_TEXT
+
+
+def test_a_missing_key_is_pending_and_names_the_path(tmp_path):
+    srcs = _drive(tmp_path)
+    del srcs["cp8_generation"]["data"]["full"]["tar"]
+    r = next(r for r in tables.cp8_generation(srcs) if r["metric"] == "tar_images")
+    assert r["value"]["why"] == "missing key full.tar.images"
+
+
+def test_hardware_comes_from_the_record(tmp_path):
+    srcs = _drive(tmp_path)
+    assert {r["hardware"] for r in tables.cp4_dev(srcs)} == {"NVIDIA L4"}
+    assert {r["hardware"] for r in tables.explanations(srcs)} == {"cpu"}
+    assert {r["hardware"] for r in tables.t4_gate_attempt(srcs)} == {"T4 fp16, parity failed"}
+
+
+def test_t4_gate_rows_never_enter_another_table(tmp_path):
+    srcs = _drive(tmp_path)
+    built = _all(srcs)
+    tables.check_t4_isolated(built)
+    bad = dict(built)
+    bad["cp4_dev"] = built["cp4_dev"] + built["t4_gate_attempt"][:1]
+    with pytest.raises(registry.RegistryError, match="T4 gate rows"):
+        tables.check_t4_isolated(bad)
+    assert built["t4_gate_attempt"][0]["table"] == tables.T4_TITLE
+
+
+def test_only_named_files_are_read(tmp_path):
+    _drive(tmp_path)
+    stray = tmp_path / "runs" / "phase_c" / "block_s42_p1.json"
+    stray.write_text(json.dumps({"p1": {"detection": {"raw": {"mean_acc": 0.99}}}}))
+    srcs = inputs.load_all(tmp_path)
+    assert set(srcs) == set(inputs.FILES)
+    assert all(
+        r["source"] != "runs/phase_c/block_s42_p1.json"
+        for rows in _all(srcs).values()
+        for r in rows
+    )
+
+
+def test_tex_writes_pending_and_csv_keeps_full_precision(tmp_path):
+    srcs = _drive(tmp_path, skip=("cp8_generation",))
+    rows = tables.faithfulness(srcs)
+    rows[0] = {**rows[0], "value": 0.123456789}
+    tex = tables.write_tex(rows + tables.cp8_generation(srcs), tmp_path / "t.tex", "CP5_x")
+    text = tex.read_text()
+    assert "\\PENDING{cp8\\_generation\\_seed42.json}" in text and "0.1235" in text
+    out = tables.write_csv(rows, tmp_path / "t.csv")
+    with open(out) as fh:
+        first = next(csv.DictReader(fh))
+    assert first["value"] == "0.123456789"
+
+
+def test_results_md_lists_hashes_and_the_matrix_statuses(tmp_path):
+    srcs = _drive(tmp_path)
+    built = _all(srcs)
+    built["phase_c_test"] = tables.phase_c(
+        {
+            "p1": {"detection": registry.pending("p1.csv")},
+            "seeds": {},
+            "p2_ci": registry.pending("p2.csv"),
+        }
+    )
+    rows = results_md.matrix(built)
+
+    def m(c, start):
+        return next(
+            r["status"]
+            for r in rows
+            if r["contribution"] == c and r["experiment"].startswith(start)
+        )
+
+    assert m("C1", "P1 cross-generator d") == "PENDING"
+    assert m("C1", "CP4 gate on the dev s") == "FAIL"
+    assert m("C2", "CP6 criterion 1: eve") == "PASS"
+    assert m("C3", "CP5 token deletion, d") == "PASS"
+    assert m("C4", "CP8 Claims-Edit gener") == "FAIL"
+    text = results_md.render(built, {"cp4_dev": "cp4_dev.csv"}, "test")
+    assert srcs["cp4_dev"]["sha256"] in text
+    assert "T4 gate attempt (not used for results)" not in text.split("## Outputs")[0]
+
+
+def test_status_reads_verdicts_and_booleans():
+    assert results_md.status(True) == "PASS" and results_md.status("FAIL") == "FAIL"
+    assert results_md.status(registry.pending("x")) == "PENDING"
+    assert results_md.status(0.5) == "REPORTED"

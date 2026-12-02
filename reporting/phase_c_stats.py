@@ -126,6 +126,8 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         p1[head] = {}
         for version in ("raw", "harmonized"):
             p1[head][version] = p1_head_stats(rows, head, version, **boot)
+            probe = p1_head_stats(rows, f"{head}_probe", version, **boot)  # same images, same rule
+            p1[head][version]["probe"] = {"images": probe["images"], "mean_acc": probe["mean_acc"]}
             p1[head][version]["vs_probe"] = model_vs_probe(rows, head, version)
             tests.append((head, version, p1[head][version]["vs_probe"]))
     adjusted = stats.holm([t["p"] for _, _, t in tests])  # one family: this table

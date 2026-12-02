@@ -25,6 +25,14 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
     ),
     (
         "C1",
+        "P1 detection model vs its CLIP probe, test (McNemar, Holm)",
+        "phase_c_test",
+        "P1 detection",
+        "vs_probe_p_holm",
+        "same images, threshold 0.5; reported with both mean accuracies and CIs",
+    ),
+    (
+        "C1",
         "P2 edit localization, unseen editors, test (Phase C)",
         "phase_c_test",
         "p2_ci",

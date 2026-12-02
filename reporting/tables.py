@@ -19,6 +19,7 @@ from reporting import inputs, registry
 
 T4_TITLE = "T4 gate attempt (not used for results)"
 PHASE_C_TABLE = "phase_c_test"
+CI = ("estimate", "lo", "hi")
 HLINE = "\\hline"
 P1_HEADS = {
     "detection": "detection model",
@@ -291,24 +292,24 @@ def _pick(value: Any, key: str) -> Any:
 
 
 def _p1_rows(head: str, by_version: Any, label: str, stats: Mapping[str, Any]) -> list[dict]:
+    """Per version: the model's and its CLIP probe's mean accuracy with 95% CI (same images, same
+    stratified bootstrap), and McNemar model vs probe (raw and Holm-adjusted p)."""
+    names = [f"mean_acc_{m}" for m in CI] + [f"probe_mean_acc_{m}" for m in CI]
+    names += ["vs_probe_p", "vs_probe_p_holm"]
     if registry.is_pending(by_version):
-        return [
-            _stat_row(f"P1 {head}", f"mean_acc_{m}", by_version, "-", label, stats, head)
-            for m in ("estimate", "lo", "hi")
+        return [_stat_row(f"P1 {head}", n, by_version, "-", label, stats, head) for n in names]
+    out = []
+    for v in ("raw", "harmonized"):
+        r = by_version[v]
+        probe = (r.get("probe") or {}).get("mean_acc") or registry.pending(f"{head}_probe")
+        test = r.get("vs_probe") or {}
+        values = [_pick(r["mean_acc"], m) for m in CI] + [_pick(probe, m) for m in CI]
+        values += [test.get("p"), test.get("p_holm")]
+        out += [
+            _stat_row(f"P1 {head}", n, x, v, label, stats, head)
+            for n, x in zip(names, values, strict=True)
         ]
-    return [
-        _stat_row(
-            f"P1 {head}",
-            f"mean_acc_{m}",
-            _pick(by_version[v]["mean_acc"], m),
-            v,
-            label,
-            stats,
-            head,
-        )
-        for v in ("raw", "harmonized")
-        for m in ("estimate", "lo", "hi")
-    ]
+    return out
 
 
 def _stat_row(

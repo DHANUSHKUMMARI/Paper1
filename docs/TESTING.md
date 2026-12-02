@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02
+
+- **What:** the analysis plan, frozen and dated before any statistics code exists: seeds versus bootstrap CIs, resampling units, McNemar, paired bootstrap, Holm, diagnostics, and the input registry rules.
+- **Not frozen:** the human-study section is marked proposed, pending the lead's approval and the KL University ethics question.
+- **Change rule:** later changes are dated amendments only.
+- **Checks:** docs only; `repo_audit --history` 0 findings.
+
 ## Phase C: seed-42 gate before the full T4 run (research lead, 1 Dec) — 2026-12-01
 
 - **Why:** to spend little CU on the T4 before knowing it behaves. Seed 42's stage A runs first and is a gate; on FAIL the run stops and Phase C waits for an L4. The criteria and exact references are in `docs/CHECKPOINTS.md` ("Phase C T4 gate"), written before any run.

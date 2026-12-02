@@ -31,7 +31,7 @@ CP4 = {
 CP5_MAP = {"epg": {"ratio": 1.4, "wilcoxon_p": 1e-7}, "randomization": {"ssim_last": 0.45}}
 CP5 = {
     "session": {"gpu_name": "NVIDIA L4"},
-    "cp5_validation": {"verdict": "FAIL", "maps": {m: CP5_MAP for m in tables.MAPS}},
+    "cp5_validation": {"verdict": "FAIL", "maps": dict.fromkeys(tables.MAPS, CP5_MAP)},
     "p6": {
         "faithfulness_by_part": {
             p: {m: {"epg": {"ratio": 1.2}} for m in tables.MAPS} for p in tables.PARTS
@@ -58,7 +58,7 @@ HR = {
 CP6 = {
     "session": {"gpu_name": None},
     "criterion_1_final_reports": {"passes": True},
-    "hr_gt": {s: {v: HR for v in tables.VARIANTS} for s in tables.SETS},
+    "hr_gt": {s: dict.fromkeys(tables.VARIANTS, HR) for s in tables.SETS},
 }
 CP8 = {
     "session": {"gpu_name": "Tesla T4"},

@@ -18,6 +18,8 @@ from typing import Any
 from reporting import inputs, registry
 
 T4_TITLE = "T4 gate attempt (not used for results)"
+PHASE_C_TABLE = "phase_c_test"
+HLINE = "\\hline"
 P1_HEADS = {
     "detection": "detection model",
     "detection_probe": "detection CLIP probe",
@@ -266,36 +268,50 @@ def t4_gate_attempt(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
 def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Rows from ``phase_c_stats.run``: P1 mean accuracy with its CI per head and version, the
     seed summaries, and the P2 / P3 CIs (PENDING until the batched notebook-17 PR)."""
-    t, hw, out = "phase_c_test", stats.get("hardware") or {}, []
+    hw = stats.get("hardware") or {}
     label = hw.get("hardware", registry.PENDING_TEXT) if hw else registry.PENDING_TEXT
+    out: list[dict[str, Any]] = []
     for head, by_version in (stats.get("p1") or {}).items():
-        versions = ("raw", "harmonized") if not registry.is_pending(by_version) else ("-",)
-        for version in versions:
-            r = by_version if registry.is_pending(by_version) else by_version[version]
-            for metric in ("estimate", "lo", "hi"):
-                value = r if registry.is_pending(r) else r["mean_acc"][metric]
-                out.append(
-                    _stat_row(
-                        t, f"P1 {head}", f"mean_acc_{metric}", value, version, label, stats, head
-                    )
-                )
+        out += _p1_rows(head, by_version, label, stats)
     for name, s in (stats.get("seeds") or {}).items():
-        if name == "note":
-            continue
-        for metric in ("mean", "std"):
-            value = s if registry.is_pending(s) else s.get(metric)
-            out.append(_stat_row(t, f"seeds {name}", metric, value, "raw", label, stats, None))
+        if name != "note":
+            out += [
+                _stat_row(f"seeds {name}", m, _pick(s, m), "raw", label, stats, None)
+                for m in ("mean", "std")
+            ]
     for name in ("p2_ci", "p3_ci"):
-        out.append(
-            _stat_row(
-                t, name, "ci", stats.get(name, registry.pending(name)), "-", label, stats, None
-            )
-        )
+        value = stats.get(name, registry.pending(name))
+        out.append(_stat_row(name, "ci", value, "-", label, stats, None))
     return out
 
 
+def _pick(value: Any, key: str) -> Any:
+    """``value[key]``, or ``value`` itself when it is PENDING."""
+    return value if registry.is_pending(value) else value.get(key)
+
+
+def _p1_rows(head: str, by_version: Any, label: str, stats: Mapping[str, Any]) -> list[dict]:
+    if registry.is_pending(by_version):
+        return [
+            _stat_row(f"P1 {head}", f"mean_acc_{m}", by_version, "-", label, stats, head)
+            for m in ("estimate", "lo", "hi")
+        ]
+    return [
+        _stat_row(
+            f"P1 {head}",
+            f"mean_acc_{m}",
+            _pick(by_version[v]["mean_acc"], m),
+            v,
+            label,
+            stats,
+            head,
+        )
+        for v in ("raw", "harmonized")
+        for m in ("estimate", "lo", "hi")
+    ]
+
+
 def _stat_row(
-    t: str,
     label: str,
     metric: str,
     value: Any,
@@ -309,7 +325,7 @@ def _stat_row(
     fname = phase_c_stats.P1_FILES.get(head or "", "")
     rec = (stats.get("inputs") or {}).get(fname) or {}
     return {
-        "table": t,
+        "table": PHASE_C_TABLE,
         "row": label,
         "metric": metric,
         "value": value,
@@ -373,9 +389,9 @@ def write_tex(rows: Sequence[Mapping[str, Any]], path: Path, caption: str) -> Pa
         "\\centering",
         f"\\caption{{{_tex_escape(caption)}}}",
         "\\begin{tabular}{llllll}",
-        "\\hline",
+        HLINE,
         "Row & Metric & Split & Version & Hardware & Value \\\\",
-        "\\hline",
+        HLINE,
     ]
     for r in rows:
         lines.append(
@@ -385,7 +401,7 @@ def write_tex(rows: Sequence[Mapping[str, Any]], path: Path, caption: str) -> Pa
             )
             + " \\\\"
         )
-    lines += ["\\hline", "\\end{tabular}", "\\end{table}", ""]
+    lines += [HLINE, "\\end{tabular}", "\\end{table}", ""]
     path.write_text("\n".join(lines))
     return path
 

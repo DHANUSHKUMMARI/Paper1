@@ -23,7 +23,9 @@ def test_every_row_carries_split_version_hardware_and_its_source_hash(tmp_path):
         assert rows, name
         for r in rows:
             assert set(tables.FIELDS) <= set(r)
-            assert r["split"] in ("dev", "val", "test") and r["version"] and r["hardware"]
+            assert r["split"] in ("dev", "val", "test")
+            assert r["version"]
+            assert r["hardware"]
             assert r["sha256"] == registry.sha256(tmp_path / r["source"])
 
 
@@ -32,7 +34,8 @@ def test_a_missing_file_is_pending_with_its_name(tmp_path):
     rows = tables.explanations(srcs)
     assert all(registry.is_pending(r["value"]) for r in rows)
     assert rows[0]["value"]["PENDING"] == "cp6_analysis_seed42.json"
-    assert rows[0]["sha256"] == "" and rows[0]["hardware"] == registry.PENDING_TEXT
+    assert rows[0]["sha256"] == ""
+    assert rows[0]["hardware"] == registry.PENDING_TEXT
 
 
 def test_a_missing_key_is_pending_and_names_the_path(tmp_path):
@@ -79,7 +82,8 @@ def test_tex_writes_pending_and_csv_keeps_full_precision(tmp_path):
     rows[0] = {**rows[0], "value": 0.123456789}
     tex = tables.write_tex(rows + tables.cp8_generation(srcs), tmp_path / "t.tex", "CP5_x")
     text = tex.read_text()
-    assert "\\PENDING{cp8\\_generation\\_seed42.json}" in text and "0.1235" in text
+    assert "\\PENDING{cp8\\_generation\\_seed42.json}" in text
+    assert "0.1235" in text
     out = tables.write_csv(rows, tmp_path / "t.csv")
     with open(out) as fh:
         first = next(csv.DictReader(fh))
@@ -116,6 +120,7 @@ def test_results_md_lists_hashes_and_the_matrix_statuses(tmp_path):
 
 
 def test_status_reads_verdicts_and_booleans():
-    assert results_md.status(True) == "PASS" and results_md.status("FAIL") == "FAIL"
+    assert results_md.status(True) == "PASS"
+    assert results_md.status("FAIL") == "FAIL"
     assert results_md.status(registry.pending("x")) == "PENDING"
     assert results_md.status(0.5) == "REPORTED"

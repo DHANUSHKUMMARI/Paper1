@@ -5,6 +5,20 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR-25: manuscript integrity, text only (`reporting/integrity.py`, notebook 25) — 2026-12-02
+
+- **What (CP10; the lead: text only, no build):** on `paper/eviground_manuscript.tex` and notebook 20's outputs (`runs/report/RESULTS.md`, the six table CSVs by name):
+  - tags: every `\PENDING{}`, `\CITE{}`, `\VC{}` in the body (definitions, comments and the bibliography skipped);
+  - claim words (outperform, state of the art, SOTA, generalizes, robust; not "robustness"): each needs `% claim: C<n>` on its line and a PASS row for C<n> in the RESULTS.md matrix;
+  - number tracing: every decimal in the body (two or more decimals, or a percentage) must equal a table value at the printed precision; `% source: <where>` lines are listed as declared (published baselines, pre-registered thresholds);
+  - secrets: `repo_audit.scan_blob`.
+  - PASS only when every list is empty. Notebook 25 (CPU) writes `runs/report/integrity.json`; nothing is built or edited.
+- **On the committed manuscript with the local notebook-20 outputs** (real records, scratchpad, not committed): 21 `\PENDING`, 7 `\CITE`, 0 `\VC`; 0 claim words needing evidence; 85 numbers, 57 traced, 28 untraced (per-generator RF accuracies, CP1 0.507, held-out-pixel 0.459, real-base 0.747, SSIM 0.546, GR 0.9528 / HR-E 0.0472 and 0.953 / 0.047 / 0.957 / 0.043, the published 0.951, thresholds 0.01): they need a registry source or a `% source:` mark; 0 secrets. Verdict FAIL, as expected while Phase C is PENDING.
+- **Codex P2 fix** (second commit, on Dhanush's word): whole-number percentages (`20\%`, `36\%`) are now scanned too (value / 100, compared at the printed precision); integers without `\%` and one-decimal numbers stay out (section numbers, versions). On the real manuscript: 104 numbers found (was 85), 41 untraced (was 28; new: 10%, 1%, 2%, 36%, 40% and others). Note: a two-decimal match can be coincidental; the `% source:` marks and the registry inputs are the real fix.
+- **SonarCloud fix** (third commit): S3776 critical (`numbers()` cognitive complexity 16 > 15) — the parsing moved into `_parse`; same 104 numbers and 41 untraced on the real manuscript.
+- **Tests:** `tests/test_reporting_integrity.py` (6). CI: notebook 25 dry-run step.
+- **Checks:** ruff clean; pytest 692 passed; repo audit ok; 12 notebook dry runs (14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25) passed.
+
 ## PR-20: tables, figures and RESULTS (`reporting/inputs.py`, `tables.py`, `figures.py`, `results_md.py`, notebook 20) — 2026-12-02
 
 - **What:** `docs/ANALYSIS_PLAN.md` section 5. An explicit registry of seven named result files (`reporting/inputs.py`; nothing globbed); long-format table builders where every number is one row with `split`, `version`, `hardware`, source file, key path and SHA-256; a missing file or key becomes `\PENDING{file}` (TeX) or `PENDING:<file> (<why>)` (CSV); Phase C rows come from `phase_c_stats.run` through `registry.phase_c_blocks`; the 1 Dec T4 gate only in "T4 gate attempt (not used for results)" (`check_t4_isolated`); `RESULTS.md` with the C1–C4 claims–evidence matrix, statuses read from recorded verdicts or booleans.

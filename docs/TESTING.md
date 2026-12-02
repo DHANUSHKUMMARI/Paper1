@@ -7,7 +7,7 @@ are read from the result files the notebooks write to Drive.
 
 ## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02
 
-- **What:** the analysis plan, frozen and dated before any statistics code exists: seeds versus bootstrap CIs, resampling units, McNemar, paired bootstrap, Holm, diagnostics, and the input registry rules.
+- **What:** the analysis plan, frozen and dated before the code that implements it (`reporting/`) exists: seeds versus bootstrap CIs, resampling units, McNemar, paired bootstrap, Holm, diagnostics, and the input registry rules.
 - **Not frozen:** the human-study section is marked proposed, pending the lead's approval and the KL University ethics question.
 - **Change rule:** later changes are dated amendments only.
 - **Checks:** docs only; `repo_audit --history` 0 findings.

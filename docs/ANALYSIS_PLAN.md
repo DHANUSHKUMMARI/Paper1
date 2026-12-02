@@ -1,7 +1,7 @@
 # EviGround statistical analysis plan
 
-**Frozen 2 Dec 2026**, before any statistics code exists and before any Phase C test-set result on
-the reporting hardware (the T4 gate attempt of 1 Dec failed and is not used for results). Approved by
+**Frozen 2 Dec 2026**, before the code that implements this plan (`reporting/`) exists and before
+any Phase C test-set result on the reporting hardware (the T4 gate attempt of 1 Dec failed and is not used for results). Approved by
 Dhanush (final plan of 2 Dec 2026). Changes after this date are made only as **dated amendments**
 at the end of this file, never by editing the sections above them. Section 6 is the exception: it is
 **proposed, pending approval** and is not frozen.

@@ -5,6 +5,30 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Manuscript: the four `\VC` citation checks — 2026-12-02
+
+- **Source:** the papers' abstract and PDF pages on `export.arxiv.org` (`arxiv.org` itself and the arXiv query API answer 403 from the sandbox).
+- **r17 BR-Gen (`arXiv:2504.11922`):** 150,000 locally forged images; "stuff" and background regions; sources ImageNet, COCO, Places; inpainting by LaMa, MAT (GAN) and SDXL, BrushNet, PowerPaint (diffusion). Matches our Drive listing (150,000 forged, 5 methods × 2 regions × 3 sources).
+- **r61 Chameleon (`arXiv:2406.19435`):** the paper introduces Chameleon and reports that almost all of 9 tested detectors call its AI-generated images real.
+- **r48, r15, r54, r60:** all four fine-tune a multimodal language model: FakeShield LoRA (`2410.02761`); ManipShield contrastive LoRA on the InternVL3.5 vision encoder (`2511.14259`); FakeScope full fine-tuning of language model and projector (`2503.24267`); SIDA LoRA (`2412.04292`). Their explanation quality rests on checked training text (GPT-4/GPT-4o descriptions reviewed by experts or by hand; FakeScope: human-annotated cues). A keyword search found no inference-time check of a generated explanation; the draft does not claim one.
+- **Corrected:** "three of them built on multimodal language models" → all four (ManipShield is InternVL3.5-based); r15 added to the introduction's citation.
+- **Tags:** 0 `\VC` left; the dataset-provenance tag became a `\CITE{}` gap (COCO and the DiffSeg30k release are not in the 64-entry list), so 7 `\CITE{}` gaps. arXiv ids added to r17, r48, r60, r61.
+- **Checks:** ruff clean; pytest 675 passed; repo audit ok; 10 notebook dry runs (14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 21) passed. No TeX build (none in the sandbox; Dhanush builds on Overleaf).
+
+## Manuscript working draft (`paper/eviground_manuscript.tex`) — 2026-12-02
+
+- **What:** Dhanush's draft, committed unchanged. It is the single draft in the repo; the generated draft failed the `\PENDING` and numbers checks.
+- **Follow-up commit:**
+  - **bound from the 64-entry list by title topic:** reconstruction r5, r6, r33; frequency r1, r32, r35, r36; noise r34;
+  - **explanation systems:** the sentence now states only what the titles state (r48, r15, r54, r60, r49, r50, r53, r51);
+  - **references not in the list** became 6 visible `\CITE{}` gaps (provenance source, SRM, CLIP/LoRA, EfficientNet, Qwen2.5/AWQ, Grommelt et al.);
+  - **CP8 paragraph:** now the recorded result (126 of 129 kept; 24 of 150 = 0.16 dropped).
+- **Checks:**
+  - every `\cite` key has a `\bibitem`, and every `\bibitem` is cited;
+  - 4 `\VC{}` tags remain (r17 BR-Gen twice, r61 Chameleon, and whether r48/r15/r54/r60 fine-tune). They need the papers, and arxiv.org is blocked in this session;
+  - 21 `\PENDING{}`; `repo_audit --history` 0 findings.
+- **Not checked here:** a LaTeX build. There is no TeX in the sandbox, and `sn-jnl.cls` is not in TeX distributions.
+
 ## PR-21: statistics (`reporting/stats.py`, `reporting/registry.py`, `reporting/phase_c_stats.py`, notebook 21) — 2026-12-02
 
 - **What:** the code for `docs/ANALYSIS_PLAN.md` (frozen 2 Dec 2026), sections 1–5.

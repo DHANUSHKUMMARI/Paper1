@@ -35,7 +35,7 @@ jobs:
           # torch and torchvision from the same CPU index (a PyPI torchvision is a CUDA build)
           pip install --only-binary :all: torch==2.14.1 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[dev]"
-          pip install -r reporting/requirements.txt  # reporting/ only (statsmodels, krippendorff)
+          pip install --only-binary :all: statsmodels==0.14.4 krippendorff==0.8.1  # = reporting/requirements.txt (a test keeps them equal)
           pip install --only-binary :all: timm==1.0.31 peft==0.21.3 transformers==5.20.2  # model tests (CPU, no weights)
 
       - name: Lint

@@ -150,8 +150,10 @@ def pooled_pixel(
 
     def stat(idx: np.ndarray) -> float | None:
         t, f, n = tp_[idx].sum(), fp_[idx].sum(), fn_[idx].sum()
-        den = (t + f + n) if metric == "iou" else (2 * t + f + n)
-        return None if den == 0 else float((t if metric == "iou" else 2 * t) / den)
+        num, den = (t, t + f + n) if metric == "iou" else (2 * t, 2 * t + f + n)
+        if den == 0:
+            return None
+        return float(num / den)
 
     return stat
 

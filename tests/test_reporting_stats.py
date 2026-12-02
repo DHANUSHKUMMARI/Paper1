@@ -143,3 +143,12 @@ def test_threshold_sensitivity_keeps_0_5_as_reported():
 def test_binomial_test_used_for_mcnemar_is_scipys():
     ours = st.mcnemar_exact([True] * 8 + [False] * 2, [False] * 8 + [True] * 2)
     assert ours["p"] == pytest.approx(sps.binomtest(8, 10, 0.5).pvalue)
+
+
+def test_ci_installs_exactly_the_reporting_pins():
+    pins = [ln.strip() for ln in (REPO / "reporting" / "requirements.txt").read_text().splitlines()
+            if ln.strip() and not ln.startswith("#")]  # fmt: skip
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    line = next(ln for ln in ci.splitlines() if "statsmodels==" in ln)
+    assert "--only-binary :all:" in line
+    assert all(pin in line.split() for pin in pins)

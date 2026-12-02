@@ -27,7 +27,10 @@ are read from the result files the notebooks write to Drive.
   - the registry's exclusion, mix refusal and SHA-256.
 - **Notebook 21 dry run:** a fake `runs/phase_c` with L4 blocks, plus a T4 file that is never read.
 - **CI:** ruff now covers `reporting`, the reporting requirements are installed, and a notebook 21 dry-run step is added.
-- **Checks:** ruff clean; pytest 671 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
+- **SonarCloud fixes** (3 MAJOR):
+  - CI now installs the two reporting pins inline with `--only-binary :all:`, and a test keeps that line equal to `reporting/requirements.txt` (S8541, S8544);
+  - a nested conditional in `pooled_pixel` is split up (S3358).
+- **Checks:** ruff clean; pytest 672 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
 
 ## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02
 

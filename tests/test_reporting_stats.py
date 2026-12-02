@@ -1,0 +1,154 @@
+"""reporting.stats against scipy / statsmodels, analytic results and property tests."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy import stats as sps
+from statsmodels.stats.contingency_tables import mcnemar as sm_mcnemar
+from statsmodels.stats.multitest import multipletests
+
+from reporting import stats as st
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def test_reporting_imports_from_another_working_directory(tmp_path):
+    code = "import reporting, pathlib; print(pathlib.Path(reporting.__file__).resolve())"
+    out = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
+                         env={"PYTHONPATH": str(REPO), "PATH": ""}, check=True)  # fmt: skip
+    assert Path(out.stdout.strip()) == REPO / "reporting" / "__init__.py"
+
+
+def test_seed_summary_uses_the_sample_std():
+    s = st.seed_summary([0.87808, 0.87056, 0.87596])
+    assert s["mean"] == pytest.approx(np.mean([0.87808, 0.87056, 0.87596]))
+    assert s["std"] == pytest.approx(np.std([0.87808, 0.87056, 0.87596], ddof=1))
+    assert st.seed_summary([0.5])["std"] is None
+
+
+def test_mcnemar_matches_statsmodels_exact():
+    rng = np.random.default_rng(1)
+    a = rng.random(400) < 0.8
+    b = rng.random(400) < 0.7
+    ours = st.mcnemar_exact(a, b)
+    table = [[np.sum(a & b), np.sum(a & ~b)], [np.sum(~a & b), np.sum(~a & ~b)]]
+    assert ours["p"] == pytest.approx(sm_mcnemar(table, exact=True).pvalue)
+    assert ours["discordant"] == ours["a_only_correct"] + ours["b_only_correct"]
+
+
+def test_mcnemar_no_discordant_pairs_and_mismatched_sets():
+    assert st.mcnemar_exact([True, False], [True, False])["p"] == 1.0
+    with pytest.raises(ValueError, match="same images"):
+        st.mcnemar_exact([True], [True, False])
+
+
+def test_holm_matches_statsmodels():
+    p = [0.01, 0.04, 0.03, 0.2, 0.001]
+    assert st.holm(p) == pytest.approx(list(multipletests(p, method="holm")[1]))
+
+
+def test_bootstrap_ci_of_a_proportion_matches_the_analytic_interval():
+    rng = np.random.default_rng(0)
+    x = (rng.random(2000) < 0.3).astype(float)
+    ci = st.bootstrap_ci(lambda idx: float(x[idx].mean()), x.size, n_boot=4000)
+    se = np.sqrt(x.mean() * (1 - x.mean()) / x.size)
+    assert ci["lo"] == pytest.approx(x.mean() - 1.96 * se, abs=0.004)
+    assert ci["hi"] == pytest.approx(x.mean() + 1.96 * se, abs=0.004)
+    assert ci["method"] == "percentile"
+    assert ci["seed"] == 42
+
+
+def test_bootstrap_is_deterministic_and_permutation_invariant():
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=300)
+    a = st.bootstrap_ci(lambda idx: float(x[idx].mean()), x.size, n_boot=500)
+    b = st.bootstrap_ci(lambda idx: float(x[idx].mean()), x.size, n_boot=500)
+    assert (a["lo"], a["hi"]) == (b["lo"], b["hi"])
+    y = x[rng.permutation(x.size)]
+    c = st.bootstrap_ci(lambda idx: float(y[idx].mean()), y.size, n_boot=500)
+    assert c["estimate"] == pytest.approx(a["estimate"])
+    assert c["hi"] - c["lo"] == pytest.approx(a["hi"] - a["lo"], rel=0.15)
+
+
+def test_bootstrap_coverage_simulation():
+    rng = np.random.default_rng(7)
+    hits = 0
+    for _ in range(60):
+        x = rng.normal(loc=1.0, size=200)
+        ci = st.bootstrap_ci(lambda idx, x=x: float(x[idx].mean()), x.size, n_boot=400,
+                             seed=int(rng.integers(1_000_000)))  # fmt: skip
+        hits += ci["lo"] <= 1.0 <= ci["hi"]
+    assert 0.85 <= hits / 60 <= 1.0
+
+
+def test_stratified_resampling_keeps_every_stratum_size():
+    strata = ["a"] * 5 + ["b"] * 3
+    idx = st.resample_indices(8, np.random.default_rng(0), strata=strata)
+    assert sorted(strata[i] for i in idx) == sorted(strata)
+
+
+def test_cluster_resampling_takes_whole_clusters():
+    clusters = ["s1", "s1", "s2", "s2", "s2", "s3"]
+    idx = st.resample_indices(6, np.random.default_rng(0), clusters=clusters)
+    picked = [clusters[i] for i in idx]
+    for c in set(picked):
+        assert picked.count(c) % clusters.count(c) == 0
+    with pytest.raises(ValueError):
+        st.resample_indices(6, np.random.default_rng(0), strata=clusters, clusters=clusters)
+
+
+def test_mean_over_groups_is_the_cp4_mean_over_generators():
+    correct = [1, 1, 0, 0, 1, 1, 1, 1]
+    gen = ["adm"] * 4 + ["sd14"] * 4
+    assert st.mean_over_groups(correct, gen)(np.arange(8)) == pytest.approx((0.5 + 1.0) / 2)
+
+
+def test_pooled_pixel_recomputes_from_counts():
+    tp, fp, fn = [10, 0, 5], [5, 5, 0], [5, 5, 5]
+    iou = st.pooled_pixel(tp, fp, fn)(np.arange(3))
+    assert iou == pytest.approx(15 / (15 + 10 + 15))
+    f1 = st.pooled_pixel(tp, fp, fn, "f1")(np.arange(3))
+    assert f1 == pytest.approx(30 / (30 + 10 + 15))
+    assert st.pooled_pixel([0], [0], [0])(np.arange(1)) is None
+
+
+def test_paired_bootstrap_detects_a_real_difference_only():
+    rng = np.random.default_rng(5)
+    a = (rng.random(1000) < 0.8).astype(float)
+    b = np.where(rng.random(1000) < 0.15, 0.0, a)  # b loses ~12% of a's hits
+    d = st.paired_bootstrap_diff(lambda i: a[i].mean(), lambda i: b[i].mean(), 1000, n_boot=1000)
+    assert d["excludes_zero"] is True
+    same = st.paired_bootstrap_diff(lambda i: a[i].mean(), lambda i: a[i].mean(), 1000, n_boot=200)
+    assert same["estimate"] == 0.0
+
+
+def test_ece_is_zero_when_calibrated_and_positive_when_not():
+    p = np.array([0.9] * 10 + [0.1] * 10)
+    y = np.array([True] * 9 + [False] + [False] * 9 + [True])
+    assert st.ece(p, y)["ece"] == pytest.approx(0.0, abs=1e-12)
+    over = st.ece(np.full(10, 0.99), np.array([True] * 5 + [False] * 5))
+    assert over["ece"] == pytest.approx(0.99 - 0.5)
+    assert over["diagnostic"] is True
+
+
+def test_threshold_sensitivity_keeps_0_5_as_reported():
+    out = st.threshold_sensitivity([0.2, 0.6, 0.8], [False, True, True], thresholds=[0.5, 0.7])
+    assert [r["accuracy"] for r in out["rows"]] == [1.0, pytest.approx(2 / 3)]
+    assert out["reported_threshold"] == 0.5
+
+
+def test_binomial_test_used_for_mcnemar_is_scipys():
+    ours = st.mcnemar_exact([True] * 8 + [False] * 2, [False] * 8 + [True] * 2)
+    assert ours["p"] == pytest.approx(sps.binomtest(8, 10, 0.5).pvalue)
+
+
+def test_ci_installs_exactly_the_reporting_pins():
+    pins = [ln.strip() for ln in (REPO / "reporting" / "requirements.txt").read_text().splitlines()
+            if ln.strip() and not ln.startswith("#")]  # fmt: skip
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    line = next(ln for ln in ci.splitlines() if "statsmodels==" in ln)
+    assert "--only-binary :all:" in line
+    assert all(pin in line.split() for pin in pins)

@@ -1,0 +1,4 @@
+# Reporting only (notebooks 20-25 and CI). Nothing notebooks 17-19 install reads this file.
+# Exact pins (docs/ANALYSIS_PLAN.md, section 7); scipy comes with the project itself.
+statsmodels==0.14.4
+krippendorff==0.8.1

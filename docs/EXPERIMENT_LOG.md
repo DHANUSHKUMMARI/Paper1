@@ -50,12 +50,14 @@ Hours and CU are measured values from `runs/<run>/compute.json`, never estimates
 | 2026-11-28 to 2026-12-01 | Not attributed to a recorded run (between the CP8 full run and Test B) | unknown | not recorded | **2.22 by balance** (20.04 → 17.82, Dhanush); cause unknown, flagged to Dhanush | 17.82 | No result file belongs to this spending |
 | 2026-12-01 | Test A, T4 sensitivity of the 17b result, from the saved 17b and notebook 08 outputs (sandbox) | none (sandbox CPU) | n/a | 0 | 17.82 | 11 of the 13 real-verdict flips are images the L4 got wrong (flip rate 11/30 = 0.367 vs 2/270 = 0.0074); real accuracy L4 0.900 (CI 0.863–0.933), T4 bounds 0.893–0.930; per-image IoU paired difference −0.0083 (CI −0.0141 to −0.0029); T4/L4 time per tile 1.411. File `17b_t4_sensitivity.json` |
 | 2026-12-01 | **Test B**, T4 fp32 vs fp16 vs L4 (`17c`, commit `6270382`), unified final configuration seed 42 | T4 | about 0.214 (from the rate figure) | **0.29 by balance** (17.82 → 17.53, Dhanush); the record says 0.274 (1.28 CU/h × wall) | **17.53** | fp32 agreement 0.96 (rule ≥ 0.995) and time ratio 3.406 (rule ≤ 1.3): **fp32 rejected, Phase C precision fp16**. fp16 reproduced the 13 flips; fp16 and fp32 agree on 299/300 |
+| 2026-12-01 | **Phase C stage A + seed-42 gate** (`17`, commit `13b239c`), T4 fp16 deviation; one session including an attempt stopped and rerun inside it | T4 | 2.3254 | **3.01 by balance** (17.51 → 14.5, Dhanush; the gate record's start balance is 17.51, 0.02 below the 17.53 after Test B); the record says 2.976 (1.28 CU/h × wall) | **14.5** | **Gate FAIL on G3**: detection P1 raw mean accuracy 0.719 < 0.7546 (L4 0.7846). G1, G2 (0.50825), G4 (0.9994) pass. Stopped after the gate; all T4 blocks excluded from results |
 
 **Decision recorded (1 Dec 2026, Dhanush's research lead):** Phase C runs entirely on a T4 in **fp16**
 as a labelled deviation ("T4 fp16, parity failed"): the 17b parity check failed (real verdict agreement
 0.9567, median |ΔIoU| 0.0160, probe agreement 0.9867; pooled P2 IoU 0.50825 vs 0.51013 passed) and
 stays FAIL; Test B rejected fp32. `CU_CAP` stays 9.7; `PHASE_C_BALANCE_START = 17.53` for the first
 start and every resume.
+**Outcome (1 Dec 2026):** the seed-42 gate failed on G3, so the T4 run stopped after stage A; its blocks are excluded from results and Phase C waits for an L4 (or a lead-approved hardware route with its own parity step).
 
 ## Runs
 

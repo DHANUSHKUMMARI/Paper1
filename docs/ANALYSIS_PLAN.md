@@ -7,11 +7,11 @@ at the end of this file, never by editing the sections above them. Section 6 is 
 **proposed, pending approval** and is not frozen.
 
 The code that implements this plan lives in the top-level package `reporting/` (outside the Phase C
-code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 and 25.
+code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analysis) and 25.
 
 ## 1. Seeds and the two kinds of uncertainty
-- Unified model: seeds 42, 123 and 2026 (final configuration). Detection model and every other
-  protocol: seed 42 only.
+- Unified model, final configuration, on P1, P2 and P3: seeds 42, 123 and 2026. Seed 42 only for the
+  detection model, the CLIP probes (trained once), P3b, P4, P5 and CC.
 - **Across seeds:** mean ± sample standard deviation (n − 1). It measures training variance.
 - **Within one seed:** a bootstrap 95% confidence interval over test images. It measures image
   sampling.
@@ -80,7 +80,8 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 and 25.
   freezes this section.
 
 ## 7. Software
-- `scipy`, plus `statsmodels` and `krippendorff` pinned in `reporting/requirements.txt`. These are
+- `scipy` (already a project dependency; `explain/cp5.py` uses its Wilcoxon test for CP5), plus
+  `statsmodels` and `krippendorff` pinned in `reporting/requirements.txt`. These are
   installed only by the reporting notebooks and CI; nothing notebooks 17–19 install changes.
 - Tests check the implementation against these libraries and analytic results.
 

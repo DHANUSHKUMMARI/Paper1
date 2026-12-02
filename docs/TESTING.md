@@ -30,7 +30,11 @@ are read from the result files the notebooks write to Drive.
 - **SonarCloud fixes** (3 MAJOR):
   - CI now installs the two reporting pins inline with `--only-binary :all:`, and a test keeps that line equal to `reporting/requirements.txt` (S8541, S8544);
   - a nested conditional in `pooled_pixel` is split up (S3358).
-- **Checks:** ruff clean; pytest 672 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
+- **Codex P2 fixes:**
+  - a block without code or hardware provenance becomes `PENDING`;
+  - each P1 CSV is SHA-256-hashed and used only if it reproduces its block (the block's `csv` field names it, and `cp4.p1_table` on the CSV matches the block's per-generator image counts and mean accuracy for every head and version).
+  - 4 new tests.
+- **Checks:** ruff clean; pytest 675 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
 
 ## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02
 

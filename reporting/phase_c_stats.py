@@ -83,6 +83,7 @@ def model_vs_probe(rows: Sequence[Mapping[str, str]], head: str, version: str) -
 
 def seeds(blocks: Mapping[str, Any]) -> dict[str, Any]:
     """Mean and sample std over the three seeds: P1 raw mean accuracy, P2 and P3 pooled IoU."""
+
     def take(fn):
         vals = []
         for s in SEEDS:
@@ -109,7 +110,7 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
                                                  if not registry.is_pending(v)})  # fmt: skip
     p1, tests = {}, []
     for head, fname in P1_FILES.items():
-        if registry.is_pending(blocks[P1_BLOCK[head]]):   # the CSV counts only with its block
+        if registry.is_pending(blocks[P1_BLOCK[head]]):  # the CSV counts only with its block
             p1[head] = registry.pending(fname, blocks[P1_BLOCK[head]]["why"])
             continue
         rows = registry.read_csv(Path(phase_c) / fname)
@@ -125,9 +126,11 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         p1[head] = {}
         for version in ("raw", "harmonized"):
             p1[head][version] = p1_head_stats(rows, head, version, **boot)
+            probe = p1_head_stats(rows, f"{head}_probe", version, **boot)  # same images, same rule
+            p1[head][version]["probe"] = {"images": probe["images"], "mean_acc": probe["mean_acc"]}
             p1[head][version]["vs_probe"] = model_vs_probe(rows, head, version)
             tests.append((head, version, p1[head][version]["vs_probe"]))
-    adjusted = stats.holm([t["p"] for _, _, t in tests])   # one family: this table
+    adjusted = stats.holm([t["p"] for _, _, t in tests])  # one family: this table
     for (head, version, _t), adj in zip(tests, adjusted, strict=True):
         p1[head][version]["vs_probe"]["p_holm"] = adj
     out["p1"] = p1

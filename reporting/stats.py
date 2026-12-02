@@ -90,7 +90,7 @@ def bootstrap_ci(
             undefined += 1
         else:
             draws.append(v)
-    lo, hi = (np.quantile(draws, [alpha / 2, 1 - alpha / 2]) if draws else (np.nan, np.nan))
+    lo, hi = np.quantile(draws, [alpha / 2, 1 - alpha / 2]) if draws else (np.nan, np.nan)
     return {
         "estimate": None if point is None else float(point),
         "lo": float(lo), "hi": float(hi), "level": 1 - alpha,

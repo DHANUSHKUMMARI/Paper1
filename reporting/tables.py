@@ -1,0 +1,429 @@
+"""Notebook 20: the paper's tables, built only from the input registry (docs/ANALYSIS_PLAN.md §5).
+
+Each builder returns long-format rows, one number per row, and every row carries ``table``,
+``row``, ``metric``, ``value``, ``split``, ``version``, ``hardware``, ``source``, ``key`` and
+``sha256``. A missing input or key gives a PENDING value naming the file; writers print it as
+``\\PENDING{file}``. Phase C test-set tables come from ``reporting.phase_c_stats`` (one code hash,
+one hardware label; the 1 Dec T4 attempt is excluded there). The T4 gate attempt has its own
+labelled table and never enters another one.
+"""
+
+from __future__ import annotations
+
+import csv
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from reporting import inputs, registry
+
+T4_TITLE = "T4 gate attempt (not used for results)"
+PHASE_C_TABLE = "phase_c_test"
+CI = ("estimate", "lo", "hi")
+HLINE = "\\hline"
+P1_HEADS = {
+    "detection": "detection model",
+    "detection_probe": "detection CLIP probe",
+    "unified": "unified model (CP3)",
+    "unified_probe": "unified CLIP probe",
+}
+FIELDS = (
+    "table",
+    "row",
+    "metric",
+    "value",
+    "split",
+    "version",
+    "hardware",
+    "source",
+    "key",
+    "sha256",
+)
+
+
+def row(
+    table: str,
+    label: str,
+    metric: str,
+    src: Mapping[str, Any],
+    key: str,
+    *,
+    split: str,
+    version: str = "-",
+) -> dict[str, Any]:
+    """One number read from ``src`` at ``key``; PENDING when the file or key is missing."""
+    value = inputs.get(src, key)
+    pending = registry.is_pending(src)
+    return {
+        "table": table,
+        "row": label,
+        "metric": metric,
+        "value": value,
+        "split": split,
+        "version": version,
+        "hardware": registry.PENDING_TEXT if pending else src["hardware"],
+        "source": src["PENDING"] if pending else src["file"],
+        "key": key,
+        "sha256": "" if pending else src["sha256"],
+    }
+
+
+# ---------------------------------------------------------------------------- dev split (CP4)
+def cp4_dev(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """P1 dev split (20,000 images) for both models and probes, and P2 dev (486 images) for the
+    final context-crop unified model and its patch probe. ``split = dev``: the gate data only."""
+    t = "cp4_dev"
+    out = [row(t, "CP4 gate", "verdict", srcs["cp4_dev_ctx"], "verdict", split="dev")]
+    out += [
+        row(t, "CP4 gate", f"{g}_status", srcs["cp4_dev_ctx"], f"checks.{g}.status", split="dev")
+        for g in ("G1", "RF", "G2")
+    ]
+    for head, label in P1_HEADS.items():
+        for version in ("raw", "harmonized"):
+            for metric in ("mean_acc", "mean_ap"):
+                out.append(
+                    row(
+                        t,
+                        f"P1 {label}",
+                        metric,
+                        srcs["cp4_dev"],
+                        f"p1.{head}.{version}.{metric}",
+                        split="dev",
+                        version=version,
+                    )
+                )
+    for head, label in (("model", "unified model (final)"), ("probe", "unified patch probe")):
+        for metric in ("iou_edited", "f1_pooled", "mean_boundary_f1", "image_acc_edited"):
+            if head == "probe" and metric == "image_acc_edited":
+                continue
+            out.append(
+                row(
+                    t,
+                    f"P2 {label}",
+                    metric,
+                    srcs["cp4_dev_ctx"],
+                    f"p2.{head}.all.{metric}",
+                    split="dev",
+                    version="raw",
+                )
+            )
+    return out
+
+
+# ------------------------------------------------------------------------------- CP5 (P6)
+PARTS = ("all", "diffseg_heldout", "sidset_tampered", "brgen")
+MAPS = ("gradcam", "decoder")
+
+
+def faithfulness(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    t, ef, td, out = "faithfulness", srcs["cp5_faithfulness"], srcs["cp5_token_deletion"], []
+    for m in MAPS:
+        base = f"cp5_validation.maps.{m}"
+        out += [
+            row(t, f"validation {m}", "epg_ratio", ef, f"{base}.epg.ratio", split="val"),
+            row(t, f"validation {m}", "epg_wilcoxon_p", ef, f"{base}.epg.wilcoxon_p", split="val"),
+            row(
+                t,
+                f"validation {m}",
+                "randomization_ssim_last",
+                ef,
+                f"{base}.randomization.ssim_last",
+                split="val",
+            ),
+        ]
+    out.append(row(t, "validation", "cp5_verdict", ef, "cp5_validation.verdict", split="val"))
+    for part in PARTS:
+        for m in MAPS:
+            out.append(
+                row(
+                    t,
+                    f"P6 {part} {m}",
+                    "epg_ratio",
+                    ef,
+                    f"p6.faithfulness_by_part.{part}.{m}.epg.ratio",
+                    split="test",
+                )
+            )
+            out.append(
+                row(
+                    t,
+                    f"P6 {part} {m}",
+                    "token_deletion_auc",
+                    td,
+                    f"token_deletion.{part}.maps.{m}.mean_auc",
+                    split="test",
+                )
+            )
+            out.append(
+                row(
+                    t,
+                    f"P6 {part} {m}",
+                    "token_deletion_verdict",
+                    td,
+                    f"token_deletion.{part}.maps.{m}.verdict",
+                    split="test",
+                )
+            )
+        out.append(
+            row(
+                t,
+                f"P6 {part} random",
+                "token_deletion_auc",
+                td,
+                f"token_deletion.{part}.validity.mean_random_auc",
+                split="test",
+            )
+        )
+        out.append(
+            row(
+                t,
+                f"P6 {part}",
+                "token_deletion_valid",
+                td,
+                f"token_deletion.{part}.validity.valid",
+                split="test",
+            )
+        )
+    out.append(row(t, "P6", "primary_map", td, "primary_map", split="test"))
+    return out
+
+
+# ------------------------------------------------------------------------------- CP6 (P6)
+VARIANTS = (
+    "grounded_final",
+    "no_verifier",
+    "template_as_run",
+    "template_fixed",
+    "image_baseline",
+    "image_baseline_all_boxes",
+)
+SETS = {
+    "P6": "flagged masks excluded",
+    "P6_mllm": "flagged masks excluded",
+    "P6_incl_mismatched": "sensitivity: flagged masks included",
+    "P6_mllm_incl_mismatched": "sensitivity: flagged masks included",
+}
+
+
+def explanations(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """HR-GT (all, verdict claims, region claims) and verdict accuracy per variant; the image
+    baseline exists on P6_mllm only. CP6 criterion 1 (final reports pass every rule)."""
+    t, src, out = "explanations", srcs["cp6_analysis"], []
+    for s, version in SETS.items():
+        for v in VARIANTS:
+            if v.startswith("image_baseline") and "mllm" not in s:
+                continue
+            base = f"hr_gt.{s}.{v}"
+            for metric, key in (
+                ("hr_gt", "hr_gt"),
+                ("hr_gt_verdict", "verdict_claims.rate"),
+                ("hr_gt_region", "region_claims.rate"),
+                ("verdict_accuracy", "verdict_accuracy"),
+            ):
+                out.append(
+                    row(t, f"{s} {v}", metric, src, f"{base}.{key}", split="test", version=version)
+                )
+    out.append(
+        row(
+            t,
+            "P6 final reports",
+            "criterion_1_passes",
+            src,
+            "criterion_1_final_reports.passes",
+            split="test",
+        )
+    )
+    return out
+
+
+# ------------------------------------------------------------------------------- CP8 (P7)
+def cp8_generation(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    t, src = "cp8_generation", srcs["cp8_generation"]
+    return [
+        row(t, "Claims-Edit", m, src, k, split="test")
+        for m, k in (
+            ("plan_images", "plan_images"),
+            ("kept_pairs", "full.kept_pairs"),
+            ("photos_without_instance", "full.photos_without_instance"),
+            ("drop_share", "full.drop_share"),
+            ("drop_rule_pass", "full.drop_rule_pass"),
+            ("tar_images", "full.tar.images"),
+            ("tar_masks", "full.tar.masks"),
+            ("tar_sha256", "full.tar.tar_sha256"),
+        )
+    ]
+
+
+# --------------------------------------------------------------------- the failed T4 attempt
+def t4_gate_attempt(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The 1 Dec seed-42 gate on the T4 (FAIL on G3), in its own table only."""
+    src, out = srcs["t4_gate"], []
+    for g in ("G2", "G3", "G4"):
+        for metric in ("value", "threshold", "pass"):
+            out.append(row(T4_TITLE, g, metric, src, f"checks.{g}.{metric}", split="test"))
+    out.append(row(T4_TITLE, "gate", "pass", src, "pass", split="test"))
+    return out
+
+
+# --------------------------------------------------------------------------- Phase C (test)
+def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Rows from ``phase_c_stats.run``: P1 mean accuracy with its CI per head and version, the
+    seed summaries, and the P2 / P3 CIs (PENDING until the batched notebook-17 PR)."""
+    hw = stats.get("hardware") or {}
+    label = hw.get("hardware", registry.PENDING_TEXT) if hw else registry.PENDING_TEXT
+    out: list[dict[str, Any]] = []
+    for head, by_version in (stats.get("p1") or {}).items():
+        out += _p1_rows(head, by_version, label, stats)
+    for name, s in (stats.get("seeds") or {}).items():
+        if name != "note":
+            out += [
+                _stat_row(f"seeds {name}", m, _pick(s, m), "raw", label, stats, None)
+                for m in ("mean", "std")
+            ]
+    for name in ("p2_ci", "p3_ci"):
+        value = stats.get(name, registry.pending(name))
+        out.append(_stat_row(name, "ci", value, "-", label, stats, None))
+    return out
+
+
+def _pick(value: Any, key: str) -> Any:
+    """``value[key]``, or ``value`` itself when it is PENDING."""
+    return value if registry.is_pending(value) else value.get(key)
+
+
+def _p1_rows(head: str, by_version: Any, label: str, stats: Mapping[str, Any]) -> list[dict]:
+    """Per version: the model's and its CLIP probe's mean accuracy with 95% CI (same images, same
+    stratified bootstrap), and McNemar model vs probe (raw and Holm-adjusted p)."""
+    names = [f"mean_acc_{m}" for m in CI] + [f"probe_mean_acc_{m}" for m in CI]
+    names += ["vs_probe_p", "vs_probe_p_holm"]
+    if registry.is_pending(by_version):
+        return [_stat_row(f"P1 {head}", n, by_version, "-", label, stats, head) for n in names]
+    out = []
+    for v in ("raw", "harmonized"):
+        r = by_version[v]
+        probe = (r.get("probe") or {}).get("mean_acc") or registry.pending(f"{head}_probe")
+        test = r.get("vs_probe") or {}
+        values = [_pick(r["mean_acc"], m) for m in CI] + [_pick(probe, m) for m in CI]
+        values += [test.get("p"), test.get("p_holm")]
+        out += [
+            _stat_row(f"P1 {head}", n, x, v, label, stats, head)
+            for n, x in zip(names, values, strict=True)
+        ]
+    return out
+
+
+def _stat_row(
+    label: str,
+    metric: str,
+    value: Any,
+    version: str,
+    hw: str,
+    stats: Mapping[str, Any],
+    head: str | None,
+) -> dict[str, Any]:
+    from reporting import phase_c_stats
+
+    fname = phase_c_stats.P1_FILES.get(head or "", "")
+    rec = (stats.get("inputs") or {}).get(fname) or {}
+    return {
+        "table": PHASE_C_TABLE,
+        "row": label,
+        "metric": metric,
+        "value": value,
+        "split": "test",
+        "version": version,
+        "hardware": hw,
+        "source": fname or "runs/phase_c (blocks)",
+        "key": metric,
+        "sha256": rec.get("sha256", ""),
+    }
+
+
+# ------------------------------------------------------------------------------- writers
+def pending_rows(rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    return [r for r in rows if registry.is_pending(r["value"])]
+
+
+def cell(value: Any, digits: int = 4) -> str:
+    if registry.is_pending(value):
+        return "\\PENDING{" + _tex_escape(str(value["PENDING"])) + "}"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return f"{value:.{digits}f}"
+    return _tex_escape(str(value))
+
+
+def _tex_escape(s: str) -> str:
+    for a, b in (
+        ("\\", "\\textbackslash{}"),
+        ("_", "\\_"),
+        ("%", "\\%"),
+        ("&", "\\&"),
+        ("#", "\\#"),
+    ):
+        s = s.replace(a, b)
+    return s
+
+
+def write_csv(rows: Sequence[Mapping[str, Any]], path: Path) -> Path:
+    """Full precision; PENDING written as ``PENDING:<file> (<why>)``."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=FIELDS)
+        w.writeheader()
+        for r in rows:
+            v = r["value"]
+            text = f"PENDING:{v['PENDING']} ({v['why']})" if registry.is_pending(v) else v
+            w.writerow({**{k: r[k] for k in FIELDS}, "value": text})
+    return path
+
+
+def write_tex(rows: Sequence[Mapping[str, Any]], path: Path, caption: str) -> Path:
+    """A long-format LaTeX table (row, metric, split, version, hardware, value)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "% generated by reporting.tables (notebook 20); do not edit by hand",
+        "\\begin{table}[ht]",
+        "\\centering",
+        f"\\caption{{{_tex_escape(caption)}}}",
+        "\\begin{tabular}{llllll}",
+        HLINE,
+        "Row & Metric & Split & Version & Hardware & Value \\\\",
+        HLINE,
+    ]
+    for r in rows:
+        lines.append(
+            " & ".join(
+                [_tex_escape(str(r[k])) for k in ("row", "metric", "split", "version", "hardware")]
+                + [cell(r["value"])]
+            )
+            + " \\\\"
+        )
+    lines += [HLINE, "\\end{tabular}", "\\end{table}", ""]
+    path.write_text("\n".join(lines))
+    return path
+
+
+BUILDERS = {
+    "cp4_dev": cp4_dev,
+    "faithfulness": faithfulness,
+    "explanations": explanations,
+    "cp8_generation": cp8_generation,
+    "t4_gate_attempt": t4_gate_attempt,
+}
+
+
+def check_t4_isolated(tables: Mapping[str, Sequence[Mapping[str, Any]]]) -> None:
+    """The 1 Dec T4 gate file may feed only its own table."""
+    t4 = inputs.FILES["t4_gate"]
+    for name, rows in tables.items():
+        if name != "t4_gate_attempt" and any(r["source"] == t4 for r in rows):
+            raise registry.RegistryError(f"T4 gate rows in table {name}")
+        if (
+            any(r["hardware"] in registry.EXCLUDED_LABELS for r in rows)
+            and name != "t4_gate_attempt"
+        ):
+            raise registry.RegistryError(f"excluded hardware in table {name}")

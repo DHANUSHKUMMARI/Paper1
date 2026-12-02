@@ -16,6 +16,7 @@ from typing import Any
 
 # the 1 Dec T4 attempt (gate FAIL on G3): kept on Drive, reported only in its own labelled table
 EXCLUDED_LABELS = frozenset({"T4 fp16, parity failed", "T4 fp32, parity failed"})
+PENDING_TEXT = "PENDING"
 
 
 class RegistryError(ValueError):

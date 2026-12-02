@@ -31,7 +31,7 @@ def _p1_csv(folder, fname, heads, rng):
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    return cp4.p1_table(rows)   # what the block that wrote this CSV records
+    return cp4.p1_table(rows)  # what the block that wrote this CSV records
 
 
 def test_missing_and_excluded_blocks_are_pending(tmp_path):
@@ -111,8 +111,12 @@ def test_csv_hash_is_recorded(tmp_path):
 
 def test_a_stale_or_renamed_csv_is_pending(tmp_path):
     _l4_world(tmp_path, np.random.default_rng(3))
-    _p1_csv(tmp_path, "p1_detection_seed42.csv", ["detection", "detection_probe"],
-            np.random.default_rng(99))  # rewritten: no longer what det_p1 recorded
+    _p1_csv(
+        tmp_path,
+        "p1_detection_seed42.csv",
+        ["detection", "detection_probe"],
+        np.random.default_rng(99),
+    )  # rewritten: no longer what det_p1 recorded
     out = phase_c_stats.run(tmp_path, n_boot=20)
     assert out["p1"]["detection"]["why"].startswith("CSV does not reproduce its block")
     assert not registry.is_pending(out["p1"]["unified_s42"])
@@ -127,3 +131,27 @@ def test_model_vs_probe_needs_the_same_images(tmp_path):
     rows = [{"uid": "a", "head": "m", **base}, {"uid": "b", "head": "m_probe", **base}]
     with pytest.raises(registry.RegistryError, match="same images"):
         phase_c_stats.model_vs_probe(rows, "m", "raw")
+
+
+def test_probe_accuracy_and_mcnemar_reach_the_phase_c_table(tmp_path):
+    from reporting import tables
+
+    _l4_world(tmp_path, np.random.default_rng(4))
+    out = phase_c_stats.run(tmp_path, n_boot=50)
+    probe = out["p1"]["detection"]["raw"]["probe"]
+    assert probe["images"] == 40
+    assert probe["mean_acc"]["lo"] <= probe["mean_acc"]["estimate"] <= probe["mean_acc"]["hi"]
+    rows = {(r["row"], r["version"], r["metric"]): r["value"] for r in tables.phase_c(out)}
+    key = ("P1 detection", "raw")
+    assert rows[(*key, "probe_mean_acc_estimate")] == probe["mean_acc"]["estimate"]
+    assert rows[(*key, "vs_probe_p_holm")] == out["p1"]["detection"]["raw"]["vs_probe"]["p_holm"]
+    assert rows[(*key, "mean_acc_estimate")] != rows[(*key, "probe_mean_acc_estimate")]
+
+
+def test_pending_p1_gives_pending_probe_rows(tmp_path):
+    from reporting import tables
+
+    rows = tables.phase_c({"p1": {"detection": registry.pending("p1_detection_seed42.csv")}})
+    metrics = {r["metric"] for r in rows if r["row"] == "P1 detection"}
+    assert {"probe_mean_acc_estimate", "vs_probe_p", "vs_probe_p_holm"} <= metrics
+    assert all(registry.is_pending(r["value"]) for r in rows if r["row"] == "P1 detection")

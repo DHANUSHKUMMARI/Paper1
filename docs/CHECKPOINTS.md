@@ -646,7 +646,7 @@ was reused (a pipeline check, not a seed one). Values are on validation crops, a
   - **Compute:** 0.2142 h, 0.274 CU by rate.
 - **Phase C setting:** `GPU_CHOICE = 'T4'` with `T4_DEVIATION = True` (notebook 17). Every output carries the label "T4 fp16, parity failed" and the 17b numbers.
 
-### Phase C T4 gate (seed 42, pre-registered) — 2026-12-01 — not yet run
+### Phase C T4 gate (seed 42, pre-registered) — 2026-12-01 — **FAIL on G3** (result below)
 
 Decided by Dhanush and his research lead on 1 Dec 2026, before any Phase C block ran. The criteria and
 references below are fixed now and are never changed after results are seen.
@@ -685,3 +685,25 @@ references below are fixed now and are never changed after results are seen.
   2. the runtime is released, so billing stops;
   3. Run all stops.
   - No block is retried or tuned. Phase C then waits for an L4, and on the L4 seed 42 runs again, since the lead's rule is one hardware for all of Phase C.
+
+#### Result (1 Dec 2026, T4 fp16, commit `13b239c`): **FAIL on G3**
+
+Read from Drive `runs/phase_c/phase_c_gate_seed42.json` (written 19:30 UTC) and `block_det_p1.json`.
+The reference check passed: `cp4_generalization_gate_seed42.json` SHA-256 `d920ecabdbc00e6618e7aa7109680ed9a7733a8ec6efb4c8ff4ced4ea4c0087f`,
+`cp4_generalization_gate_seed42_ctx.json` `50c4e0c7751ffc7241b6f516e09f3582bff2451421f0061358d42e0ac9d6670d`.
+
+| | Value (T4) | Threshold | Result |
+|---|---|---|---|
+| G1 | 4 of 4 stage A blocks done, 0 non-finite values | all | PASS |
+| G2 | 0.5082518788345196 (486 dev uids found) | ≥ 0.4601339042612494 | PASS |
+| G3 | **0.719** | ≥ 0.7546093749999999 | **FAIL** (−0.0656 from the L4 reference) |
+| G4 | 0.9994 | ≥ 0.9661197916666666 | PASS |
+
+- **Reported, not gated:** unified seed 42 P1 raw mean accuracy 0.86755 and real accuracy 0.9898 (CP3 model on the L4: 0.8809895833333334 / 0.987578125); P2 pooled edited IoU over all 2,434 images 0.5216250826904237.
+- **G2 equals the 17b T4 value** (0.5082518788), so stage A reproduces the 17b parity pipeline.
+- **Where G3 is lost** (detection model, P1 raw; recall on generated images, L4 CP4 → T4 Phase C): ADM 0.1217 → 0.0408, BigGAN 0.4225 → 0.2144, GLIDE 0.2483 → 0.0552, Midjourney 0.4725 → 0.1968, SD v1.4 0.9992 → 0.9808, SD v1.5 0.9981 → 0.9800, VQDM 0.3542 → 0.2328, Wukong 0.9683 → 0.8080. Real accuracy rises on every generator (0.9942–0.9983 → 0.9984–1.0000).
+  - On the T4 the model calls more images real, on all 8 generators. This is consistent with the 17b flips (fp16 moving borderline scores across the 0.5 threshold); the run does not test that cause.
+  - The two sides are different images of the same distribution: the L4 values are on the CP4 dev split (2,400 per generator; SD v1.5 3,200), the T4 values on the frozen 20,000-image P1 test subset (2,500 per generator).
+- **Outcome, as pre-registered:** the run stopped after the gate (record saved, runtime released). No block is retried or tuned. **All T4 blocks are excluded from results** (`reporting.registry.EXCLUDED_LABELS`). Phase C waits for an L4 (or a hardware route the lead approves, with its own parity step), where seed 42 runs again.
+- **Compute:** 2.3254 h wall, 2.976 CU by rate; **3.01 CU by balance** (17.51 → 14.5).
+

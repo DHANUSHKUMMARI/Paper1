@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C T4 gate run recorded (docs only) — 2026-12-02
+
+- **Run:** notebook 17, stage A and the seed-42 gate, T4 fp16 ("T4 fp16, parity failed"), commit `13b239c`, 1 Dec 2026. Read from Drive `phase_c_gate_seed42.json`, `compute_phase_c.json` and `block_det_p1.json`; the L4 comparison from `cp4_generalization_gate_seed42.json` (SHA-256 `d920ecab…`, equal to the gate record's reference hash).
+- **Gate:** G1 PASS (4/4 blocks, 0 non-finite); G2 PASS 0.5082518788345196 (486 dev uids); **G3 FAIL 0.719** (threshold 0.7546093749999999); G4 PASS 0.9994. Generated-image recall falls on all 8 generators (e.g. ADM 0.1217 → 0.0408, GLIDE 0.2483 → 0.0552); real accuracy rises.
+- **Compute:** 2.3254 h, 2.976 CU by rate; 3.01 CU by balance (17.51 → 14.5).
+- **Recorded in:** `docs/CHECKPOINTS.md` (gate result), `docs/EXPERIMENT_LOG.md` (ledger row). No code change.
+- **Checks:** ruff clean; pytest 675 passed; repo audit ok; 10 notebook dry runs (14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 21) passed.
+
 ## Manuscript: the four `\VC` citation checks — 2026-12-02
 
 - **Source:** the papers' abstract and PDF pages on `export.arxiv.org` (`arxiv.org` itself and the arXiv query API answer 403 from the sandbox).

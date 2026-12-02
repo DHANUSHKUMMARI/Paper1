@@ -34,6 +34,7 @@ are read from the result files the notebooks write to Drive.
   - a block without code or hardware provenance becomes `PENDING`;
   - each P1 CSV is SHA-256-hashed and used only if it reproduces its block (the block's `csv` field names it, and `cp4.p1_table` on the CSV matches the block's per-generator image counts and mean accuracy for every head and version).
   - 4 new tests.
+- **SonarCloud S1192 (2 CRITICAL):** notebook 21's dry run now uses `phase_c_stats.P1_FILES` instead of repeating the CSV names.
 - **Checks:** ruff clean; pytest 675 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
 
 ## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02

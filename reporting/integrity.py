@@ -92,28 +92,37 @@ def claim_words(tex: str, statuses: Mapping[str, set[str]]) -> list[dict[str, An
     return bad
 
 
+def _parse(m: re.Match[str]) -> tuple[float, int] | None:
+    """(value, decimals) of a matched number, or None for integers, section numbers and versions
+    such as "v1.4" (fewer than two decimals and no percent sign). A percentage is divided by 100
+    and gains two decimals of precision."""
+    text, percent = m.group(1), bool(m.group(2))
+    decimals = len(text.split(".")[1]) if "." in text else 0
+    if decimals < 2 and not percent:
+        return None
+    if percent:
+        return float(text) / 100, decimals + 2
+    return float(text), decimals
+
+
 def numbers(tex: str) -> list[dict[str, Any]]:
     raw = tex.splitlines()
     out = []
     for i, code in body_lines(tex):
         declared = SOURCE_MARK.search(raw[i - 1])
+        source = declared.group(1).strip() if declared else None
         for m in NUMBER.finditer(code):
-            text = m.group(1)
-            decimals = len(text.split(".")[1]) if "." in text else 0
-            if decimals < 2 and not m.group(2):
-                continue  # integers, section numbers, versions such as "v1.4": not results
-            value = float(text)
-            if m.group(2):
-                value, decimals = value / 100, decimals + 2
-            out.append(
-                {
-                    "line": i,
-                    "text": m.group(0),
-                    "value": value,
-                    "decimals": decimals,
-                    "declared": declared.group(1).strip() if declared else None,
-                }
-            )
+            parsed = _parse(m)
+            if parsed:
+                out.append(
+                    {
+                        "line": i,
+                        "text": m.group(0),
+                        "value": parsed[0],
+                        "decimals": parsed[1],
+                        "declared": source,
+                    }
+                )
     return out
 
 

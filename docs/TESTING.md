@@ -5,6 +5,20 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Manuscript working draft (`paper/eviground_manuscript.tex`) — 2026-12-02
+
+- **What:** Dhanush's draft, committed unchanged. It is the single draft in the repo; the generated draft failed the `\PENDING` and numbers checks.
+- **Follow-up commit:**
+  - **bound from the 64-entry list by title topic:** reconstruction r5, r6, r33; frequency r1, r32, r35, r36; noise r34;
+  - **explanation systems:** the sentence now states only what the titles state (r48, r15, r54, r60, r49, r50, r53, r51);
+  - **references not in the list** became 6 visible `\CITE{}` gaps (provenance source, SRM, CLIP/LoRA, EfficientNet, Qwen2.5/AWQ, Grommelt et al.);
+  - **CP8 paragraph:** now the recorded result (126 of 129 kept; 24 of 150 = 0.16 dropped).
+- **Checks:**
+  - every `\cite` key has a `\bibitem`, and every `\bibitem` is cited;
+  - 4 `\VC{}` tags remain (r17 BR-Gen twice, r61 Chameleon, and whether r48/r15/r54/r60 fine-tune). They need the papers, and arxiv.org is blocked in this session;
+  - 21 `\PENDING{}`; `repo_audit --history` 0 findings.
+- **Not checked here:** a LaTeX build. There is no TeX in the sandbox, and `sn-jnl.cls` is not in TeX distributions.
+
 ## PR-21: statistics (`reporting/stats.py`, `reporting/registry.py`, `reporting/phase_c_stats.py`, notebook 21) — 2026-12-02
 
 - **What:** the code for `docs/ANALYSIS_PLAN.md` (frozen 2 Dec 2026), sections 1–5.

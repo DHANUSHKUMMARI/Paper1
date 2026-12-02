@@ -31,7 +31,7 @@ def test_every_row_carries_split_version_hardware_and_its_source_hash(tmp_path):
 
 def test_a_missing_file_is_pending_with_its_name(tmp_path):
     srcs = _drive(tmp_path, skip=("cp6_analysis",))
-    rows = tables.explanations(srcs)
+    rows = [r for r in tables.explanations(srcs) if r["row"] != "P6 30 reports read"]
     assert all(registry.is_pending(r["value"]) for r in rows)
     assert rows[0]["value"]["PENDING"] == "cp6_analysis_seed42.json"
     assert rows[0]["sha256"] == ""
@@ -48,7 +48,7 @@ def test_a_missing_key_is_pending_and_names_the_path(tmp_path):
 def test_hardware_comes_from_the_record(tmp_path):
     srcs = _drive(tmp_path)
     assert {r["hardware"] for r in tables.cp4_dev(srcs)} == {"NVIDIA L4"}
-    assert {r["hardware"] for r in tables.explanations(srcs)} == {"cpu"}
+    assert {r["hardware"] for r in tables.explanations(srcs)} == {"cpu", "human read"}
     assert {r["hardware"] for r in tables.t4_gate_attempt(srcs)} == {"T4 fp16, parity failed"}
 
 
@@ -124,3 +124,24 @@ def test_status_reads_verdicts_and_booleans():
     assert results_md.status("FAIL") == "FAIL"
     assert results_md.status(registry.pending("x")) == "PENDING"
     assert results_md.status(0.5) == "REPORTED"
+
+
+def test_cp6_criterion_2_comes_from_the_exported_read(tmp_path):
+    built = _all(_drive(tmp_path))
+    rows = {
+        r["metric"]: r["value"] for r in built["explanations"] if r["row"] == "P6 30 reports read"
+    }
+    assert rows == {"criterion_2_passes": False, "unsupported_reports": 2, "reports_read": 30}
+    status = next(
+        m["status"]
+        for m in results_md.matrix(built)
+        if m["experiment"].startswith("CP6 criterion 2")
+    )
+    assert status == "FAIL"
+    missing = _all(_drive(tmp_path / "x", skip=("cp6_read30",)))
+    status = next(
+        m["status"]
+        for m in results_md.matrix(missing)
+        if m["experiment"].startswith("CP6 criterion 2")
+    )
+    assert status == "PENDING"

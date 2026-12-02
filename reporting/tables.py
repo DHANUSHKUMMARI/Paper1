@@ -233,6 +233,15 @@ def explanations(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
             split="test",
         )
     )
+    read = srcs["cp6_read30"]
+    out += [
+        row(t, "P6 30 reports read", m, read, k, split="test")
+        for m, k in (
+            ("criterion_2_passes", "passes"),
+            ("unsupported_reports", "unsupported"),
+            ("reports_read", "reports"),
+        )
+    ]
     return out
 
 

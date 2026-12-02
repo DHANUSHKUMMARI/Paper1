@@ -77,12 +77,19 @@ T4 = {
     "pass": False,
     "checks": {g: {"value": 0.7, "threshold": 0.75, "pass": g != "G3"} for g in ("G2", "G3", "G4")},
 }
+READ30 = {
+    "hardware_label": "human read",
+    "reports": 30,
+    "unsupported": 2,
+    "passes": False,
+}
 WORLD = {
     "cp4_dev": CP4,
     "cp4_dev_ctx": CP4,
     "cp5_faithfulness": CP5,
     "cp5_token_deletion": TOKEN,
     "cp6_analysis": CP6,
+    "cp6_read30": READ30,
     "cp8_generation": CP8,
     "t4_gate": T4,
 }

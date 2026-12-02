@@ -41,6 +41,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # the top-level reporting/ package (outside the Phase C code hash)
 addopts = "-q"
 
 [tool.ruff]

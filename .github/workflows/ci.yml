@@ -35,10 +35,11 @@ jobs:
           # torch and torchvision from the same CPU index (a PyPI torchvision is a CUDA build)
           pip install --only-binary :all: torch==2.14.1 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[dev]"
+          pip install -r reporting/requirements.txt  # reporting/ only (statsmodels, krippendorff)
           pip install --only-binary :all: timm==1.0.31 peft==0.21.3 transformers==5.20.2  # model tests (CPU, no weights)
 
       - name: Lint
-        run: ruff check src tests
+        run: ruff check src tests reporting
 
       - name: Tests
         run: pytest -q
@@ -132,6 +133,11 @@ jobs:
         env:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/17c_t4_fp32_check.ipynb
+
+      - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/21_statistics.ipynb
 
       - name: Notebook 13 dry run (unified seeds 123 and 2026)
         env:

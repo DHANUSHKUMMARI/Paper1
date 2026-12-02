@@ -5,6 +5,30 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR-21: statistics (`reporting/stats.py`, `reporting/registry.py`, `reporting/phase_c_stats.py`, notebook 21) — 2026-12-02
+
+- **What:** the code for `docs/ANALYSIS_PLAN.md` (frozen 2 Dec 2026), sections 1–5.
+  - `reporting/stats.py`:
+    - seed mean ± sample std;
+    - percentile bootstrap (10,000, seed 42): plain, stratified, or by cluster;
+    - mean over generators, and pooled IoU/F1 from summed counts;
+    - exact McNemar, paired bootstrap difference, Holm;
+    - ECE (15 bins) and threshold sensitivity, labelled as diagnostics.
+  - `reporting/registry.py`: named block files only; the 1 Dec T4 attempt is excluded; one code hash and one hardware label are required; missing inputs become `PENDING`.
+  - `reporting/phase_c_stats.py` and notebook 21 (CPU): P1 CIs, McNemar of each model against its own CLIP probe with Holm, P1 calibration diagnostics, and seed summaries.
+- **Outside the Phase C code hash:** the top-level `reporting/` package. Its dependencies are in `reporting/requirements.txt` (statsmodels 0.14.4, krippendorff 0.8.1, pinned), installed only by the reporting notebooks and CI.
+- **Imports:** `pythonpath = ["."]` for pytest. Notebook 21 inserts the repo root and asserts that `reporting` resolves there.
+- **Finding:** the P3 (and P3b/P4/P5) CSVs that notebook 17 writes keep per-image IoU/F1 ratios but not the TP/FP/FN counts (`phasec.strip_hist`), and P2 keeps none. Pooled pixel CIs need the counts, so they are `PENDING` here. The fix belongs in the batched notebook-17 PR (D1, extended to every pixel CSV).
+- **Tests:** `tests/test_reporting_stats.py` (16) and `tests/test_reporting_registry.py` (6):
+  - McNemar vs statsmodels exact, Holm vs `multipletests`, the binomial test vs scipy;
+  - bootstrap vs the analytic proportion interval, determinism, permutation invariance, a coverage simulation;
+  - stratum and cluster resampling, pooled counts, ECE, threshold sensitivity;
+  - importing `reporting` from another working directory;
+  - the registry's exclusion, mix refusal and SHA-256.
+- **Notebook 21 dry run:** a fake `runs/phase_c` with L4 blocks, plus a T4 file that is never read.
+- **CI:** ruff now covers `reporting`, the reporting requirements are installed, and a notebook 21 dry-run step is added.
+- **Checks:** ruff clean; pytest 671 passed; `repo_audit --history` 0 findings; dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19 and 21 pass.
+
 ## Statistical analysis plan frozen (`docs/ANALYSIS_PLAN.md`) — 2026-12-02
 
 - **What:** the analysis plan, frozen and dated before the code that implements it (`reporting/`) exists: seeds versus bootstrap CIs, resampling units, McNemar, paired bootstrap, Holm, diagnostics, and the input registry rules.

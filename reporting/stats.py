@@ -1,0 +1,223 @@
+"""Statistics of docs/ANALYSIS_PLAN.md (frozen 2 Dec 2026), sections 1-4.
+
+Every resampling function takes a statistic of an index array, so one bootstrap serves every
+metric: ``stat(idx) -> float`` where ``idx`` selects rows (images) of the caller's data.
+
+- seeds: mean and sample std (n - 1); training variance, never merged with a CI.
+- bootstrap: 10,000 resamples, seed 42, percentile 95% intervals; plain (image), stratified
+  (P1: generator x label) or clustered (P3: BR-Gen source id).
+- McNemar exact two-sided on discordant pairs; paired bootstrap of a difference; Holm.
+- diagnostics: expected calibration error with reliability bins, threshold sensitivity.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Hashable, Sequence
+from typing import Any
+
+import numpy as np
+from scipy import stats as sps
+
+N_BOOT = 10_000
+SEED = 42
+ALPHA = 0.05
+ECE_BINS = 15
+THRESHOLD = 0.5
+
+Stat = Callable[[np.ndarray], float]
+
+
+# ---- section 1: seeds ----------------------------------------------------------------------
+
+
+def seed_summary(values: Sequence[float]) -> dict[str, Any]:
+    """Mean and sample standard deviation (n - 1) over seeds."""
+    v = np.asarray(values, dtype=float)
+    return {
+        "n_seeds": int(v.size),
+        "mean": float(v.mean()) if v.size else None,
+        "std": float(v.std(ddof=1)) if v.size > 1 else None,
+        "values": [float(x) for x in v],
+    }
+
+
+# ---- section 2: bootstrap ------------------------------------------------------------------
+
+
+def _groups(keys: Sequence[Hashable]) -> list[np.ndarray]:
+    order: dict[Hashable, list[int]] = {}
+    for i, k in enumerate(keys):
+        order.setdefault(k, []).append(i)
+    return [np.asarray(ix, dtype=int) for ix in order.values()]
+
+
+def resample_indices(
+    n: int,
+    rng: np.random.Generator,
+    strata: Sequence[Hashable] | None = None,
+    clusters: Sequence[Hashable] | None = None,
+) -> np.ndarray:
+    """One bootstrap resample of row indices: plain, within strata, or of whole clusters."""
+    if strata is not None and clusters is not None:
+        raise ValueError("give strata or clusters, not both")
+    if clusters is not None:
+        groups = _groups(clusters)
+        pick = rng.integers(0, len(groups), size=len(groups))
+        return np.concatenate([groups[g] for g in pick])
+    if strata is not None:
+        return np.concatenate([g[rng.integers(0, g.size, size=g.size)] for g in _groups(strata)])
+    return rng.integers(0, n, size=n)
+
+
+def bootstrap_ci(
+    stat: Stat,
+    n: int,
+    *,
+    strata: Sequence[Hashable] | None = None,
+    clusters: Sequence[Hashable] | None = None,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+    alpha: float = ALPHA,
+) -> dict[str, Any]:
+    """Percentile bootstrap interval of ``stat`` over ``n`` rows. Resamples where the statistic
+    is undefined (None / NaN) are dropped and counted."""
+    rng = np.random.default_rng(seed)
+    point = stat(np.arange(n))
+    draws, undefined = [], 0
+    for _ in range(n_boot):
+        v = stat(resample_indices(n, rng, strata, clusters))
+        if v is None or not np.isfinite(v):
+            undefined += 1
+        else:
+            draws.append(v)
+    lo, hi = (np.quantile(draws, [alpha / 2, 1 - alpha / 2]) if draws else (np.nan, np.nan))
+    return {
+        "estimate": None if point is None else float(point),
+        "lo": float(lo), "hi": float(hi), "level": 1 - alpha,
+        "n": n, "n_boot": n_boot, "seed": seed, "undefined_resamples": undefined,
+        "method": "percentile",
+        "unit": _unit(strata, clusters),
+    }  # fmt: skip
+
+
+def _unit(strata: Sequence[Hashable] | None, clusters: Sequence[Hashable] | None) -> str:
+    if clusters is not None:
+        return "cluster"
+    return "stratified" if strata is not None else "row"
+
+
+def paired_bootstrap_diff(
+    stat_a: Stat,
+    stat_b: Stat,
+    n: int,
+    **kw: Any,
+) -> dict[str, Any]:
+    """Bootstrap of ``stat_a - stat_b`` on the same resampled rows (ablations: control minus
+    variant)."""
+    out = bootstrap_ci(lambda idx: _diff(stat_a(idx), stat_b(idx)), n, **kw)
+    out["excludes_zero"] = bool(out["lo"] > 0 or out["hi"] < 0)
+    return out
+
+
+def _diff(a: float | None, b: float | None) -> float | None:
+    return None if a is None or b is None else a - b
+
+
+# ---- metrics as statistics of an index -----------------------------------------------------
+
+
+def mean_over_groups(correct: Sequence[bool], groups: Sequence[Hashable]) -> Stat:
+    """Accuracy per group, then their mean (P1: the mean over generators, the CP4 definition)."""
+    c = np.asarray(correct, dtype=float)
+    g = np.asarray(groups, dtype=object)
+
+    def stat(idx: np.ndarray) -> float | None:
+        gi = g[idx]
+        accs = [c[idx][gi == k].mean() for k in dict.fromkeys(gi)]
+        return float(np.mean(accs)) if accs else None
+
+    return stat
+
+
+def pooled_pixel(
+    tp: Sequence[int], fp: Sequence[int], fn: Sequence[int], metric: str = "iou"
+) -> Stat:
+    """Pooled edited-class IoU or F1 from the summed counts of the selected images; pixels are
+    never resampled (section 2)."""
+    tp_, fp_, fn_ = (np.asarray(x, dtype=float) for x in (tp, fp, fn))
+    if metric not in ("iou", "f1"):
+        raise ValueError(metric)
+
+    def stat(idx: np.ndarray) -> float | None:
+        t, f, n = tp_[idx].sum(), fp_[idx].sum(), fn_[idx].sum()
+        den = (t + f + n) if metric == "iou" else (2 * t + f + n)
+        return None if den == 0 else float((t if metric == "iou" else 2 * t) / den)
+
+    return stat
+
+
+# ---- section 3: tests ----------------------------------------------------------------------
+
+
+def mcnemar_exact(correct_a: Sequence[bool], correct_b: Sequence[bool]) -> dict[str, Any]:
+    """Exact two-sided McNemar test on the same images: a binomial test of the discordant pairs."""
+    a, b = np.asarray(correct_a, dtype=bool), np.asarray(correct_b, dtype=bool)
+    if a.shape != b.shape:
+        raise ValueError("the two systems must be scored on the same images")
+    only_a, only_b = int(np.sum(a & ~b)), int(np.sum(~a & b))
+    n = only_a + only_b
+    p = 1.0 if n == 0 else float(sps.binomtest(only_a, n, 0.5, alternative="two-sided").pvalue)
+    return {"n": int(a.size), "a_only_correct": only_a, "b_only_correct": only_b,
+            "discordant": n, "p": p, "test": "McNemar exact, two-sided"}  # fmt: skip
+
+
+def holm(pvalues: Sequence[float]) -> list[float]:
+    """Holm step-down adjusted p-values, in the input order (one family per table)."""
+    p = np.asarray(pvalues, dtype=float)
+    m = p.size
+    order = np.argsort(p, kind="stable")
+    adj = np.empty(m)
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (m - rank) * p[i]))
+        adj[i] = running
+    return [float(x) for x in adj]
+
+
+# ---- section 4: diagnostics ----------------------------------------------------------------
+
+
+def ece(
+    p_positive: Sequence[float], label: Sequence[bool], n_bins: int = ECE_BINS
+) -> dict[str, Any]:
+    """Expected calibration error of a binary score (diagnostic): confidence = max(p, 1 - p),
+    correct = (p >= 0.5) == label, equal-width confidence bins over [0.5, 1]."""
+    p = np.asarray(p_positive, dtype=float)
+    y = np.asarray(label, dtype=bool)
+    conf = np.maximum(p, 1 - p)
+    correct = (p >= THRESHOLD) == y
+    edges = np.linspace(0.5, 1.0, n_bins + 1)
+    bins, total = [], 0.0
+    for k in range(n_bins):
+        last = k == n_bins - 1
+        m = (conf >= edges[k]) & ((conf <= edges[k + 1]) if last else (conf < edges[k + 1]))
+        if m.any():
+            gap = abs(correct[m].mean() - conf[m].mean())
+            total += gap * m.sum() / p.size
+            bins.append({
+                "lo": float(edges[k]), "hi": float(edges[k + 1]), "n": int(m.sum()),
+                "confidence": float(conf[m].mean()), "accuracy": float(correct[m].mean()),
+            })  # fmt: skip
+    return {"ece": float(total), "n_bins": n_bins, "bins": bins, "diagnostic": True}
+
+
+def threshold_sensitivity(
+    p_positive: Sequence[float],
+    label: Sequence[bool],
+    thresholds: Sequence[float] = tuple(np.round(np.arange(0.1, 0.91, 0.05), 2)),
+) -> dict[str, Any]:
+    """Accuracy at other thresholds (diagnostic); 0.5 stays the reported operating point."""
+    p = np.asarray(p_positive, dtype=float)
+    y = np.asarray(label, dtype=bool)
+    rows = [{"threshold": float(t), "accuracy": float(((p >= t) == y).mean())} for t in thresholds]
+    return {"rows": rows, "reported_threshold": THRESHOLD, "diagnostic": True}

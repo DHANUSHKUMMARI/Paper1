@@ -31,7 +31,7 @@ def test_every_row_carries_split_version_hardware_and_its_source_hash(tmp_path):
 
 def test_a_missing_file_is_pending_with_its_name(tmp_path):
     srcs = _drive(tmp_path, skip=("cp6_analysis",))
-    rows = [r for r in tables.explanations(srcs) if r["row"] != "P6 30 reports read"]
+    rows = [r for r in tables.explanations(srcs) if r["key"].startswith(("hr_gt.", "criterion_1"))]
     assert all(registry.is_pending(r["value"]) for r in rows)
     assert rows[0]["value"]["PENDING"] == "cp6_analysis_seed42.json"
     assert rows[0]["sha256"] == ""
@@ -48,7 +48,8 @@ def test_a_missing_key_is_pending_and_names_the_path(tmp_path):
 def test_hardware_comes_from_the_record(tmp_path):
     srcs = _drive(tmp_path)
     assert {r["hardware"] for r in tables.cp4_dev(srcs)} == {"NVIDIA L4"}
-    assert {r["hardware"] for r in tables.explanations(srcs)} == {"cpu", "human read"}
+    assert {r["hardware"] for r in tables.explanations(srcs)} == {"cpu", "human read", "Tesla T4"}
+    assert {r["hardware"] for r in tables.data_integrity(srcs)} == {"cpu"}
     assert {r["hardware"] for r in tables.t4_gate_attempt(srcs)} == {"T4 fp16, parity failed"}
 
 
@@ -145,3 +146,20 @@ def test_cp6_criterion_2_comes_from_the_exported_read(tmp_path):
         if m["experiment"].startswith("CP6 criterion 2")
     )
     assert status == "PENDING"
+
+
+def test_list_indexes_and_the_added_rows(tmp_path):
+    srcs = _drive(tmp_path)
+    assert inputs.get(srcs["cp5_token_deletion"], "randomization.validation.decoder.-1.step") == (
+        "semantic_lora"
+    )
+    assert inputs.get(srcs["cp5_token_deletion"], "randomization.validation.decoder.9.step")[
+        "why"
+    ] == "missing key randomization.validation.decoder.9.step"
+    built = _all(srcs)
+    keys = {r["key"] for rows in built.values() for r in rows}
+    assert "p1.detection.raw.per_generator.adm.acc_generated" in keys
+    assert "edited.model.by_base_type.ai.fp_share_of_pixels" in keys
+    assert "first_pass_p6.gr" in keys
+    assert "result.metadata_classifier.criterion_score" in keys
+    assert not any(registry.is_pending(r["value"]) for rows in built.values() for r in rows)

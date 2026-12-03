@@ -17,11 +17,18 @@ from reporting import registry
 
 # name -> path relative to the Drive root ("Paper 1/")
 FILES: dict[str, str] = {
+    # CP1: the metadata-shortcut classifier on harmonized training crops
+    "cp1_integrity": "runs/checkpoints/cp1_data_integrity.json",
     "cp4_dev": "runs/checkpoints/cp4_generalization_gate_seed42.json",
     "cp4_dev_ctx": "runs/checkpoints/cp4_generalization_gate_seed42_ctx.json",
+    # notebook 08 on validation images (CP3 model, then the context-crop model)
+    "cp4_locdiag": "runs/checkpoints/localization_diagnosis_seed42.json",
+    "cp4_locdiag_ctx": "runs/checkpoints/localization_diagnosis_seed42_ctx.json",
     "cp5_faithfulness": "runs/cp5/cp5_evidence_faithfulness_seed42.json",
     "cp5_token_deletion": "runs/cp5/cp5_token_deletion_seed42.json",
     "cp6_analysis": "runs/cp6/cp6_analysis_seed42.json",
+    # notebook 18 (Phase D): first-pass GR / HR-E
+    "cp6_reports": "runs/cp6/cp6_reports_seed42.json",
     # CP6 criterion 2: the 30 marks of Dhanush's read (27 Nov), exported from the reading page
     "cp6_read30": "runs/cp6/cp6_read30_marks_seed42.json",
     "cp8_generation": "runs/cp8/cp8_generation_seed42.json",
@@ -66,12 +73,27 @@ def hardware_of(data: Mapping[str, Any]) -> str:
 
 
 def get(src: Mapping[str, Any], key: str) -> Any:
-    """The value at a dotted key path, or PENDING naming the file and the missing path."""
+    """The value at a dotted key path, or PENDING naming the file and the missing path. A part
+    that is an integer (``-1`` included) indexes a list."""
     if registry.is_pending(src):
         return src
     node: Any = src["data"]
     for part in key.split("."):
-        if not isinstance(node, Mapping) or part not in node:
+        node = _step(node, part)
+        if node is _MISSING:
             return registry.pending(Path(src["file"]).name, f"missing key {key}")
-        node = node[part]
     return node
+
+
+_MISSING = object()
+
+
+def _step(node: Any, part: str) -> Any:
+    if isinstance(node, Mapping):
+        return node.get(part, _MISSING)
+    if isinstance(node, list):
+        try:
+            return node[int(part)]
+        except (ValueError, IndexError):
+            return _MISSING
+    return _MISSING

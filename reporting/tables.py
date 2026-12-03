@@ -92,6 +92,15 @@ def cp4_dev(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
                         version=version,
                     )
                 )
+    out += _per_generator_rows(t, srcs["cp4_dev"])
+    for label, key in (
+        ("P2 unified model (final), real bases", "p2.model.real_base.iou_edited"),
+        ("P2 unified model (final), held-out pixels", "p2.model.all.heldout_pixels.iou_edited"),
+        ("P2 unified model (final), over-marking", "p2.model.all.fp_share_of_pixels"),
+        ("P2 unified model (final), misses", "p2.model.all.fn_share_of_edited"),
+    ):
+        out.append(row(t, label, key.rsplit(".", 1)[1], srcs["cp4_dev_ctx"], key, split="dev"))
+    out += _locdiag_rows(t, srcs)
     for head, label in (("model", "unified model (final)"), ("probe", "unified patch probe")):
         for metric in ("iou_edited", "f1_pooled", "mean_boundary_f1", "image_acc_edited"):
             if head == "probe" and metric == "image_acc_edited":
@@ -108,6 +117,61 @@ def cp4_dev(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
                 )
             )
     return out
+
+
+GENERATORS = ("adm", "biggan", "glide", "midjourney", "sd14", "sd15", "vqdm", "wukong")
+
+
+def _per_generator_rows(t: str, src: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The detection model per generator on the P1 dev split (raw and harmonized files)."""
+    return [
+        row(
+            t,
+            f"P1 detection model, {g}",
+            metric,
+            src,
+            f"p1.detection.{version}.per_generator.{g}.{metric}",
+            split="dev",
+            version=version,
+        )
+        for version in ("raw", "harmonized")
+        for g in GENERATORS
+        for metric in ("acc", "acc_real", "acc_generated", "ap")
+    ]
+
+
+def _locdiag_rows(t: str, srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 08 on validation images: over-marking and misses on AI-generated and real bases,
+    for the CP3 unified model and the context-crop model."""
+    out = []
+    for name, model in (("cp4_locdiag", "CP3 unified model"), ("cp4_locdiag_ctx", "fixed model")):
+        for base in ("ai", "real"):
+            for metric in ("fp_share_of_pixels", "fn_share_of_edited", "iou_edited"):
+                out.append(
+                    row(
+                        t,
+                        f"validation diagnosis, {model}, {base} bases",
+                        metric,
+                        srcs[name],
+                        f"edited.model.by_base_type.{base}.{metric}",
+                        split="val",
+                    )
+                )
+    return out
+
+
+# ---------------------------------------------------------------------------- CP1 (training)
+def data_integrity(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """CP1: the metadata-only classifier (format, JPEG quality, crop size) on the harmonized
+    training crops; chance is 0.5."""
+    t, src = "data_integrity", srcs["cp1_integrity"]
+    return [
+        row(t, "CP1 metadata classifier", m, src, f"result.metadata_classifier.{k}", split="dev")
+        for m, k in (
+            ("real_vs_not_real_balanced_accuracy", "criterion_score"),
+            ("criterion_pass", "criterion_pass"),
+        )
+    ]
 
 
 # ------------------------------------------------------------------------------- CP5 (P6)
@@ -184,6 +248,20 @@ def faithfulness(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
                 split="test",
             )
         )
+    for m in MAPS:
+        # notebook 15 reran randomization on the same tiles, with Spearman beside SSIM;
+        # the last cumulative step (all layers randomized)
+        for metric in ("ssim_mean", "spearman_mean"):
+            out.append(
+                row(
+                    t,
+                    f"validation {m} (randomization rerun)",
+                    f"randomization_{metric}_last",
+                    td,
+                    f"randomization.validation.{m}.-1.{metric}",
+                    split="val",
+                )
+            )
     out.append(row(t, "P6", "primary_map", td, "primary_map", split="test"))
     return out
 
@@ -233,6 +311,11 @@ def explanations(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
             split="test",
         )
     )
+    for s_name, key in (("P6", "first_pass_p6"), ("P6_mllm", "first_pass_p6_mllm")):
+        out += [
+            row(t, f"{s_name} first pass", m, srcs["cp6_reports"], f"{key}.{m}", split="test")
+            for m in ("gr", "hr_e")
+        ]
     read = srcs["cp6_read30"]
     out += [
         row(t, "P6 30 reports read", m, read, k, split="test")
@@ -417,6 +500,7 @@ def write_tex(rows: Sequence[Mapping[str, Any]], path: Path, caption: str) -> Pa
 
 
 BUILDERS = {
+    "data_integrity": data_integrity,
     "cp4_dev": cp4_dev,
     "faithfulness": faithfulness,
     "explanations": explanations,

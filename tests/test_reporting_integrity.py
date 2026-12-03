@@ -78,3 +78,16 @@ def test_the_committed_manuscript_is_scanned_without_error():
     rep = integrity.check(tex, RESULTS, [])
     assert rep["tags"]["VC"]["count"] == 0
     assert rep["numbers"]["found"] > 0
+
+
+def test_a_bracketed_source_mark_declares_only_the_numbers_it_names():
+    tex = "Edited share 1\\% to 90\\%, and IoU 0.510. % source[1\\%, 90\\%]: crop rule, spec M1\n"
+    nums = integrity.numbers(tex)
+    assert [n["declared"] for n in nums] == ["crop rule, spec M1", "crop rule, spec M1", None]
+    assert [n["text"] for n in integrity.untraced(nums, [])] == ["0.510"]
+
+
+def test_half_a_unit_of_the_last_digit_traces_a_number():
+    nums = integrity.numbers("Recall 0.473 and 0.423, accuracy 0.475.\n")
+    left = [n["text"] for n in integrity.untraced(nums, [0.4725, 0.4225, 0.4762])]
+    assert left == ["0.475"]

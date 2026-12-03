@@ -5,6 +5,20 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 25 run; PR-25b: trace the manuscript's numbers to named files — 2026-12-03
+
+- **Notebook 25 run** (CPU, main `f7a86fd`, 0.0029 h, 0.0 CU by rate; `Paper 1/runs/report/integrity.json`): FAIL. 21 `\PENDING`, 7 `\CITE`, 0 `\VC`; claim words 0; secrets 0; RESULTS.md found; 104 numbers found, 143 table values read, 0 declared, **41 untraced**. Same counts as the local check in the PR-25 entry.
+- **Why the 41:** (a) thresholds and design rules (crop share, region size, verifier tolerance, HR-GT box rule, CP8 plan and drop limit) and the published SegFormer 0.951 had no `% source:` mark; (b) values the tables did not export: detection-model per-generator rows, P2 real-base / held-out-pixel IoU and over-marking / misses, the validation diagnosis by base type, the notebook 15 randomization rerun (SSIM 0.546 / 0.376), first-pass GR / HR-E, and the CP1 metadata classifier (0.507); (c) a checker bug: `round()` on the stored value (0.4725 → 0.472) while the manuscript printed 0.473.
+- **Changes:**
+  - `reporting/inputs.py`: four named inputs (`cp1_data_integrity.json`, `localization_diagnosis_seed42.json` and `_ctx.json`, `cp6_reports_seed42.json`); `get` takes integer parts as list indexes (`-1` = last randomization step).
+  - `reporting/tables.py`: new `data_integrity` table (CP1); `cp4_dev` gains 64 per-generator rows (raw and harmonized), 4 P2 rows and 12 validation-diagnosis rows (`split = val`); `faithfulness` gains the randomization-rerun SSIM and Spearman; `explanations` gains first-pass GR and HR-E for P6 and P6_mllm.
+  - `reporting/integrity.py`: a number is traced when a table value lies within half a unit of its last printed digit (inclusive); `% source[a, b]: <where>` declares only the listed numbers, so the rest of the line is still traced; **bug fixed:** a number followed by a full stop (sentence end) was never matched (the pattern refused any following `.`), so 6 numbers were not checked at all (104 → 110 found).
+  - `paper/eviground_manuscript.tex`: comments only (`% source[...]` on lines 97, 114, 117, 131, 153, 156, 218, 224); no text changed.
+  - Notebook 20 (generator): captions for the new and extended tables.
+- **Local check on the Drive records copied earlier** (the four new files not copied; their five values read from Drive in this session): 110 numbers, 12 declared, 2 untraced: 0.507 (CP1) and 36\% (CP3 diagnosis), both in the newly registered files, so they trace once notebook 20 runs on Drive.
+- **Flag (text not changed):** line 153 "Raw and harmonized accuracy differ by less than 0.01" holds for the mean (0.7846 vs 0.7771) but not per generator (BigGAN 0.0262, VQDM 0.0237, GLIDE −0.0217, Wukong 0.0187); marked as a bound on the mean.
+- **Checks:** `ruff check src tests reporting` clean; `pytest` 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed. Nothing touches `src/`, `configs/` or notebook 17.
+
 ## Notebook 20 run recorded; `docs/RESULTS.md` added (docs only) — 2026-12-02
 
 - **Run:** notebook 20 on a CPU runtime, commit `e7b74e5`, 0.0051 h (0.0004 CU by rate). Its `Paper 1/runs/report/RESULTS.md` is copied unchanged to `docs/RESULTS.md` (SHA-256 `8d3bc1f363f5c0bc8de95770bf7ce3720a8c055f23eba614bb81bc72523de415`); it is generated, not edited by hand.

@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Docs: RESULTS.md from the notebook 20 run on `8e3bf9e`; notebook 20/25 runs and the Overleaf build recorded — 2026-12-03
+
+- **`docs/RESULTS.md`:** replaced by Drive `Paper 1/runs/report/RESULTS.md` from the notebook 20 run on main `8e3bf9e` (2026-12-03T16:50:38Z), copied unchanged (SHA-256 `b27c3b755dd64e94999d3cd60cb185e3bb8d288de71eac9f90856a4666e1d42c`; previous `e5ce83e70725…` from `2c5d8b0`). The C1–C4 matrix is unchanged. Differences: the generated time and commit; a new `data_integrity` output (`cp1_data_integrity.json`, 2 values); `cp4_dev` now also reads both localization diagnoses (6 values each) and more key paths of the two CP4 gate files (15 and 80 values, was 11 and 16); token deletion 29 values (was 25); `explanations` adds `cp6_reports_seed42.json` (4 values). Phase C: 24 of 24 values PENDING, as before.
+- **Ledger (`EXPERIMENT_LOG.md`):** rows for the four notebook 25 runs (`f7a86fd`, `8e3bf9e`, `338a707`, `36fb19e`) and the notebook 20 rerun on `8e3bf9e`; all CPU, about 0 CU.
+- **Overleaf build of main `c273030`** (Dhanush, pdfLaTeX, sn-jnl v3.1): the PR-25e fixes hold. Fig. 1 fits the text width with the head outputs entering M5 from above; Table 3 fits with its wrapped headings; Table 5's Status column wraps inside the margin. Only the expected `[PENDING]` and `[CITE]` markers remain.
+- **Checks:** `ruff check src tests reporting` clean; full pytest 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21 and 25: 12 passed.
+
 ## Notebook 25 rerun; PR-25e: Overleaf build fixes (Fig. 1, Tables 3 and 5) — 2026-12-03
 
 - **Notebook 25 rerun** (CPU, main `36fb19e`; 0.0027 h, 0.0 CU by rate): 132 numbers found, 232 table values, 14 declared, **0 untraced**; claim words 0; secrets 0; RESULTS.md found. 29 `\PENDING`, 7 `\CITE`, 0 `\VC`, so `pass` is false only because of those tags.

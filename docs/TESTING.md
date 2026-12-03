@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 run recorded; `docs/RESULTS.md` added (docs only) — 2026-12-02
+
+- **Run:** notebook 20 on a CPU runtime, commit `e7b74e5`, 0.0051 h (0.0004 CU by rate). Its `Paper 1/runs/report/RESULTS.md` is copied unchanged to `docs/RESULTS.md` (SHA-256 `8d3bc1f363f5c0bc8de95770bf7ce3720a8c055f23eba614bb81bc72523de415`); it is generated, not edited by hand.
+- **Inputs and hashes** equal the local check on the same Drive records (PR-20 entry): cp4 `d920ecab…` and `50c4e0c7…`, cp5 `6699cd41…` and `1b470606…`, cp6 `39a0c76f…`, cp8 `c0741bc5…`, T4 gate `c7804556…`.
+- **Matrix:** C1 Phase C PENDING (only the excluded T4 blocks exist), CP4 dev FAIL; C2 CP6 criterion 1 PASS, criterion 2 and ablation 5 PENDING; C3 CP5 validation FAIL, token deletion PASS for both maps; C4 CP8 drop rule FAIL, P7 metrics PENDING. Phase C table: 24 of 24 values PENDING (model and probe CIs, McNemar, seeds, P2/P3 CIs).
+- **Codex P2 on #82 (on Dhanush's word, hold #82 and fix):** CP6 criterion 2 showed PENDING although it is recorded as FAIL (27 Nov read). The 30 marks were exported from the reading page's database (artifact `B5ZDqiwxnoK1BFPHcDqqDR`, collection `marks`) into `cp6_read30_marks_seed42.json` (23 supported, 7 unsupported: reports 4, 17, 18, 21, 26, 27, 29; equal to `docs/CHECKPOINTS.md`). It is a new registry input (`runs/cp6/`), with three rows in `explanations` (`criterion_2_passes`, `unsupported_reports`, `reports_read`), and the C2 matrix row reads it (FAIL; PENDING while the file is missing). Test added. The file was uploaded to Drive `runs/cp6/` by Claude on Dhanush's word (read back, same SHA-256 `c581eac6…`). Notebook 20 was rerun on the #82 branch (`2c5d8b0`); the new `docs/RESULTS.md` (SHA-256 `e5ce83e70725…`) differs from the first only in the generated time, the C2 criterion-2 row (now **FAIL**, from the file) and its source line. A rerun on main (`e7b74e5`) before that used the old code and still showed PENDING; it is not used.
+- **Checks:** ruff clean; pytest 693 passed; repo audit ok; 12 notebook dry runs passed.
+
 ## PR-25: manuscript integrity, text only (`reporting/integrity.py`, notebook 25) — 2026-12-02
 
 - **What (CP10; the lead: text only, no build):** on `paper/eviground_manuscript.tex` and notebook 20's outputs (`runs/report/RESULTS.md`, the six table CSVs by name):

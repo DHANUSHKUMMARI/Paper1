@@ -58,10 +58,10 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
         "C2",
         "CP6 criterion 2: 30 reports read beside the image",
-        "",
-        "",
-        "",
-        "0 unsupported claims (Dhanush's read; no result file yet)",
+        "explanations",
+        "P6 30 reports read",
+        "criterion_2_passes",
+        "0 unsupported reports among the 30 read (Dhanush's read)",
     ),
     ("C2", "Ablation 5 (CP9)", "", "", "", "paired bootstrap, Holm within the ablation table"),
     (

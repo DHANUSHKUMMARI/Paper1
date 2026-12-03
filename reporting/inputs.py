@@ -22,6 +22,8 @@ FILES: dict[str, str] = {
     "cp5_faithfulness": "runs/cp5/cp5_evidence_faithfulness_seed42.json",
     "cp5_token_deletion": "runs/cp5/cp5_token_deletion_seed42.json",
     "cp6_analysis": "runs/cp6/cp6_analysis_seed42.json",
+    # CP6 criterion 2: the 30 marks of Dhanush's read (27 Nov), exported from the reading page
+    "cp6_read30": "runs/cp6/cp6_read30_marks_seed42.json",
     "cp8_generation": "runs/cp8/cp8_generation_seed42.json",
     # the failed T4 attempt of 1 Dec: only ever in its own labelled table
     "t4_gate": "runs/phase_c/phase_c_gate_seed42.json",

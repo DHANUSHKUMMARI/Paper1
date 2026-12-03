@@ -13,6 +13,7 @@ are read from the result files the notebooks write to Drive.
 - **Local integrity check** (`reporting.integrity.check`, older local copies of the tables): old and new file give the same 132 numbers and the same untraced set (9 values whose rows are only in the newer Drive tables; Drive's run above gives 0). `\PENDING` 21 → 29 (+8: Supplementary information, Acknowledgements, and 5 declaration items with no text yet (Funding, Competing interests, Consent for publication, Materials availability, Author contribution) = 7 new; the old data/code text now appears twice, under Data and Code availability = +1); `\CITE` 7; `\VC` 0.
 - **Checks:** `ruff check src tests reporting` clean; `python -m pytest -p no:warnings -o addopts="" -q` 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed.
 - **Not run here:** a LaTeX build (no TeX in the sandbox, by the lead's rule). Dhanush builds on Overleaf with the template's `sn-jnl.cls`.
+- **Codex P2 (reference order), pushed on Dhanush's word:** with numbered references, `thebibliography` numbers by list order, so the 42 `\bibitem`s are reordered by first `\cite` in the text (first key `r48`). Keys and entry text unchanged (same 42 lines as a set). The checks above were rerun on that commit: ruff clean, 696 passed, audit ok, 12 dry runs passed.
 
 ## Notebooks 20 + 25 rerun; PR-25c: manuscript fixes from the lead's sheet — 2026-12-03
 

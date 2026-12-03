@@ -707,3 +707,12 @@ The reference check passed: `cp4_generalization_gate_seed42.json` SHA-256 `d920e
 - **Outcome, as pre-registered:** the run stopped after the gate (record saved, runtime released). No block is retried or tuned. **All T4 blocks are excluded from results** (`reporting.registry.EXCLUDED_LABELS`). Phase C waits for an L4 (or a hardware route the lead approves, with its own parity step), where seed 42 runs again.
 - **Compute:** 2.3254 h wall, 2.976 CU by rate; **3.01 CU by balance** (17.51 → 14.5).
 
+### Phase C on the L4, session 1 — 2026-12-03 — gate PASS; stage B done except P3b; stage C pending
+
+- **Hardware:** L4 bf16 (commit `c273030`); the T4 blocks of 1 Dec were rerun, none reused.
+- **Gate (seed 42): PASS** — G1 4/4, 0 non-finite; G2 0.5101339042612494 (= the CP4 L4 reference); G3 0.7825 (≥ 0.7546); G4 0.9971 (≥ 0.9661).
+- **Stage B:** cc, p4, p5_det, p5_uni, timings, cp8 done. **P3b failed**: a SID-Set mask (1024×1018) does not match its image (1024×1024), and the P3b path does not apply the pre-registered SID-Set mask rule. It is a code defect; P3b is **not scored in the main run**. The fix (the pre-registered rule, no new rule; a 1024×1018 regression test; every SID-Set mask path checked) merges after Phase C ends, and P3b then runs as a labelled post-freeze rerun with its own code hash. This failed attempt stays in the log.
+- **Stage C** (unified seeds 123 and 2026 on P1, P2, P3): pending, for a resume session; P3b is not rerun there.
+- **Compute:** 3.1971 h wall; **8.76 CU by balance** (14.5 → 5.74); the record's 7.034 is at 2.2 CU/h.
+- All numbers: `docs/TESTING.md`, "Phase C session 1 run".
+

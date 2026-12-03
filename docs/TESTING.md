@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 25 rerun; PR-25e: Overleaf build fixes (Fig. 1, Tables 3 and 5) — 2026-12-03
+
+- **Notebook 25 rerun** (CPU, main `36fb19e`; 0.0027 h, 0.0 CU by rate): 132 numbers found, 232 table values, 14 declared, **0 untraced**; claim words 0; secrets 0; RESULTS.md found. 29 `\PENDING`, 7 `\CITE`, 0 `\VC`, so `pass` is false only because of those tags.
+- **Overleaf build** (Dhanush, pdfLaTeX, sn-jnl v3.1, main `36fb19e`): compiles, 16 pages, references [1]–[42] in citation order. Three layout faults: Fig. 1 ran past the right margin (verifier box cut off; M5 box under the mask decoder, crossed by an arrow); Table 3 wider than the text; Table 5's Status column past the right margin.
+- **PR-25e (layout only, no wording or number changed):** Fig. 1's bottom row (M5 → M6 → verifier) now starts under the image box; the head outputs join below the mask decoder and enter M5 from above; the figure sits in `adjustbox{max width=\linewidth}`. Table 3's two long headings wrap onto two lines. Table 5 uses wrapping `p` columns. Added packages `array` and `adjustbox`.
+- **Checks:** integrity on the new file, the same 132 numbers as before (identical list), PENDING 29, CITE 7, VC 0. `ruff check src tests reporting` clean; full pytest 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21 and 25: 12 passed. No TeX installed here (lead's rule); the build is checked on Overleaf.
+
 ## Notebook 25 rerun; PR-25d: manuscript moved into the Springer Nature template v3.1 — 2026-12-03
 
 - **Notebook 25 rerun** (CPU, main `338a707`; 0.0025 h, 0.0 CU by rate; `Paper 1/runs/report/integrity.json`): 132 numbers found, 232 table values, 14 declared, **0 untraced**; claim words 0; secrets 0. 21 `\PENDING`, 7 `\CITE`, 0 `\VC`, so `pass` is false only because of those tags.

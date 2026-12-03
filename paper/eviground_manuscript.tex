@@ -40,6 +40,8 @@
 %%%%
 
 %%%% Added for this manuscript: Fig. 1 (framework diagram)
+\usepackage{array}% p-columns that wrap (Table 5)
+\usepackage{adjustbox}% keeps Fig. 1 inside the text width
 \usepackage{tikz}%
 \usetikzlibrary{positioning,arrows.meta}%
 
@@ -119,6 +121,7 @@ Figure~\ref{fig:arch} shows the pipeline. Only the LoRA adapters of the semantic
 
 \begin{figure}[t]
 \centering
+\begin{adjustbox}{max width=\linewidth}
 \begin{tikzpicture}[node distance=5mm, box/.style={draw, rounded corners, align=center, minimum height=8mm, font=\small}, >=Stealth]
 \node[box] (img) {Image\\(256$\times$256 tiles)};
 \node[box, right=of img, yshift=9mm] (m2) {M2 CLIP ViT-L/14\\frozen + LoRA};
@@ -126,15 +129,18 @@ Figure~\ref{fig:arch} shows the pipeline. Only the LoRA adapters of the semantic
 \node[box, right=14mm of m2, yshift=-9mm] (m4) {M4 cross-attention\\fusion + gate};
 \node[box, right=of m4, yshift=9mm] (cls) {3-class head};
 \node[box, right=of m4, yshift=-9mm] (seg) {mask decoder};
-\node[box, below=10mm of m4] (m5) {M5 evidence record (JSON, IDs E/G/A)};
+\node[box, anchor=north west] (m5) at ([yshift=-24mm]img.west) {M5 evidence record (JSON, IDs E/G/A)};
 \node[box, right=of m5] (m6) {M6 frozen LLM\\(no pixels)};
 \node[box, right=of m6] (ver) {Rule-based\\verifier};
+\coordinate (j) at ([yshift=-5mm]seg.south);
 \draw[->] (img) -- (m2); \draw[->] (img) -- (m3);
 \draw[->] (m2) -- (m4); \draw[->] (m3) -- (m4);
 \draw[->] (m4) -- (cls); \draw[->] (m4) -- (seg);
-\draw[->] (cls) |- (m5); \draw[->] (seg) |- (m5);
+\draw (cls.east) -- ++(3mm,0) |- (j); \draw (seg.south) -- (j);
+\draw[->] (j) -| (m5.north);
 \draw[->] (m5) -- (m6); \draw[->] (m6) -- (ver);
 \end{tikzpicture}
+\end{adjustbox}
 \caption{EviGround pipeline. The language model receives only the evidence record. A claim reaches the report only after it passes the verifier.}\label{fig:arch}
 \end{figure}
 
@@ -227,7 +233,7 @@ Table~\ref{tab:cp5} compares the two candidate evidence maps. Under the pre-regi
 \caption{Evidence-map checks (seed 42, unified final configuration). EPG ratio is the energy share inside the true region divided by the region's area share; the pass bar is 1.5.}\label{tab:cp5}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-Map & EPG ratio & Randomization SSIM (bar $<0.5$) & Token deletion vs random \\
+Map & EPG ratio & \begin{tabular}[b]{@{}c@{}}Randomization\\SSIM (bar $<0.5$)\end{tabular} & \begin{tabular}[b]{@{}c@{}}Token deletion\\vs random\end{tabular} \\
 \midrule
 Mask decoder (primary) & 2.00 (pass) & 0.546 (fail) & 0.435 vs 0.569 (pass) \\
 Grad-CAM++ & 1.38 (fail) & 0.376 (pass) & 0.503 vs 0.569 (pass) \\
@@ -258,7 +264,7 @@ Table~\ref{tab:pending} lists what has not yet been measured. None of these numb
 
 \begin{table}[t]
 \caption{Items not yet measured.}\label{tab:pending}
-\begin{tabular}{@{}ll@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.5\linewidth}>{\raggedright\arraybackslash}p{0.4\linewidth}@{}}
 \toprule
 Item & Status \\
 \midrule

@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebooks 20 + 25 rerun; PR-25c: manuscript fixes from the lead's sheet — 2026-12-03
+
+- **Notebooks 20 and 25 rerun** (CPU, main `8e3bf9e`; notebook 25: 0.0031 h, 0.0 CU by rate; `Paper 1/runs/report/integrity.json`): 110 numbers found, 232 table values, 12 declared, **0 untraced**; claim words 0; secrets 0; RESULTS.md found. 21 `\PENDING`, 7 `\CITE`, 0 `\VC`, so `pass` is false only because of those tags.
+- **Line 153 (Dhanush's wording):** "Raw and harmonized accuracy differ by less than 0.01 ..." replaced by "The mean raw and harmonized accuracy differ by 0.0075 (0.7846 against 0.7771) ... For four generators the two settings differ by more than 0.01 (Table~\ref{tab:p1gen}) ...". 0.0075 = 0.7846093750 − 0.7770703125 = 0.0075390625 (`cp4_dev` mean_acc rows). The AP/threshold sentences after it are unchanged.
+- **New table `tab:p1gen`:** detection-protocol model, per-generator accuracy raw vs harmonized (8 rows + mean), 4 decimals, copied from `cp4_dev.csv` keys `p1.detection.{raw,harmonized}.per_generator.<g>.acc`. Differences > 0.01: BigGAN 0.0262, VQDM 0.0237, GLIDE −0.0217, Wukong 0.0187 (the four the sheet names).
+- **`\CITE` markers:** none binds to a row of the citation map (all name works outside the 64 references: provenance-stripping web source, SRM filters, CLIP/LoRA, EfficientNet, Qwen2.5/AWQ, COCO, Grommelt et al. 2024), so all 7 stay visible and r59 is not added. Line 126's marker drops "and the DiffSeg30k release", which the same sentence already cites as `\cite{r12}`.
+- **Checks:** integrity check on the edited file against the local `cp4_dev` table copy: lines 150–175 fully traced (the caption's 0.01 declared); CITE 7, PENDING 21. `ruff check src tests reporting` clean; `python -m pytest -p no:warnings -o addopts="" -q` **696 passed**; `repo_audit --history` ok; dry runs 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25 **12 passed**. Notebook 25 reruns on Drive after the merge.
+
 ## Notebook 25 run; PR-25b: trace the manuscript's numbers to named files — 2026-12-03
 
 - **Notebook 25 run** (CPU, main `f7a86fd`, 0.0029 h, 0.0 CU by rate; `Paper 1/runs/report/integrity.json`): FAIL. 21 `\PENDING`, 7 `\CITE`, 0 `\VC`; claim words 0; secrets 0; RESULTS.md found; 104 numbers found, 143 table values read, 0 declared, **41 untraced**. Same counts as the local check in the PR-25 entry.

@@ -5,6 +5,41 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C session 1 run (notebook 17, L4 bf16, commit `c273030`) — 2026-12-03
+
+Read from Drive `runs/phase_c/` (`phase_c_seed42.json`, `compute_phase_c.json`, the block files), written 22:58:41 UTC. Numbers as measured; no interpretation.
+
+- **Gate (seed 42): PASS.** G1 4/4 blocks, 0 non-finite; G2 0.5101339042612494 (486 dev images; threshold 0.4601); G3 0.7825 (threshold 0.7546); G4 0.9971 (threshold 0.9661).
+- **Blocks** (status, minutes, images/s, peak GPU GB):
+
+| Block | Status | Min | Images/s | Peak GPU GB |
+|---|---|---|---|---|
+| s42_p1 | rerun | 25.68 | 24.36 | 2.073 |
+| s42_p2 | rerun | 6.33 | 8.34 | 2.005 |
+| s42_p3 | rerun | 9.10 | 13.76 | 2.005 |
+| det_p1 | rerun | 20.57 | 24.47 | 2.073 |
+| cc | done | 64.75 | — | 2.654 |
+| **p3b** | **failed** | 3.03 | — | 2.005 |
+| p4 | done | 12.41 | 13.92 | 2.005 |
+| p5_det | done | 33.70 | 25.73 | 2.005 |
+| p5_uni | done | 12.13 | 8.99 | 2.005 |
+| timings | done | 0.46 | — | 2.009 |
+| cp8 | done | 1.76 | 2.73 | 2.792 |
+
+  "rerun" = the T4 blocks of 1 Dec were replaced (hardware changed). Staging minutes: p1_subset 4.42, p2 1.44, p3_brgen 1.81, p3b 2.71, p4 0.35, claims_edit 0.13.
+- **P1 mean accuracy, raw / harmonized:** unified s42 0.8881 / 0.87105; unified probe 0.8911 / 0.87045; detection 0.7825 / 0.7754; detection probe 0.8128 / 0.79755. Unified s42 P1 raw real accuracy 0.9828.
+- **P2 pooled edited IoU:** all 2,434 images 0.5203727047553287; dev 486 0.5101339042612494.
+- **P3 (BR-Gen) pooled edited IoU:** all 0.3889379408203758; unseen methods 0.39637805810788507; SDXL 0.35847933665807935; ImageNet + Places, unseen methods 0.3663743414333096.
+- **P4 (Chameleon, 5,000):** unified acc 0.7204, AP 0.8178723617110673; detection acc 0.6794, AP 0.6896158637342641.
+- **CC (P6 E regions, 26 flagged SID-Set masks excluded):** 282/2,506 = 0.1125 on 1,109 images (flagged included 289/2,576 = 0.1122).
+- **P5:** detection on 4,000 GenImage images, acc / AP clean 0.7885 / 0.9554 … noise 20 0.544 / 0.8570; unified on 500 DiffSeg30k held-out, edited IoU clean 0.5111 … noise 20 0.1784 (all 13 conditions in `block_p5_det.json`, `block_p5_uni.json`).
+- **Timings:** 123.7 (unified) / 123.5 (detection) tiles/s at batch 32; 86.96 images/s on 200 P1 images; peak 2.007 / 2.009 GB; unified 322,706,209 parameters, 19,526,433 trainable.
+- **CP8 (255 images):** accuracy 0.7765 (real 0.8605, edited 0.6905); pixel IoU edited 0.4101, F1 0.5816, boundary-band IoU 0.0572; CC 70/198 = 0.3535.
+- **P3b failed (code defect, not scored):** `ValueError: operands could not be broadcast together with shapes (1024,1024) (1024,1018)` in `tiled.mask_record`, via `phasec.on_image`. A SID-Set mask is 1024×1018 on a 1024×1024 image. The P3b path does not apply the pre-registered SID-Set mask rule (`p6data.align_mask`), which only the P6 path uses. Decision (Dhanush, 3 Dec): fixed after Phase C ends (main freeze), with a regression test and a check of every SID-Set mask path; P3b then runs as a labelled "post-freeze rerun" with its own code hash, and this failed attempt stays in the log. Until then P3b is "not scored in the main run".
+- **Not run:** stage C (seeds 123, 2026). Cell 11 was interrupted before any block finished; no file written. Cell 12 ran by hand.
+- **Compute:** wall 3.1971 h; **8.76 CU by balance** (14.5 → 5.74, Dhanush), about 2.74 CU/h. The record says 7.034 (2.2 CU/h × wall): the measured value is 24.5% above the notebook's count. `cu_balance_end` is null.
+- **Checks for this docs commit:** `ruff check src tests reporting` clean; pytest 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed.
+
 ## Docs: RESULTS.md from the notebook 20 run on `8e3bf9e`; notebook 20/25 runs and the Overleaf build recorded — 2026-12-03
 
 - **`docs/RESULTS.md`:** replaced by Drive `Paper 1/runs/report/RESULTS.md` from the notebook 20 run on main `8e3bf9e` (2026-12-03T16:50:38Z), copied unchanged (SHA-256 `b27c3b755dd64e94999d3cd60cb185e3bb8d288de71eac9f90856a4666e1d42c`; previous `e5ce83e70725…` from `2c5d8b0`). The C1–C4 matrix is unchanged. Differences: the generated time and commit; a new `data_integrity` output (`cp1_data_integrity.json`, 2 values); `cp4_dev` now also reads both localization diagnoses (6 values each) and more key paths of the two CP4 gate files (15 and 80 values, was 11 and 16); token deletion 29 values (was 25); `explanations` adds `cp6_reports_seed42.json` (4 values). Phase C: 24 of 24 values PENDING, as before.

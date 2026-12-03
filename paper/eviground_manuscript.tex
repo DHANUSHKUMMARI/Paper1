@@ -123,7 +123,7 @@ At test time an image is tiled into $256\times256$ tiles with stride 256, the la
 \section{Experimental Setup and Preliminary Results}\label{sec:prelim}
 % ---------------------------------------------------------------------
 \subsection{Data, models and protocols}
-Training and evaluation use GenImage \cite{r2}, DiffSeg30k \cite{r12}, SID-Set \cite{r60}, BR-Gen \cite{r17} and Chameleon \cite{r61}, plus COCO photos as real negatives. \CITE{COCO (Lin et al. 2014) and the DiffSeg30k release: not in the 64-entry list} Two models are trained. The detection-protocol model sees GenImage SD~v1.4 only (a fixed random subset of 40,000 real and 40,000 generated images, because of storage limits; published baselines train on the full set). The unified model also sees DiffSeg30k images edited only by six training editors and SID-Set real and synthetic images; Glide and Kolors never appear in its training data. The final configuration adds context crops on AI-generated bases: for one third of the edited training draws on such a base, the crop is taken anywhere in the image and labelled generated with an empty mask or edited, according to its edited share. Every number reported below states which model produced it.
+Training and evaluation use GenImage \cite{r2}, DiffSeg30k \cite{r12}, SID-Set \cite{r60}, BR-Gen \cite{r17} and Chameleon \cite{r61}, plus COCO photos as real negatives. \CITE{COCO (Lin et al. 2014): not in the 64-entry list} Two models are trained. The detection-protocol model sees GenImage SD~v1.4 only (a fixed random subset of 40,000 real and 40,000 generated images, because of storage limits; published baselines train on the full set). The unified model also sees DiffSeg30k images edited only by six training editors and SID-Set real and synthetic images; Glide and Kolors never appear in its training data. The final configuration adds context crops on AI-generated bases: for one third of the edited training draws on such a base, the crop is taken anywhere in the image and labelled generated with an empty mask or edited, according to its edited share. Every number reported below states which model produced it.
 
 Following the CP4 design, the generalization gate was judged on a frozen development hold-out drawn before any test image was read: 20\% of each GenImage validation folder (20{,}000 images, P1 development) and 486 DiffSeg30k images with a Glide or Kolors edit (P2 development; 229 on AI-generated bases, 257 on real bases). The decision threshold was fixed at 0.5. All development numbers use seed 42. The explanation set (P6) has 1{,}500 images: 400 edited images each from DiffSeg30k held-out editors, SID-Set tampered images and BR-Gen (without SDXL), 150 real and 150 fully generated images; a 500-image subset (P6\_mllm) is also scored by an image-seeing baseline. HR-GT and verdict accuracy exclude 26 SID-Set images whose masks do not match their image's aspect ratio, leaving 1,474 images (486 in the subset).
 
@@ -150,7 +150,27 @@ Unified linear probe & 0.895 & 0.878 & 0.956 \\
 \end{tabular}
 \end{table}
 
-The low mean hides large differences between generators. Per-generator accuracy of the detection-protocol model on raw files is 0.997 for SD~v1.5 and 0.981 for Wukong, but 0.734 for Midjourney, 0.709 for BigGAN, 0.676 for VQDM, 0.622 for GLIDE and 0.559 for ADM. The errors sit in the generated class: the share of generated images called generated is 0.473 (Midjourney), 0.423 (BigGAN), 0.354 (VQDM), 0.248 (GLIDE) and 0.122 (ADM). Raw and harmonized accuracy differ by less than 0.01, so compression does not explain the gap. A high AP with low accuracy at a fixed threshold is consistent with good ranking and a badly placed decision threshold for these generators. We have not tested this explanation, and no recalibration was applied. % source[0.01]: bound on the mean: P1 detection model mean_acc raw 0.7846 vs harmonized 0.7771 (table cp4_dev)
+\begin{table}[t]
+\caption{Per-generator accuracy of the detection-protocol model on the GenImage development split (P1, seed 42, threshold 0.5), on raw files and on harmonized files (compression only). The two settings differ by more than 0.01 for BigGAN, GLIDE, VQDM and Wukong.}\label{tab:p1gen} % source[0.01]: per-generator raw - harmonized difference bound, from the rows below (table cp4_dev)
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Generator & Acc.\ raw & Acc.\ harmonized \\
+\midrule
+ADM & 0.5592 & 0.5500 \\
+BigGAN & 0.7087 & 0.6825 \\
+GLIDE & 0.6221 & 0.6438 \\
+Midjourney & 0.7342 & 0.7317 \\
+SD~v1.4 & 0.9988 & 0.9975 \\
+SD~v1.5 & 0.9969 & 0.9966 \\
+VQDM & 0.6758 & 0.6521 \\
+Wukong & 0.9812 & 0.9625 \\
+\midrule
+Mean & 0.7846 & 0.7771 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The low mean hides large differences between generators. Per-generator accuracy of the detection-protocol model on raw files is 0.997 for SD~v1.5 and 0.981 for Wukong, but 0.734 for Midjourney, 0.709 for BigGAN, 0.676 for VQDM, 0.622 for GLIDE and 0.559 for ADM. The errors sit in the generated class: the share of generated images called generated is 0.473 (Midjourney), 0.423 (BigGAN), 0.354 (VQDM), 0.248 (GLIDE) and 0.122 (ADM). The mean raw and harmonized accuracy differ by 0.0075 (0.7846 against 0.7771), so compression does not explain the low mean. For four generators the two settings differ by more than 0.01 (Table~\ref{tab:p1gen}), and we did not analyse those differences, so we make no claim about compression for any single generator. A high AP with low accuracy at a fixed threshold is consistent with good ranking and a badly placed decision threshold for these generators. We have not tested this explanation, and no recalibration was applied. % source[0.0075, 0.01]: 0.0075 = P1 detection model mean_acc raw 0.7846 - harmonized 0.7771 (table cp4_dev); 0.01 = per-generator difference bound, Table tab:p1gen
 
 \subsection{Edit localization}
 On the P2 development hold-out, the fixed unified model flags 97.5\% of edited images as edited, but the pooled edited-class IoU is 0.510 (0.747 on real bases, 0.459 on pixels edited by the held-out editors only). It over-marks 13.4\% of pixels and misses 31.5\% of edited pixels, with a pixel AUC of 0.814 and a mean boundary F1 of 0.232. A patch-level CLIP probe reaches an IoU of 0.139. The DiffSeg30k authors report 0.951 for their dedicated segmentation model on the Glide and Kolors hold-out \cite{r12}; that model and protocol differ from ours, so we cite it as a reference point and not as a baseline we match or lose to under equal conditions. The context-crop change was made after a diagnosis on validation images showed heavy over-marking on AI-generated bases (36\% of pixels); it reduced over-marking there to 26\% but did not bring the localization gate within reach. % source[0.951]: DiffSeg30k paper (arXiv 2511.19111v2), Table 4, SegFormer on Glide + Kolors

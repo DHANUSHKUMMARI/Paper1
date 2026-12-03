@@ -1,4 +1,4 @@
-"""A fake Drive with the seven registry inputs, shaped like the real records (notebook 20's dry
+"""A fake Drive with every registry input, shaped like the real records (notebook 20's dry
 run and tests). No real number is copied here."""
 
 from __future__ import annotations
@@ -9,12 +9,25 @@ from pathlib import Path
 
 from reporting import inputs, tables
 
+L4 = "NVIDIA L4"
+T4_GPU = "Tesla T4"
+
 CP4 = {
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
     "verdict": "FAIL",
     "checks": {g: {"status": s} for g, s in (("G1", "FAIL"), ("RF", "PASS"), ("G2", "FAIL"))},
     "p1": {
-        h: {v: {"mean_acc": 0.7, "mean_ap": 0.9} for v in ("raw", "harmonized")}
+        h: {
+            v: {
+                "mean_acc": 0.7,
+                "mean_ap": 0.9,
+                "per_generator": {
+                    g: {"acc": 0.6, "acc_real": 0.99, "acc_generated": 0.2, "ap": 0.9}
+                    for g in tables.GENERATORS
+                },
+            }
+            for v in ("raw", "harmonized")
+        }
         for h in tables.P1_HEADS
     },
     "p2": {
@@ -24,14 +37,18 @@ CP4 = {
                 "f1_pooled": 0.67,
                 "mean_boundary_f1": 0.23,
                 "image_acc_edited": 0.97,
-            }
+                "fp_share_of_pixels": 0.13,
+                "fn_share_of_edited": 0.31,
+                "heldout_pixels": {"iou_edited": 0.46},
+            },
+            "real_base": {"iou_edited": 0.75},
         }
         for h in ("model", "probe")
     },
 }
 CP5_MAP = {"epg": {"ratio": 1.4, "wilcoxon_p": 1e-7}, "randomization": {"ssim_last": 0.45}}
 CP5 = {
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
     "cp5_validation": {"verdict": "FAIL", "maps": {m: copy.deepcopy(CP5_MAP) for m in tables.MAPS}},
     "p6": {
         "faithfulness_by_part": {
@@ -39,8 +56,30 @@ CP5 = {
         }
     },
 }
+LOCDIAG = {
+    "session": {"gpu_name": L4},
+    "edited": {
+        "model": {
+            "by_base_type": {
+                b: {"fp_share_of_pixels": 0.3, "fn_share_of_edited": 0.2, "iou_edited": 0.4}
+                for b in ("ai", "real")
+            }
+        }
+    },
+}
+CP1 = {
+    "session": {"gpu_name": None},
+    "result": {"metadata_classifier": {"criterion_score": 0.51, "criterion_pass": True}},
+}
+STEPS = ("heads", "fusion", "trace", "semantic_lora")
 TOKEN = {
-    "session": {"gpu_name": "Tesla T4"},
+    "session": {"gpu_name": T4_GPU},
+    "randomization": {
+        "validation": {
+            m: [{"step": st, "ssim_mean": 0.4, "spearman_mean": 0.1} for st in STEPS]
+            for m in tables.MAPS
+        }
+    },
     "primary_map": "decoder",
     "token_deletion": {
         p: {
@@ -61,8 +100,13 @@ CP6 = {
     "criterion_1_final_reports": {"passes": True},
     "hr_gt": {s: {v: copy.deepcopy(HR) for v in tables.VARIANTS} for s in tables.SETS},
 }
+REPORTS = {
+    "session": {"gpu_name": T4_GPU},
+    "first_pass_p6": {"gr": 0.95, "hr_e": 0.05},
+    "first_pass_p6_mllm": {"gr": 0.96, "hr_e": 0.04},
+}
 CP8 = {
-    "session": {"gpu_name": "Tesla T4"},
+    "session": {"gpu_name": T4_GPU},
     "plan_images": 129,
     "full": {
         "kept_pairs": 126,
@@ -84,11 +128,15 @@ READ30 = {
     "passes": False,
 }
 WORLD = {
+    "cp1_integrity": CP1,
     "cp4_dev": CP4,
     "cp4_dev_ctx": CP4,
+    "cp4_locdiag": LOCDIAG,
+    "cp4_locdiag_ctx": LOCDIAG,
     "cp5_faithfulness": CP5,
     "cp5_token_deletion": TOKEN,
     "cp6_analysis": CP6,
+    "cp6_reports": REPORTS,
     "cp6_read30": READ30,
     "cp8_generation": CP8,
     "t4_gate": T4,

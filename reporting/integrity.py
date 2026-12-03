@@ -8,7 +8,10 @@ Checks, all on the ``.tex`` source and the files notebook 20 wrote (``runs/repor
 3. **Number tracing:** every decimal number and every percentage in the body (``0.785``,
    ``97.5\\%``, ``20\\%``) must equal, at the printed precision, a value in one of the named
    table CSVs (``reporting.tables``). A line marked ``% source: <where>`` (a published baseline,
-   a pre-registered threshold) is exempt and listed as declared; the rest are listed as untraced.
+   a pre-registered threshold) is exempt and listed as declared; ``% source[0.951, 10\\%]: <where>``
+   declares only the numbers named in the brackets, so the rest of the line is still traced.
+   "At the printed precision" means within half a unit of the last printed digit (a stored
+   0.4725 printed as 0.473 is traced; binary rounding would give 0.472).
 4. **Secrets:** the repository's own token patterns (``repo_audit.scan_blob``).
 The verdict is PASS only when every list is empty.
 """
@@ -27,9 +30,11 @@ CLAIM_WORDS = re.compile(
     re.IGNORECASE,
 )
 CLAIM_MARK = re.compile(r"%\s*claim:\s*(C[1-4])")
-SOURCE_MARK = re.compile(r"%\s*source:\s*(\S.*)$")
-NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(\\%)?(?![\d.])")
+SOURCE_MARK = re.compile(r"%\s*source(?:\[([^\]]*)\])?:\s*(\S.*)$")
+# a full stop after a number ends the sentence; only ".<digit>" continues it (a version)
+NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(\\%)?(?!\d|\.\d)")
 TABLE_NAMES = (
+    "data_integrity",
     "cp4_dev",
     "faithfulness",
     "explanations",
@@ -105,12 +110,22 @@ def _parse(m: re.Match[str]) -> tuple[float, int] | None:
     return float(text), decimals
 
 
+def _declared(mark: re.Match[str] | None, text: str) -> str | None:
+    """The declared source of one printed number: the whole line's ``% source:``, or only the
+    numbers listed in ``% source[...]``."""
+    if not mark:
+        return None
+    if mark.group(1) is None:
+        return mark.group(2).strip()
+    listed = {t.strip() for t in mark.group(1).split(",")}
+    return mark.group(2).strip() if text in listed else None
+
+
 def numbers(tex: str) -> list[dict[str, Any]]:
     raw = tex.splitlines()
     out = []
     for i, code in body_lines(tex):
         declared = SOURCE_MARK.search(raw[i - 1])
-        source = declared.group(1).strip() if declared else None
         for m in NUMBER.finditer(code):
             parsed = _parse(m)
             if parsed:
@@ -120,7 +135,7 @@ def numbers(tex: str) -> list[dict[str, Any]]:
                         "text": m.group(0),
                         "value": parsed[0],
                         "decimals": parsed[1],
-                        "declared": source,
+                        "declared": _declared(declared, m.group(0)),
                     }
                 )
     return out
@@ -147,7 +162,7 @@ def untraced(nums: Sequence[Mapping[str, Any]], values: Sequence[float]) -> list
         if n.get("declared"):
             continue
         d = n["decimals"]
-        if not any(abs(round(v, d) - n["value"]) < 0.5 * 10**-d for v in values):
+        if not any(abs(v - n["value"]) <= 0.5 * 10**-d + 1e-12 for v in values):
             out.append(dict(n))
     return out
 

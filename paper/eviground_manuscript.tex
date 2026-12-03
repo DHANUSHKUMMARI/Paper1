@@ -1,20 +1,65 @@
+%Version 3.1 December 2024
+% See section 11 of the User Manual for version history
+%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%                                                                   %%
+%% Please do not use \input{...} to include other tex files.         %%
+%% Submit your LaTeX manuscript as one .tex document.                %%
+%%                                                                   %%
+%% All additional figures and files should be attached               %%
+%% separately and not embedded in the \TeX\ document itself.         %%
+%%                                                                   %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % =====================================================================
-% EviGround manuscript draft (Springer Nature journal template, sn-jnl)
-% Draft of 30 Nov 2026. Sections 1-6 are written from CP0-CP6 results only.
-% Tags: \PENDING{...} = unmeasured; \VC{...} = citation to verify or bind.
+% EviGround manuscript draft (Springer Nature journal template sn-jnl, v3.1)
+% Draft of 30 Nov 2026; moved into the v3.1 template on 3 Dec 2026.
+% Sections 1-6 are written from CP0-CP6 results only.
+% Tags: \PENDING{...} = unmeasured or to be supplied by the author;
+%       \VC{...} = citation to verify; \CITE{...} = citation to bind.
 % AI-USE DISCLOSURE: to be completed by the author per journal policy
 % =====================================================================
-\documentclass[sn-basic]{sn-jnl}
 
-\usepackage{booktabs}
-\usepackage{amsmath}
-\usepackage{graphicx}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta}
+%%\documentclass[referee,sn-basic]{sn-jnl}% referee option is meant for double line spacing
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}% Math and Physical Sciences Numbered Reference Style
 
+%%%% Standard Packages (template v3.1)
+\usepackage{graphicx}%
+\usepackage{multirow}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{amsthm}%
+\usepackage{mathrsfs}%
+\usepackage[title]{appendix}%
+\usepackage{xcolor}%
+\usepackage{textcomp}%
+\usepackage{manyfoot}%
+\usepackage{booktabs}%
+\usepackage{algorithm}%
+\usepackage{algorithmicx}%
+\usepackage{algpseudocode}%
+\usepackage{listings}%
+%%%%
+
+%%%% Added for this manuscript: Fig. 1 (framework diagram)
+\usepackage{tikz}%
+\usetikzlibrary{positioning,arrows.meta}%
+
+%%%% Draft markers (removed before submission)
 \newcommand{\PENDING}[1]{\textbf{[PENDING: #1]}}
 \newcommand{\VC}[1]{\textbf{[VERIFY CITATION: #1]}}
 \newcommand{\CITE}[1]{\textbf{[CITE: #1]}}
+
+%%%% Theorem styles (template v3.1)
+\theoremstyle{thmstyleone}%
+\newtheorem{theorem}{Theorem}%
+\newtheorem{proposition}[theorem]{Proposition}%
+\theoremstyle{thmstyletwo}%
+\newtheorem{example}{Example}%
+\newtheorem{remark}{Remark}%
+\theoremstyle{thmstylethree}%
+\newtheorem{definition}{Definition}%
+
+\raggedbottom
+%%\unnumbered% uncomment this for unnumbered level heads
 
 \begin{document}
 
@@ -24,7 +69,7 @@
 \title[EviGround]{EviGround: Verifiable, Evidence-Grounded Explanations for Detecting and Localizing AI-Generated and AI-Edited Images}
 
 \author*[1]{\fnm{Dhanush} \sur{Kummari}}\email{\PENDING{author email}}
-\affil*[1]{\orgname{KL University (Deemed to be University)}, \country{India}}
+\affil*[1]{\orgname{KL University (Deemed to be University)}, \orgaddress{\country{India}}}
 % co-authors and further affiliations: \PENDING{to be decided by the author}
 
 \abstract{% PROVISIONAL
@@ -254,12 +299,30 @@ EviGround shows that an explanation can be tied to measured detector evidence an
 The remaining work is: three-class accuracy, per-class F1 and confusion matrices on the full benchmark \PENDING{Phase C}; cross-dataset localization, robustness and baseline comparisons \PENDING{CP7}; the insurance-claim case study \PENDING{CP8}; the ablations, significance tests and a three-rater human study \PENDING{CP9}; and the open question of whether a label-free calibration step recovers accuracy on weak generators.
 
 \backmatter
-\bmhead{Data and code availability}
-\PENDING{repository, trained weights, prompts, verifier rules and Zenodo DOI after release v1.0}
 
-\bmhead{Ethics statement}
-\PENDING{human-study consent and anonymization statement, once the study is run}
+\bmhead{Supplementary information}
+\PENDING{supplementary material, if any, to be decided by the author}
 
+\bmhead{Acknowledgements}
+\PENDING{to be supplied by the author}
+
+\section*{Declarations}
+
+\begin{itemize}
+\item Funding: \PENDING{to be supplied by the author}
+\item Conflict of interest/Competing interests: \PENDING{to be supplied by the author}
+\item Ethics approval and consent to participate: \PENDING{human-study consent and anonymization statement, once the study is run}
+\item Consent for publication: \PENDING{to be supplied by the author}
+\item Data availability: \PENDING{repository, trained weights, prompts, verifier rules and Zenodo DOI after release v1.0}
+\item Materials availability: \PENDING{to be supplied by the author}
+\item Code availability: \PENDING{repository, trained weights, prompts, verifier rules and Zenodo DOI after release v1.0}
+\item Author contribution: \PENDING{to be supplied by the author}
+\end{itemize}
+
+% AI-USE DISCLOSURE: to be completed by the author per journal policy
+
+% References: the template's \bibliography{sn-bibliography} is replaced by the
+% inline list below (the template allows pasting the reference list directly).
 \begin{thebibliography}{99}
 \bibitem{r1} Xiao, S., Guo, Y., Peng, H., Miao, H., Liu, Z., Yang, L., Zhou, J. and Wang, Y., 2025. Generalizable AI-generated image detection based on fractal self-similarity in the spectrum. arXiv preprint arXiv:2503.08484.
 \bibitem{r2} Zhu, M., Chen, H., Yan, Q., Huang, X., Lin, G., Li, W., Tu, Z., Hu, H., Hu, J. and Wang, Y., 2023. GenImage: A million-scale benchmark for detecting AI-generated image. Advances in Neural Information Processing Systems, 36, pp.77771-77782.

@@ -9,8 +9,11 @@ from pathlib import Path
 
 from reporting import inputs, tables
 
+L4 = "NVIDIA L4"
+T4_GPU = "Tesla T4"
+
 CP4 = {
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
     "verdict": "FAIL",
     "checks": {g: {"status": s} for g, s in (("G1", "FAIL"), ("RF", "PASS"), ("G2", "FAIL"))},
     "p1": {
@@ -45,7 +48,7 @@ CP4 = {
 }
 CP5_MAP = {"epg": {"ratio": 1.4, "wilcoxon_p": 1e-7}, "randomization": {"ssim_last": 0.45}}
 CP5 = {
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
     "cp5_validation": {"verdict": "FAIL", "maps": {m: copy.deepcopy(CP5_MAP) for m in tables.MAPS}},
     "p6": {
         "faithfulness_by_part": {
@@ -54,7 +57,7 @@ CP5 = {
     },
 }
 LOCDIAG = {
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
     "edited": {
         "model": {
             "by_base_type": {
@@ -70,7 +73,7 @@ CP1 = {
 }
 STEPS = ("heads", "fusion", "trace", "semantic_lora")
 TOKEN = {
-    "session": {"gpu_name": "Tesla T4"},
+    "session": {"gpu_name": T4_GPU},
     "randomization": {
         "validation": {
             m: [{"step": st, "ssim_mean": 0.4, "spearman_mean": 0.1} for st in STEPS]
@@ -98,12 +101,12 @@ CP6 = {
     "hr_gt": {s: {v: copy.deepcopy(HR) for v in tables.VARIANTS} for s in tables.SETS},
 }
 REPORTS = {
-    "session": {"gpu_name": "Tesla T4"},
+    "session": {"gpu_name": T4_GPU},
     "first_pass_p6": {"gr": 0.95, "hr_e": 0.05},
     "first_pass_p6_mllm": {"gr": 0.96, "hr_e": 0.04},
 }
 CP8 = {
-    "session": {"gpu_name": "Tesla T4"},
+    "session": {"gpu_name": T4_GPU},
     "plan_images": 129,
     "full": {
         "kept_pairs": 126,

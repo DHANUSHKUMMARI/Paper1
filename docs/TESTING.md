@@ -18,6 +18,7 @@ are read from the result files the notebooks write to Drive.
 - **Local check on the Drive records copied earlier** (the four new files not copied; their five values read from Drive in this session): 110 numbers, 12 declared, 2 untraced: 0.507 (CP1) and 36\% (CP3 diagnosis), both in the newly registered files, so they trace once notebook 20 runs on Drive.
 - **Flag (text not changed):** line 153 "Raw and harmonized accuracy differ by less than 0.01" holds for the mean (0.7846 vs 0.7771) but not per generator (BigGAN 0.0262, VQDM 0.0237, GLIDE −0.0217, Wukong 0.0187); marked as a bound on the mean.
 - **Checks:** `ruff check src tests reporting` clean; `pytest` 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed. Nothing touches `src/`, `configs/` or notebook 17.
+- **SonarCloud (PR #83):** 2 CRITICAL S1192 in `reporting/fake.py` ("NVIDIA L4" and "Tesla T4" repeated 3 times each) fixed with the constants `L4` and `T4_GPU`; full checks rerun: ruff clean, pytest 696 passed, audit ok, 12 dry runs passed.
 
 ## Notebook 20 run recorded; `docs/RESULTS.md` added (docs only) — 2026-12-02
 

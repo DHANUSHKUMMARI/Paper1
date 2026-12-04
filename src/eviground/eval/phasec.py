@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import time
@@ -32,8 +33,9 @@ import numpy as np
 from PIL import Image
 
 from eviground.data import diffseg_mask
-from eviground.eval import perturb
+from eviground.eval import p6data, perturb
 from eviground.eval.cp4 import average_precision
+from eviground.eval.p6cache import ASPECT_TOLERANCE, aspect_mismatch
 from eviground.eval.tiled import Item, TiledEvaluator, mask_record, per_image, pooled
 from eviground.models.heads import CLASSES
 
@@ -41,6 +43,9 @@ L4_RATE = 2.2
 SHARE_BINS = ((0.0, 0.01), (0.01, 0.05), (0.05, 0.15), (0.15, 0.40), (0.40, 1.01))
 BIN_NAMES = ("<1%", "1-5%", "5-15%", "15-40%", ">40%")
 BINARY_SOURCES = ("brgen", "sidset", "sidset_val", "claims_edit")  # masks binarized at L > 127
+# SID-Set masks whose aspect ratio differs from the image's by > 2% are resized and flagged, and
+# left out of the mask metrics (sensitivity: included); pre-registered 24 Nov 2026, p6data.
+SIDSET_SOURCES = ("sidset", "sidset_val")
 
 
 # ---- blocks under a CU cap -------------------------------------------------------------------
@@ -159,6 +164,14 @@ def _throughput(result: Any) -> tuple[int, float]:
     return 0, 0.0
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def run_block(
     name: str,
     est_cu: float,
@@ -217,6 +230,11 @@ def run_block(
         }
         return None
     minutes = round((clock() - start) / 60, 2)
+    csv_name = result.get("csv")
+    if isinstance(csv_name, str) and (Path(out_dir) / csv_name).is_file():
+        # binds the per-image CSV to its block (post-Phase C, 4 Dec 2026): a later CSV of the
+        # same name is caught by the reporting registry
+        result["csv_sha256"] = _sha256_file(Path(out_dir) / csv_name)
     images, seconds = _throughput(result)
     speed = round(images / seconds, 2) if seconds > 0 else None
     result["_block"] = {"name": name, "minutes": minutes, "est_cu": est_cu, "cu_before": used,
@@ -265,16 +283,69 @@ def _read_mask(r: Mapping[str, Any]) -> tuple[np.ndarray | None, np.ndarray | No
 KEEP = ("source", "label", "generator", "base_type", "role", "split")
 
 
+def _size(path: str) -> tuple[int, int]:
+    """(H, W) of an image file, after a full integrity check of the file."""
+    with Image.open(path) as im:
+        im.verify()
+    with Image.open(path) as im:
+        w, h = im.size
+    return h, w
+
+
+def mask_audit(
+    rows: Iterable[Mapping[str, Any]], *, tolerance: float = ASPECT_TOLERANCE
+) -> dict[str, Any]:
+    """Every row with a ``mask_path``, checked before scoring (P3b, 3 Dec 2026): the mask file
+    exists and decodes, and its size against the image's: ``same``, ``resized`` (another size,
+    aspect within ``tolerance``) or ``aspect_mismatch`` (resized and, in SID-Set, flagged; elsewhere
+    the scoring stops). ``missing`` / ``unreadable`` list uids whose mask or image cannot be read;
+    ``ok`` is False when there is any."""
+    out: dict[str, Any] = {"masks": 0, "same": 0, "resized": [], "aspect_mismatch": [],
+                           "missing": [], "unreadable": [], "sizes": {}}  # fmt: skip
+    for r in rows:
+        if not r.get("mask_path"):
+            continue
+        out["masks"] += 1
+        uid = str(r["uid"])
+        if not (Path(r["mask_path"]).is_file() and Path(r["path"]).is_file()):
+            out["missing"].append(uid)
+            continue
+        try:
+            mh, mw = _size(r["mask_path"])
+            ih, iw = _size(r["path"])
+        # any decode error is a finding of the audit, not a crash
+        except Exception:  # noqa: BLE001
+            out["unreadable"].append(uid)
+            continue
+        if (mh, mw) == (ih, iw):
+            out["same"] += 1
+            continue
+        key = f"{mh}x{mw} on {ih}x{iw}"
+        out["sizes"][key] = out["sizes"].get(key, 0) + 1
+        bad = aspect_mismatch((mh, mw), (ih, iw), tolerance)
+        out["aspect_mismatch" if bad else "resized"].append(uid)
+    out["ok"] = not (out["missing"] or out["unreadable"])
+    return out
+
+
 def item_from_row(
     r: Mapping[str, Any], kind: str | None = None, level: Any = None, keep: Sequence[str] = KEEP
 ) -> Item:
     """One whole image of a staged row, optionally perturbed (P5); a mask is resized with it."""
     img = _read_rgb(r["path"])
     mask, editors = _read_mask(r)
+    meta = {k: r.get(k) for k in keep}
+    if mask is not None and mask.shape != img.shape[:2]:
+        # a mask of another size is resized to its image (P3b found a SID-Set mask 1024x1018 on a
+        # 1024x1024 image, 3 Dec 2026); the rule and its flag are p6data's
+        a = p6data.align_item(
+            Item(str(r["uid"]), img, mask, editors, meta),
+            flag_aspect=str(r.get("source", "")) in SIDSET_SOURCES,
+        )
+        mask, editors, meta = a.mask, a.editors, dict(a.meta)
     img, mask2 = perturb.apply(img, kind, level, uid=str(r["uid"]), mask=mask)
     if mask2 is not None and mask is not None and mask2.shape != mask.shape:
         editors = None  # per-pixel editors are not resampled
-    meta = {k: r.get(k) for k in keep}
     meta["condition"] = perturb.condition_name(kind, level)
     return Item(str(r["uid"]), img, mask2, editors, meta)
 
@@ -469,7 +540,8 @@ def _f1(tp: int, fp: int, fn: int) -> float | None:
 
 def p3b_summary(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """SID-Set validation (P3b): 3-class accuracy, per-class F1 (tampered = edited), the confusion,
-    and the pixel metrics on tampered images (the class was never trained on)."""
+    and the pixel metrics on tampered images (the class was never trained on): without the
+    aspect-flagged masks, and with them (sensitivity); how many masks were resized / flagged."""
     truth = {"real": "real", "full_synthetic": "generated", "generated": "generated",
              "tampered": "edited", "edited": "edited"}  # fmt: skip
     pairs = [(truth.get(str(r["label"]), str(r["label"])), r["label_pred"]) for r in records]
@@ -489,7 +561,12 @@ def p3b_summary(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "f1": f1,
         "macro_f1": _mean([v for v in f1.values() if v is not None]),
         "confusion": conf,
-        "tampered_pixels": pixel_summary([r for r in records if "mask" in r]),
+        "tampered_pixels": pixel_summary(
+            [r for r in records if "mask" in r and not r.get("mask_aspect_mismatch")]
+        ),
+        "tampered_pixels_incl_flagged": pixel_summary([r for r in records if "mask" in r]),
+        "masks_resized": sum(bool(r.get("mask_resized_from")) for r in records if "mask" in r),
+        "masks_aspect_flagged": sum(bool(r.get("mask_aspect_mismatch")) for r in records),
     }
 
 

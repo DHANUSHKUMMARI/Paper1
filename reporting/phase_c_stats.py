@@ -49,15 +49,27 @@ def p1_head_stats(rows: Sequence[Mapping[str, str]], head: str, version: str, **
 
 
 def csv_mismatch(
-    rows: Sequence[Mapping[str, str]], block: Mapping[str, Any], fname: str
+    rows: Sequence[Mapping[str, str]],
+    block: Mapping[str, Any],
+    fname: str,
+    sha256: str | None = None,
 ) -> str | None:
-    """None when the CSV is the one its block wrote: the block names it, and the CSV recomputes
-    the block's per-generator image counts and mean accuracy (cp4.p1_table) for every head and
-    version. Otherwise the reason."""
-    from eviground.eval import cp4
-
+    """None when the CSV is the one its block wrote: the block names it, its SHA-256 equals the
+    block's ``csv_sha256`` when the block stores one (blocks written after 4 Dec 2026), and the
+    CSV recomputes the block's per-generator image counts and mean accuracy (cp4.p1_table) for
+    every head and version. Otherwise the reason."""
     if block.get("csv") != fname:
         return f"the block names {block.get('csv')!r}"
+    if block.get("csv_sha256") and block["csv_sha256"] != sha256:
+        return "its SHA-256 differs from the block's csv_sha256"
+    return _table_mismatch(rows, block)
+
+
+def _table_mismatch(rows: Sequence[Mapping[str, str]], block: Mapping[str, Any]) -> str | None:
+    """None when the CSV rows recompute the block's P1 table (image counts and mean accuracy per
+    head and version); otherwise the first difference."""
+    from eviground.eval import cp4
+
     table = cp4.p1_table([{**r, "p_real": float(r["p_real"])} for r in rows])
     for head, versions in (block.get("table") or {}).items():
         for version, ref in versions.items():
@@ -117,9 +129,9 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         if registry.is_pending(rows):
             p1[head] = rows
             continue
-        out["inputs"][fname] = {"file": str(Path(phase_c) / fname),
-                                "sha256": registry.sha256(Path(phase_c) / fname)}  # fmt: skip
-        mismatch = csv_mismatch(rows, blocks[P1_BLOCK[head]], fname)
+        csv_sha = registry.sha256(Path(phase_c) / fname)
+        out["inputs"][fname] = {"file": str(Path(phase_c) / fname), "sha256": csv_sha}
+        mismatch = csv_mismatch(rows, blocks[P1_BLOCK[head]], fname, csv_sha)
         if mismatch:
             p1[head] = registry.pending(fname, f"CSV does not reproduce its block: {mismatch}")
             continue

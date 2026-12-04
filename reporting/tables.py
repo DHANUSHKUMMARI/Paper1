@@ -482,13 +482,20 @@ def pending_rows(rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return [r for r in rows if registry.is_pending(r["value"])]
 
 
+def fmt_float(value: float, digits: int = 4) -> str:
+    """Fixed point, or scientific notation when a non-zero value would round to zero."""
+    if value != 0 and abs(value) < 0.5 * 10**-digits:
+        return f"{value:.2e}"
+    return f"{value:.{digits}f}"
+
+
 def cell(value: Any, digits: int = 4) -> str:
     if registry.is_pending(value):
         return "\\PENDING{" + _tex_escape(str(value["PENDING"])) + "}"
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, float):
-        return f"{value:.{digits}f}"
+        return fmt_float(value, digits)
     return _tex_escape(str(value))
 
 

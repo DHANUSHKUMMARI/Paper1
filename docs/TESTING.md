@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Reporting: small values no longer print as 0.0000 — 2026-12-04
+
+- Codex P2 on #94 (Dhanush: "fix it now"): `RESULTS.md` showed the detection-vs-probe Holm p-value 2.59e-44 as "0.0000", because `results_md._value_text` and `tables.cell` (TeX) formatted every float with 4 decimals.
+- New `tables.fmt_float`: fixed point with 4 decimals, or scientific notation with 3 significant digits (`2.59e-44`) when a non-zero value would round to zero. Used by both writers. CSVs keep full precision, as before; the integrity check (notebook 25) reads the CSVs, so it is unaffected.
+- Test: `test_small_floats_are_not_rounded_to_zero` (7 cases, including 0.0, the 5e-5 boundary and a negative value).
+- `docs/RESULTS.md` in this PR is still the 19:16 UTC file; it changes only after notebook 20 is rerun on the merged code (CPU, about 0.02 CU).
+- Checks before the push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs passed.
+
 ## Notebooks 21 and 20 run on main `a993f81` (CPU) — 2026-12-04
 
 - **Notebook 21 (statistics), 18:55 UTC:** CPU, 0.2648 h; 0.02 CU by balance (1.17 → 1.15; 0.021 by rate). One code hash (src `4030c72…`) and hardware "L4 bf16" across all Phase C inputs; 10,000 bootstrap resamples.

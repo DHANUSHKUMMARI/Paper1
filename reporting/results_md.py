@@ -148,7 +148,7 @@ def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str
 def _value_text(v: Any) -> str:
     if registry.is_pending(v):
         return f"PENDING ({v['why']})"
-    return f"{v:.4f}" if isinstance(v, float) else str(v)
+    return tables.fmt_float(v) if isinstance(v, float) else str(v)
 
 
 def render(

@@ -197,3 +197,14 @@ def test_hardware_of_reads_a_block_provenance_label():
     assert inputs.hardware_of({"_provenance": {"hardware_label": "L4 bf16"}}) == "L4 bf16"
     assert inputs.hardware_of({"session": {"gpu_name": "NVIDIA L4"}}) == "NVIDIA L4"
     assert inputs.hardware_of({}) == "cpu"
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [(2.59e-44, "2.59e-44"), (4.38e-25, "4.38e-25"), (0.3333, "0.3333"), (0.0, "0.0000"),
+     (0.00005, "0.0001"), (0.00004, "4.00e-05"), (-1e-9, "-1.00e-09")],
+)
+def test_small_floats_are_not_rounded_to_zero(value, text):
+    assert tables.fmt_float(value) == text
+    assert tables.cell(value) == text
+    assert results_md._value_text(value) == text

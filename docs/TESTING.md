@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
+
+- Rerun after #94 (`tables.fmt_float`), 20:22 UTC: CPU, 0.2386 h; 0.019 CU by rate (0.08 CU/h); balance unchanged at 1.13 (Dhanush), so the cost is recorded by rate.
+- The one change in `RESULTS.md`: the C1 detection-vs-probe McNemar Holm p-value now prints **2.59e-44** (was "0.0000"). Every other matrix row, source and SHA-256 is unchanged; PENDING values 2 of 40.
+- `docs/RESULTS.md` replaced with the run's file unedited (5,664 bytes, SHA-256 `4b8f481ff60b…`).
+- No code change in this entry.
+- Checks before the push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Reporting: small values no longer print as 0.0000 — 2026-12-04
 
 - Codex P2 on #94 (Dhanush: "fix it now"): `RESULTS.md` showed the detection-vs-probe Holm p-value 2.59e-44 as "0.0000", because `results_md._value_text` and `tables.cell` (TeX) formatted every float with 4 decimals.

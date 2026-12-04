@@ -24,6 +24,8 @@ Phase C ended on 4 Dec (Dhanush); the main freeze on `src/`, `configs/` and note
 | `python -m eviground.utils.repo_audit --history` | ok: true |
 | `EVIGROUND_DRY_RUN=1` nbmake: 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25 | 12 passed |
 
+SonarCloud on `774c0a4` (quality gate passed, 3 new issues) fixed: S3776 critical (`csv_mismatch` complexity 17 → the P1 table comparison moved into `_table_mismatch`), S7632 (the `noqa` comment in `mask_audit`), S9073 (a composite assertion split). Checks rerun: ruff all passed; pytest 703 passed; audit ok; 12 dry runs passed.
+
 ## Phase C resume session run (notebook 17, L4 bf16) — 2026-12-03/04
 
 Read from Drive `runs/phase_c/` (the block files and `compute_phase_c.json`, written 00:52:55 UTC 4 Dec) and the cell 11/12 output Dhanush sent. Numbers as measured; no interpretation.

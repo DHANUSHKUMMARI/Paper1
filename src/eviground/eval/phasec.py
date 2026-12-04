@@ -313,7 +313,8 @@ def mask_audit(
         try:
             mh, mw = _size(r["mask_path"])
             ih, iw = _size(r["path"])
-        except Exception:  # noqa: BLE001 - any decode error is a finding, not a crash
+        # any decode error is a finding of the audit, not a crash
+        except Exception:  # noqa: BLE001
             out["unreadable"].append(uid)
             continue
         if (mh, mw) == (ih, iw):

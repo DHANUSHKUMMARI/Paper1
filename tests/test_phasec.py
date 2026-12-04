@@ -376,7 +376,8 @@ def test_a_sidset_mask_6px_narrower_than_its_image_is_resized_not_a_crash(tmp_pa
     assert it.mask.shape == (1024, 1024)
     assert it.meta["mask_resized_from"] == [1024, 1018]
     assert not it.meta.get("mask_aspect_mismatch")  # 0.6% aspect difference: within 2%
-    assert it.mask[:512].all() and not it.mask[512:].any()
+    assert it.mask[:512].all()
+    assert not it.mask[512:].any()
     rec = mask_record(it.mask.astype(float), it.mask)  # the step that failed now runs
     assert rec["gt_pixels"] == 512 * 1024
 

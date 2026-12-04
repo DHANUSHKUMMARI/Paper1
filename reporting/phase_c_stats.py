@@ -58,12 +58,18 @@ def csv_mismatch(
     block's ``csv_sha256`` when the block stores one (blocks written after 4 Dec 2026), and the
     CSV recomputes the block's per-generator image counts and mean accuracy (cp4.p1_table) for
     every head and version. Otherwise the reason."""
-    from eviground.eval import cp4
-
     if block.get("csv") != fname:
         return f"the block names {block.get('csv')!r}"
     if block.get("csv_sha256") and block["csv_sha256"] != sha256:
         return "its SHA-256 differs from the block's csv_sha256"
+    return _table_mismatch(rows, block)
+
+
+def _table_mismatch(rows: Sequence[Mapping[str, str]], block: Mapping[str, Any]) -> str | None:
+    """None when the CSV rows recompute the block's P1 table (image counts and mean accuracy per
+    head and version); otherwise the first difference."""
+    from eviground.eval import cp4
+
     table = cp4.p1_table([{**r, "p_real": float(r["p_real"])} for r in rows])
     for head, versions in (block.get("table") or {}).items():
         for version, ref in versions.items():

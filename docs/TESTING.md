@@ -5,6 +5,18 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Baseline availability check and Tranche 1 revision — 2026-12-04
+
+- 0 CU, docs only. Read the README and licence of NPR, AIDE, UnivFD, FatFormer, TruFor and NFA-ViT (BR-Gen
+  repo); the table and decisions are in `docs/COMPUTE_PLAN.md` ("Baseline weights check").
+- Tranche 1, T1-b: "UnivFD and one recent detector" → NPR and AIDE with released GenImage SD v1.4 weights
+  (AIDE only if its folder holds an SD v1.4 checkpoint). Same 2 × 0.45 h, so Tranche 1 stays 16.7 / cap 18.4.
+- UnivFD and FatFormer: published numbers only (ProGAN weights). NFA-ViT: not run on P3 (weights trained on
+  BR-Gen; Baidu-only).
+- Not verified here: the Google Drive folders and the TruFor zip (the sandbox proxy refuses Google Drive and
+  grip.unina.it). They are checked in Colab by a CPU cell that writes `runs/baselines/weights_record.json`.
+- No code change. Checks before the push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
 
 - Rerun after #94 (`tables.fmt_float`), 20:22 UTC: CPU, 0.2386 h; 0.019 CU by rate (0.08 CU/h). Dhanush read the balance as 1.13 before and after; at the rate it should show about 1.11, so that reading is recorded as unverified (possibly delayed) and the cost is taken by rate.

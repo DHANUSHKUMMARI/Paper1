@@ -7,7 +7,7 @@ are read from the result files the notebooks write to Drive.
 
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
 
-- Rerun after #94 (`tables.fmt_float`), 20:22 UTC: CPU, 0.2386 h; 0.019 CU by rate (0.08 CU/h); balance unchanged at 1.13 (Dhanush), so the cost is recorded by rate.
+- Rerun after #94 (`tables.fmt_float`), 20:22 UTC: CPU, 0.2386 h; 0.019 CU by rate (0.08 CU/h). Dhanush read the balance as 1.13 before and after; at the rate it should show about 1.11, so that reading is recorded as unverified (possibly delayed) and the cost is taken by rate.
 - The one change in `RESULTS.md`: the C1 detection-vs-probe McNemar Holm p-value now prints **2.59e-44** (was "0.0000"). Every other matrix row, source and SHA-256 is unchanged; PENDING values 2 of 40.
 - `docs/RESULTS.md` replaced with the run's file unedited (5,664 bytes, SHA-256 `4b8f481ff60b…`).
 - No code change in this entry.

@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebooks 21 and 20 run on main `a993f81` (CPU) — 2026-12-04
+
+- **Notebook 21 (statistics), 18:55 UTC:** CPU, 0.2648 h; 0.02 CU by balance (1.17 → 1.15; 0.021 by rate). One code hash (src `4030c72…`) and hardware "L4 bf16" across all Phase C inputs; 10,000 bootstrap resamples.
+  - P1 test (20,000 images), mean accuracy [95% CI] vs own CLIP probe, McNemar exact, Holm over 4:
+    - unified s42 raw 0.8881 [0.8843, 0.89185] vs 0.8911 [0.88705, 0.8952]; discordant 880 / 940; p 0.1667, Holm 0.3333; ECE 0.0307;
+    - unified harmonized 0.87105 [0.8671, 0.8749] vs 0.87045 [0.86605, 0.87475]; 985 / 973; p 0.8037, Holm 0.8037; ECE 0.0408;
+    - detection raw 0.7825 [0.77895, 0.78605] vs 0.8128 [0.80885, 0.8167]; 639 / 1245; p 6.48e-45, Holm 2.59e-44; ECE 0.1493;
+    - detection harmonized 0.7754 [0.7718, 0.779] vs 0.79755 [0.79355, 0.8015]; 682 / 1125; p 1.46e-25, Holm 4.38e-25; ECE 0.1549.
+  - Seeds (42/123/2026): P1 raw 0.8834 ± 0.0047; P2 edited IoU 0.5199 ± 0.0018; P3 unseen methods 0.3871 ± 0.0143. P2/P3 CIs PENDING (no per-image TP/FP/FN in the blocks).
+  - Reading: the detection model is below its probe on the test subset too (as at CP4 G1 on dev); the unified model does not differ from its probe.
+- **Notebook 20 (tables, RESULTS), 19:16 UTC:** CPU, 0.2423 h; 0.02 CU by balance (1.15 → 1.13; 0.019 by rate). `phase_c_test` 40 values, 2 PENDING (P2/P3 CIs), equal to notebook 21's; P3b post-freeze rerun in its own labelled table (37 values).
+  - Matrix: C1 P1 detection test 0.7825 REPORTED; detection vs probe Holm p shown as "0.0000" (true 2.59e-44; 4-decimal formatting); C1 P2 test PENDING; CP4 dev FAIL. C2 CP6 criterion 1 PASS, criterion 2 FAIL; ablation 5 PENDING. C3 CP5 validation FAIL; token deletion (decoder, Grad-CAM++) PASS. C4 CP8 drop rule FAIL; P7 metrics PENDING.
+  - `docs/RESULTS.md` replaced with the run's file unedited (SHA-256 `e14e393bce9d…`).
+- Balance now **1.13 CU**. No code change in this entry.
+- Checks before the push: `ruff check src tests reporting` clean; pytest 708 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Reporting: the labelled P3b post-freeze rerun in the input registry — 2026-12-04
 
 - `reporting/inputs.py`: new named input `p3b_postfreeze` = `runs/phase_c/block_p3b_postfreeze.json` (notebook 17d). Not a Phase C main-table block: its code hash differs from the main run (`2424a6a…` vs `4030c72…`), so it never goes through `registry.phase_c_blocks`. `hardware_of` also reads a block's `_provenance.hardware_label` ("L4 bf16").

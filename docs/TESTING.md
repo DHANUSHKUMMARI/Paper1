@@ -5,6 +5,39 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 17d run: P3b post-freeze rerun — 2026-12-04
+
+Labelled post-freeze rerun (option A; not part of the main run), notebook `17d_p3b_postfreeze.ipynb` on main `4a5c605`, L4 bf16. Results read from `runs/phase_c/phase_c_p3b_postfreeze_seed42.json` and `block_p3b_postfreeze.json` (13:19 UTC).
+
+- **Attempt 1 (failed, nothing scored):** `OSError: [Errno 107] Transport endpoint is not connected` 0.45 min into the block, while the 3.4 GB P3b tar was being copied from Drive (`testcache.stage`; the Drive mount dropped). No block file; record 0.0219 h (0.048 CU at 2.2 CU/h). Its two files are kept on Drive as `phase_c_p3b_postfreeze_seed42_attempt1.json` and `compute_phase_c_p3b_postfreeze_attempt1.json`. Not a code defect; rerun unchanged.
+- **Attempt 2 (done):** staging 2.95 min; block 19.76 min; scoring 967.8 s for 6,000 images (89,444 tiles, at most 580 per image; 6.2 images/s); peak GPU 2.005 GB, CPU RAM 3.561 GB. Main-run files unchanged (SHA-256 checked).
+- **Provenance:** code src `2424a6abc9fa…` (main run `4030c7271de7…`; `code_differs_from_main_run: true`), configs `f5559a6e5081…` (same), notebook `29f0ebc85b14…`; checkpoint `48df4d47ee07…` and tar `471f7e09ed10…` = the main run's; main gate PASS on `L4 bf16`. CSV `p3b_unified_postfreeze_seed42.csv`, SHA-256 `1299198b2f7903b927a199b0a99eff6d3420bcad8d9d6ae74c699ca3cacfdad9`.
+- **Mask audit (2,000 SID-Set masks):** same size 1,872; resized within the 2% rule 2 (1024×1018 and 1012×1024 on 1024×1024); aspect > 2%, resized and flagged 126; missing 0; unreadable 0. Consistency checks: all pass (one record per row, every audited mask scored, resized and flagged counts match the audit, no non-finite value).
+- **Image level (6,000; 2,000 per class), unified model seed 42:** accuracy 0.6605; macro F1 0.6701 (real 0.7093, generated 0.7180, edited 0.5830).
+
+| True \ predicted | real | generated | edited |
+|---|---|---|---|
+| real | 1,415 | 12 | 573 |
+| generated | 1 | 1,133 | 866 |
+| edited (SID-Set tampered) | 574 | 11 | 1,415 |
+
+- **Tampered pixels** (pre-registered rule: the 126 flagged masks excluded; included as sensitivity):
+
+| Metric | Excl. flagged (1,874 images) | Incl. flagged (2,000) |
+|---|---|---|
+| Edited IoU (DiffSeg30k mIoU) | 0.2671 | 0.2661 |
+| Two-class mIoU | 0.5675 | 0.5649 |
+| Pooled pixel F1 | 0.4217 | 0.4204 |
+| Missed share of tampered pixels | 0.6714 | 0.6654 |
+| Wrongly marked share of pixels | 0.0322 | 0.0362 |
+| Pixel AUC | 0.8158 | 0.8109 |
+| Mean boundary F1 | 0.0592 | 0.0580 |
+| Tampered images called edited | 0.6953 | 0.7075 |
+
+- **Compute:** **1.00 CU by balance** (2.17 → 1.17, Dhanush): attempt 1 and setup 0.10 (2.17 → 2.07, `CU_BALANCE_START` of attempt 2), attempt 2 0.90 (2.07 → 1.17); the record says 0.736 (0.3345 h × 2.2 CU/h), so about 2.69 CU/h measured. Balance left **1.17**.
+
+Docs-only record (this entry, the ledger row, CHECKPOINTS). Checks on main `4a5c605` + these docs: ruff all checks passed; pytest 705 passed; repo audit ok; 13 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Notebook 17d: labelled post-freeze P3b rerun (option A) — 2026-12-04
 
 P3b was not scored in the main Phase C run (3 Dec: SID-Set mask 1024×1018 on a 1024×1024 image; `ValueError` in `mask_record`, 3.03 min, recorded in `phase_c_seed42_session1_2026-12-03.json`). Option A (Dhanush and his research lead, 3 Dec): rerun it after Phase C on the fixed code, labelled, in its own files. New notebook `17d_p3b_postfreeze.ipynb` (L4 bf16; estimate 0.7 counted CU ≈ 0.85 real CU at 2.74 CU/h):

@@ -89,6 +89,8 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
 
 ### 4 Dec 2026 — EviGround v2 pre-registration (written before any v2 code or run)
 
+- **Status: deferred, not scheduled** (Dhanush, 4 Dec 2026). It is not in the compute plan and has no cap. The
+  rules below stay fixed; running v2 needs a later dated amendment and a separately approved cap.
 - **Label:** "EviGround v2", a post-hoc variant. It is never the headline: every headline table, claim and the
   claims–evidence matrix stay on v1 (the final configuration of 18 Nov).
 - **What changes, fixed now; nothing else changes:**
@@ -122,4 +124,5 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
   - P2 dev misses are higher than v1's by more than **0.05**;
   - real validation images called edited rise by more than **0.02**.
   Otherwise seeds 123 and 2026 of v2 may be proposed, under a separately approved cap.
-- **Compute:** in `docs/COMPUTE_PLAN.md` (stage 4). The run waits for an approved cap and the batched code PR.
+- **Compute:** not scheduled. `docs/COMPUTE_PLAN.md` gives an estimate (21.1 CU, including the v1 recompute on
+  the 229 AI-base images) for reference only.

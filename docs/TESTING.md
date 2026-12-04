@@ -10,7 +10,9 @@ are read from the result files the notebooks write to Drive.
 - `docs/COMPUTE_PLAN.md` (new): CU for (1) detection seeds 123/2026, (2) CP7 baselines on the same splits, (3) Phase F, (4) EviGround v2 seed 42, from measured wall hours × 2.74 CU/h; proposed cap 67.4 CU, pending approval. No GPU run until then.
 - `docs/ANALYSIS_PLAN.md`: dated amendment (4 Dec 2026) pre-registering v2 (full SD v1.4 pool; context-crop share 2/3 on AI bases), its primary metric, dev-only evaluation, seed 42 first, no iteration, and the stop condition. v1 P2 dev references read from Drive `cp4_generalization_gate_seed42_ctx.json` (edited IoU 0.5101, misses 0.3148, real-base IoU 0.7471, over-marking all 0.1339, real bases 0.0347).
 - `docs/EXPERIMENT_LOG.md`: note that no cap beyond the 1.17 balance is in force.
+- **Revision after Dhanush's review (same day):** Stage 1 used the unified per-seed time; now detection 2 × 1.547 h = 8.5 CU (Stage 1 11.1 CU). The 1.405 h basis row was P1 dev only (P2 off), corrected. Setup rule stated (session rows include setup; each block-built session + 0.7 CU). Re-scoped into tranches with caps +10%: T1 16.7 → 18.4 (detection seeds; UnivFD + one of AIDE/FatFormer on P1 and P4; TruFor on P2/P3/P3b; no NFA-ViT; CNNSpot/DIRE published only), T2 semantic-only 10.3 → 11.4, T3 trace-only 10.3 → 11.4 (separate approval); T1+T2 cap 29.8, all three 41.2. v2 moved out and marked deferred in `ANALYSIS_PLAN.md` (its estimate, now 21.1 CU with the v1 P2-dev recompute, kept for reference). CPU-only work listed to run before any tranche.
 - Checks: ruff all checks passed; pytest 705 passed; repo audit ok; 13 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- Checks on the revision: ruff all checks passed; pytest 705 passed; repo audit ok; the same 13 dry runs passed.
 
 ## Notebook 17d run: P3b post-freeze rerun — 2026-12-04
 

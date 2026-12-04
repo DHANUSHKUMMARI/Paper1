@@ -41,7 +41,7 @@ Read from Drive `runs/phase_c/` (the block files and `compute_phase_c.json`, wri
 
   Means and sample sd (n − 1) computed by hand from the block values; the formal statistics come from notebook 21.
 - **P3b:** not run in this session; **not scored in the main run** (session-1 failure kept on record above). It runs as a labelled post-freeze rerun after the fix.
-- **Compute:** record wall 1.1641 h, 2.561 CU at 2.2 CU/h (`cu_balance_start` 5.58, `cu_balance_end` null, cap 12.6, session cap 3.069). **By balance (Dhanush):** 5.74 → 5.58 (cells 1–6) → B2 3.98 (seed 123: 1.60) → B3 2.17 (seed 2026 + cell 12: 1.81); **session 3.57 CU**. Seed-2026 rule: 1.60 ≤ 1.9 and B2 3.98 ≥ 0.7 + 1.3 × 1.60 = 2.78 → run. Runtime released.
+- **Compute:** record wall 1.1641 h, 2.561 CU at 2.2 CU/h (`cu_balance_start` 5.58, `cu_balance_end` null, cap 12.6, session cap 3.069). The session cap is not `phasec.session_cap` (12.6 − (14.5 − 5.58) = 3.68): the scratch cell after seed 123 set it directly as counted CU so far + 1.67 (2.08 real CU of headroom at 2.2/2.74), which gives 3.069 as recorded. **By balance (Dhanush):** 5.74 → 5.58 (cells 1–6) → B2 3.98 (seed 123: 1.60) → B3 2.17 (seed 2026 + cell 12: 1.81); **session 3.57 CU**. Seed-2026 rule: 1.60 ≤ 1.9 and B2 3.98 ≥ 0.7 + 1.3 × 1.60 = 2.78 → run. Runtime released.
 - **Checks before this docs-only push:** `ruff check src tests reporting` clean; full pytest 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed.
 
 ## Phase C session 1 run (notebook 17, L4 bf16, commit `c273030`) — 2026-12-03

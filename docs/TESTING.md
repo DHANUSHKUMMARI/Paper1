@@ -5,6 +5,45 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Phase C resume session run (notebook 17, L4 bf16) — 2026-12-03/04
+
+Read from Drive `runs/phase_c/` (the block files and `compute_phase_c.json`, written 00:52:55 UTC 4 Dec) and the cell 11/12 output Dhanush sent. Numbers as measured; no interpretation.
+
+- **Recipe (no code edit):** session-1 records backed up on Drive (`*_session1_2026-12-03.json`); cells 1–6 run (stage A reused, gate recomputed, PASS); cells 7–10 skipped (stage B files stay on Drive; P3b not run); balance B1 read; cell 11 (stage C) run; balance B2 read; a scratch cell raised `CU_CAP` 11 → 12.60 (logged deviation, Dhanush 3 Dec) and the session cap; cell 11 rerun (seed 123 reused); cell 12 (record + release); balance B3 read.
+- **Provenance:** every s42 / s123 / s2026 block has the same code hash as session 1 (src `4030c7271de7…`, configs `f5559a6e…`, notebook 17 `efece1c…`) and hardware "L4 bf16". Checkpoints: unified s42 `48df4d47…`, s123 `bb2cfab6…`, s2026 `179dfc69…`.
+- **Blocks done in this session** (minutes, images/s; "—" = not read):
+
+| Block | Min | Images/s |
+|---|---|---|
+| s123_p1 | 19.48 | 27.3 |
+| s123_p2 | 5.71 | — |
+| s123_p3 | 8.44 | — |
+| s2026_p1 | 18.28 | 27.37 |
+| s2026_p2 | 4.91 | 8.26 |
+| s2026_p3 | 7.38 | 13.57 |
+
+  s42_*, det_p1 and the session-1 stage B blocks were reused (not rerun).
+- **Results per seed (unified model):**
+
+| Metric | s42 | s123 | s2026 | Mean ± sample sd |
+|---|---|---|---|---|
+| P1 raw mean acc (20,000) | 0.8881 | 0.8834 | 0.8787 | 0.8834 ± 0.0047 |
+| P1 harmonized mean acc | 0.87105 | 0.86365 | 0.86065 | 0.8651 ± 0.0054 |
+| P1 raw mean AP | 0.9683283712839998 | 0.9686615785198737 | 0.9683664642521935 | 0.9685 |
+| P1 real called edited | 0.0464 | 0.032 | 0.0378 | 0.0387 ± 0.0073 |
+| P2 edited IoU, all 2,434 | 0.5203727047553287 | 0.5213776175841603 | 0.5179634312409493 | 0.5199 ± 0.0018 |
+| P2 dev 486 | 0.5101339042612494 | 0.5167028558879065 | 0.5140887475317514 | 0.5136 ± 0.0033 |
+| P2 held-out pixels | 0.458995264251588 | 0.4571344547341534 | 0.46004 | 0.4587 ± 0.0015 |
+| P3 BR-Gen all 6,000 | 0.3889379408203758 | 0.3844062097827677 | 0.3606496393999709 | 0.3780 ± 0.0152 |
+| P3 unseen methods (4,800) | 0.39637805810788507 | 0.3944064952187082 | 0.3706157167961387 | 0.3871 ± 0.0143 |
+| P3 SDXL (1,200) | 0.35847933665807935 | 0.3436063593018655 | 0.32001 | 0.3407 ± 0.0194 |
+| P3 image acc, edited | 0.8792 | 0.8607 | 0.8528 | — |
+
+  Means and sample sd (n − 1) computed by hand from the block values; the formal statistics come from notebook 21.
+- **P3b:** not run in this session; **not scored in the main run** (session-1 failure kept on record above). It runs as a labelled post-freeze rerun after the fix.
+- **Compute:** record wall 1.1641 h, 2.561 CU at 2.2 CU/h (`cu_balance_start` 5.58, `cu_balance_end` null, cap 12.6, session cap 3.069). The session cap is not `phasec.session_cap` (12.6 − (14.5 − 5.58) = 3.68): the scratch cell after seed 123 set it directly as counted CU so far + 1.67 (2.08 real CU of headroom at 2.2/2.74), which gives 3.069 as recorded. **By balance (Dhanush):** 5.74 → 5.58 (cells 1–6) → B2 3.98 (seed 123: 1.60) → B3 2.17 (seed 2026 + cell 12: 1.81); **session 3.57 CU**. Seed-2026 rule: 1.60 ≤ 1.9 and B2 3.98 ≥ 0.7 + 1.3 × 1.60 = 2.78 → run. Runtime released.
+- **Checks before this docs-only push:** `ruff check src tests reporting` clean; full pytest 696 passed; `repo_audit --history` ok; `EVIGROUND_DRY_RUN=1` nbmake dry runs of notebooks 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25: 12 passed.
+
 ## Phase C session 1 run (notebook 17, L4 bf16, commit `c273030`) — 2026-12-03
 
 Read from Drive `runs/phase_c/` (`phase_c_seed42.json`, `compute_phase_c.json`, the block files), written 22:58:41 UTC. Numbers as measured; no interpretation.

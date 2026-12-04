@@ -13,6 +13,8 @@ are read from the result files the notebooks write to Drive.
 - Tests: own table only, values read from the fake block, PENDING when missing or when its checks failed, refusal in another table, `hardware_of` on a block.
 - Read on the real block (Drive, read-only, not committed): 37 values, 0 PENDING, hardware "L4 bf16"; accuracy 0.6605, macro F1 0.6700983193168987, the confusion and edited IoU 0.26714905519264276 (excl. flagged, 1,874 images) / 0.2661360811868718 (incl., 2,000) match the 17d record.
 - Checks: ruff all checks passed; pytest 708 passed; repo audit no findings; 13 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- SonarCloud S1192 (critical) on the PR: "flagged masks excluded" repeated 3 times in `reporting/tables.py`; now constants `FLAGGED_EXCLUDED` / `FLAGGED_INCLUDED`, outputs unchanged. Checks rerun: see the next line.
+- Checks after the fix: ruff all checks passed; pytest 708 passed; repo audit no findings; the same 13 dry runs passed.
 
 ## Compute plan and EviGround v2 pre-registration (docs only) — 2026-12-04
 

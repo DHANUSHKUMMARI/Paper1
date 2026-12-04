@@ -19,6 +19,8 @@ from reporting import inputs, registry
 
 T4_TITLE = "T4 gate attempt (not used for results)"
 P3B_TITLE = "P3b post-freeze rerun (labelled; not part of the main run)"
+FLAGGED_EXCLUDED = "flagged masks excluded"
+FLAGGED_INCLUDED = "flagged masks included"
 P3B_PIXELS = (
     "images",
     "iou_edited",
@@ -288,8 +290,8 @@ VARIANTS = (
     "image_baseline_all_boxes",
 )
 SETS = {
-    "P6": "flagged masks excluded",
-    "P6_mllm": "flagged masks excluded",
+    "P6": FLAGGED_EXCLUDED,
+    "P6_mllm": FLAGGED_EXCLUDED,
     "P6_incl_mismatched": "sensitivity: flagged masks included",
     "P6_mllm_incl_mismatched": "sensitivity: flagged masks included",
 }
@@ -389,8 +391,8 @@ def p3b_postfreeze(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
             key = f"p3b.confusion.{c}.{p}"
             out.append(row(t, "confusion", f"{c}->{p}", src, key, split="test"))
     for key, version in (
-        ("tampered_pixels", "flagged masks excluded"),
-        ("tampered_pixels_incl_flagged", "flagged masks included"),
+        ("tampered_pixels", FLAGGED_EXCLUDED),
+        ("tampered_pixels_incl_flagged", FLAGGED_INCLUDED),
     ):
         out += [
             row(t, "tampered pixels", m, src, f"p3b.{key}.{m}", split="test", version=version)

@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Reporting: the labelled P3b post-freeze rerun in the input registry — 2026-12-04
+
+- `reporting/inputs.py`: new named input `p3b_postfreeze` = `runs/phase_c/block_p3b_postfreeze.json` (notebook 17d). Not a Phase C main-table block: its code hash differs from the main run (`2424a6a…` vs `4030c72…`), so it never goes through `registry.phase_c_blocks`. `hardware_of` also reads a block's `_provenance.hardware_label` ("L4 bf16").
+- `reporting/tables.py`: new table `p3b_postfreeze`, titled "P3b post-freeze rerun (labelled; not part of the main run)": label, checks, 3-class accuracy / macro F1 / per-class F1, the 3×3 confusion, tampered-pixel metrics with the aspect-flagged masks excluded (pre-registered rule) and included (sensitivity), mask audit counts. The whole table is PENDING if the block's `checks.all_pass` is not true. `check_t4_isolated` now also refuses P3b rerun rows in any other table. Not added to the claims–evidence matrix (no pre-registered criterion).
+- `reporting/results_md.py`: the table's section uses its labelled title. Notebook 20 (generator): caption, dry-run asserts.
+- Tests: own table only, values read from the fake block, PENDING when missing or when its checks failed, refusal in another table, `hardware_of` on a block.
+- Read on the real block (Drive, read-only, not committed): 37 values, 0 PENDING, hardware "L4 bf16"; accuracy 0.6605, macro F1 0.6700983193168987, the confusion and edited IoU 0.26714905519264276 (excl. flagged, 1,874 images) / 0.2661360811868718 (incl., 2,000) match the 17d record.
+- Checks: ruff all checks passed; pytest 708 passed; repo audit no findings; 13 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- SonarCloud S1192 (critical) on the PR: "flagged masks excluded" repeated 3 times in `reporting/tables.py`; now constants `FLAGGED_EXCLUDED` / `FLAGGED_INCLUDED`, outputs unchanged. Checks rerun: see the next line.
+- Checks after the fix: ruff all checks passed; pytest 708 passed; repo audit no findings; the same 13 dry runs passed.
+
 ## Compute plan and EviGround v2 pre-registration (docs only) — 2026-12-04
 
 - `docs/COMPUTE_PLAN.md` (new): CU for (1) detection seeds 123/2026, (2) CP7 baselines on the same splits, (3) Phase F, (4) EviGround v2 seed 42, from measured wall hours × 2.74 CU/h; proposed cap 67.4 CU, pending approval. No GPU run until then.

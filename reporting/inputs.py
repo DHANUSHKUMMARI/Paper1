@@ -34,6 +34,9 @@ FILES: dict[str, str] = {
     "cp8_generation": "runs/cp8/cp8_generation_seed42.json",
     # the failed T4 attempt of 1 Dec: only ever in its own labelled table
     "t4_gate": "runs/phase_c/phase_c_gate_seed42.json",
+    # notebook 17d (4 Dec): the labelled post-freeze P3b rerun; its code hash differs from the main
+    # run, so it is never a Phase C main-table block: only ever in its own labelled table
+    "p3b_postfreeze": "runs/phase_c/block_p3b_postfreeze.json",
 }
 
 
@@ -64,10 +67,11 @@ def load_all(root: Path, names: Sequence[str] | None = None) -> dict[str, Any]:
 
 
 def hardware_of(data: Mapping[str, Any]) -> str:
-    """The GPU a record was made on (its ``session.gpu_name``), ``hardware_label`` when present,
-    else ``cpu``."""
-    if data.get("hardware_label"):
-        return str(data["hardware_label"])
+    """The GPU a record was made on: ``hardware_label`` (top level, else a Phase C block's
+    ``_provenance``), else ``session.gpu_name``, else ``cpu``."""
+    label = data.get("hardware_label") or (data.get("_provenance") or {}).get("hardware_label")
+    if label:
+        return str(label)
     gpu = (data.get("session") or {}).get("gpu_name")
     return str(gpu) if gpu else "cpu"
 

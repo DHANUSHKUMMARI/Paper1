@@ -134,6 +134,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/17c_t4_fp32_check.ipynb
 
+      - name: Notebook 17d dry run (labelled post-freeze P3b rerun; fake main-run files)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/17d_p3b_postfreeze.ipynb
+
       - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
         env:
           EVIGROUND_DRY_RUN: "1"

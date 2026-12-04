@@ -86,4 +86,40 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
 - Tests check the implementation against these libraries and analytic results.
 
 ## Amendments
-(none)
+
+### 4 Dec 2026 — EviGround v2 pre-registration (written before any v2 code or run)
+
+- **Label:** "EviGround v2", a post-hoc variant. It is never the headline: every headline table, claim and the
+  claims–evidence matrix stay on v1 (the final configuration of 18 Nov).
+- **What changes, fixed now; nothing else changes:**
+  1. *Data:* the GenImage SD v1.4 training pool is the full training set (about 162,000 real + 162,000
+     generated) instead of the 40,000 + 40,000 subset, for both models. The CP1 rules apply (hashing,
+     near-duplicates of test images at pHash ≤ 6 left out, the same validation share).
+  2. *One localization change, unified model only:* the context-crop share on edited draws with an
+     AI-generated base goes from 1/3 to **2/3** (`data.context_crop_share = 0.6667`), with the same acceptance
+     rule (edited share exactly 0, relabelled generated, or 1–90%). Reason, from the record: at 1/3 it cut
+     over-marking on AI bases from 0.3589 to 0.2628 of pixels (validation, notebook 08), and over-marking on
+     AI bases is the stated localization limit. Before training, the sampler shortcut check (notebook 10)
+     must show no material change under its existing thresholds; otherwise stop.
+- **Primary metric:** over-marking (`fp_share_of_pixels`, pooled) on the AI-base images of the frozen CP4 P2
+  dev hold-out (229 of the 486 images; dev SHA-256 `1e0792a8f474…`). The saved v1 gate file reports P2 dev
+  only for all images (0.1339) and real bases (0.0347). So the v1 value on AI bases is computed by the same
+  evaluation code, in the same session, from the v1 checkpoint, and both values are reported.
+- **Secondary, reported:**
+  - P2 dev: edited IoU (v1 0.5101), misses (v1 0.3148), real-base IoU (v1 0.7471);
+  - validation diagnosis (v1: AI-base over-marking 0.2628, misses 0.2276, edited IoU 0.4335, real images
+    called edited 0.1053);
+  - detection v2 P1 dev mean accuracy, raw and harmonized (v1 0.7846 and 0.7771).
+- **Evaluation set:** the CP4 dev hold-out and validation data only. No test set (the P1 subset, the rest of
+  P2, P3, P3b, P4, P5, P6, CP8) is scored with v2 unless a later dated amendment, approved by Dhanush and the
+  research lead, allows it.
+- **Seed 42 first, no iteration:** one training run per model. No value, rule or threshold above changes
+  after any v2 number is seen.
+- **Stop condition:** stop after seed 42, and report v2 as a negative or neutral variant, if any one holds:
+  - CP3 health S1 or S2 fails;
+  - the primary metric is not lower than v1's by at least **0.03** absolute;
+  - P2 dev edited IoU is lower than v1's by more than **0.02**;
+  - P2 dev misses are higher than v1's by more than **0.05**;
+  - real validation images called edited rise by more than **0.02**.
+  Otherwise seeds 123 and 2026 of v2 may be proposed, under a separately approved cap.
+- **Compute:** in `docs/COMPUTE_PLAN.md` (stage 4). The run waits for an approved cap and the batched code PR.

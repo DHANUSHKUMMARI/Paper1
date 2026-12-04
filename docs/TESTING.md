@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Compute plan and EviGround v2 pre-registration (docs only) — 2026-12-04
+
+- `docs/COMPUTE_PLAN.md` (new): CU for (1) detection seeds 123/2026, (2) CP7 baselines on the same splits, (3) Phase F, (4) EviGround v2 seed 42, from measured wall hours × 2.74 CU/h; proposed cap 67.4 CU, pending approval. No GPU run until then.
+- `docs/ANALYSIS_PLAN.md`: dated amendment (4 Dec 2026) pre-registering v2 (full SD v1.4 pool; context-crop share 2/3 on AI bases), its primary metric, dev-only evaluation, seed 42 first, no iteration, and the stop condition. v1 P2 dev references read from Drive `cp4_generalization_gate_seed42_ctx.json` (edited IoU 0.5101, misses 0.3148, real-base IoU 0.7471, over-marking all 0.1339, real bases 0.0347).
+- `docs/EXPERIMENT_LOG.md`: note that no cap beyond the 1.17 balance is in force.
+- Checks: ruff all checks passed; pytest 705 passed; repo audit ok; 13 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Notebook 17d run: P3b post-freeze rerun — 2026-12-04
 
 Labelled post-freeze rerun (option A; not part of the main run), notebook `17d_p3b_postfreeze.ipynb` on main `4a5c605`, L4 bf16. Results read from `runs/phase_c/phase_c_p3b_postfreeze_seed42.json` and `block_p3b_postfreeze.json` (13:19 UTC).

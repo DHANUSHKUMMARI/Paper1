@@ -14,6 +14,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
     ("name", "gpu"),
     [
         ("17_phase_c_evaluation", "L4"),
+        ("17d_p3b_postfreeze", "L4"),
         ("17b_t4_parity", "T4"),
         ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),
@@ -150,3 +151,16 @@ def test_phase_c_p2_dev_cohort_is_pinned_and_in_provenance():
     src = _source("17_phase_c_evaluation")
     assert "gate.check_dev_split(DEV_SPLIT)" in src
     assert "'dev_split': json.loads(DEV_SPLIT_FILE.read_text())['dev_sha256']" in src
+
+
+def test_p3b_postfreeze_rerun_writes_only_its_own_files_and_is_pinned_to_the_main_run():
+    """Notebook 17d (option A, 3 Dec 2026): a labelled block in its own files, after the main run's
+    gate passed on L4 bf16, on the main run's checkpoint and P3b tar; main-run files only read."""
+    src = _source("17d_p3b_postfreeze")
+    assert "BLOCK = 'p3b_postfreeze'" in src
+    assert "phase_c_p3b_postfreeze_seed" in src and "compute_phase_c_p3b_postfreeze.json" in src
+    assert "gate.require_pass(MAIN_GATE, HARDWARE_LABEL)" in src
+    assert "MAIN_REF['checkpoints']['unified_s42']" in src and "MAIN_REF['tars']['p3b']" in src
+    assert "phasec.mask_audit(rows)" in src
+    assert "assert _after == MAIN_SHA" in src
+    assert "GPU_CHOICE = 'L4'" in src

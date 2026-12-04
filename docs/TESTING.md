@@ -5,6 +5,25 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 17d: labelled post-freeze P3b rerun (option A) — 2026-12-04
+
+P3b was not scored in the main Phase C run (3 Dec: SID-Set mask 1024×1018 on a 1024×1024 image; `ValueError` in `mask_record`, 3.03 min, recorded in `phase_c_seed42_session1_2026-12-03.json`). Option A (Dhanush and his research lead, 3 Dec): rerun it after Phase C on the fixed code, labelled, in its own files. New notebook `17d_p3b_postfreeze.ipynb` (L4 bf16; estimate 0.7 counted CU ≈ 0.85 real CU at 2.74 CU/h):
+
+- **One block, own files:** `block_p3b_postfreeze.json`, `p3b_unified_postfreeze_seed42.csv` (SHA-256 in the block), `phase_c_p3b_postfreeze_seed42.json`, `compute_phase_c_p3b_postfreeze.json`. Main-run files (`block_p3b.json`, `phase_c_seed42.json`, `compute_phase_c.json`, the gate record) are only read; their SHA-256 is checked unchanged at the end.
+- **Pre-flight, before any staging:** an L4; balance ≥ 1.0 CU; the main run's gate passed on `L4 bf16` (`gate.require_pass`); the main run's provenance (`block_s42_p1.json`) has label `L4 bf16`; **the checkpoint and the P3b tar are the main run's** (checkpoint `48df4d47…`, tar `471f7e09…` on Drive, read 4 Dec): only the code differs. RAM ≥ 12 GB, disk ≥ 15 GB, GPU ≥ 14 GB.
+- **Before scoring:** `phasec.mask_audit` on every SID-Set mask (6,000 images, 2,000 masks in the tar manifest); stops if any is missing or unreadable.
+- **After scoring, recorded (not asserted, so results are always saved):** one record per row and = manifest images; every audited mask scored and = manifest masks; resized and flagged counts match the audit; no non-finite value.
+- **Result file:** the label, the main run's code hash and hardware label, `code_differs_from_main_run`, the failed attempt (file SHA-256 and its p3b entry), resources, block log with peak GPU/CPU memory.
+- **Dry run** (fake world with the real manifest's labels real / generated / edited): same-size mask, a mask 96×127 on 96×128 (resized, not flagged) and 96×96 on 96×128 (flagged, excluded from `tampered_pixels`, in `tampered_pixels_incl_flagged`); block reused on the same inputs; a gate on other hardware is refused.
+- Test: `tests/test_notebook_gpu_metadata.py` (L4 metadata; own file names, gate and main-run pins in the source). CI step added.
+
+| Check | Result |
+|---|---|
+| `ruff check src tests reporting` | All checks passed |
+| `python -m pytest -p no:warnings -o addopts="" -q` | 705 passed |
+| `python -m eviground.utils.repo_audit --history` | ok: true |
+| `EVIGROUND_DRY_RUN=1` nbmake: 14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25 | 13 passed |
+
 ## Post-Phase C fixes: P3b mask alignment, SID-Set mask audit, gate label, CC staging, CSV SHA-256 — 2026-12-04
 
 Phase C ended on 4 Dec (Dhanush); the main freeze on `src/`, `configs/` and notebook 17 is over. This changes the Phase C code hash, so the finished blocks keep their recorded provenance and are not rerun.

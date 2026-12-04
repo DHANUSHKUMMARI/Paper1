@@ -24,6 +24,8 @@ P3b was not scored in the main Phase C run (3 Dec: SID-Set mask 1024×1018 on a 
 | `python -m eviground.utils.repo_audit --history` | ok: true |
 | `EVIGROUND_DRY_RUN=1` nbmake: 14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25 | 13 passed |
 
+SonarCloud on `7b7b6d9` (quality gate passed, 2 new issues) fixed: 2 × S9073 major (composite assertions in the new notebook 17d test, split). Checks rerun: ruff all passed; pytest 705 passed; audit ok; 13 dry runs passed.
+
 ## Post-Phase C fixes: P3b mask alignment, SID-Set mask audit, gate label, CC staging, CSV SHA-256 — 2026-12-04
 
 Phase C ended on 4 Dec (Dhanush); the main freeze on `src/`, `configs/` and notebook 17 is over. This changes the Phase C code hash, so the finished blocks keep their recorded provenance and are not rerun.

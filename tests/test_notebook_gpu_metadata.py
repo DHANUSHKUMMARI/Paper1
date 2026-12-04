@@ -158,9 +158,11 @@ def test_p3b_postfreeze_rerun_writes_only_its_own_files_and_is_pinned_to_the_mai
     gate passed on L4 bf16, on the main run's checkpoint and P3b tar; main-run files only read."""
     src = _source("17d_p3b_postfreeze")
     assert "BLOCK = 'p3b_postfreeze'" in src
-    assert "phase_c_p3b_postfreeze_seed" in src and "compute_phase_c_p3b_postfreeze.json" in src
+    assert "phase_c_p3b_postfreeze_seed" in src
+    assert "compute_phase_c_p3b_postfreeze.json" in src
     assert "gate.require_pass(MAIN_GATE, HARDWARE_LABEL)" in src
-    assert "MAIN_REF['checkpoints']['unified_s42']" in src and "MAIN_REF['tars']['p3b']" in src
+    assert "MAIN_REF['checkpoints']['unified_s42']" in src
+    assert "MAIN_REF['tars']['p3b']" in src
     assert "phasec.mask_audit(rows)" in src
     assert "assert _after == MAIN_SHA" in src
     assert "GPU_CHOICE = 'L4'" in src

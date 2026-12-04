@@ -713,6 +713,14 @@ The reference check passed: `cp4_generalization_gate_seed42.json` SHA-256 `d920e
 - **Gate (seed 42): PASS** — G1 4/4, 0 non-finite; G2 0.5101339042612494 (= the CP4 L4 reference); G3 0.7825 (≥ 0.7546); G4 0.9971 (≥ 0.9661).
 - **Stage B:** cc, p4, p5_det, p5_uni, timings, cp8 done. **P3b failed**: a SID-Set mask (1024×1018) does not match its image (1024×1024), and the P3b path does not apply the pre-registered SID-Set mask rule. It is a code defect; P3b is **not scored in the main run**. The fix (the pre-registered rule, no new rule; a 1024×1018 regression test; every SID-Set mask path checked) merges after Phase C ends, and P3b then runs as a labelled post-freeze rerun with its own code hash. This failed attempt stays in the log.
 - **Stage C** (unified seeds 123 and 2026 on P1, P2, P3): pending, for a resume session; P3b is not rerun there.
+
+### Phase C on the L4, resume session — 2026-12-03/04 — main run complete
+
+- **Stage C done:** unified seeds 123 and 2026 on P1, P2 and P3, same code hash and "L4 bf16" as session 1. Phase C's main run is complete for P1/P2/P3 × 3 seeds, plus det_p1, CC, P4, P5, timings and cp8 on seed 42.
+- **3 seeds, mean ± sample sd:** P1 raw mean accuracy 0.8834 ± 0.0047 (harmonized 0.8651 ± 0.0054); P2 edited IoU all 2,434 0.5199 ± 0.0018 (dev 0.5136 ± 0.0033); P3 BR-Gen all 0.3780 ± 0.0152, unseen methods 0.3871 ± 0.0143.
+- **P3b: not scored in the main run.** It runs as a labelled post-freeze rerun ("post-freeze rerun, code hash X") after the fix; the failed attempt stays in the log.
+- **Compute:** 3.57 CU by balance this session (5.74 → 2.17); **Phase C 12.33 CU** (14.5 → 2.17), within `CU_CAP` 12.60 (raised from 11, Dhanush 3 Dec, logged deviation in `EXPERIMENT_LOG.md`).
+- All numbers: `docs/TESTING.md`, "Phase C resume session run".
 - **Compute:** 3.1971 h wall; **8.76 CU by balance** (14.5 → 5.74); the record's 7.034 is at 2.2 CU/h.
 - All numbers: `docs/TESTING.md`, "Phase C session 1 run".
 

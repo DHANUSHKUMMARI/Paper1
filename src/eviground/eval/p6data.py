@@ -93,11 +93,17 @@ def align_mask(
 def _aligned(item: Item) -> Item:
     """The item with its mask (and DiffSeg editor map) at the image size; the original mask size
     is recorded in ``meta['mask_resized_from']``."""
+    return align_item(item, flag_aspect=item.meta.get("part") in FLAG_ASPECT_PARTS)
+
+
+def align_item(item: Item, *, flag_aspect: bool) -> Item:
+    """``item`` with its mask (and editor map) resized to the image by :func:`align_mask`; the
+    original size goes to ``meta['mask_resized_from']``. With ``flag_aspect`` (SID-Set, the
+    pre-registered rule of 24 Nov 2026) a mask whose aspect ratio differs by more than 2% is
+    resized as well and flagged ``meta['mask_aspect_mismatch']``; otherwise it raises."""
     if item.mask is None:
         return item
-    flag = item.meta.get("part") in FLAG_ASPECT_PARTS and aspect_mismatch(
-        item.mask.shape, item.image.shape
-    )
+    flag = flag_aspect and aspect_mismatch(item.mask.shape, item.image.shape)
     mask, orig = align_mask(
         item.mask, item.image.shape[:2], tolerance=np.inf if flag else ASPECT_TOLERANCE
     )

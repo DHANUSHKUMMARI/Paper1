@@ -355,3 +355,94 @@ def test_t4_deviation_needs_its_inputs():
         phasec.gpu_setup("T4", partial, {"precision": "fp16"})
     with pytest.raises(ValueError, match="does not apply on an L4"):
         phasec.gpu_setup("L4", None, {"precision": "fp16"})
+
+
+# ---- post-Phase C fixes (4 Dec 2026) ----------------------------------------------------------
+
+
+def _sid_row(tmp_path, name, img_hw, mask_hw, source="sidset"):
+    img = np.full((*img_hw, 3), 90, np.uint8)
+    m = np.zeros(mask_hw, np.uint8)
+    m[: mask_hw[0] // 2] = 255
+    return {"uid": f"sidset/validation/tampered/{name}.png", "source": source, "label": "tampered",
+            "role": "test_P3b", "path": _png(tmp_path / f"{name}.png", img),
+            "mask_path": _png(tmp_path / f"{name}.mask.png", m)}  # fmt: skip
+
+
+def test_a_sidset_mask_6px_narrower_than_its_image_is_resized_not_a_crash(tmp_path):
+    # the P3b failure of 3 Dec 2026: mask 1024x1018 on a 1024x1024 image (broadcast error before)
+    row = _sid_row(tmp_path, "narrow", (1024, 1024), (1024, 1018))
+    (it,) = phasec.items_from_rows([row])
+    assert it.mask.shape == (1024, 1024)
+    assert it.meta["mask_resized_from"] == [1024, 1018]
+    assert not it.meta.get("mask_aspect_mismatch")  # 0.6% aspect difference: within 2%
+    assert it.mask[:512].all() and not it.mask[512:].any()
+    rec = mask_record(it.mask.astype(float), it.mask)  # the step that failed now runs
+    assert rec["gt_pixels"] == 512 * 1024
+
+
+def test_same_size_masks_are_unchanged_and_carry_no_resize_flag(tmp_path):
+    (it,) = phasec.items_from_rows([_sid_row(tmp_path, "same", (64, 64), (64, 64))])
+    assert it.mask.shape == (64, 64)
+    assert "mask_resized_from" not in it.meta
+
+
+def test_a_sidset_aspect_mismatch_is_flagged_and_left_out_of_the_pixel_metrics(tmp_path):
+    rows = [_sid_row(tmp_path, "ok", (64, 64), (64, 64)),
+            _sid_row(tmp_path, "off", (64, 64), (48, 64), source="sidset_val")]  # fmt: skip
+    ok, off = phasec.items_from_rows(rows)
+    assert off.mask.shape == (64, 64)
+    assert off.meta["mask_aspect_mismatch"] is True
+    recs = [{**_rec("m", "tampered", "edited", 0.1,
+                    mask=mask_record(it.mask.astype(float), it.mask)),
+             **it.meta} for it in (ok, off)]  # fmt: skip
+    s = phasec.p3b_summary(recs)
+    assert s["tampered_pixels"]["images"] == 1
+    assert s["tampered_pixels_incl_flagged"]["images"] == 2
+    assert s["masks_resized"] == 1
+    assert s["masks_aspect_flagged"] == 1
+
+
+def test_an_aspect_mismatch_outside_sidset_stops(tmp_path):
+    row = _sid_row(tmp_path, "brgen", (64, 64), (48, 64), source="brgen")
+    with pytest.raises(Exception, match="aspect ratio"):
+        list(phasec.items_from_rows([row]))
+
+
+def test_mask_audit_reads_every_mask_path(tmp_path):
+    rows = [_sid_row(tmp_path, "same", (64, 64), (64, 64)),
+            _sid_row(tmp_path, "narrow", (1024, 1024), (1024, 1018)),
+            _sid_row(tmp_path, "off", (64, 64), (48, 64)),
+            {"uid": "gone", "path": str(tmp_path / "same.png"),
+             "mask_path": str(tmp_path / "no.png")},
+            {"uid": "real", "path": str(tmp_path / "same.png")}]  # fmt: skip
+    (tmp_path / "bad.png").write_bytes(b"not an image")
+    rows.append({"uid": "bad", "path": str(tmp_path / "same.png"),
+                 "mask_path": str(tmp_path / "bad.png")})
+    a = phasec.mask_audit(rows)
+    assert a["masks"] == 5
+    assert a["same"] == 1
+    assert a["resized"] == ["sidset/validation/tampered/narrow.png"]
+    assert a["aspect_mismatch"] == ["sidset/validation/tampered/off.png"]
+    assert a["missing"] == ["gone"]
+    assert a["unreadable"] == ["bad"]
+    assert a["sizes"]["1024x1018 on 1024x1024"] == 1
+    assert a["ok"] is False
+    assert phasec.mask_audit(rows[:3])["ok"] is True
+
+
+def test_a_block_stores_the_sha256_of_its_csv(tmp_path):
+    import hashlib
+
+    def fn():
+        (tmp_path / "rows.csv").write_text("uid,x\na,1\n")
+        return {"csv": "rows.csv"}
+
+    out = phasec.run_block("a", 0.0, fn, out_dir=tmp_path, log={}, t0=0.0, cu_cap=1.0,
+                           clock=Clock(0.0))  # fmt: skip
+    assert out["csv_sha256"] == hashlib.sha256(b"uid,x\na,1\n").hexdigest()
+    saved = json.loads((tmp_path / "block_a.json").read_text())
+    assert saved["csv_sha256"] == out["csv_sha256"]
+    nocsv = phasec.run_block("b", 0.0, lambda: {"csv": None}, out_dir=tmp_path, log={}, t0=0.0,
+                             cu_cap=1.0, clock=Clock(0.0))  # fmt: skip
+    assert "csv_sha256" not in nocsv

@@ -5,6 +5,25 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Post-Phase C fixes: P3b mask alignment, SID-Set mask audit, gate label, CC staging, CSV SHA-256 — 2026-12-04
+
+Phase C ended on 4 Dec (Dhanush); the main freeze on `src/`, `configs/` and notebook 17 is over. This changes the Phase C code hash, so the finished blocks keep their recorded provenance and are not rerun.
+
+- **P3b fix** (`phasec.item_from_row`): a mask whose size differs from its image is resized by `p6data.align_item` (the notebook 14 rule; nearest, > 0) and its original size recorded in `mask_resized_from`. SID-Set masks whose aspect ratio differs by more than 2% are resized and flagged `mask_aspect_mismatch` (the pre-registered rule of 24 Nov); elsewhere such a mask stops the run. `p3b_summary` reports `tampered_pixels` without flagged masks, `tampered_pixels_incl_flagged` (sensitivity), `masks_resized` and `masks_aspect_flagged`. Masks of the same size are unchanged, so no block already scored changes.
+- **Regression test:** mask 1024×1018 on a 1024×1024 image (the 3 Dec P3b failure) is resized to 1024×1024, not flagged (aspect difference 0.6%), and `mask_record` runs on it.
+- **SID-Set mask-path audit** (`phasec.mask_audit`): every row with a mask path — exists, decodes (PIL `verify`), size vs image (same / resized / aspect mismatch), missing or unreadable uids. The P3b block runs it before scoring, stops if any mask is missing or unreadable, and stores the audit in the block.
+- **Gate header** prints "Phase C gate, <hardware label>" (it printed "T4 gate" on the L4).
+- **CC block:** the P6 evidence bundles are copied to the local disk once (they were read from the Drive mount, 64.75 min on 3 Dec), and progress is printed every 100 images.
+- **CSV SHA-256:** `phasec.run_block` stores `csv_sha256` of the block's CSV; `reporting.phase_c_stats.csv_mismatch` refuses a CSV whose SHA-256 differs from it. Phase C blocks written before this have no `csv_sha256` and keep the existing check.
+- **Dry run:** the fake SID-Set tampered mask is 96×127 on a 96×128 image; notebook 17 asserts it is resized, counted in `tampered_pixels`, and that p3b, p4 and cc carry a 64-hex `csv_sha256`.
+
+| Check | Result |
+|---|---|
+| `ruff check src tests reporting` | All checks passed |
+| `python -m pytest -p no:warnings -o addopts="" -q` | 703 passed |
+| `python -m eviground.utils.repo_audit --history` | ok: true |
+| `EVIGROUND_DRY_RUN=1` nbmake: 14, 15, 16, 17, 17b, 17c, 18, 18b, 19, 20, 21, 25 | 12 passed |
+
 ## Phase C resume session run (notebook 17, L4 bf16) — 2026-12-03/04
 
 Read from Drive `runs/phase_c/` (the block files and `compute_phase_c.json`, written 00:52:55 UTC 4 Dec) and the cell 11/12 output Dhanush sent. Numbers as measured; no interpretation.

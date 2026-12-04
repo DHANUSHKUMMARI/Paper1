@@ -155,3 +155,11 @@ def test_pending_p1_gives_pending_probe_rows(tmp_path):
     metrics = {r["metric"] for r in rows if r["row"] == "P1 detection"}
     assert {"probe_mean_acc_estimate", "vs_probe_p", "vs_probe_p_holm"} <= metrics
     assert all(registry.is_pending(r["value"]) for r in rows if r["row"] == "P1 detection")
+
+
+def test_a_csv_whose_sha256_differs_from_its_block_is_refused():
+    block = {"csv": "p1.csv", "csv_sha256": "a" * 64, "table": {}}
+    assert "SHA-256" in phase_c_stats.csv_mismatch([], block, "p1.csv", "b" * 64)
+    assert phase_c_stats.csv_mismatch([], block, "p1.csv", "a" * 64) is None
+    older = {"csv": "p1.csv", "table": {}}  # Phase C blocks (before 4 Dec 2026) store no hash
+    assert phase_c_stats.csv_mismatch([], older, "p1.csv", "b" * 64) is None

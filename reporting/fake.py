@@ -121,6 +121,36 @@ T4 = {
     "pass": False,
     "checks": {g: {"value": 0.7, "threshold": 0.75, "pass": g != "G3"} for g in ("G2", "G3", "G4")},
 }
+_PIX = {
+    "images": 3,
+    "iou_edited": 0.27,
+    "miou_two_class": 0.57,
+    "f1_pooled": 0.42,
+    "fn_share_of_edited": 0.67,
+    "fp_share_of_pixels": 0.03,
+    "auc_pixel": 0.82,
+    "mean_boundary_f1": 0.06,
+    "image_acc_edited": 0.7,
+}
+P3B = {
+    "label": "post-freeze P3b rerun (fake)",
+    "checks": {"all_pass": True},
+    "p3b": {
+        "images": 6,
+        "acc": 0.5,
+        "macro_f1": 0.5,
+        "f1": {"real": 0.5, "generated": 0.5, "edited": 0.5},
+        "confusion": {
+            t: {p: int(t == p) * 2 for p in ("real", "generated", "edited")}
+            for t in ("real", "generated", "edited")
+        },
+        "tampered_pixels": _PIX,
+        "tampered_pixels_incl_flagged": {**_PIX, "images": 4},
+        "masks_resized": 1,
+        "masks_aspect_flagged": 1,
+    },
+    "_provenance": {"code": {"src": "postfreeze"}, "hardware_label": "L4 bf16"},
+}
 READ30 = {
     "hardware_label": "human read",
     "reports": 30,
@@ -140,6 +170,7 @@ WORLD = {
     "cp6_read30": READ30,
     "cp8_generation": CP8,
     "t4_gate": T4,
+    "p3b_postfreeze": P3B,
 }
 
 

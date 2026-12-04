@@ -163,3 +163,37 @@ def test_list_indexes_and_the_added_rows(tmp_path):
     assert "first_pass_p6.gr" in keys
     assert "result.metadata_classifier.criterion_score" in keys
     assert not any(registry.is_pending(r["value"]) for rows in built.values() for r in rows)
+
+
+def test_p3b_postfreeze_has_its_own_labelled_table_only(tmp_path):
+    srcs = _drive(tmp_path)
+    built = _all(srcs)
+    rows = built["p3b_postfreeze"]
+    assert {r["table"] for r in rows} == {tables.P3B_TITLE}
+    assert {r["hardware"] for r in rows} == {"L4 bf16"}
+    assert not tables.pending_rows(rows)
+    by = {(r["row"], r["metric"], r["version"]): r["value"] for r in rows}
+    assert by[("tampered pixels", "images", "flagged masks excluded")] == 3
+    assert by[("tampered pixels", "images", "flagged masks included")] == 4
+    assert by[("confusion", "edited->edited", "-")] == 2
+    tables.check_t4_isolated(built)
+    bad = dict(built)
+    bad["explanations"] = built["explanations"] + rows[:1]
+    with pytest.raises(registry.RegistryError, match="P3b post-freeze rows"):
+        tables.check_t4_isolated(bad)
+
+
+def test_p3b_postfreeze_is_pending_when_missing_or_its_checks_failed(tmp_path):
+    rows = tables.p3b_postfreeze(_drive(tmp_path, skip=("p3b_postfreeze",)))
+    assert all(registry.is_pending(r["value"]) for r in rows)
+    p = inputs.path(tmp_path, "p3b_postfreeze")
+    p.write_text(json.dumps({**fake.P3B, "checks": {"all_pass": False}}))
+    rows = tables.p3b_postfreeze(inputs.load_all(tmp_path))
+    assert all(registry.is_pending(r["value"]) for r in rows)
+    assert {r["value"]["why"] for r in rows} == {"the block's checks did not all pass"}
+
+
+def test_hardware_of_reads_a_block_provenance_label():
+    assert inputs.hardware_of({"_provenance": {"hardware_label": "L4 bf16"}}) == "L4 bf16"
+    assert inputs.hardware_of({"session": {"gpu_name": "NVIDIA L4"}}) == "NVIDIA L4"
+    assert inputs.hardware_of({}) == "cpu"

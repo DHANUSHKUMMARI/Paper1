@@ -175,7 +175,8 @@ def render(
     lines += ["", "## Outputs and their sources", ""]
     for name, files in outputs.items():
         rows = all_rows.get(name, ())
-        title = tables.T4_TITLE if name == "t4_gate_attempt" else name
+        titles = {"t4_gate_attempt": tables.T4_TITLE, "p3b_postfreeze": tables.P3B_TITLE}
+        title = titles.get(name, name)
         lines += [
             f"### {title}",
             "",

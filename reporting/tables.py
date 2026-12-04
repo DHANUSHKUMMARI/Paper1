@@ -5,7 +5,7 @@ Each builder returns long-format rows, one number per row, and every row carries
 ``sha256``. A missing input or key gives a PENDING value naming the file; writers print it as
 ``\\PENDING{file}``. Phase C test-set tables come from ``reporting.phase_c_stats`` (one code hash,
 one hardware label; the 1 Dec T4 attempt is excluded there). The T4 gate attempt has its own
-labelled table and never enters another one.
+labelled table and never enters another one; so does the labelled post-freeze P3b rerun.
 """
 
 from __future__ import annotations
@@ -18,6 +18,18 @@ from typing import Any
 from reporting import inputs, registry
 
 T4_TITLE = "T4 gate attempt (not used for results)"
+P3B_TITLE = "P3b post-freeze rerun (labelled; not part of the main run)"
+P3B_PIXELS = (
+    "images",
+    "iou_edited",
+    "miou_two_class",
+    "f1_pooled",
+    "fn_share_of_edited",
+    "fp_share_of_pixels",
+    "auc_pixel",
+    "mean_boundary_f1",
+    "image_acc_edited",
+)
 PHASE_C_TABLE = "phase_c_test"
 CI = ("estimate", "lo", "hi")
 HLINE = "\\hline"
@@ -357,6 +369,38 @@ def t4_gate_attempt(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+# ------------------------------------------------------- the labelled post-freeze P3b rerun
+def p3b_postfreeze(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 17d's block (SID-Set validation, unified seed 42), in its own table only. Its code
+    hash differs from the main run's, so it never joins a Phase C main table. A block whose own
+    consistency checks did not all pass is PENDING. Pixel rows: the pre-registered rule (aspect-
+    flagged masks excluded), then the flagged masks included as a sensitivity row."""
+    src = srcs["p3b_postfreeze"]
+    if not registry.is_pending(src) and inputs.get(src, "checks.all_pass") is not True:
+        src = registry.pending(Path(src["file"]).name, "the block's checks did not all pass")
+    t, out = P3B_TITLE, []
+    out.append(row(t, "label", "label", src, "label", split="test"))
+    out.append(row(t, "checks", "all_pass", src, "checks.all_pass", split="test"))
+    for m in ("images", "acc", "macro_f1"):
+        out.append(row(t, "3-class", m, src, f"p3b.{m}", split="test"))
+    for c in ("real", "generated", "edited"):
+        out.append(row(t, "3-class", f"f1_{c}", src, f"p3b.f1.{c}", split="test"))
+        for p in ("real", "generated", "edited"):
+            key = f"p3b.confusion.{c}.{p}"
+            out.append(row(t, "confusion", f"{c}->{p}", src, key, split="test"))
+    for key, version in (
+        ("tampered_pixels", "flagged masks excluded"),
+        ("tampered_pixels_incl_flagged", "flagged masks included"),
+    ):
+        out += [
+            row(t, "tampered pixels", m, src, f"p3b.{key}.{m}", split="test", version=version)
+            for m in P3B_PIXELS
+        ]
+    for m in ("masks_resized", "masks_aspect_flagged"):
+        out.append(row(t, "mask audit", m, src, f"p3b.{m}", split="test"))
+    return out
+
+
 # --------------------------------------------------------------------------- Phase C (test)
 def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Rows from ``phase_c_stats.run``: P1 mean accuracy with its CI per head and version, the
@@ -506,15 +550,24 @@ BUILDERS = {
     "explanations": explanations,
     "cp8_generation": cp8_generation,
     "t4_gate_attempt": t4_gate_attempt,
+    "p3b_postfreeze": p3b_postfreeze,
+}
+
+# input name -> (the only table its rows may appear in, its name in errors)
+ISOLATED = {
+    "t4_gate": ("t4_gate_attempt", "T4 gate"),
+    "p3b_postfreeze": ("p3b_postfreeze", "P3b post-freeze"),
 }
 
 
 def check_t4_isolated(tables: Mapping[str, Sequence[Mapping[str, Any]]]) -> None:
-    """The 1 Dec T4 gate file may feed only its own table."""
-    t4 = inputs.FILES["t4_gate"]
+    """The 1 Dec T4 gate file and the post-freeze P3b rerun may each feed only their own table."""
+    for src_name, (own, what) in ISOLATED.items():
+        f = inputs.FILES[src_name]
+        for name, rows in tables.items():
+            if name != own and any(r["source"] == f for r in rows):
+                raise registry.RegistryError(f"{what} rows in table {name}")
     for name, rows in tables.items():
-        if name != "t4_gate_attempt" and any(r["source"] == t4 for r in rows):
-            raise registry.RegistryError(f"T4 gate rows in table {name}")
         if (
             any(r["hardware"] in registry.EXCLUDED_LABELS for r in rows)
             and name != "t4_gate_attempt"

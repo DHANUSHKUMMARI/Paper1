@@ -724,3 +724,10 @@ The reference check passed: `cp4_generalization_gate_seed42.json` SHA-256 `d920e
 - **Compute:** 3.57 CU by balance this session (5.74 → 2.17); **Phase C 12.33 CU** (14.5 → 2.17), within `CU_CAP` 12.60 (raised from 11, Dhanush 3 Dec, logged deviation in `EXPERIMENT_LOG.md`).
 - All numbers: `docs/TESTING.md`, "Phase C resume session run".
 
+### P3b post-freeze rerun — 2026-12-04 — scored (labelled; not part of the main run)
+
+- Notebook `17d_p3b_postfreeze.ipynb` (main `4a5c605`), L4 bf16, unified seed 42. Code after PR #89 (src `2424a6a…`, differs from the main run's `4030c72…`); checkpoint and P3b tar are the main run's. The main run's failed attempt (3 Dec) stays in the log.
+- Attempt 1 stopped 0.45 min in (Drive mount dropped during the tar copy; nothing scored); attempt 2 done, all consistency checks pass.
+- **P3b (6,000 images):** accuracy 0.6605, macro F1 0.6701 (edited 0.5830). Tampered pixels, 126 aspect-flagged masks excluded (1,874 images): edited IoU 0.2671, missed share 0.6714, wrongly marked 0.0322; incl. flagged 0.2661.
+- **Compute:** 1.00 CU by balance (2.17 → 1.17). All numbers: `docs/TESTING.md`, "Notebook 17d run".
+

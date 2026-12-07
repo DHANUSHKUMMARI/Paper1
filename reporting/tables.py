@@ -311,6 +311,7 @@ def explanations(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
                 ("hr_gt_verdict", "verdict_claims.rate"),
                 ("hr_gt_region", "region_claims.rate"),
                 ("verdict_accuracy", "verdict_accuracy"),
+                ("images", "images"),
             ):
                 out.append(
                     row(t, f"{s} {v}", metric, src, f"{base}.{key}", split="test", version=version)
@@ -339,6 +340,48 @@ def explanations(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
             ("reports_read", "reports"),
         )
     ]
+    return out
+
+
+VERIFIER_SETS = {"P6": "first_pass_p6", "P6_mllm": "first_pass_p6_mllm"}
+FIRST_FINAL = (("first pass (no verifier)", "no_verifier"), ("final (grounded)", "grounded_final"))
+
+
+def verifier(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The verifier's effect: HR-GT (all, verdict, region claims) and verdict accuracy of the first
+    pass vs the final reports on the same images (flagged masks excluded), and the first pass's
+    rejections per rule (and per rule and region kind) from the notebook 18 verifier log."""
+    t, an, rep, out = "verifier", srcs["cp6_analysis"], srcs["cp6_reports"], []
+    for s, log in VERIFIER_SETS.items():
+        for label, v in FIRST_FINAL:
+            base = f"hr_gt.{s}.{v}"
+            for metric, key in (
+                ("images", "images"),
+                ("checkable_claims", "checkable_claims"),
+                ("wrong_claims", "wrong_claims"),
+                ("hr_gt", "hr_gt"),
+                ("verdict_claims_checkable", "verdict_claims.checkable"),
+                ("hr_gt_verdict", "verdict_claims.rate"),
+                ("region_claims_checkable", "region_claims.checkable"),
+                ("hr_gt_region", "region_claims.rate"),
+                ("verdict_accuracy", "verdict_accuracy"),
+            ):
+                out.append(row(t, f"{s} {label}", metric, an, f"{base}.{key}", split="test",
+                               version=FLAGGED_EXCLUDED))  # fmt: skip
+        for m in ("claims", "passed", "gr", "hr_e", "limitation_claims.failed",
+                  "limitation_claims.passed"):  # fmt: skip
+            out.append(row(t, f"{s} first-pass log", m, rep, f"{log}.{m}", split="test"))
+        for group in ("rejections_by_rule", "rejections_by_rule_and_region"):
+            counts = inputs.get(rep, f"{log}.{group}")
+            if registry.is_pending(counts) or not isinstance(counts, Mapping):
+                out.append(
+                    row(t, f"{s} first-pass log", group, rep, f"{log}.{group}", split="test")
+                )
+                continue
+            out += [
+                row(t, f"{s} {group}", k, rep, f"{log}.{group}.{k}", split="test")
+                for k in sorted(counts)
+            ]
     return out
 
 
@@ -424,6 +467,82 @@ def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+RISK_TABLE = "risk_coverage"
+
+
+def risk_coverage(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Diagnostic (ANALYSIS_PLAN amendment of 7 Dec 2026): P1 selective accuracy at each coverage
+    and AURC, per head and version, for the model and its CLIP probe on the same images."""
+    hw = stats.get("hardware") or {}
+    label = hw.get("hardware", registry.PENDING_TEXT) if hw else registry.PENDING_TEXT
+    out: list[dict[str, Any]] = []
+    for head, by_version in (stats.get("p1") or {}).items():
+        for v in ("raw", "harmonized"):
+            for who in ("model", "probe"):
+                name = f"P1 {head}" + (" probe" if who == "probe" else "")
+                if registry.is_pending(by_version):
+                    rc: Any = by_version
+                else:
+                    r = by_version[v]
+                    rc = (r.get("probe") or {}) if who == "probe" else r
+                    rc = rc.get("risk_coverage") or registry.pending(f"{name} risk_coverage")
+                if registry.is_pending(rc):
+                    out.append(_stat_row(name, "aurc", rc, v, label, stats, head, RISK_TABLE))
+                    continue
+                out += [
+                    _stat_row(name, f"accuracy_at_{p['coverage']:.1f}", p["accuracy"], v, label,
+                              stats, head, RISK_TABLE)  # fmt: skip
+                    for p in rc["rows"]
+                ]
+                out.append(_stat_row(name, "aurc", rc["aurc"], v, label, stats, head, RISK_TABLE))
+    return out
+
+
+EFF_TABLE = "efficiency"
+EFF_MODELS = ("unified", "detection")
+EFF_TIMINGS = (("params_total", "total"), ("params_trainable", "trainable"), ("batch", "batch"),
+               ("tiles_per_s", "tiles_per_s_batch"), ("images_per_s_p1", "images_per_s_p1"),
+               ("peak_gpu_memory_gb", "peak_gpu_memory_gb"))  # fmt: skip
+EFF_BASELINES = ("NPR", "AIDE", "TruFor")
+EFF_BASELINE_METRICS = ("params_total", "gflops_per_tile", "images_per_s", "peak_gpu_memory_gb")
+
+
+def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Parameters, FLOPs per 256 x 256 tile, throughput and peak GPU memory. Our models: timings
+    from the Phase C ``timings`` block (L4), FLOPs from notebook 20's count. Run baselines: PENDING
+    until their Tranche 1 timings exist."""
+    out: list[dict[str, Any]] = []
+    block = stats.get("timings") or registry.pending("block_timings.json")
+    for m in EFF_MODELS:
+        for metric, k in EFF_TIMINGS:
+            out.append(_block_row(EFF_TABLE, m, metric, block, f"{m}.{k}"))
+        for k in ("gflops_per_tile", "flops_per_tile"):
+            out.append(row(EFF_TABLE, m, k, srcs["efficiency_flops"], f"models.{m}.{k}",
+                           split="-"))  # fmt: skip
+    why = registry.pending("tranche1_baseline_timings", "measured in Tranche 1")
+    for b in EFF_BASELINES:
+        out += [_block_row(EFF_TABLE, b, k, why, k) for k in EFF_BASELINE_METRICS]
+    return out
+
+
+def _block_row(table: str, label: str, metric: str, block: Any, key: str) -> dict[str, Any]:
+    """One number from a Phase C block (read through the registry), or PENDING."""
+    pending = registry.is_pending(block)
+    value: Any = block
+    if not pending:
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, Mapping) else None
+        if value is None:
+            value = registry.pending(Path(block["_file"]).name, f"missing key {key}")
+    return {
+        "table": table, "row": label, "metric": metric, "value": value, "split": "test",
+        "version": "-",
+        "hardware": registry.PENDING_TEXT if pending else (registry.hardware(block) or ""),
+        "source": block["PENDING"] if pending else block["_file"],
+        "key": key, "sha256": "" if pending else block["_sha256"],
+    }  # fmt: skip
+
+
 def _pick(value: Any, key: str) -> Any:
     """``value[key]``, or ``value`` itself when it is PENDING."""
     return value if registry.is_pending(value) else value.get(key)
@@ -458,13 +577,14 @@ def _stat_row(
     hw: str,
     stats: Mapping[str, Any],
     head: str | None,
+    table: str = PHASE_C_TABLE,
 ) -> dict[str, Any]:
     from reporting import phase_c_stats
 
     fname = phase_c_stats.P1_FILES.get(head or "", "")
     rec = (stats.get("inputs") or {}).get(fname) or {}
     return {
-        "table": PHASE_C_TABLE,
+        "table": table,
         "row": label,
         "metric": metric,
         "value": value,
@@ -557,6 +677,7 @@ BUILDERS = {
     "cp4_dev": cp4_dev,
     "faithfulness": faithfulness,
     "explanations": explanations,
+    "verifier": verifier,
     "cp8_generation": cp8_generation,
     "t4_gate_attempt": t4_gate_attempt,
     "p3b_postfreeze": p3b_postfreeze,

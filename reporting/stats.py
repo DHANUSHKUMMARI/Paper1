@@ -7,7 +7,8 @@ metric: ``stat(idx) -> float`` where ``idx`` selects rows (images) of the caller
 - bootstrap: 10,000 resamples, seed 42, percentile 95% intervals; plain (image), stratified
   (P1: generator x label) or clustered (P3: BR-Gen source id).
 - McNemar exact two-sided on discordant pairs; paired bootstrap of a difference; Holm.
-- diagnostics: expected calibration error with reliability bins, threshold sensitivity.
+- diagnostics: expected calibration error with reliability bins, threshold sensitivity,
+  risk-coverage (selective accuracy; amendment of 7 Dec 2026).
 """
 
 from __future__ import annotations
@@ -223,3 +224,35 @@ def threshold_sensitivity(
     y = np.asarray(label, dtype=bool)
     rows = [{"threshold": float(t), "accuracy": float(((p >= t) == y).mean())} for t in thresholds]
     return {"rows": rows, "reported_threshold": THRESHOLD, "diagnostic": True}
+
+
+COVERAGES = tuple(np.round(np.arange(0.1, 1.01, 0.1), 2))
+
+
+def risk_coverage(
+    p_positive: Sequence[float],
+    label: Sequence[bool],
+    coverages: Sequence[float] = COVERAGES,
+) -> dict[str, Any]:
+    """Selective accuracy vs coverage (diagnostic; amendment of 7 Dec 2026). Images are ranked by
+    confidence max(p, 1 - p), most confident first (ties keep their input order); at coverage c the
+    ceil(c * n) most confident images are kept and their accuracy at the 0.5 threshold is
+    reported.
+    AURC is the mean selective risk (1 - accuracy) over every k = 1..n. Images are pooled; on
+    the frozen P1 subset every generator and label has the same count, so pooling weighs them
+    equally."""
+    p = np.asarray(p_positive, dtype=float)
+    y = np.asarray(label, dtype=bool)
+    n = p.size
+    if n == 0:
+        raise ValueError("risk_coverage needs at least one image")
+    order = np.argsort(-np.maximum(p, 1 - p), kind="stable")
+    correct = ((p >= THRESHOLD) == y)[order]
+    cum_acc = np.cumsum(correct) / np.arange(1, n + 1)
+    rows = []
+    for c in coverages:
+        k = max(1, int(np.ceil(float(c) * n - 1e-9)))
+        rows.append({"coverage": float(c), "images": k, "accuracy": float(cum_acc[k - 1]),
+                     "risk": float(1 - cum_acc[k - 1])})  # fmt: skip
+    return {"rows": rows, "aurc": float((1 - cum_acc).mean()), "images": n,
+            "confidence": "max(p, 1 - p)", "diagnostic": True}  # fmt: skip

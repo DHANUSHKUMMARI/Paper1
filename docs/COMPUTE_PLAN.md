@@ -36,21 +36,27 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 ## Tranches
 
-### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.7, **cap 18.4 CU**
+### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.0, **cap 17.6 CU**
 
 | Session | Content | CU |
 |---|---|---|
 | T1-a | Detection model seeds 123 and 2026 (v1 configuration, 40k + 40k SD v1.4 subset), trained in one session: 2 × 1.547 h ≈ 3.1 h (each measured hour already includes setup, so this over-counts by about one setup) | 8.5 |
 | T1-b | Detection P1 block for seeds 123 and 2026 on the frozen 20,000-image subset, raw + harmonized (2 × 20.7 min) | 1.9 |
-| | UnivFD and **one** recent detector (AIDE or FatFormer, whichever has public code and weights that pass the CPU check first) on P1 raw + harmonized and P4, ≈ 0.45 h each | 2.5 |
+| | **NPR and AIDE**: P1 raw uses their published GenImage SD v1.4 numbers (spec rule: same protocol, not re-run); their released SD v1.4 weights (NPR `NPR_GenImage_sdv4.pth`, AIDE `sd14_train.pth`, both confirmed in their folders) run only on P1 harmonized and P4, labelled zero-shot, ≈ 0.32 h each | 1.8 |
 | | Session setup | 0.7 |
 | T1-c | TruFor, zero-shot, on P2, P3 and P3b: ≈ 1.5 × our 35.3 min for the same blocks ≈ 0.88 h (TruFor not yet measured) | 2.4 |
 | | Session setup (own session: TruFor's dependencies are kept apart from the detection environment; −0.7 if they install together with T1-b) | 0.7 |
-| | **Tranche 1 total** | **16.7** |
+| | **Tranche 1 total** | **16.0** |
 
+- T1-b basis: the earlier 0.45 h per detector covered ≈ 35k image passes (P1 raw 20k + the 10k harmonized
+  generated + P4 5k). Harmonized alone still needs the 10k real images, so 20k + P4 5k = 25k → 0.45 × 25/35 ≈
+  0.32 h; 2 × 0.32 × 2.74 = 1.75 → 1.8 CU (estimate; no baseline measured yet).
 - Stage 1 alone (missing seeds: T1-a + the detection P1 block + one setup): 8.5 + 1.9 + 0.7 = **11.1 CU**.
-- **Not run:** NFA-ViT. CNNSpot and DIRE come from published numbers only, labelled "published, not re-run,
-  full GenImage protocol" in every table.
+- **Not run, published numbers only** (labelled "published, not re-run" in every table): CNNSpot and DIRE
+  (full GenImage protocol); NPR and AIDE on P1 raw (published, not re-run, full GenImage protocol); UnivFD and FatFormer, whose only public weights are ProGAN-trained, so a re-run
+  would not use our training data.
+- **NFA-ViT is not run on P3:** its released weights are trained on BR-Gen, which is our P3 test set, and the
+  download is Baidu-only.
 - P3b, P4 and P5 stay seed 42 for our models (decided 18 Nov).
 
 ### Tranche 2 — Phase F, semantic-only: estimate 10.3, **cap 11.4 CU**
@@ -67,11 +73,11 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 | | Estimate | Cap (+10%) |
 |---|---|---|
-| Tranche 1 | 16.7 | 18.4 |
+| Tranche 1 | 16.0 | 17.6 |
 | Tranche 2 | 10.3 | 11.4 |
-| **Tranches 1 + 2** | **27.0** | **29.8** |
+| **Tranches 1 + 2** | **26.3** | **29.0** |
 | Tranche 3 (optional) | 10.3 | 11.4 |
-| **All three** | **37.3** | **41.2** |
+| **All three** | **36.6** | **40.4** |
 
 Order: Tranche 1, then 2, then 3 only on its own written approval.
 
@@ -88,6 +94,38 @@ Order: Tranche 1, then 2, then 3 only on its own written approval.
      per-image P1 CSVs, labelled as a diagnostic, added by a dated amendment to `ANALYSIS_PLAN.md` §4;
    - **figure CSVs:** each figure also writes the exact rows it plots, beside its PNG and PDF.
 
+## Baseline weights check (4 Dec 2026, 0 CU)
+
+Read from each repository's README and licence. The weight links were not reachable from the sandbox (Google
+Drive and grip.unina.it are blocked by its proxy), so a CPU Colab cell downloaded them and recorded name, size
+and SHA-256 per file in Drive `Paper 1/runs/baselines/weights_record.json` (run 4 Dec 21:40 UTC; errors none;
+0.0061 h, 0.0005 CU by rate).
+
+| Baseline | Code | Released weights | Training data of the weights | Licence | Use here |
+|---|---|---|---|---|---|
+| NPR | github.com/chuangchuangtan/NPR-DeepfakeDetection | Google Drive folder | GenImage SD v1.4 (seed 70) | no licence file in the repo | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b) |
+| AIDE | github.com/shilinyan99/AIDE | Google Drive folder: `GenImage_train.pth`, `progan_train.pth`, `sd14_train.pth` | ProGAN and GenImage | MIT | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b); SD v1.4 checkpoint `sd14_train.pth` confirmed (7 Dec) |
+| UnivFD | github.com/Yuheng-Li/UniversalFakeDetect | `fc_weights.pth` in the repo (on CLIP ViT-L/14) | ProGAN | MIT | published numbers only |
+| FatFormer | github.com/Michel-liu/FatFormer | Baidu, OneDrive, Google Drive | ProGAN (2- or 4-class) | Apache 2.0 | published numbers only |
+| TruFor | github.com/grip-unina/TruFor | zip from grip.unina.it | its own training sets (zero-shot here) | non-commercial | run on P2, P3, P3b (T1-c) |
+| NFA-ViT | github.com/clpbc/BR-Gen (`model_zoo/nfa_vit`) | Baidu only | BR-Gen (= our P3) | academic only | not run |
+
+NPR's README reports, for its GenImage SD v1.4 model, a mean accuracy of 90.1 and AP 96.9 over 7 generators
+(ADM, BigGAN, GLIDE, Midjourney, SD v1.5, VQDM, Wukong); those are its own numbers, not a re-run.
+
+### Weights confirmed (4 Dec, Colab; from `weights_record.json`)
+
+| Baseline | File | Bytes | SHA-256 |
+|---|---|---|---|
+| NPR | `NPR_GenImage_sdv4.pth` | 5,842,385 | `9bc961e7d643581aa0ea879cbd322dcc2e543877568a43d2f6cdb92906379015` |
+| NPR | `opt.txt` | 2,695 | `f23d97cdc4149144f191b95af6d9952fc1baec7c1add3fcd026d851eba844d27` |
+| NPR | `log.log` | 2,758 | `559fe56f087397519b16446d86758fdaea2e3a50fdcd513d562f2da4730c5231` |
+| NPR | `train/events.out.tfevents.1718438652.node79v2` | 1,115 | `b45a6f8b69d98456bf808f495233d7acb4454b86396cc579c2887a057cc96524` |
+| NPR | `val/events.out.tfevents.1718438652.node79v2` | 128 | `47f4d579f7798317879b6ab2654cd06f3c1b140c3e3e4d38c18a880f85078469` |
+| TruFor | `TruFor_weights.zip` (member `weights/trufor.pth.tar`) | 260,878,690 | `953f1f7eda0dd2c5ece322ae9c185ba1079c1265aa5fdf319ef5a20604d206d8` |
+| UnivFD | `fc_weights.pth` | 4,083 | `477100745713bcc957beb2b40859536859b6483fd6301b3b9293151b194c7847` |
+| AIDE | `sd14_train.pth` (via a Drive copy; gdown was quota-blocked) | 3,592,077,976 | `382a50d199541db79d4bb4f3b1647e69289dff3e88eb2d6907081f6f12f91989` |
+
 ## Deferred, not scheduled: EviGround v2
 
 Its pre-registration stays in `ANALYSIS_PLAN.md` (amendment of 4 Dec 2026), marked deferred. It is not part of
@@ -99,8 +137,8 @@ training set is about 93 GB against 114.8 GB free on Drive.
 
 ## Code needed (the batched PR; built only after a tranche cap is approved, merged before its first run)
 
-- Tranche 1: baseline wrappers for UnivFD, the chosen recent detector and TruFor on the tiled path (tests
-  on tiny fakes); new notebooks (detection seeds; baselines) with dry runs in CI.
+- Tranche 1: baseline wrappers for NPR, AIDE and TruFor on the tiled path (tests on tiny fakes); new
+  notebooks (detection seeds; baselines) with dry runs in CI.
 - Tranche 2 / 3: semantic-only and trace-only switches in the model (the default forward bit-identical and
   tested); the two ablation configs; the Phase F notebook with a dry run.
 - Notebook 17 stays as it is if possible.

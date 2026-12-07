@@ -5,6 +5,33 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Baseline availability check and Tranche 1 revision — 2026-12-04
+
+- 0 CU, docs only. Read the README and licence of NPR, AIDE, UnivFD, FatFormer, TruFor and NFA-ViT (BR-Gen
+  repo); the table and decisions are in `docs/COMPUTE_PLAN.md` ("Baseline weights check").
+- Tranche 1, T1-b: "UnivFD and one recent detector" → NPR and AIDE with released GenImage SD v1.4 weights
+  (AIDE only if its folder holds an SD v1.4 checkpoint). Same 2 × 0.45 h, so Tranche 1 stays 16.7 / cap 18.4.
+- UnivFD and FatFormer: published numbers only (ProGAN weights). NFA-ViT: not run on P3 (weights trained on
+  BR-Gen; Baidu-only).
+- Not verified here: the Google Drive folders and the TruFor zip (the sandbox proxy refuses Google Drive and
+  grip.unina.it). They are checked in Colab by a CPU cell that writes `runs/baselines/weights_record.json`.
+- No code change. Checks before the first push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- **Codex P2 on #96 (Dhanush: "Published for P1 raw"):** the spec's Baselines rule uses published GenImage SD
+  v1.4 numbers where they exist, so NPR and AIDE are not re-run on P1 raw (published, not re-run). Their released
+  SD v1.4 weights run only on P1 harmonized and P4, labelled zero-shot: ≈ 0.32 h each (25k of the 35k image
+  passes), 1.8 CU. Tranche 1 16.7 → **16.0**, cap 18.4 → **17.6**; T1 + T2 26.3 / 29.0; all three 36.6 / 40.4.
+- **Weights cell run (Colab, CPU, 4 Dec 21:40 UTC):** 0.0061 h, 0.0005 CU by rate (balance before/after not
+  given); errors none. NPR 5 files, TruFor zip, UnivFD `fc_weights.pth` downloaded and hashed (full SHA-256 in
+  `COMPUTE_PLAN.md`, "Weights confirmed"). AIDE folder listed only: `GenImage_train.pth`, `progan_train.pth`,
+  `sd14_train.pth` → an SD v1.4 checkpoint exists, AIDE stays in T1-b; its download is the next cell run.
+- **AIDE checkpoint (Colab, CPU, 7 Dec):** gdown download of `sd14_train.pth` failed on Drive's quota lock
+  ("Too many users have viewed or downloaded this file recently"; 0.0121 h, 0.0010 CU by rate; balance 101.12
+  after, before not given). Dhanush made a Drive copy; the hash cell then recorded 3,592,077,976 B, SHA-256
+  `382a50d199541db79d4bb4f3b1647e69289dff3e88eb2d6907081f6f12f91989` (12:39:42 UTC; 0.0238 h, 0.0019 CU by rate).
+  Weights work in total ≈ 0.0034 CU by rate. `GenImage_train.pth` and `progan_train.pth` not used.
+- Checks before the third push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs passed.
+- Checks before the second push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
 
 - Rerun after #94 (`tables.fmt_float`), 20:22 UTC: CPU, 0.2386 h; 0.019 CU by rate (0.08 CU/h). Dhanush read the balance as 1.13 before and after; at the rate it should show about 1.11, so that reading is recorded as unverified (possibly delayed) and the cost is taken by rate.

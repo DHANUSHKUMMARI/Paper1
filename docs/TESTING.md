@@ -42,6 +42,9 @@ counts"), written in this PR before any run.
   each image's TP + FP + FN + TN must equal its H × W from the staged file (`rescore.pixel_totals`), recorded
   per block; notebook 21 keeps the CI PENDING without it. ANALYSIS_PLAN amendment updated (still before any
   run). Checks rerun: ruff clean; pytest 741 passed; audit ok; 14 dry runs passed.
+- SonarCloud S3776 critical on `phase_c_stats._rescore_rows` (complexity 17): split into
+  `_provenance_problem` and `_reproduced`, same checks in the same order. Checks rerun: 741 passed, audit ok,
+  14 dry runs.
 
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 

@@ -194,20 +194,10 @@ def _rescore_rows(phase_c: Path, main: Any, block: Any, kind: str, seed: int, hw
         return registry.pending(f"block_s{seed}_{kind}.json", "main-run block missing")
     if registry.is_pending(block):
         return block
-    fname = block.get("csv")
-    why = None
-    prov, ref = block.get("_provenance") or {}, main.get("_provenance") or {}
-    ck = f"unified_s{seed}"
-    if not isinstance(fname, str):
-        why = "the block names no CSV"
-    elif registry.hardware(block) != hw:
-        why = f"hardware {registry.hardware(block)!r} is not the main run's {hw!r}"
-    elif not _same(prov, ref, "checkpoints", ck):
-        why = "checkpoint differs from the main run's (or is not recorded)"
-    elif not _same(prov, ref, "tars", TARS[kind]):
-        why = "test-set tar differs from the main run's (or is not recorded)"
+    why = _provenance_problem(main, block, kind, seed, hw)
     if why:
         return registry.pending(Path(block["_file"]).name, why)
+    fname = block["csv"]
     rows = registry.read_csv(Path(phase_c) / fname)
     if registry.is_pending(rows):
         return rows
@@ -220,12 +210,32 @@ def _rescore_rows(phase_c: Path, main: Any, block: Any, kind: str, seed: int, hw
     totals = (block.get("reproduce") or {}).get("pixel_totals_match_images") or {}
     if totals.get("match") is not True:
         return registry.pending(fname, "pixel totals unchecked against the images, or differ")
+    return _reproduced(phase_c, fname, rows, main, kind, seed, out)
+
+
+def _provenance_problem(main: Mapping[str, Any], block: Mapping[str, Any], kind: str, seed: int,
+                        hw: str | None) -> str | None:  # fmt: skip
+    """Why the rescore block is not from the main run's model, images and hardware, or None."""
+    prov, ref = block.get("_provenance") or {}, main.get("_provenance") or {}
+    if not isinstance(block.get("csv"), str):
+        return "the block names no CSV"
+    if registry.hardware(block) != hw:
+        return f"hardware {registry.hardware(block)!r} is not the main run's {hw!r}"
+    if not _same(prov, ref, "checkpoints", f"unified_s{seed}"):
+        return "checkpoint differs from the main run's (or is not recorded)"
+    if not _same(prov, ref, "tars", TARS[kind]):
+        return "test-set tar differs from the main run's (or is not recorded)"
+    return None
+
+
+def _reproduced(phase_c: Path, fname: str, rows: Any, main: Mapping[str, Any], kind: str,
+                seed: int, out: dict[str, Any]) -> Any:  # fmt: skip
+    """``rows`` if they reproduce the main run (recomputed here, with its per-image CSV)."""
     main_csv = Path(phase_c) / rescore.main_csv_name(seed, kind)  # the main run's image ids
     main_rows = registry.read_csv(main_csv)
     if registry.is_pending(main_rows):
         return registry.pending(fname, f"the main run's per-image CSV {main_csv.name} is missing")
     out["inputs"][main_csv.name] = {"file": str(main_csv), "sha256": registry.sha256(main_csv)}
-    # recomputed here, not taken from the notebook
     check = rescore.reproduce(kind, rows, main, main_rows)
     if not check["reproduces"]:
         why = rescore.diff_report(check).replace("\n", "; ")

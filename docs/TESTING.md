@@ -15,7 +15,16 @@ are read from the result files the notebooks write to Drive.
   BR-Gen; Baidu-only).
 - Not verified here: the Google Drive folders and the TruFor zip (the sandbox proxy refuses Google Drive and
   grip.unina.it). They are checked in Colab by a CPU cell that writes `runs/baselines/weights_record.json`.
-- No code change. Checks before the push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- No code change. Checks before the first push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+- **Codex P2 on #96 (Dhanush: "Published for P1 raw"):** the spec's Baselines rule uses published GenImage SD
+  v1.4 numbers where they exist, so NPR and AIDE are not re-run on P1 raw (published, not re-run). Their released
+  SD v1.4 weights run only on P1 harmonized and P4, labelled zero-shot: ≈ 0.32 h each (25k of the 35k image
+  passes), 1.8 CU. Tranche 1 16.7 → **16.0**, cap 18.4 → **17.6**; T1 + T2 26.3 / 29.0; all three 36.6 / 40.4.
+- **Weights cell run (Colab, CPU, 4 Dec 21:40 UTC):** 0.0061 h, 0.0005 CU by rate (balance before/after not
+  given); errors none. NPR 5 files, TruFor zip, UnivFD `fc_weights.pth` downloaded and hashed (full SHA-256 in
+  `COMPUTE_PLAN.md`, "Weights confirmed"). AIDE folder listed only: `GenImage_train.pth`, `progan_train.pth`,
+  `sd14_train.pth` → an SD v1.4 checkpoint exists, AIDE stays in T1-b; its download is the next cell run.
+- Checks before the second push: see the line below.
 
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
 

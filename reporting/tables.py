@@ -479,17 +479,22 @@ def _pixel_rows(stats: Mapping[str, Any], label: str) -> list[dict[str, Any]]:
     for seed in phase_c_stats.SEEDS:
         for kind, parts in PIXEL_PARTS.items():
             entry = pix.get(f"s{seed}_{kind}", registry.pending(f"rescore_s{seed}_{kind}"))
-            src = "runs/phase_c (rescore)" if registry.is_pending(entry) else entry["csv"]
-            sha = "" if registry.is_pending(entry) else stats["inputs"][src]["sha256"]
-            for part in parts:
-                for m in ("iou", "f1"):
-                    ci = entry if registry.is_pending(entry) else entry["parts"][part][m]
-                    out += [
-                        {**_stat_row(f"{kind.upper()} unified_s{seed} {part}", f"{m}_{c}",
-                                     _pick(ci, c), "-", label, stats, None),
-                         "source": src, "sha256": sha}
-                        for c in CI
-                    ]  # fmt: skip
+            out += _pixel_entry_rows(entry, f"{kind.upper()} unified_s{seed}", parts, label, stats)
+    return out
+
+
+def _pixel_entry_rows(entry: Any, name: str, parts: Sequence[str], label: str,
+                      stats: Mapping[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
+    """The rows of one (seed, kind) entry: per part, IoU and F1 estimate / lo / hi."""
+    pending = registry.is_pending(entry)
+    src = "runs/phase_c (rescore)" if pending else entry["csv"]
+    sha = "" if pending else stats["inputs"][src]["sha256"]
+    out: list[dict[str, Any]] = []
+    for part in parts:
+        for m in ("iou", "f1"):
+            ci = entry if pending else entry["parts"][part][m]
+            out += [{**_stat_row(f"{name} {part}", f"{m}_{c}", _pick(ci, c), "-", label, stats,
+                                 None), "source": src, "sha256": sha} for c in CI]  # fmt: skip
     return out
 
 

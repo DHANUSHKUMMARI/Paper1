@@ -34,6 +34,9 @@ counts"), written in this PR before any run.
 - CU (estimates, 2.74 real CU/h): pilot alone ≈ 0.8; all six blocks ≈ 2.65; cap 3.0 real (2.4 counted).
 - Checks: `ruff check src tests reporting` clean; pytest 740 passed; `repo_audit --history` ok; 14 notebook
   dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25).
+- SonarCloud fixes (pushed under the standing rule): S1192 critical (`MAIN_HARDWARE` constant in 17e), S3776
+  critical (`tables._pixel_rows` split, same rows), S5778 major (one call per `pytest.raises`). Checks rerun:
+  same results (740 passed, audit ok, 14 dry runs).
 
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 

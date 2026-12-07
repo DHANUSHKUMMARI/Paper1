@@ -63,9 +63,10 @@ def test_p3_rows_carry_method_and_the_source_image_cluster():
 def test_p3_rows_refuse_records_without_counts_or_outside_brgen():
     with pytest.raises(ValueError, match="no pixel counts"):
         rescore.p3_rows([{"uid": P3_UIDS[0], "label_pred": "edited"}])
+    mask = _counts(np.random.default_rng(2))
+    outside = [{"uid": "other/x.png", "label_pred": "edited", "mask": mask}]
     with pytest.raises(ValueError, match="not a BR-Gen"):
-        rescore.p3_rows([{"uid": "other/x.png", "label_pred": "edited",
-                          "mask": _counts(np.random.default_rng(2))}])  # fmt: skip
+        rescore.p3_rows(outside)
 
 
 def test_reproduce_matches_the_main_run_summaries_exactly():

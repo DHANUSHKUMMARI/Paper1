@@ -161,7 +161,8 @@ def image_counts(main_row: Mapping[str, Any], pixels: int) -> tuple[int, int, in
     if iou_cell in ("", None):
         return (0, 0, 0) if gt == pred == 0 else None
     iou = float(iou_cell)
-    tp = round(iou * (gt + pred) / (1 + iou))  # iou = tp / (gt + pred - tp)
+    # the IoU is TP over the union (gt + pred - TP); solved for TP
+    tp = round(iou * (gt + pred) / (1 + iou))
     return tp, pred - tp, gt - tp
 
 

@@ -52,6 +52,7 @@ counts"), written in this PR before any run.
   two images with pooled sums and per-image IoU kept, and it fails. P2 per-image counts are not in the main
   run's files: P2 CIs rest on pooled counts, ids, labels and totals, labelled `pooled-checked` (ANALYSIS_PLAN).
   Checks rerun: ruff clean; pytest 745 passed; audit ok; 14 dry runs passed.
+- SonarCloud S125 major (a formula in a comment read as code, `rescore.image_counts`): reworded as prose (comment only). Rerun: pytest 745 passed; audit ok; 17e and 21 dry runs passed.
 
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 

@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
+
+CPU runtime, Dhanush. Read from Drive `runs/report/` (read-only).
+- Notebook 21 (`87a08db`): 0.2409 h, about 0.019 CU by rate (record `compute_stats.json`; balance not read).
+- Notebook 20: the first attempt on `87a08db` stopped in cell 4 (`SafetensorError: header too large`, Hugging
+  Face cache on Drive; fixed in PR #98). Rerun on `84f2f56`: 0.2699 h, about 0.022 CU by rate.
+- `docs/RESULTS.md` replaced by the Drive file unedited (SHA-256
+  `08980f48c416bb74e685c03071bd0939856d516e116b156a658240272bf01c99`). Claims–evidence matrix unchanged from
+  4 Dec; `phase_c_test` 2 of 40 PENDING (P2/P3 CIs); new sections verifier, risk_coverage, efficiency.
+- Efficiency (`efficiency_flops.json`, config base): 165.511734272 GFLOPs per 256 × 256 tile (semantic branch
+  155.868, fusion 6.456, decoder 2.151, trace 0.990, class head 0.035, views 0.012); 322,706,209 parameters,
+  19,526,433 trainable (both models share one network). From the timings block (L4 bf16, batch 32): unified
+  123.7 tiles/s, detection 123.5; 86.96 P1 images/s; peak GPU memory 2.007 / 2.009 GB. Run baselines: 12 values
+  PENDING until Tranche 1.
+- Risk-coverage (diagnostic; P1 test, AURC lower is better): detection raw 0.0669 vs its probe 0.1079,
+  harmonized 0.0731 vs 0.1215; unified raw 0.0297 vs 0.0392, harmonized 0.0393 vs 0.0561. Accuracy on the
+  most confident 50%: detection 0.9748 vs probe 0.8933; unified 0.9842 vs 0.9672. Full coverage equals the
+  reported accuracies (detection 0.7825, unified 0.8881).
+- Verifier (flagged masks excluded): region-claim HR-GT first pass → final, P6 0.1673 → 0.1614, P6_mllm
+  0.1404 → 0.1309; verdict-claim HR-GT unchanged (0.1839 P6, 0.1811 P6_mllm).
+- Known cosmetic issue, fixed in the next code PR (Dhanush, 7 Dec): efficiency rows from the timings block
+  show the absolute Colab path of `block_timings.json` as their source instead of the Drive-relative path.
+- Checks before the push: `ruff check src tests reporting` clean; pytest 725 passed; `repo_audit --history` ok;
+  13 notebook dry runs passed.
+
 ## Notebook 20 fix: Hugging Face cache off Drive — 2026-12-07
 
 - Dhanush's notebook 20 run on main `87a08db` (after notebook 21 finished) stopped in cell 4 (FLOPs) with

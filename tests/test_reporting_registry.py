@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from eviground.eval import cp4
+from eviground.eval import cp4, rescore
 from reporting import phase_c_stats, registry
 
 L4 = {"code": {"src": "abc"}, "gpu": {"gpu": "L4"}, "hardware_label": "L4 bf16"}
@@ -176,3 +176,141 @@ def test_phase_c_stats_adds_risk_coverage_and_reads_the_timings_block(tmp_path):
     _block(tmp_path, "timings", L4, unified={"total": 1})
     out = phase_c_stats.run(tmp_path, n_boot=20)
     assert out["timings"]["unified"]["total"] == 1
+
+
+# ---- notebook 17e: P2 / P3 pooled-pixel CIs from the rescore count CSVs -------------------------
+RES_PROV = {**L4, "code": {"src": "rescore"},
+            "checkpoints": {f"unified_s{s}": f"ck{s}" for s in phase_c_stats.SEEDS},
+            "tars": {"p2": "tar2", "p3_brgen": "tar3"}}  # fmt: skip
+MAIN_PROV = {**L4, "checkpoints": RES_PROV["checkpoints"], "tars": RES_PROV["tars"]}
+METHODS = ("LaMa", "MAT", "SDXL")
+
+
+def _count_rows(kind, rng, n=12):
+    rows = []
+    for i in range(n):
+        tp, fp, fn = (int(x) for x in rng.integers(1, 50, 3))
+        r = {"uid": f"u{i}", "tp": tp, "fp": fp, "fn": fn, "tn": 100, "pixels": 100 + tp + fp + fn,
+             "gt_pixels": tp + fn, "label_pred": "edited"}  # fmt: skip
+        if kind == "p3":  # 4 source images, each under the three methods
+            r.update(method=METHODS[i % 3], source_id=str(i // 3), cluster=f"COCO/{i // 3}")
+        rows.append(r)
+    return rows
+
+
+def _summary(rows):
+    return {**rescore.ratios(rescore.pooled_counts(rows)), "images": len(rows)}
+
+
+def _write(path, rows):
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _main_csv_rows(kind, rows):
+    """What notebook 17 wrote per image: P2 the labels (a JSON dict), P3 the per-image IoU."""
+    if kind == "p2":
+        return [{"uid": r["uid"], "labels": json.dumps({"model": r["label_pred"]})} for r in rows]
+    out = []
+    for r in rows:  # phasec.strip_hist's px_* (tiled.per_image)
+        tp, fp, fn, n = r["tp"], r["fp"], r["fn"], r["pixels"]
+        out.append({"uid": r["uid"], "px_iou": tp / (tp + fp + fn), "px_share": (tp + fn) / n,
+                    "px_pred_share": (tp + fp) / n})  # fmt: skip
+    return out
+
+
+TOTALS_OK = {"pixel_totals_match_images": {"match": True}}
+
+
+def _rescore_world(folder, rng):
+    _l4_world(folder, rng)
+    for s in phase_c_stats.SEEDS:
+        r2, r3 = _count_rows("p2", rng), _count_rows("p3", rng)
+        un = [r for r in r3 if r["method"] != "SDXL"]
+        _block(folder, f"s{s}_p2", MAIN_PROV, p2={"all": _summary(r2)})
+        p3 = {"all": _summary(r3), "unseen_methods": _summary(un)}
+        _block(folder, f"s{s}_p3", MAIN_PROV, p3=p3)
+        for kind, rows in (("p2", r2), ("p3", r3)):
+            fname = f"rescore_counts_s{s}_{kind}.csv"
+            _write(folder / fname, rows)
+            _write(folder / rescore.main_csv_name(s, kind), _main_csv_rows(kind, rows))
+            _block(folder, f"rescore_s{s}_{kind}", RES_PROV, csv=fname,
+                   csv_sha256=registry.sha256(folder / fname), reproduce=TOTALS_OK)  # fmt: skip
+    # the timings block shares the main run's provenance
+    _block(folder, "timings", MAIN_PROV)
+
+
+def test_pixel_cis_from_rescore_counts_that_reproduce_the_main_run(tmp_path):
+    _rescore_world(tmp_path, np.random.default_rng(5))
+    out = phase_c_stats.run(tmp_path, n_boot=200)
+    for s in phase_c_stats.SEEDS:
+        p2 = out["pixel_ci"][f"s{s}_p2"]
+        assert not registry.is_pending(p2), p2
+        iou = p2["parts"]["all"]["iou"]
+        assert iou["lo"] <= iou["estimate"] <= iou["hi"]
+        assert iou["unit"] == "row"
+        p3 = out["pixel_ci"][f"s{s}_p3"]["parts"]
+        assert p3["unseen_methods"]["iou"]["unit"] == "cluster"  # resampled by source image
+        assert p3["unseen_methods"]["iou"]["n"] == 8
+        assert p3["all"]["f1"]["n"] == 12
+        assert f"rescore_counts_s{s}_p2.csv" in out["inputs"]
+    main = json.loads((tmp_path / "block_s42_p2.json").read_text())
+    assert out["p2_ci"]["estimate"] == main["p2"]["all"]["iou_edited"]
+    assert out["p3_ci"] == out["pixel_ci"]["s42_p3"]["parts"]["unseen_methods"]["iou"]
+
+
+def test_pixel_cis_stay_pending_unless_every_check_passes(tmp_path):
+    _rescore_world(tmp_path, np.random.default_rng(6))
+    # s42 P2: a CSV that is not the block's (one pixel changed after the block was written)
+    path = tmp_path / "rescore_counts_s42_p2.csv"
+    with open(path, newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    rows[0]["fp"] = str(int(rows[0]["fp"]) + 1)
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    # s123 P2: the CSV is bound to its block, but its counts do not reproduce the main run
+    _block(tmp_path, "s123_p2", MAIN_PROV, p2={"all": {"iou_edited": 0.123, "images": 12}})
+    # s2026 P3: another checkpoint than the main run's
+    blk = json.loads((tmp_path / "block_rescore_s2026_p3.json").read_text())
+    blk["_provenance"]["checkpoints"] = {**RES_PROV["checkpoints"], "unified_s2026": "other"}
+    (tmp_path / "block_rescore_s2026_p3.json").write_text(json.dumps(blk))
+    out = phase_c_stats.run(tmp_path, n_boot=50)
+    pix = out["pixel_ci"]
+    assert "csv_sha256" in pix["s42_p2"]["why"]
+    assert "do not reproduce" in pix["s123_p2"]["why"]
+    assert "checkpoint differs" in pix["s2026_p3"]["why"]
+    assert registry.is_pending(out["p2_ci"])
+    assert not registry.is_pending(pix["s42_p3"])
+    assert not registry.is_pending(pix["s2026_p2"])
+    (tmp_path / "block_rescore_s123_p3.json").unlink()
+    assert phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s123_p3"]["why"] == "missing"
+    # s42 P3: the block did not confirm the pixel totals against its images
+    blk = json.loads((tmp_path / "block_rescore_s42_p3.json").read_text())
+    blk["reproduce"] = {"pixel_totals_match_images": {"match": False}}
+    (tmp_path / "block_rescore_s42_p3.json").write_text(json.dumps(blk))
+    assert "pixel totals" in phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s42_p3"]["why"]
+    # s2026 P2: the main run's per-image CSV gone -> its image ids cannot be checked
+    (tmp_path / rescore.main_csv_name(2026, "p2")).unlink()
+    why = phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s2026_p2"]["why"]
+    assert "per-image CSV" in why
+
+
+def test_headline_text_prints_an_interval_or_why_it_is_pending():
+    # notebook 21 prints the P2 / P3 headlines whether or not the rescore reproduced (a reproduced
+    # interval has no 'why'; Graphify, PR #100)
+    ci = {"estimate": 0.5204, "lo": 0.51, "hi": 0.53, "unit": "row"}
+    assert phase_c_stats.headline_text(ci) == "0.5204 [0.5100, 0.5300]"
+    assert phase_c_stats.headline_text(registry.pending("x.csv", "missing")) == "PENDING (missing)"
+
+
+def test_reproduced_pixel_cis_print_in_notebook_21(tmp_path):
+    _rescore_world(tmp_path, np.random.default_rng(9))
+    out = phase_c_stats.run(tmp_path, n_boot=50)
+    assert not registry.is_pending(out["p2_ci"])
+    assert phase_c_stats.headline_text(out["p2_ci"]).count("[") == 1
+    assert "not checked" in out["pixel_ci"]["s42_p2"]["checked"]
+    assert out["pixel_ci"]["s42_p3"]["checked"].startswith("pooled counts, image ids, each image")

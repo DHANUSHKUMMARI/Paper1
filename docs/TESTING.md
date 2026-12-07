@@ -5,6 +5,55 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## P2/P3 rescore for pooled-pixel CIs: notebook 17e with a pilot, reporting checks — 2026-12-07
+
+Code only; nothing run on a GPU. Rules in `docs/ANALYSIS_PLAN.md` (amendment "7 Dec 2026 — P2 / P3 per-image
+counts"), written in this PR before any run.
+- Main run's code: src tree `4030c72…` = commit `13b239c` (#75). `git diff 13b239c` of `src/` touches only
+  `eval/phasec.py` (CSV hashing in `run_block`; `mask_audit`; `item_from_row` resizes a mask only when its
+  size differs from the image, the P3b fix; `p3b_summary`) and `eval/p6data.py` (`align_item`, a refactor of
+  `_aligned`). Tiling (`TILE_BATCH` 32), `mask_record`, `pooled`, `pixel_summary`, `p3_summary`, `score`,
+  `prefetch`, `runner` and the models are unchanged. Every main-run P2/P3 mask matched its image (a mismatch
+  crashed P3b), so the resize branch cannot fire on P2/P3: exact reproduction is possible.
+- Main-run settings copied and asserted in 17e: unified model alone (no probe), prefetch 6 workers / depth
+  64 (order-preserving), 32 tiles per batch, L4 bf16, PyTorch's default cuDNN flags (notebook 17 set none),
+  checkpoint and tar SHA-256 equal to each main block's provenance.
+- `eval/rescore.py`: per-image count rows; `reproduce` needs the same image ids as the main run's per-image
+  CSV (P2 label, P3 per-image IoU), every saved pooled ratio to 1e-12 and identical TP/FP/FN/TN (recovered
+  from the main block's ratios); `diff_report`; `run_with_pilot` (seed 42 P2 first, the rest only after an
+  exact pilot).
+- Notebook 17e: both tars staged before any GPU cell, each copy retried up to 3 times with its hash checked,
+  a dropped Drive mount stops at once; `staged <block>` printed per block; own files only, main-run files
+  (blocks, gate, per-image CSVs) checked unchanged at the end. Dry run: pilot and five blocks reproduce
+  their fake main-run blocks; a tampered reference stops after the pilot; a changed image id is caught.
+- Reporting: notebook 21 recomputes every check from the CSVs (including the main run's per-image CSV) and
+  gives pooled IoU / F1 CIs (P2 unit the image; P3 the BR-Gen source image); 54 rows in `phase_c_test`.
+- Efficiency rows from the timings block now name `runs/phase_c/block_timings.json` (Drive-relative) as
+  their source (`tables.drive_relative`). RESULTS.md is not copied now; notebook 20 reruns once after the
+  rescore.
+- CU (estimates, 2.74 real CU/h): pilot alone ≈ 0.8; all six blocks ≈ 2.65; cap 3.0 real (2.4 counted).
+- Checks: `ruff check src tests reporting` clean; pytest 740 passed; `repo_audit --history` ok; 14 notebook
+  dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25).
+- SonarCloud fixes (pushed under the standing rule): S1192 critical (`MAIN_HARDWARE` constant in 17e), S3776
+  critical (`tables._pixel_rows` split, same rows), S5778 major (one call per `pytest.raises`). Checks rerun:
+  same results (740 passed, audit ok, 14 dry runs).
+- Codex P2 (pushed on Dhanush's word): the total used to recover the main run's counts came from the rescore,
+  so counts scaled by a common factor passed (shown by a test: doubled counts reproduce every ratio). Now
+  each image's TP + FP + FN + TN must equal its H × W from the staged file (`rescore.pixel_totals`), recorded
+  per block; notebook 21 keeps the CI PENDING without it. ANALYSIS_PLAN amendment updated (still before any
+  run). Checks rerun: ruff clean; pytest 741 passed; audit ok; 14 dry runs passed.
+- SonarCloud S3776 critical on `phase_c_stats._rescore_rows` (complexity 17): split into
+  `_provenance_problem` and `_reproduced`, same checks in the same order. Checks rerun: 741 passed, audit ok,
+  14 dry runs.
+- Graphify P2s (pushed on Dhanush's word, "fix both; P2 on stated checks"): (1) notebook 21 printed
+  `p2_ci['why']`, a `KeyError` once a rescore reproduces; now `phase_c_stats.headline_text` prints the
+  interval or PENDING, with a test on reproduced CIs. (2) P3 per-image TP / FP / FN are now checked exactly
+  (`rescore.image_counts` from the main CSV's px_iou, px_share, px_pred_share); a test moves counts between
+  two images with pooled sums and per-image IoU kept, and it fails. P2 per-image counts are not in the main
+  run's files: P2 CIs rest on pooled counts, ids, labels and totals, labelled `pooled-checked` (ANALYSIS_PLAN).
+  Checks rerun: ruff clean; pytest 745 passed; audit ok; 14 dry runs passed.
+- SonarCloud S125 major (a formula in a comment read as code, `rescore.image_counts`): reworded as prose (comment only). Rerun: pytest 745 passed; audit ok; 17e and 21 dry runs passed.
+
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 
 CPU runtime, Dhanush. Read from Drive `runs/report/` (read-only).

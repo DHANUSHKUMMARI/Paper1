@@ -449,7 +449,8 @@ def p3b_postfreeze(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- Phase C (test)
 def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Rows from ``phase_c_stats.run``: P1 mean accuracy with its CI per head and version, the
-    seed summaries, and the P2 / P3 CIs (PENDING until the batched notebook-17 PR)."""
+    seed summaries, and the P2 / P3 pooled-pixel CIs (notebook 17e counts; PENDING until they
+    reproduce the main run)."""
     hw = stats.get("hardware") or {}
     label = hw.get("hardware", registry.PENDING_TEXT) if hw else registry.PENDING_TEXT
     out: list[dict[str, Any]] = []
@@ -461,9 +462,44 @@ def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
                 _stat_row(f"seeds {name}", m, _pick(s, m), "raw", label, stats, None)
                 for m in ("mean", "std")
             ]
-    for name in ("p2_ci", "p3_ci"):
-        value = stats.get(name, registry.pending(name))
-        out.append(_stat_row(name, "ci", value, "-", label, stats, None))
+    out += _pixel_rows(stats, label)
+    return out
+
+
+PIXEL_PARTS = {"p2": ("all",), "p3": ("unseen_methods", "all")}
+PIXEL_CHECK = {"P2": "pooled-checked", "P3": "per-image-checked"}
+
+
+def _pixel_rows(stats: Mapping[str, Any], label: str) -> list[dict[str, Any]]:
+    """Pooled edited IoU and F1 with 95% CI per seed and part (notebook 17e counts; P2 unit the
+    image, P3 the BR-Gen source image), or PENDING."""
+    from reporting import phase_c_stats
+
+    out: list[dict[str, Any]] = []
+    pix = stats.get("pixel_ci") or {}
+    for seed in phase_c_stats.SEEDS:
+        for kind, parts in PIXEL_PARTS.items():
+            entry = pix.get(f"s{seed}_{kind}", registry.pending(f"rescore_s{seed}_{kind}"))
+            out += _pixel_entry_rows(entry, f"{kind.upper()} unified_s{seed}", parts, label, stats)
+    return out
+
+
+def _pixel_entry_rows(entry: Any, name: str, parts: Sequence[str], label: str,
+                      stats: Mapping[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
+    """The rows of one (seed, kind) entry: per part, IoU and F1 estimate / lo / hi."""
+    pending = registry.is_pending(entry)
+    # P2: pooled counts, ids, labels and totals checked; each image's split could not be (no
+    # per-image counts in the main run's files); P3: each image's counts checked exactly
+    version = PIXEL_CHECK[name.split()[0]]
+    src = "runs/phase_c (rescore)" if pending else entry["csv"]
+    sha = "" if pending else stats["inputs"][src]["sha256"]
+    out: list[dict[str, Any]] = []
+    for part in parts:
+        for m in ("iou", "f1"):
+            ci = entry if pending else entry["parts"][part][m]
+            out += [{**_stat_row(f"{name} {part}", f"{m}_{c}", _pick(ci, c), version, label,
+                                 stats, None), "source": src, "sha256": sha}
+                    for c in CI]  # fmt: skip
     return out
 
 
@@ -549,9 +585,19 @@ def _block_row(table: str, label: str, metric: str, block: Any, key: str) -> dic
         "table": table, "row": label, "metric": metric, "value": value, "split": "test",
         "version": "-",
         "hardware": registry.PENDING_TEXT if pending else (registry.hardware(block) or ""),
-        "source": block["PENDING"] if pending else block["_file"],
+        "source": block["PENDING"] if pending else drive_relative(block["_file"]),
         "key": key, "sha256": "" if pending else block["_sha256"],
     }  # fmt: skip
+
+
+def drive_relative(path: str | Path) -> str:
+    """A block file's path from the Drive project root (``runs/phase_c/block_x.json``), as every
+    other row's source is written; the Colab mount prefix is dropped."""
+    parts = Path(path).parts
+    if "runs" in parts:
+        i = len(parts) - 1 - parts[::-1].index("runs")
+        return Path(*parts[i:]).as_posix()
+    return Path(path).name
 
 
 def _pick(value: Any, key: str) -> Any:

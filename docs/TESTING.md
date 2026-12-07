@@ -24,7 +24,7 @@ are read from the result files the notebooks write to Drive.
   given); errors none. NPR 5 files, TruFor zip, UnivFD `fc_weights.pth` downloaded and hashed (full SHA-256 in
   `COMPUTE_PLAN.md`, "Weights confirmed"). AIDE folder listed only: `GenImage_train.pth`, `progan_train.pth`,
   `sd14_train.pth` → an SD v1.4 checkpoint exists, AIDE stays in T1-b; its download is the next cell run.
-- Checks before the second push: see the line below.
+- Checks before the second push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
 
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04
 

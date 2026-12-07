@@ -216,6 +216,9 @@ def _main_csv_rows(kind, rows):
     return [{"uid": r["uid"], "px_iou": r["tp"] / (r["tp"] + r["fp"] + r["fn"])} for r in rows]
 
 
+TOTALS_OK = {"pixel_totals_match_images": {"match": True}}
+
+
 def _rescore_world(folder, rng):
     _l4_world(folder, rng)
     for s in phase_c_stats.SEEDS:
@@ -229,7 +232,7 @@ def _rescore_world(folder, rng):
             _write(folder / fname, rows)
             _write(folder / rescore.main_csv_name(s, kind), _main_csv_rows(kind, rows))
             _block(folder, f"rescore_s{s}_{kind}", RES_PROV, csv=fname,
-                   csv_sha256=registry.sha256(folder / fname))  # fmt: skip
+                   csv_sha256=registry.sha256(folder / fname), reproduce=TOTALS_OK)  # fmt: skip
     # the timings block shares the main run's provenance
     _block(folder, "timings", MAIN_PROV)
 
@@ -280,6 +283,11 @@ def test_pixel_cis_stay_pending_unless_every_check_passes(tmp_path):
     assert not registry.is_pending(pix["s2026_p2"])
     (tmp_path / "block_rescore_s123_p3.json").unlink()
     assert phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s123_p3"]["why"] == "missing"
+    # s42 P3: the block did not confirm the pixel totals against its images
+    blk = json.loads((tmp_path / "block_rescore_s42_p3.json").read_text())
+    blk["reproduce"] = {"pixel_totals_match_images": {"match": False}}
+    (tmp_path / "block_rescore_s42_p3.json").write_text(json.dumps(blk))
+    assert "pixel totals" in phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s42_p3"]["why"]
     # s2026 P2: the main run's per-image CSV gone -> its image ids cannot be checked
     (tmp_path / rescore.main_csv_name(2026, "p2")).unlink()
     why = phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s2026_p2"]["why"]

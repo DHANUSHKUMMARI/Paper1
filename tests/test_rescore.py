@@ -183,3 +183,22 @@ def test_pilot_rule_runs_the_rest_only_after_an_exact_reproduction():
         assert ran == ["pilot"]
         assert out["pilot_reproduces"] is False
         assert out["stopped"]
+
+
+def test_pixel_totals_catch_counts_scaled_by_a_common_factor():
+    rng = np.random.default_rng(8)
+    from eviground.eval import runner
+
+    recs = [_p2_record(i, rng) for i in range(4)]
+    rows = rescore.p2_rows(recs)
+    sizes = {r["uid"]: (16, 16) for r in rows}  # the images' H x W, as staged
+    assert rescore.pixel_totals(rows, sizes)["match"] is True
+    doubled = [{**r, **{k: 2 * r[k] for k in (*rescore.COUNTS, *rescore.HELDOUT)}} for r in rows]
+    block = {"p2": runner.p2_summary(recs, "model")}
+    # every pooled ratio still matches, and the recovered counts are scaled with them ...
+    assert rescore.reproduce("p2", doubled, block)["reproduces"] is True
+    # ... but the totals no longer equal the images' pixel counts
+    out = rescore.pixel_totals(doubled, sizes)
+    assert out["match"] is False
+    assert out["mismatched"] == 4
+    assert rescore.pixel_totals(rows, {})["match"] is False  # an image without its size

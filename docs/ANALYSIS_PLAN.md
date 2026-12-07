@@ -165,6 +165,9 @@ run (notebook 17, src tree `4030c72…` = commit `13b239c`) saved only pooled va
   (b) every pooled ratio the main block saved (edited IoU, pooled F1, pixel accuracy, FP share, FN share)
   matches to 1e-12, and (c) the integer TP / FP / FN / TN recovered from those ratios equal the rescore sums.
   P3 is checked on all images and on the four unseen methods. Notebook 21 recomputes all of it from the CSVs.
+  In addition (d), each image's TP + FP + FN + TN must equal its H × W, read from the staged image file (the
+  main run's tar, by SHA-256), so that counts scaled by a common factor cannot pass (c); notebook 17e records
+  this check per block and notebook 21 keeps the CI PENDING unless it passed.
 - **Pilot and stop rule:** the block seed 42 / P2 runs first. Only if it reproduces exactly do the other
   five blocks run, in the same session. Otherwise the session stops after the pilot: the differences (dIoU,
   count deltas, number of differing images) are printed and recorded, no other block runs, and no further

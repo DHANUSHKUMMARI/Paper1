@@ -212,6 +212,10 @@ def diff_report(result: Mapping[str, Any]) -> str:
         lines.append(f"{c['metric']}: dIoU {c['diff']} | images {c['images']} vs "
                      f"{c['main_run_images']} | count deltas {c['count_deltas']} | "
                      f"{'MATCH' if c['match'] else 'NO MATCH'}")  # fmt: skip
+    pt = result.get("pixel_totals_match_images")
+    if pt:
+        lines.append(f"pixel totals vs image H x W: {pt['mismatched']} of {pt['rows']} rows differ"
+                     f"{'' if pt['match'] else '; e.g. ' + str(pt['examples'][:3])}")  # fmt: skip
     pi = result.get("per_image")
     if pi and pi.get("available"):
         lines.append(f"per image: {pi['differing']} differing (only rescore {pi['only_rescore']}, "
@@ -234,3 +238,19 @@ def run_with_pilot(
     for b in order[1:]:
         run_one(b)
     return {"pilot": order[0], "pilot_reproduces": True, "ran": list(order), "stopped": None}
+
+
+def pixel_totals(rows: Sequence[Mapping[str, Any]], sizes: Mapping[str, tuple[int, int]]) -> dict:
+    """Each row's TP + FP + FN + TN and ``pixels`` against H × W of its image, read from the
+    staged file (``sizes``: uid -> (H, W); the tar is the main run's, by SHA-256). This total does
+    not come from the rescore's scoring, so counts scaled by a common factor are caught even when
+    every pooled ratio still matches (Codex, PR #100)."""
+    bad = []
+    for r in rows:
+        uid = str(r["uid"])
+        h, w = sizes.get(uid, (None, None))
+        total = sum(int(r[k]) for k in ("tp", "fp", "fn", "tn"))
+        if h is None or not total == int(r["pixels"]) == h * w:
+            bad.append(uid)
+    return {"rows": len(rows), "mismatched": len(bad), "examples": bad[:10],
+            "match": not bad and bool(rows)}  # fmt: skip

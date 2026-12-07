@@ -183,6 +183,7 @@ def test_rescore_notebook_runs_a_pilot_and_copies_the_main_runs_scoring_settings
     assert "ref['tars'][TARS[k]] == TAR_SHA[TARS[k]]" in src
     assert "rescore.reproduce(kind, rows, MAIN[(seed, kind)], MAIN_ROWS[(seed, kind)])" in src
     assert "STAGE_TRIES = 3" in src
+    assert "rescore.pixel_totals(rows, image_sizes(TARS[kind], rows))" in src
     assert src.index("for _name in TARS.values():") < src.index("PILOT_RESULT = ")
     assert "assert _after == MAIN_SHA" in src
     assert "GPU_CHOICE = 'L4'" in src

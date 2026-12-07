@@ -37,6 +37,11 @@ counts"), written in this PR before any run.
 - SonarCloud fixes (pushed under the standing rule): S1192 critical (`MAIN_HARDWARE` constant in 17e), S3776
   critical (`tables._pixel_rows` split, same rows), S5778 major (one call per `pytest.raises`). Checks rerun:
   same results (740 passed, audit ok, 14 dry runs).
+- Codex P2 (pushed on Dhanush's word): the total used to recover the main run's counts came from the rescore,
+  so counts scaled by a common factor passed (shown by a test: doubled counts reproduce every ratio). Now
+  each image's TP + FP + FN + TN must equal its H × W from the staged file (`rescore.pixel_totals`), recorded
+  per block; notebook 21 keeps the CI PENDING without it. ANALYSIS_PLAN amendment updated (still before any
+  run). Checks rerun: ruff clean; pytest 741 passed; audit ok; 14 dry runs passed.
 
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 

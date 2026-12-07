@@ -215,6 +215,11 @@ def _rescore_rows(phase_c: Path, main: Any, block: Any, kind: str, seed: int, hw
     out["inputs"][fname] = {"file": str(Path(phase_c) / fname), "sha256": sha}
     if block.get("csv_sha256") != sha:
         return registry.pending(fname, "its SHA-256 differs from the block's csv_sha256")
+    # each image's TP+FP+FN+TN = its H x W, checked in notebook 17e on the staged images (the
+    # images are not on this CPU runtime); without it a common scaling of the counts would pass
+    totals = (block.get("reproduce") or {}).get("pixel_totals_match_images") or {}
+    if totals.get("match") is not True:
+        return registry.pending(fname, "pixel totals unchecked against the images, or differ")
     main_csv = Path(phase_c) / rescore.main_csv_name(seed, kind)  # the main run's image ids
     main_rows = registry.read_csv(main_csv)
     if registry.is_pending(main_rows):

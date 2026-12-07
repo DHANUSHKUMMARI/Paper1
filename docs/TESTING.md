@@ -5,6 +5,20 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 fix: Hugging Face cache off Drive — 2026-12-07
+
+- Dhanush's notebook 20 run on main `87a08db` (after notebook 21 finished) stopped in cell 4 (FLOPs) with
+  `SafetensorError: Error while deserializing header: header too large`.
+- Cause (mine, PR #97): cell 4 set `model.semantic.cache_dir` to `paths.cache / 'hf'` on Google Drive. Drive
+  stores Hugging Face's cache symlinks as small text files; the weights' hash check reads the real blob and
+  passes, but `from_pretrained` opens the snapshot's `model.safetensors` link and reads text as the header.
+  Notebooks 05 and 06 already use the local disk for this; the dry run builds the tiny model, so CI could not
+  catch it.
+- Fix: `HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')` (the notebook 06 rule), and a
+  source test. No change to `src/`, results or any rule.
+- Checks: `ruff check src tests reporting` clean; pytest 725 passed; `repo_audit --history` ok; 13 notebook dry
+  runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Reporting: verifier and efficiency tables, risk-coverage, figure CSVs — 2026-12-07
 
 - CPU only, 0 CU. Assessment item 1 (Dhanush, 7 Dec), plus the CPU half of item 2. No frozen rule, gate

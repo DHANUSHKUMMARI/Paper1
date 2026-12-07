@@ -166,3 +166,11 @@ def test_p3b_postfreeze_rerun_writes_only_its_own_files_and_is_pinned_to_the_mai
     assert "phasec.mask_audit(rows)" in src
     assert "assert _after == MAIN_SHA" in src
     assert "GPU_CHOICE = 'L4'" in src
+
+
+def test_report_notebook_keeps_the_hugging_face_cache_off_drive():
+    # Drive stores HF's cache symlinks as small text files ("header too large", 7 Dec 2026)
+    src = _source("20_report")
+    assert "HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')" in src
+    assert "model.semantic.cache_dir={HF_CACHE}" in src
+    assert "cache_dir={paths.cache / 'hf'}" not in src

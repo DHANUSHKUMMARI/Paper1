@@ -15,6 +15,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
     [
         ("17_phase_c_evaluation", "L4"),
         ("17d_p3b_postfreeze", "L4"),
+        ("17e_p2p3_rescore", "L4"),
         ("17b_t4_parity", "T4"),
         ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),
@@ -164,6 +165,25 @@ def test_p3b_postfreeze_rerun_writes_only_its_own_files_and_is_pinned_to_the_mai
     assert "MAIN_REF['checkpoints']['unified_s42']" in src
     assert "MAIN_REF['tars']['p3b']" in src
     assert "phasec.mask_audit(rows)" in src
+    assert "assert _after == MAIN_SHA" in src
+    assert "GPU_CHOICE = 'L4'" in src
+
+
+def test_rescore_notebook_runs_a_pilot_and_copies_the_main_runs_scoring_settings():
+    """Notebook 17e (7 Dec 2026): own files; the main run's checkpoints, tars, predictor (no
+    probe), prefetch and cuDNN defaults; the pilot block first, the rest only after an exact
+    reproduction; both tars staged with retries before any GPU cell."""
+    src = _source("17e_p2p3_rescore")
+    assert "PILOT = (42, 'p2')" in src
+    assert "rescore.run_with_pilot(ORDER, run_one)" in src
+    assert "runner.joint_predictor(MODEL[seed], None, DEVICE)" in src
+    assert "PREFETCH = {'workers': 6, 'depth': 64}" in src
+    assert "SETTINGS['cudnn_deterministic'] is False" in src
+    assert "ref['checkpoints'][f'unified_s{s}'] == CKPT_SHA[f'unified_s{s}']" in src
+    assert "ref['tars'][TARS[k]] == TAR_SHA[TARS[k]]" in src
+    assert "rescore.reproduce(kind, rows, MAIN[(seed, kind)], MAIN_ROWS[(seed, kind)])" in src
+    assert "STAGE_TRIES = 3" in src
+    assert src.index("for _name in TARS.values():") < src.index("PILOT_RESULT = ")
     assert "assert _after == MAIN_SHA" in src
     assert "GPU_CHOICE = 'L4'" in src
 

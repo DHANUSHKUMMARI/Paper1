@@ -35,8 +35,8 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "C1",
         "P2 edit localization, unseen editors, test (Phase C)",
         "phase_c_test",
-        "p2_ci",
-        "ci",
+        "P2 unified_s42 all",
+        "iou_estimate",
         "pooled edited IoU, reported with CI (CP4 G2 bar 0.80 on dev)",
     ),
     (

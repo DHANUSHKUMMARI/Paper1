@@ -296,3 +296,38 @@ def test_figures_write_the_plotted_rows_as_csv(tmp_path):
     figures.risk_coverage(rc, tmp_path / "f", "rc", title="t")
     assert (tmp_path / "f" / "rc.csv").is_file()
     assert (tmp_path / "f" / "rc.pdf").is_file()
+
+
+def test_phase_c_pixel_ci_rows_and_the_c1_p2_matrix_row():
+    ci = {"estimate": 0.52, "lo": 0.5, "hi": 0.54}
+    pix = {f"s{s}_p2": registry.pending("x.csv", "counts do not reproduce") for s in (123, 2026)}
+    pix["s42_p2"] = {"csv": "c2.csv", "parts": {"all": {"iou": ci, "f1": ci}}}
+    parts3 = {p: {"iou": ci, "f1": ci} for p in ("unseen_methods", "all")}
+    pix["s42_p3"] = {"csv": "c3.csv", "parts": parts3}
+    inputs = {"c2.csv": {"sha256": "a" * 64}, "c3.csv": {"sha256": "b" * 64}}
+    stats = {"p1": {}, "seeds": {}, "pixel_ci": pix, "hardware": {"hardware": "L4 bf16"},
+             "inputs": inputs}  # fmt: skip
+    rows = tables.phase_c(stats)
+    by = {(r["row"], r["metric"]): r for r in rows}
+    assert by[("P2 unified_s42 all", "iou_lo")]["value"] == 0.5
+    assert by[("P2 unified_s42 all", "iou_lo")]["source"] == "c2.csv"
+    assert by[("P3 unified_s42 unseen_methods", "f1_hi")]["sha256"] == "b" * 64
+    assert registry.is_pending(by[("P2 unified_s123 all", "iou_estimate")]["value"])
+    assert registry.is_pending(by[("P3 unified_s2026 all", "iou_estimate")]["value"])  # not given
+    assert len([r for r in rows if r["row"].startswith(("P2 ", "P3 "))]) == 3 * 3 * 2 * 3
+    matrix = results_md.matrix({"phase_c_test": rows})
+    m = next(r for r in matrix if r["experiment"].startswith("P2 edit"))
+    assert m["value"] == 0.52
+    assert m["status"] == "REPORTED"
+
+
+def test_block_rows_name_their_file_relative_to_the_drive_root():
+    path = "/content/drive/MyDrive/Paper 1/runs/phase_c/block_timings.json"
+    assert tables.drive_relative(path) == "runs/phase_c/block_timings.json"
+    assert tables.drive_relative("block_timings.json") == "block_timings.json"
+    block = {"_file": path, "_sha256": "ab", "hardware_label": "L4 bf16",
+             "unified": {"tiles_per_s_batch": 123.7}}  # fmt: skip
+    key = "unified.tiles_per_s_batch"
+    out = tables._block_row("efficiency", "unified", "tiles_per_s", block, key)
+    assert out["source"] == "runs/phase_c/block_timings.json"
+    assert out["value"] == 123.7

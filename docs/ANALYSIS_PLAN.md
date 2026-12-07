@@ -142,3 +142,35 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
   256 × 256 tile counted on the CPU from the configuration, and throughput and peak GPU memory from the Phase
   C `timings` block; run baselines from their Tranche 1 timings); and a CSV of the exact plotted rows beside
   every figure.
+
+### 7 Dec 2026 — P2 / P3 per-image counts by a labelled rescore (notebook 17e); written before any run
+
+No rule, gate, threshold, resampling unit or reported point estimate changes. This only states how the
+per-image TP / FP / FN that section 2 needs for the pooled P2 / P3 CIs are obtained, since the Phase C main
+run (notebook 17, src tree `4030c72…` = commit `13b239c`) saved only pooled values.
+
+- **What runs:** the three unified checkpoints (seeds 42, 123, 2026) on the same verified P2 and P3 BR-Gen
+  tars, L4 bf16, with the main run's scoring path: `runner.diagnosis_pass` (P2) and `phasec.score` (P3), the
+  unified model alone (no probe), order-preserving prefetch (6 workers, depth 64), 32 tiles per batch,
+  PyTorch's default cuDNN flags (the main run set none). Checkpoint and tar SHA-256 must equal those in the
+  main run's blocks. Output: one row of counts per image, in files of its own (`rescore_*`); main-run files
+  are only read.
+- **Code difference:** `git diff 13b239c` of `src/` before this run touches only `eval/phasec.py` (CSV
+  hashing, the P3b mask audit, a mask resize applied only when a mask's size differs from its image) and
+  `eval/p6data.py` (a refactor). Tiling, thresholding, `mask_record`, `pooled`, `pixel_summary` and the
+  models are unchanged. In the main run every P2 / P3 mask matched its image (a mismatch crashed P3b), so the
+  resize branch cannot fire on P2 / P3.
+- **Exact reproduction, required for use:** a block's counts are used only if (a) the image ids equal the
+  main run's per-image CSV (P2: the same label per image; P3: the same per-image edited IoU to 1e-12),
+  (b) every pooled ratio the main block saved (edited IoU, pooled F1, pixel accuracy, FP share, FN share)
+  matches to 1e-12, and (c) the integer TP / FP / FN / TN recovered from those ratios equal the rescore sums.
+  P3 is checked on all images and on the four unseen methods. Notebook 21 recomputes all of it from the CSVs.
+- **Pilot and stop rule:** the block seed 42 / P2 runs first. Only if it reproduces exactly do the other
+  five blocks run, in the same session. Otherwise the session stops after the pilot: the differences (dIoU,
+  count deltas, number of differing images) are printed and recorded, no other block runs, and no further
+  compute is spent on the rescore.
+- **Fallback:** a block that does not reproduce keeps its CIs PENDING, and so do all P2 / P3 CIs if the
+  pilot fails. No tolerance is relaxed later, and no further rescore is attempted without a new dated
+  amendment approved by Dhanush.
+- **Compute:** cap 3.0 real CU (2.4 counted at 2.2 CU/h); estimates ≈ 0.8 real CU for the pilot alone and
+  ≈ 2.65 real CU for all six blocks (main-run block times, 2.74 CU/h measured).

@@ -37,6 +37,8 @@ FILES: dict[str, str] = {
     # notebook 17d (4 Dec): the labelled post-freeze P3b rerun; its code hash differs from the main
     # run, so it is never a Phase C main-table block: only ever in its own labelled table
     "p3b_postfreeze": "runs/phase_c/block_p3b_postfreeze.json",
+    # notebook 20 (CPU): FLOPs per 256 x 256 tile and parameter counts, from the config only
+    "efficiency_flops": "runs/report/efficiency_flops.json",
 }
 
 

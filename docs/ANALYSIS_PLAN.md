@@ -126,3 +126,19 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
   Otherwise seeds 123 and 2026 of v2 may be proposed, under a separately approved cap.
 - **Compute:** not scheduled. `docs/COMPUTE_PLAN.md` gives an estimate (21.1 CU, including the v1 recompute on
   the 229 AI-base images) for reference only.
+
+### 7 Dec 2026 — added diagnostics and reporting tables (no rule, gate or threshold changes)
+
+- **Risk-coverage (diagnostic, section 4):** P1 test selective accuracy vs coverage for each model head and
+  version and for its CLIP probe on the same images. Images are ranked by confidence max(p, 1 − p), most
+  confident first (ties keep their input order); at coverage c the ceil(c · n) most confident images are kept
+  and scored at the 0.5 threshold; coverages 0.1 to 1.0 in steps of 0.1; AURC is the mean selective risk over
+  every k = 1..n. Pooled over images (the frozen P1 subset is balanced per generator and label). Always
+  labelled as a diagnostic; the reported operating point stays full coverage at threshold 0.5, and no test or
+  CI is attached.
+- **Reporting only (section 5), no new statistics:** a verifier table (first pass vs final reports on the
+  same images: HR-GT for all, verdict and region claims, verdict accuracy; first-pass rejections per rule and
+  per rule and region kind, read from the notebook 18 log); an efficiency table (parameters, FLOPs per
+  256 × 256 tile counted on the CPU from the configuration, and throughput and peak GPU memory from the Phase
+  C `timings` block; run baselines from their Tranche 1 timings); and a CSV of the exact plotted rows beside
+  every figure.

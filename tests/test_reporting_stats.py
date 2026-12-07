@@ -152,3 +152,30 @@ def test_ci_installs_exactly_the_reporting_pins():
     line = next(ln for ln in ci.splitlines() if "statsmodels==" in ln)
     assert "--only-binary :all:" in line
     assert all(pin in line.split() for pin in pins)
+
+
+def test_risk_coverage_by_hand():
+    # confidences 0.9, 0.8, 0.7, 0.6 (in that order); correct: yes, no, yes, yes
+    p = [0.9, 0.2, 0.7, 0.4]
+    y = [True, True, True, False]  # 0.2 -> predicted real, label generated: the one error
+    out = st.risk_coverage(p, y, coverages=(0.25, 0.5, 1.0))
+    accs = [r["accuracy"] for r in out["rows"]]
+    assert [r["images"] for r in out["rows"]] == [1, 2, 4]
+    assert accs == [1.0, 0.5, 0.75]
+    # risks at k = 1..4: 0, 0.5, 1/3, 0.25 -> mean
+    assert out["aurc"] == pytest.approx((0 + 0.5 + 1 / 3 + 0.25) / 4)
+    assert out["diagnostic"] is True
+
+
+def test_risk_coverage_full_coverage_is_plain_accuracy_and_ties_keep_order():
+    rng = np.random.default_rng(0)
+    p = rng.random(101)
+    y = rng.random(101) < 0.5
+    out = st.risk_coverage(p, y)
+    assert out["rows"][-1]["coverage"] == 1.0
+    assert out["rows"][-1]["images"] == 101
+    assert out["rows"][-1]["accuracy"] == pytest.approx(((p >= 0.5) == y).mean())
+    tie = st.risk_coverage([0.9, 0.1, 0.9], [True, True, False], coverages=(1 / 3,))
+    assert tie["rows"][0]["accuracy"] == 1.0  # first of the three equally confident images
+    with pytest.raises(ValueError):
+        st.risk_coverage([], [])

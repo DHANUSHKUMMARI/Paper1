@@ -5,6 +5,44 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Reporting: verifier and efficiency tables, risk-coverage, figure CSVs — 2026-12-07
+
+- CPU only, 0 CU. Assessment item 1 (Dhanush, 7 Dec), plus the CPU half of item 2. No frozen rule, gate
+  or threshold changed; the one new diagnostic is a dated amendment in `ANALYSIS_PLAN.md` (7 Dec 2026).
+- Already in place before this PR: P3b in the registry (`p3b_postfreeze`, its own labelled table, PR #93);
+  HR-GT split into verdict and region claims and verdict accuracy, per variant, on P6 and P6_mllm (the 486
+  checkable images; flagged masks excluded, plus the sensitivity sets).
+- New:
+  - `tables.verifier`: first pass (no verifier) vs final (grounded) on the same images: images, checkable and
+    wrong claims, HR-GT for all / verdict / region claims, verdict accuracy; first-pass claims, GR, HR-E,
+    limitation claims, and rejections per rule and per rule × region kind, enumerated from the notebook 18
+    log (`cp6_reports_seed42.json`), never from a typed list. `explanations` also gains the `images` count.
+  - `stats.risk_coverage` (diagnostic) → `phase_c_stats` (per head, version, and the probe) →
+    `tables.risk_coverage` + figure `risk_coverage_p1`.
+  - `reporting/efficiency.py`: FLOPs per 256 × 256 tile (`FlopCounterMode`, 2 FLOPs per multiply-add) and
+    parameter counts, from the config only (no checkpoint); notebook 20 writes
+    `runs/report/efficiency_flops.json` (new registry input). `tables.efficiency` adds parameters,
+    tiles/s, images/s and peak GPU memory from the Phase C `timings` block, now read through the registry
+    with the other Phase C blocks (same code hash and hardware check). NPR, AIDE and TruFor rows are
+    PENDING until their Tranche 1 timings exist.
+  - `figures.bars` and the new `figures.risk_coverage` write `<name>.csv` (the exact plotted rows, with
+    source, key and SHA-256) beside the PNG and PDF.
+  - Notebook 20 (generator): a FLOPs cell (CPU; downloads the pinned CLIP and EfficientNet weights to build
+    the network), the three new tables with captions, two new figures, dry-run asserts.
+- Tests: risk-coverage by hand (AURC, ties, full coverage = plain accuracy); verifier rows and rejection
+  enumeration, PENDING when the log is missing; efficiency rows and PENDING baselines; risk-coverage rows for
+  model and probe; figure CSVs; FLOPs and parameters on the tiny model; Phase C stats carry risk-coverage and
+  the timings block.
+- SonarCloud on the first push: 1 critical (S3776, `tables.risk_coverage` complexity 29 → split into
+  `_risk_source` and `_risk_rows`, same rows) and 6 major (S9073 composite asserts in the new tests, split);
+  1 minor (S7519, notebook 20 dict comprehension → a per-key copy). Fixed in the second push.
+- Codex P2 (Dhanush: push now): the efficiency table read parameter counts from the Phase C `timings` block,
+  so they stayed PENDING whenever that block was missing although notebook 20 counts them on the CPU. Now
+  `params_total` / `params_trainable` (with FLOPs) come from `efficiency_flops.json`; only batch, throughput
+  and peak memory come from the timings block. New test: parameter rows are filled with no timings block.
+- Checks before the push: `ruff check src tests reporting` clean; pytest 724 passed (723 before the P2 fix); `repo_audit --history` ok;
+  13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Baseline availability check and Tranche 1 revision — 2026-12-04
 
 - 0 CU, docs only. Read the README and licence of NPR, AIDE, UnivFD, FatFormer, TruFor and NFA-ViT (BR-Gen

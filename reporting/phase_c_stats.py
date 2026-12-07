@@ -20,7 +20,7 @@ from reporting import registry, stats
 
 SEEDS = (42, 123, 2026)
 STAGE = ("s42_p1", "s42_p2", "s42_p3", "det_p1", "s123_p1", "s123_p2", "s123_p3",
-         "s2026_p1", "s2026_p2", "s2026_p3")  # fmt: skip
+         "s2026_p1", "s2026_p2", "s2026_p3", "timings")  # fmt: skip
 P1_FILES = {"unified_s42": "p1_unified_s42_seed42.csv", "detection": "p1_detection_seed42.csv"}
 P1_BLOCK = {"unified_s42": "s42_p1", "detection": "det_p1"}
 
@@ -45,6 +45,7 @@ def p1_head_stats(rows: Sequence[Mapping[str, str]], head: str, version: str, **
     return {
         "images": n, "mean_acc": acc, "ece": stats.ece(d["score"], d["fake"]),
         "threshold_sensitivity": stats.threshold_sensitivity(d["score"], d["fake"]),
+        "risk_coverage": stats.risk_coverage(d["score"], d["fake"]),
     }  # fmt: skip
 
 
@@ -139,7 +140,8 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         for version in ("raw", "harmonized"):
             p1[head][version] = p1_head_stats(rows, head, version, **boot)
             probe = p1_head_stats(rows, f"{head}_probe", version, **boot)  # same images, same rule
-            p1[head][version]["probe"] = {"images": probe["images"], "mean_acc": probe["mean_acc"]}
+            p1[head][version]["probe"] = {"images": probe["images"], "mean_acc": probe["mean_acc"],
+                                          "risk_coverage": probe["risk_coverage"]}  # fmt: skip
             p1[head][version]["vs_probe"] = model_vs_probe(rows, head, version)
             tests.append((head, version, p1[head][version]["vs_probe"]))
     adjusted = stats.holm([t["p"] for _, _, t in tests])  # one family: this table
@@ -147,6 +149,7 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
         p1[head][version]["vs_probe"]["p_holm"] = adj
     out["p1"] = p1
     out["seeds"] = seeds(blocks)
+    out["timings"] = blocks["timings"]  # efficiency table: params, tiles/s, images/s, peak memory
     why = "notebook 17 keeps no per-image TP/FP/FN in this CSV (batched notebook-17 PR, D1)"
     out["p2_ci"] = registry.pending("p2_unified_s42_seed42.csv", why)
     out["p3_ci"] = registry.pending("p3_unified_s42_seed42.csv", why)

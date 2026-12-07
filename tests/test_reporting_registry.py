@@ -163,3 +163,16 @@ def test_a_csv_whose_sha256_differs_from_its_block_is_refused():
     assert phase_c_stats.csv_mismatch([], block, "p1.csv", "a" * 64) is None
     older = {"csv": "p1.csv", "table": {}}  # Phase C blocks (before 4 Dec 2026) store no hash
     assert phase_c_stats.csv_mismatch([], older, "p1.csv", "b" * 64) is None
+
+
+def test_phase_c_stats_adds_risk_coverage_and_reads_the_timings_block(tmp_path):
+    _l4_world(tmp_path, np.random.default_rng(5))
+    out = phase_c_stats.run(tmp_path, n_boot=20)
+    rc = out["p1"]["detection"]["raw"]["risk_coverage"]
+    assert rc["rows"][-1]["coverage"] == 1.0
+    assert rc["images"] == 40
+    assert out["p1"]["detection"]["raw"]["probe"]["risk_coverage"]["diagnostic"] is True
+    assert registry.is_pending(out["timings"])
+    _block(tmp_path, "timings", L4, unified={"total": 1})
+    out = phase_c_stats.run(tmp_path, n_boot=20)
+    assert out["timings"]["unified"]["total"] == 1

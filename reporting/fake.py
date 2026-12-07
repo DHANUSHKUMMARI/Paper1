@@ -90,9 +90,12 @@ TOKEN = {
     },
 }
 HR = {
+    "images": 6,
+    "checkable_claims": 10,
+    "wrong_claims": 2,
     "hr_gt": 0.17,
-    "verdict_claims": {"rate": 0.18},
-    "region_claims": {"rate": 0.16},
+    "verdict_claims": {"checkable": 6, "rate": 0.18},
+    "region_claims": {"checkable": 4, "rate": 0.16},
     "verdict_accuracy": 0.82,
 }
 CP6 = {
@@ -100,11 +103,23 @@ CP6 = {
     "criterion_1_final_reports": {"passes": True},
     "hr_gt": {s: {v: copy.deepcopy(HR) for v in tables.VARIANTS} for s in tables.SETS},
 }
+_FIRST = {
+    "claims": 20,
+    "passed": 19,
+    "gr": 0.95,
+    "hr_e": 0.05,
+    "limitation_claims": {"failed": 1, "passed": 2},
+    "rejections_by_rule": {"a": 1, "schema": 1},
+    "rejections_by_rule_and_region": {"a:A": 1, "schema:other": 1},
+}
 REPORTS = {
     "session": {"gpu_name": T4_GPU},
-    "first_pass_p6": {"gr": 0.95, "hr_e": 0.05},
-    "first_pass_p6_mllm": {"gr": 0.96, "hr_e": 0.04},
+    "first_pass_p6": _FIRST,
+    "first_pass_p6_mllm": {**_FIRST, "gr": 0.96, "hr_e": 0.04},
 }
+_FLOPS = {"flops_per_tile": 2_000_000, "gflops_per_tile": 0.002, "params_total": 10,
+          "params_trainable": 3}
+FLOPS = {"models": {m: dict(_FLOPS) for m in tables.EFF_MODELS}, "config": "debug (fake)"}
 CP8 = {
     "session": {"gpu_name": T4_GPU},
     "plan_images": 129,
@@ -171,6 +186,7 @@ WORLD = {
     "cp8_generation": CP8,
     "t4_gate": T4,
     "p3b_postfreeze": P3B,
+    "efficiency_flops": FLOPS,
 }
 
 

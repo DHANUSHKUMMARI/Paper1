@@ -208,3 +208,91 @@ def test_small_floats_are_not_rounded_to_zero(value, text):
     assert tables.fmt_float(value) == text
     assert tables.cell(value) == text
     assert results_md._value_text(value) == text
+
+
+def test_verifier_table_compares_first_pass_and_final_and_lists_rejections(tmp_path):
+    rows = tables.verifier(_drive(tmp_path))
+    assert not tables.pending_rows(rows)
+    by = {(r["row"], r["metric"]): r for r in rows}
+    for s in ("P6", "P6_mllm"):
+        first = by[(f"{s} first pass (no verifier)", "hr_gt_region")]
+        final = by[(f"{s} final (grounded)", "hr_gt_region")]
+        assert first["key"] == f"hr_gt.{s}.no_verifier.region_claims.rate"
+        assert final["key"] == f"hr_gt.{s}.grounded_final.region_claims.rate"
+        assert by[(f"{s} final (grounded)", "images")]["value"] == 6
+        # rejection counts are enumerated from the log itself, never from a typed rule list
+        assert by[(f"{s} rejections_by_rule", "a")]["value"] == 1
+        assert by[(f"{s} rejections_by_rule_and_region", "schema:other")]["value"] == 1
+        assert (f"{s} rejections_by_rule", "c") not in by
+    missing = tables.verifier(_drive(tmp_path / "b", skip=("cp6_reports",)))
+    log_rows = [r for r in missing if "first-pass log" in r["row"] or "rejections" in r["row"]]
+    assert log_rows
+    assert all(registry.is_pending(r["value"]) for r in log_rows)
+
+
+def _timings(tmp_path):
+    block = {
+        m: {"total": 9, "trainable": 3, "batch": 32, "tiles_per_s_batch": 120.0,
+            "images_per_s_p1": 80.0, "peak_gpu_memory_gb": 2.0}  # fmt: skip
+        for m in tables.EFF_MODELS
+    }
+    p = tmp_path / "block_timings.json"
+    p.write_text(json.dumps(block))
+    return {**block, "_file": str(p), "_sha256": registry.sha256(p),
+            "_provenance": {"hardware_label": "L4 bf16"}}  # fmt: skip
+
+
+def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_path):
+    srcs = _drive(tmp_path)
+    rows = tables.efficiency(srcs, {"timings": _timings(tmp_path)})
+    by = {(r["row"], r["metric"]): r for r in rows}
+    assert by[("unified", "tiles_per_s")]["value"] == 120.0
+    assert by[("unified", "tiles_per_s")]["hardware"] == "L4 bf16"
+    assert by[("detection", "gflops_per_tile")]["value"] == 0.002
+    assert by[("detection", "gflops_per_tile")]["source"] == inputs.FILES["efficiency_flops"]
+    for b in tables.EFF_BASELINES:
+        assert registry.is_pending(by[(b, "images_per_s")]["value"])
+    none = tables.efficiency(_drive(tmp_path / "b", skip=("efficiency_flops",)), {})
+    assert all(registry.is_pending(r["value"]) for r in none)
+
+
+def test_efficiency_params_come_from_the_flops_count_without_a_timings_block(tmp_path):
+    rows = tables.efficiency(_drive(tmp_path), {})
+    by = {(r["row"], r["metric"]): r for r in rows}
+    for m in tables.EFF_MODELS:
+        for k in ("params_total", "params_trainable", "gflops_per_tile"):
+            assert not registry.is_pending(by[(m, k)]["value"]), (m, k)
+            assert by[(m, k)]["source"] == inputs.FILES["efficiency_flops"]
+        assert registry.is_pending(by[(m, "tiles_per_s")]["value"])
+
+
+def test_risk_coverage_rows_for_model_and_probe_and_pending():
+    rc = {"rows": [{"coverage": 0.5, "accuracy": 0.9}, {"coverage": 1.0, "accuracy": 0.8}],
+          "aurc": 0.1}  # fmt: skip
+    p1 = {v: {"risk_coverage": rc, "probe": {"risk_coverage": {**rc, "aurc": 0.2}}}
+          for v in ("raw", "harmonized")}  # fmt: skip
+    rows = tables.risk_coverage({"p1": {"detection": p1}, "hardware": {"hardware": "L4 bf16"}})
+    by = {(r["row"], r["version"], r["metric"]): r["value"] for r in rows}
+    assert by[("P1 detection", "raw", "accuracy_at_0.5")] == 0.9
+    assert by[("P1 detection probe", "harmonized", "aurc")] == 0.2
+    assert {r["table"] for r in rows} == {tables.RISK_TABLE}
+    pend = tables.risk_coverage({"p1": {"detection": registry.pending("p1_detection_seed42.csv")}})
+    assert pend
+    assert all(registry.is_pending(r["value"]) for r in pend)
+
+
+def test_figures_write_the_plotted_rows_as_csv(tmp_path):
+    pytest.importorskip("seaborn")
+    from reporting import figures
+
+    rows = [r for r in tables.verifier(_drive(tmp_path)) if r["metric"] == "hr_gt_region"]
+    png = figures.bars(rows, ("hr_gt_region",), tmp_path / "f", "v", title="t")
+    with open(tmp_path / "f" / "v.csv", newline="") as fh:
+        got = list(csv.DictReader(fh))
+    assert png.name == "v.png"
+    assert len(got) == len(rows)
+    assert {g["key"] for g in got} == {r["key"] for r in rows}
+    rc = [{**rows[0], "metric": f"accuracy_at_{c}", "value": c} for c in (0.5, 1.0)]
+    figures.risk_coverage(rc, tmp_path / "f", "rc", title="t")
+    assert (tmp_path / "f" / "rc.csv").is_file()
+    assert (tmp_path / "f" / "rc.pdf").is_file()

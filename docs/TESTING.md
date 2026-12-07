@@ -5,6 +5,21 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Matrix CIs and per-file hashes for the seed rows (reporting) — 2026-12-07
+
+Codex P2 on #101 (valid; Dhanush: fix in a reporting PR, not in #101). Code only; nothing run.
+- `reporting/results_md.py`: a matrix row whose metric is an `*_estimate` prints `est [lo, hi]` (95% CI)
+  from the same table's `_lo` / `_hi` rows, or `est [CI PENDING]` when either is missing or PENDING; the
+  CI is never computed in the matrix (P2's comes only from the 17e counts that reproduce the main run).
+  Rows with a CI rule: P1 detection mean accuracy and P2 pooled edited IoU. Column header "Value [95% CI]".
+- `reporting/tables.py`: the six seed-summary rows of `phase_c_test` name each block file (Drive-relative)
+  and list each one's SHA-256 in the same order, instead of `runs/phase_c (blocks)` with "PENDING"; a
+  missing block leaves the hash empty (shown PENDING).
+- The Drive-relative efficiency source asked for again is already on main (#100).
+- Tests: a CI-rule row always shows an interval or "CI PENDING", never a bare number; a pending or missing
+  bound gives "CI PENDING"; seed rows carry the three block hashes.
+- After merge: notebook 20 on CPU once, then a docs PR copying RESULTS.md.
+
 ## Notebook 17e run (P2/P3 rescore) and notebooks 21, 20 on main 75f11c0 — 2026-12-07
 
 Real Colab runs; numbers read from the notebooks' printouts and the Drive files.

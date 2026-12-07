@@ -127,6 +127,26 @@ def _find(
     return None
 
 
+CI_SUFFIX = "_estimate"
+CI_PENDING = "CI PENDING"
+
+
+def _ci(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]], table: str, label: str, metric: str
+) -> tuple[Any, Any] | str | None:
+    """For an ``*_estimate`` metric (ANALYSIS_PLAN §5: the matrix gives the value with its CI): the
+    95% CI from the table's own ``_lo`` / ``_hi`` rows, or ``CI_PENDING`` when either is missing
+    or PENDING. Never computed here. ``None`` for a metric with no CI (a verdict, a p-value)."""
+    if not metric.endswith(CI_SUFFIX):
+        return None
+    stem = metric[: -len(CI_SUFFIX)]
+    ends = [_find(all_rows, table, label, f"{stem}_{e}") for e in ("lo", "hi")]
+    vals = [r["value"] if r else None for r in ends]
+    if any(v is None or registry.is_pending(v) for v in vals):
+        return CI_PENDING
+    return vals[0], vals[1]
+
+
 def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
     out = []
     for c, experiment, table, label, metric, criterion in MATRIX:
@@ -138,6 +158,7 @@ def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str
                 "experiment": experiment,
                 "criterion": criterion,
                 "value": value,
+                "ci": _ci(all_rows, table, label, metric) if r else None,
                 "status": status(value),
                 "source": r["source"] if r else "",
                 "sha256": r["sha256"] if r else "",
@@ -146,10 +167,16 @@ def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str
     return out
 
 
-def _value_text(v: Any) -> str:
+def _value_text(v: Any, ci: tuple[Any, Any] | str | None = None) -> str:
     if registry.is_pending(v):
         return f"PENDING ({v['why']})"
-    return tables.fmt_float(v) if isinstance(v, float) else str(v)
+    text = tables.fmt_float(v) if isinstance(v, float) else str(v)
+    if ci == CI_PENDING:
+        return f"{text} [{CI_PENDING}]"
+    if ci is not None:
+        lo, hi = (tables.fmt_float(x) if isinstance(x, float) else str(x) for x in ci)
+        return f"{text} [{lo}, {hi}]"
+    return text
 
 
 def render(
@@ -164,13 +191,14 @@ def render(
         "",
         "## Claims–evidence matrix (C1–C4)",
         "",
-        "| C | Experiment | Value | Pre-registered criterion | Status | Source (SHA-256) |",
+        "| C | Experiment | Value [95% CI] | Pre-registered criterion | Status "
+        "| Source (SHA-256) |",
         "|---|---|---|---|---|---|",
     ]
     for m in matrix(all_rows):
         src = f"`{m['source']}` ({m['sha256'][:12]})" if m["sha256"] else (m["source"] or "—")
         lines.append(
-            f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'])} | "
+            f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'], m['ci'])} | "
             f"{m['criterion']} | **{m['status']}** | {src} |"
         )
     lines += ["", "## Outputs and their sources", ""]

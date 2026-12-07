@@ -458,12 +458,29 @@ def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
         out += _p1_rows(head, by_version, label, stats)
     for name, s in (stats.get("seeds") or {}).items():
         if name != "note":
+            src = _seed_sources(name, stats)
             out += [
-                _stat_row(f"seeds {name}", m, _pick(s, m), "raw", label, stats, None)
+                {**_stat_row(f"seeds {name}", m, _pick(s, m), "raw", label, stats, None), **src}
                 for m in ("mean", "std")
             ]
     out += _pixel_rows(stats, label)
     return out
+
+
+def _seed_sources(name: str, stats: Mapping[str, Any]) -> dict[str, str]:
+    """A seed summary (``p1_…``, ``p2_…``, ``p3_…``) reads one block per seed: its source names
+    each block file (Drive-relative) and its SHA-256 lists their hashes in the same order. Any
+    block missing leaves the hash empty, so the row shows PENDING."""
+    from reporting import phase_c_stats
+
+    kind = name.split("_", 1)[0]
+    recs = [(stats.get("inputs") or {}).get(f"s{seed}_{kind}") for seed in phase_c_stats.SEEDS]
+    if any(r is None or registry.is_pending(r) for r in recs):
+        return {"source": "runs/phase_c (blocks)", "sha256": ""}
+    return {
+        "source": ", ".join(drive_relative(r["file"]) for r in recs),
+        "sha256": ", ".join(r["sha256"] for r in recs),
+    }
 
 
 PIXEL_PARTS = {"p2": ("all",), "p3": ("unseen_methods", "all")}

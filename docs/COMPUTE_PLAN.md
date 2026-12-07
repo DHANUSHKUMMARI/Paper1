@@ -104,7 +104,7 @@ and SHA-256 per file in Drive `Paper 1/runs/baselines/weights_record.json` (run 
 | Baseline | Code | Released weights | Training data of the weights | Licence | Use here |
 |---|---|---|---|---|---|
 | NPR | github.com/chuangchuangtan/NPR-DeepfakeDetection | Google Drive folder | GenImage SD v1.4 (seed 70) | no licence file in the repo | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b) |
-| AIDE | github.com/shilinyan99/AIDE | Google Drive folder: `GenImage_train.pth`, `progan_train.pth`, `sd14_train.pth` | ProGAN and GenImage | MIT | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b); SD v1.4 checkpoint `sd14_train.pth` present, download pending |
+| AIDE | github.com/shilinyan99/AIDE | Google Drive folder: `GenImage_train.pth`, `progan_train.pth`, `sd14_train.pth` | ProGAN and GenImage | MIT | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b); SD v1.4 checkpoint `sd14_train.pth` confirmed (7 Dec) |
 | UnivFD | github.com/Yuheng-Li/UniversalFakeDetect | `fc_weights.pth` in the repo (on CLIP ViT-L/14) | ProGAN | MIT | published numbers only |
 | FatFormer | github.com/Michel-liu/FatFormer | Baidu, OneDrive, Google Drive | ProGAN (2- or 4-class) | Apache 2.0 | published numbers only |
 | TruFor | github.com/grip-unina/TruFor | zip from grip.unina.it | its own training sets (zero-shot here) | non-commercial | run on P2, P3, P3b (T1-c) |
@@ -124,7 +124,7 @@ NPR's README reports, for its GenImage SD v1.4 model, a mean accuracy of 90.1 an
 | NPR | `val/events.out.tfevents.1718438652.node79v2` | 128 | `47f4d579f7798317879b6ab2654cd06f3c1b140c3e3e4d38c18a880f85078469` |
 | TruFor | `TruFor_weights.zip` (member `weights/trufor.pth.tar`) | 260,878,690 | `953f1f7eda0dd2c5ece322ae9c185ba1079c1265aa5fdf319ef5a20604d206d8` |
 | UnivFD | `fc_weights.pth` | 4,083 | `477100745713bcc957beb2b40859536859b6483fd6301b3b9293151b194c7847` |
-| AIDE | `sd14_train.pth` | PENDING | PENDING (listed only; downloaded in the next cell run) |
+| AIDE | `sd14_train.pth` (via a Drive copy; gdown was quota-blocked) | 3,592,077,976 | `382a50d199541db79d4bb4f3b1647e69289dff3e88eb2d6907081f6f12f91989` |
 
 ## Deferred, not scheduled: EviGround v2
 

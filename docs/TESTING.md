@@ -24,6 +24,12 @@ are read from the result files the notebooks write to Drive.
   given); errors none. NPR 5 files, TruFor zip, UnivFD `fc_weights.pth` downloaded and hashed (full SHA-256 in
   `COMPUTE_PLAN.md`, "Weights confirmed"). AIDE folder listed only: `GenImage_train.pth`, `progan_train.pth`,
   `sd14_train.pth` → an SD v1.4 checkpoint exists, AIDE stays in T1-b; its download is the next cell run.
+- **AIDE checkpoint (Colab, CPU, 7 Dec):** gdown download of `sd14_train.pth` failed on Drive's quota lock
+  ("Too many users have viewed or downloaded this file recently"; 0.0121 h, 0.0010 CU by rate; balance 101.12
+  after, before not given). Dhanush made a Drive copy; the hash cell then recorded 3,592,077,976 B, SHA-256
+  `382a50d199541db79d4bb4f3b1647e69289dff3e88eb2d6907081f6f12f91989` (12:39:42 UTC; 0.0238 h, 0.0019 CU by rate).
+  Weights work in total ≈ 0.0034 CU by rate. `GenImage_train.pth` and `progan_train.pth` not used.
+- Checks before the third push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs passed.
 - Checks before the second push: `ruff check src tests reporting` clean; pytest 715 passed; `repo_audit --history` ok; 13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
 
 ## Notebook 20 rerun on main `d150c0d` (CPU) — 2026-12-04

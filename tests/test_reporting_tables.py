@@ -256,6 +256,16 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
     assert all(registry.is_pending(r["value"]) for r in none)
 
 
+def test_efficiency_params_come_from_the_flops_count_without_a_timings_block(tmp_path):
+    rows = tables.efficiency(_drive(tmp_path), {})
+    by = {(r["row"], r["metric"]): r for r in rows}
+    for m in tables.EFF_MODELS:
+        for k in ("params_total", "params_trainable", "gflops_per_tile"):
+            assert not registry.is_pending(by[(m, k)]["value"]), (m, k)
+            assert by[(m, k)]["source"] == inputs.FILES["efficiency_flops"]
+        assert registry.is_pending(by[(m, "tiles_per_s")]["value"])
+
+
 def test_risk_coverage_rows_for_model_and_probe_and_pending():
     rc = {"rows": [{"coverage": 0.5, "accuracy": 0.9}, {"coverage": 1.0, "accuracy": 0.8}],
           "aurc": 0.1}  # fmt: skip

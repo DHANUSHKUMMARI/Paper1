@@ -509,23 +509,25 @@ def _risk_rows(
 
 EFF_TABLE = "efficiency"
 EFF_MODELS = ("unified", "detection")
-EFF_TIMINGS = (("params_total", "total"), ("params_trainable", "trainable"), ("batch", "batch"),
-               ("tiles_per_s", "tiles_per_s_batch"), ("images_per_s_p1", "images_per_s_p1"),
+EFF_TIMINGS = (("batch", "batch"), ("tiles_per_s", "tiles_per_s_batch"),
+               ("images_per_s_p1", "images_per_s_p1"),
                ("peak_gpu_memory_gb", "peak_gpu_memory_gb"))  # fmt: skip
+EFF_FLOPS = ("params_total", "params_trainable", "gflops_per_tile", "flops_per_tile")
 EFF_BASELINES = ("NPR", "AIDE", "TruFor")
 EFF_BASELINE_METRICS = ("params_total", "gflops_per_tile", "images_per_s", "peak_gpu_memory_gb")
 
 
 def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Parameters, FLOPs per 256 x 256 tile, throughput and peak GPU memory. Our models: timings
-    from the Phase C ``timings`` block (L4), FLOPs from notebook 20's count. Run baselines: PENDING
+    """Parameters, FLOPs per 256 x 256 tile, throughput and peak GPU memory. Our models: parameters
+    and FLOPs from notebook 20's CPU count (no GPU needed, so they never wait for Phase C);
+    throughput and peak memory from the Phase C ``timings`` block (L4). Run baselines: PENDING
     until their Tranche 1 timings exist."""
     out: list[dict[str, Any]] = []
     block = stats.get("timings") or registry.pending("block_timings.json")
     for m in EFF_MODELS:
         for metric, k in EFF_TIMINGS:
             out.append(_block_row(EFF_TABLE, m, metric, block, f"{m}.{k}"))
-        for k in ("gflops_per_tile", "flops_per_tile"):
+        for k in EFF_FLOPS:
             out.append(row(EFF_TABLE, m, k, srcs["efficiency_flops"], f"models.{m}.{k}",
                            split="-"))  # fmt: skip
     why = registry.pending("tranche1_baseline_timings", "measured in Tranche 1")

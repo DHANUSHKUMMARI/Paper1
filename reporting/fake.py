@@ -117,7 +117,8 @@ REPORTS = {
     "first_pass_p6": _FIRST,
     "first_pass_p6_mllm": {**_FIRST, "gr": 0.96, "hr_e": 0.04},
 }
-_FLOPS = {"flops_per_tile": 2_000_000, "gflops_per_tile": 0.002, "params_total": 10}
+_FLOPS = {"flops_per_tile": 2_000_000, "gflops_per_tile": 0.002, "params_total": 10,
+          "params_trainable": 3}
 FLOPS = {"models": {m: dict(_FLOPS) for m in tables.EFF_MODELS}, "config": "debug (fake)"}
 CP8 = {
     "session": {"gpu_name": T4_GPU},

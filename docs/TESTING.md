@@ -36,7 +36,11 @@ are read from the result files the notebooks write to Drive.
 - SonarCloud on the first push: 1 critical (S3776, `tables.risk_coverage` complexity 29 → split into
   `_risk_source` and `_risk_rows`, same rows) and 6 major (S9073 composite asserts in the new tests, split);
   1 minor (S7519, notebook 20 dict comprehension → a per-key copy). Fixed in the second push.
-- Checks before the push: `ruff check src tests reporting` clean; pytest 723 passed; `repo_audit --history` ok;
+- Codex P2 (Dhanush: push now): the efficiency table read parameter counts from the Phase C `timings` block,
+  so they stayed PENDING whenever that block was missing although notebook 20 counts them on the CPU. Now
+  `params_total` / `params_trainable` (with FLOPs) come from `efficiency_flops.json`; only batch, throughput
+  and peak memory come from the timings block. New test: parameter rows are filled with no timings block.
+- Checks before the push: `ruff check src tests reporting` clean; pytest 724 passed (723 before the P2 fix); `repo_audit --history` ok;
   13 notebook dry runs (14, 15, 16, 17, 17b, 17c, 17d, 18, 18b, 19, 20, 21, 25) passed.
 
 ## Baseline availability check and Tranche 1 revision — 2026-12-04

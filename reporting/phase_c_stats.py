@@ -161,6 +161,20 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
     return out
 
 
+CHECKED = {
+    "p2": ("pooled counts, image ids, labels per image, pixel totals (the main run saved no P2 "
+           "per-image counts, so each image's split is not checked; ANALYSIS_PLAN 7 Dec 2026)"),
+    "p3": "pooled counts, image ids, each image's TP/FP/FN, pixel totals",
+}
+
+
+def headline_text(entry: Any) -> str:
+    """A P2 / P3 headline for a printout: ``estimate [lo, hi]`` or ``PENDING (why)``."""
+    if registry.is_pending(entry):
+        return f"PENDING ({entry.get('why')})"
+    return f"{entry['estimate']:.4f} [{entry['lo']:.4f}, {entry['hi']:.4f}]"
+
+
 def _headline(entry: Any, part: str) -> Any:
     """Seed 42's pooled edited IoU with its CI, or the entry's PENDING."""
     return entry if registry.is_pending(entry) else entry["parts"][part]["iou"]
@@ -183,7 +197,8 @@ def pixel_cis(phase_c: Path, main: Mapping[str, Any], out: dict[str, Any], **boo
             {"unseen_methods": _pixel_ci(rescore.unseen(rows), "cluster", **boot),
              "all": _pixel_ci(rows, "cluster", **boot)}
         )  # fmt: skip
-        result[f"s{seed}_{kind}"] = {"csv": res[name]["csv"], "parts": parts}
+        result[f"s{seed}_{kind}"] = {"csv": res[name]["csv"], "parts": parts,
+                                     "checked": CHECKED[kind]}  # fmt: skip
     return result
 
 

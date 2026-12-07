@@ -467,6 +467,7 @@ def phase_c(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 PIXEL_PARTS = {"p2": ("all",), "p3": ("unseen_methods", "all")}
+PIXEL_CHECK = {"P2": "pooled-checked", "P3": "per-image-checked"}
 
 
 def _pixel_rows(stats: Mapping[str, Any], label: str) -> list[dict[str, Any]]:
@@ -487,14 +488,18 @@ def _pixel_entry_rows(entry: Any, name: str, parts: Sequence[str], label: str,
                       stats: Mapping[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
     """The rows of one (seed, kind) entry: per part, IoU and F1 estimate / lo / hi."""
     pending = registry.is_pending(entry)
+    # P2: pooled counts, ids, labels and totals checked; each image's split could not be (no
+    # per-image counts in the main run's files); P3: each image's counts checked exactly
+    version = PIXEL_CHECK[name.split()[0]]
     src = "runs/phase_c (rescore)" if pending else entry["csv"]
     sha = "" if pending else stats["inputs"][src]["sha256"]
     out: list[dict[str, Any]] = []
     for part in parts:
         for m in ("iou", "f1"):
             ci = entry if pending else entry["parts"][part][m]
-            out += [{**_stat_row(f"{name} {part}", f"{m}_{c}", _pick(ci, c), "-", label, stats,
-                                 None), "source": src, "sha256": sha} for c in CI]  # fmt: skip
+            out += [{**_stat_row(f"{name} {part}", f"{m}_{c}", _pick(ci, c), version, label,
+                                 stats, None), "source": src, "sha256": sha}
+                    for c in CI]  # fmt: skip
     return out
 
 

@@ -331,3 +331,9 @@ def test_block_rows_name_their_file_relative_to_the_drive_root():
     out = tables._block_row("efficiency", "unified", "tiles_per_s", block, key)
     assert out["source"] == "runs/phase_c/block_timings.json"
     assert out["value"] == 123.7
+
+
+def test_p2_pixel_rows_are_labelled_with_how_far_they_were_checked():
+    rows = tables._pixel_rows({"pixel_ci": {}, "inputs": {}}, "L4 bf16")
+    versions = {r["row"].split()[0]: r["version"] for r in rows}
+    assert versions == {"P2": "pooled-checked", "P3": "per-image-checked"}

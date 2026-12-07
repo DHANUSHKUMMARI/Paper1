@@ -161,13 +161,19 @@ run (notebook 17, src tree `4030c72…` = commit `13b239c`) saved only pooled va
   models are unchanged. In the main run every P2 / P3 mask matched its image (a mismatch crashed P3b), so the
   resize branch cannot fire on P2 / P3.
 - **Exact reproduction, required for use:** a block's counts are used only if (a) the image ids equal the
-  main run's per-image CSV (P2: the same label per image; P3: the same per-image edited IoU to 1e-12),
+  main run's per-image CSV (P2: the same label per image; P3: each image's TP / FP / FN exactly, recovered
+  from the CSV's `px_iou`, `px_share` and `px_pred_share` with the image's H × W, and its IoU to 1e-12),
   (b) every pooled ratio the main block saved (edited IoU, pooled F1, pixel accuracy, FP share, FN share)
   matches to 1e-12, and (c) the integer TP / FP / FN / TN recovered from those ratios equal the rescore sums.
   P3 is checked on all images and on the four unseen methods. Notebook 21 recomputes all of it from the CSVs.
   In addition (d), each image's TP + FP + FN + TN must equal its H × W, read from the staged image file (the
   main run's tar, by SHA-256), so that counts scaled by a common factor cannot pass (c); notebook 17e records
   this check per block and notebook 21 keeps the CI PENDING unless it passed.
+- **Limit for P2 (stated, Dhanush 7 Dec 2026):** the main run saved no P2 per-image counts (its CSV has the
+  image id, base type and labels only), so each P2 image's split of TP / FP / FN cannot be checked against
+  the main run. P2 CIs rest on (a) labels per image, (b), (c) and (d); a redistribution between images that
+  keeps all of these cannot be ruled out from the saved files. P2 rows are labelled `pooled-checked`, P3
+  rows `per-image-checked`, and the P2 matrix criterion says so.
 - **Pilot and stop rule:** the block seed 42 / P2 runs first. Only if it reproduces exactly do the other
   five blocks run, in the same session. Otherwise the session stops after the pilot: the differences (dIoU,
   count deltas, number of differing images) are printed and recorded, no other block runs, and no further

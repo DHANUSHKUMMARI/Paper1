@@ -103,8 +103,14 @@ def test_reproduce_fails_on_one_pixel_or_one_image():
 def _main_rows(kind, rows):
     if kind == "p2":
         return [{"uid": r["uid"], "labels": json.dumps({"model": r["label_pred"]})} for r in rows]
-    return [{"uid": r["uid"], "px_iou": repr(r["tp"] / (r["tp"] + r["fp"] + r["fn"]))}
-            for r in rows]  # fmt: skip
+    return [_px(r) for r in rows]
+
+
+def _px(r):
+    """What notebook 17 wrote per P3 image (``phasec.strip_hist``): px_* from tiled.per_image."""
+    tp, fp, fn, n = r["tp"], r["fp"], r["fn"], r["pixels"]
+    return {"uid": r["uid"], "px_iou": repr(tp / (tp + fp + fn)), "px_share": repr((tp + fn) / n),
+            "px_pred_share": repr((tp + fp) / n)}  # fmt: skip
 
 
 def test_main_run_counts_are_recovered_exactly_from_its_saved_ratios():
@@ -202,3 +208,23 @@ def test_pixel_totals_catch_counts_scaled_by_a_common_factor():
     assert out["match"] is False
     assert out["mismatched"] == 4
     assert rescore.pixel_totals(rows, {})["match"] is False  # an image without its size
+
+
+def test_p3_counts_moved_between_images_with_pooled_sums_and_ious_kept_are_caught():
+    def row(uid, tp, fp, fn, method="LaMa"):
+        n = 100
+        return {"uid": uid, "method": method, "tp": tp, "fp": fp, "fn": fn, "tn": n - tp - fp - fn,
+                "pixels": n, "gt_pixels": tp + fn}  # fmt: skip
+
+    rows = [row("a", 2, 2, 0), row("b", 1, 1, 0)]  # IoU 0.5 each
+    main_rows = [_px(r) for r in rows]
+    pooled = {**rescore.ratios(rescore.pooled_counts(rows)), "images": 2}
+    block = {"p3": {"all": pooled, "unseen_methods": pooled}}
+    assert rescore.reproduce("p3", rows, block, main_rows)["reproduces"] is True
+    moved = [row("a", 1, 1, 0), row("b", 2, 2, 0)]  # same pooled counts, same IoU per image
+    assert rescore.pooled_counts(moved) == rescore.pooled_counts(rows)
+    out = rescore.reproduce("p3", moved, block, main_rows)
+    assert out["checks"][0]["match"] is True
+    assert out["per_image"]["value_differs"] == 2
+    assert out["reproduces"] is False
+    assert rescore.image_counts(main_rows[0], 100) == (2, 2, 0)

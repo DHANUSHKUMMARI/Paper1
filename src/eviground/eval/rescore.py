@@ -148,10 +148,41 @@ def _labels(cell: Any) -> Any:
     return cell.get("model") if isinstance(cell, Mapping) else cell
 
 
+def image_counts(main_row: Mapping[str, Any], pixels: int) -> tuple[int, int, int] | None:
+    """One image's TP / FP / FN from the main run's P3 CSV row: ``px_share`` = (tp + fn) / pixels,
+    ``px_pred_share`` = (tp + fp) / pixels and ``px_iou`` (``tiled.per_image``), with ``pixels``
+    the image's H x W (checked against the staged file). None when a value is missing."""
+    try:
+        share, pred_share = float(main_row["px_share"]), float(main_row["px_pred_share"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    gt, pred = round(share * pixels), round(pred_share * pixels)
+    iou_cell = main_row.get("px_iou")
+    if iou_cell in ("", None):
+        return (0, 0, 0) if gt == pred == 0 else None
+    iou = float(iou_cell)
+    tp = round(iou * (gt + pred) / (1 + iou))  # iou = tp / (gt + pred - tp)
+    return tp, pred - tp, gt - tp
+
+
+def _p3_image_matches(row: Mapping[str, Any], main_row: Mapping[str, Any]) -> bool:
+    """The rescore's TP / FP / FN of one P3 image equal those recovered from the main run's row,
+    and its edited IoU equals the main run's to ``TOLERANCE``."""
+    tp, fp, fn = (int(row[k]) for k in ("tp", "fp", "fn"))
+    if image_counts(main_row, int(row["pixels"])) != (tp, fp, fn):
+        return False
+    ref = main_row.get("px_iou")
+    iou = tp / (tp + fp + fn) if tp + fp + fn else None  # tiled.per_image's IoU
+    if iou is None or ref in ("", None):
+        return iou is None and ref in ("", None)
+    return abs(iou - float(ref)) <= TOLERANCE
+
+
 def per_image_check(kind: str, rows: Sequence[Mapping[str, Any]],
                     main_rows: Sequence[Mapping[str, Any]] | None) -> dict[str, Any]:  # fmt: skip
-    """Image ids and per-image values against the main run's CSV: P2 the model's label per image,
-    P3 the per-image edited IoU (``px_iou``, to ``TOLERANCE``). ``differing`` counts images
+    """Image ids and per-image values against the main run's CSV: P2 the model's label per image
+    (the main run saved no P2 per-image counts); P3 each image's TP / FP / FN exactly (recovered
+    by :func:`image_counts`) and its edited IoU to ``TOLERANCE``. ``differing`` counts images
     missing on either side or with another value."""
     if main_rows is None:
         return {"available": False, "match": False}
@@ -165,12 +196,7 @@ def per_image_check(kind: str, rows: Sequence[Mapping[str, Any]],
         if kind == "p2":
             same = str(a["label_pred"]) == str(_labels(b.get("labels")))
         else:
-            ref = b.get("px_iou")
-            tp, fp, fn = (int(a[k]) for k in ("tp", "fp", "fn"))
-            iou = tp / (tp + fp + fn) if tp + fp + fn else None  # tiled.per_image's IoU
-            same = (ref in ("", None) and iou is None) or (
-                iou is not None and ref not in ("", None) and abs(iou - float(ref)) <= TOLERANCE
-            )
+            same = _p3_image_matches(a, b)
         if not same:
             bad.append(uid)
     differing = len(only_rescore) + len(only_main) + len(bad)

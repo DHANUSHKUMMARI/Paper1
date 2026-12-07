@@ -213,7 +213,12 @@ def _main_csv_rows(kind, rows):
     """What notebook 17 wrote per image: P2 the labels (a JSON dict), P3 the per-image IoU."""
     if kind == "p2":
         return [{"uid": r["uid"], "labels": json.dumps({"model": r["label_pred"]})} for r in rows]
-    return [{"uid": r["uid"], "px_iou": r["tp"] / (r["tp"] + r["fp"] + r["fn"])} for r in rows]
+    out = []
+    for r in rows:  # phasec.strip_hist's px_* (tiled.per_image)
+        tp, fp, fn, n = r["tp"], r["fp"], r["fn"], r["pixels"]
+        out.append({"uid": r["uid"], "px_iou": tp / (tp + fp + fn), "px_share": (tp + fn) / n,
+                    "px_pred_share": (tp + fp) / n})  # fmt: skip
+    return out
 
 
 TOTALS_OK = {"pixel_totals_match_images": {"match": True}}
@@ -292,3 +297,20 @@ def test_pixel_cis_stay_pending_unless_every_check_passes(tmp_path):
     (tmp_path / rescore.main_csv_name(2026, "p2")).unlink()
     why = phase_c_stats.run(tmp_path, n_boot=50)["pixel_ci"]["s2026_p2"]["why"]
     assert "per-image CSV" in why
+
+
+def test_headline_text_prints_an_interval_or_why_it_is_pending():
+    # notebook 21 prints the P2 / P3 headlines whether or not the rescore reproduced (a reproduced
+    # interval has no 'why'; Graphify, PR #100)
+    ci = {"estimate": 0.5204, "lo": 0.51, "hi": 0.53, "unit": "row"}
+    assert phase_c_stats.headline_text(ci) == "0.5204 [0.5100, 0.5300]"
+    assert phase_c_stats.headline_text(registry.pending("x.csv", "missing")) == "PENDING (missing)"
+
+
+def test_reproduced_pixel_cis_print_in_notebook_21(tmp_path):
+    _rescore_world(tmp_path, np.random.default_rng(9))
+    out = phase_c_stats.run(tmp_path, n_boot=50)
+    assert not registry.is_pending(out["p2_ci"])
+    assert phase_c_stats.headline_text(out["p2_ci"]).count("[") == 1
+    assert "not checked" in out["pixel_ci"]["s42_p2"]["checked"]
+    assert out["pixel_ci"]["s42_p3"]["checked"].startswith("pooled counts, image ids, each image")

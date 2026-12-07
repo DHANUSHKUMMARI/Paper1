@@ -45,6 +45,13 @@ counts"), written in this PR before any run.
 - SonarCloud S3776 critical on `phase_c_stats._rescore_rows` (complexity 17): split into
   `_provenance_problem` and `_reproduced`, same checks in the same order. Checks rerun: 741 passed, audit ok,
   14 dry runs.
+- Graphify P2s (pushed on Dhanush's word, "fix both; P2 on stated checks"): (1) notebook 21 printed
+  `p2_ci['why']`, a `KeyError` once a rescore reproduces; now `phase_c_stats.headline_text` prints the
+  interval or PENDING, with a test on reproduced CIs. (2) P3 per-image TP / FP / FN are now checked exactly
+  (`rescore.image_counts` from the main CSV's px_iou, px_share, px_pred_share); a test moves counts between
+  two images with pooled sums and per-image IoU kept, and it fails. P2 per-image counts are not in the main
+  run's files: P2 CIs rest on pooled counts, ids, labels and totals, labelled `pooled-checked` (ANALYSIS_PLAN).
+  Checks rerun: ruff clean; pytest 745 passed; audit ok; 14 dry runs passed.
 
 ## Notebooks 21 and 20 run on main (`87a08db` / `84f2f56`) — 2026-12-07
 

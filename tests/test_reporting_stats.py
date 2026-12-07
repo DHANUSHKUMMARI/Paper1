@@ -172,7 +172,8 @@ def test_risk_coverage_full_coverage_is_plain_accuracy_and_ties_keep_order():
     p = rng.random(101)
     y = rng.random(101) < 0.5
     out = st.risk_coverage(p, y)
-    assert out["rows"][-1]["coverage"] == 1.0 and out["rows"][-1]["images"] == 101
+    assert out["rows"][-1]["coverage"] == 1.0
+    assert out["rows"][-1]["images"] == 101
     assert out["rows"][-1]["accuracy"] == pytest.approx(((p >= 0.5) == y).mean())
     tie = st.risk_coverage([0.9, 0.1, 0.9], [True, True, False], coverages=(1 / 3,))
     assert tie["rows"][0]["accuracy"] == 1.0  # first of the three equally confident images

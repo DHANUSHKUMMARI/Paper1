@@ -226,7 +226,8 @@ def test_verifier_table_compares_first_pass_and_final_and_lists_rejections(tmp_p
         assert (f"{s} rejections_by_rule", "c") not in by
     missing = tables.verifier(_drive(tmp_path / "b", skip=("cp6_reports",)))
     log_rows = [r for r in missing if "first-pass log" in r["row"] or "rejections" in r["row"]]
-    assert log_rows and all(registry.is_pending(r["value"]) for r in log_rows)
+    assert log_rows
+    assert all(registry.is_pending(r["value"]) for r in log_rows)
 
 
 def _timings(tmp_path):
@@ -266,7 +267,8 @@ def test_risk_coverage_rows_for_model_and_probe_and_pending():
     assert by[("P1 detection probe", "harmonized", "aurc")] == 0.2
     assert {r["table"] for r in rows} == {tables.RISK_TABLE}
     pend = tables.risk_coverage({"p1": {"detection": registry.pending("p1_detection_seed42.csv")}})
-    assert pend and all(registry.is_pending(r["value"]) for r in pend)
+    assert pend
+    assert all(registry.is_pending(r["value"]) for r in pend)
 
 
 def test_figures_write_the_plotted_rows_as_csv(tmp_path):
@@ -277,8 +279,10 @@ def test_figures_write_the_plotted_rows_as_csv(tmp_path):
     png = figures.bars(rows, ("hr_gt_region",), tmp_path / "f", "v", title="t")
     with open(tmp_path / "f" / "v.csv", newline="") as fh:
         got = list(csv.DictReader(fh))
-    assert png.name == "v.png" and len(got) == len(rows)
+    assert png.name == "v.png"
+    assert len(got) == len(rows)
     assert {g["key"] for g in got} == {r["key"] for r in rows}
     rc = [{**rows[0], "metric": f"accuracy_at_{c}", "value": c} for c in (0.5, 1.0)]
     figures.risk_coverage(rc, tmp_path / "f", "rc", title="t")
-    assert (tmp_path / "f" / "rc.csv").is_file() and (tmp_path / "f" / "rc.pdf").is_file()
+    assert (tmp_path / "f" / "rc.csv").is_file()
+    assert (tmp_path / "f" / "rc.pdf").is_file()

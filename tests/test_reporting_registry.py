@@ -169,7 +169,8 @@ def test_phase_c_stats_adds_risk_coverage_and_reads_the_timings_block(tmp_path):
     _l4_world(tmp_path, np.random.default_rng(5))
     out = phase_c_stats.run(tmp_path, n_boot=20)
     rc = out["p1"]["detection"]["raw"]["risk_coverage"]
-    assert rc["rows"][-1]["coverage"] == 1.0 and rc["images"] == 40
+    assert rc["rows"][-1]["coverage"] == 1.0
+    assert rc["images"] == 40
     assert out["p1"]["detection"]["raw"]["probe"]["risk_coverage"]["diagnostic"] is True
     assert registry.is_pending(out["timings"])
     _block(tmp_path, "timings", L4, unified={"total": 1})

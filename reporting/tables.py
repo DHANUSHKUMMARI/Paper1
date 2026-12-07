@@ -480,22 +480,31 @@ def risk_coverage(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
         for v in ("raw", "harmonized"):
             for who in ("model", "probe"):
                 name = f"P1 {head}" + (" probe" if who == "probe" else "")
-                if registry.is_pending(by_version):
-                    rc: Any = by_version
-                else:
-                    r = by_version[v]
-                    rc = (r.get("probe") or {}) if who == "probe" else r
-                    rc = rc.get("risk_coverage") or registry.pending(f"{name} risk_coverage")
-                if registry.is_pending(rc):
-                    out.append(_stat_row(name, "aurc", rc, v, label, stats, head, RISK_TABLE))
-                    continue
-                out += [
-                    _stat_row(name, f"accuracy_at_{p['coverage']:.1f}", p["accuracy"], v, label,
-                              stats, head, RISK_TABLE)  # fmt: skip
-                    for p in rc["rows"]
-                ]
-                out.append(_stat_row(name, "aurc", rc["aurc"], v, label, stats, head, RISK_TABLE))
+                rc = _risk_source(by_version, v, who, name)
+                out += _risk_rows(name, rc, v, label, stats, head)
     return out
+
+
+def _risk_source(by_version: Any, version: str, who: str, name: str) -> Any:
+    """The risk-coverage record of the model or its probe, or PENDING."""
+    if registry.is_pending(by_version):
+        return by_version
+    r = by_version[version]
+    rec = (r.get("probe") or {}) if who == "probe" else r
+    return rec.get("risk_coverage") or registry.pending(f"{name} risk_coverage")
+
+
+def _risk_rows(
+    name: str, rc: Any, version: str, label: str, stats: Mapping[str, Any], head: str
+) -> list[dict[str, Any]]:
+    if registry.is_pending(rc):
+        return [_stat_row(name, "aurc", rc, version, label, stats, head, RISK_TABLE)]
+    rows = [
+        _stat_row(name, f"accuracy_at_{p['coverage']:.1f}", p["accuracy"], version, label, stats,
+                  head, RISK_TABLE)  # fmt: skip
+        for p in rc["rows"]
+    ]
+    return rows + [_stat_row(name, "aurc", rc["aurc"], version, label, stats, head, RISK_TABLE)]
 
 
 EFF_TABLE = "efficiency"

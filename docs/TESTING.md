@@ -5,6 +5,28 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 rerun after #102 (matrix CIs, per-file seed hashes) on main 0f658ba — 2026-12-08
+
+Real Colab run (CPU runtime); numbers read from the Drive `runs/report/RESULTS.md` and Dhanush's printout.
+- `RESULTS.md` generated 2026-12-08T07:48:49+00:00 at commit 0f658ba; 8,430 B; SHA-256
+  `ab7513630353e5e000a460720f3852f815e8296f96e105248f494d1f65df40a4`. Copied unedited to `docs/RESULTS.md`
+  (hash checked after the copy).
+- Matrix column "Value [95% CI]": C1 P1 detection 0.7825 [0.7790, 0.7861]; C1 P2 pooled edited IoU
+  0.5204 [0.5088, 0.5323] (source `rescore_counts_s42_p2.csv`, `7b4df4e90718`). No row with a CI rule is bare.
+  All other matrix rows unchanged from the 7 Dec copy (McNemar Holm 2.59e-44; CP4 dev FAIL; CP6 criterion 1
+  PASS, criterion 2 FAIL; ablation 5 PENDING; CP5 validation FAIL, token deletion PASS for both maps; CP8
+  generation FAIL; P7 metrics PENDING).
+- `phase_c_test` seed rows: each lists its three block files with their own SHA-256 (P1 s42 `dfeafc75…`,
+  s123 `99569f78…`, s2026 `8e4f7483…`; P2 `3ee41c03…`, `5f0ed4ae…`, `8ddd6754…`; P3 `ded49986…`,
+  `b72adb04…`, `829b4d8e…`) instead of "PENDING". 92 values, 0 PENDING.
+- Efficiency: sources Drive-relative; 12 of 28 PENDING (`tranche1_baseline_timings`). The
+  `efficiency_flops.json` SHA-256 changed (`e629a600…` → `ba2a8123…`): notebook 20 rewrites the file each run
+  and it records the git commit; its values were not re-read here.
+- Compute: 0.02 CU by balance (99.16 → 99.14, Dhanush).
+- Checks (main 0f658ba + this docs commit): `ruff check src tests reporting` clean; pytest 748 passed;
+  `repo_audit --history` ok; 14 notebook dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20,
+  21, 25).
+
 ## Matrix CIs and per-file hashes for the seed rows (reporting) — 2026-12-07
 
 Codex P2 on #101 (valid; Dhanush: fix in a reporting PR, not in #101). Code only; nothing run.

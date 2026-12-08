@@ -33,6 +33,7 @@ P3B_PIXELS = (
     "image_acc_edited",
 )
 PHASE_C_TABLE = "phase_c_test"
+BLOCKS_SOURCE = "runs/phase_c (blocks)"  # a row read from several block files
 CI = ("estimate", "lo", "hi")
 HLINE = "\\hline"
 P1_HEADS = {
@@ -476,7 +477,7 @@ def _seed_sources(name: str, stats: Mapping[str, Any]) -> dict[str, str]:
     kind = name.split("_", 1)[0]
     recs = [(stats.get("inputs") or {}).get(f"s{seed}_{kind}") for seed in phase_c_stats.SEEDS]
     if any(r is None or registry.is_pending(r) for r in recs):
-        return {"source": "runs/phase_c (blocks)", "sha256": ""}
+        return {"source": BLOCKS_SOURCE, "sha256": ""}
     return {
         "source": ", ".join(drive_relative(r["file"]) for r in recs),
         "sha256": ", ".join(r["sha256"] for r in recs),
@@ -665,7 +666,7 @@ def _stat_row(
         "split": "test",
         "version": version,
         "hardware": hw,
-        "source": fname or "runs/phase_c (blocks)",
+        "source": fname or BLOCKS_SOURCE,
         "key": metric,
         "sha256": rec.get("sha256", ""),
     }
@@ -730,7 +731,7 @@ def _det_mean_source(stats: Mapping[str, Any], det: Any) -> tuple[str, str]:
     if not registry.is_pending(det):
         recs += [det["inputs"].get(pcs.DET_SEED_BLOCK[s]) for s in pcs.DET_SEEDS]
     if len(recs) < 3 or any(r is None or registry.is_pending(r) for r in recs):
-        return "runs/phase_c (blocks)", ""
+        return BLOCKS_SOURCE, ""
     return (", ".join(drive_relative(r["file"]) for r in recs),
             ", ".join(r["sha256"] for r in recs))  # fmt: skip
 

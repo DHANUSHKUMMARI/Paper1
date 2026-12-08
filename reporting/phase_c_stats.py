@@ -233,11 +233,15 @@ def _det_provenance_problem(block: Mapping[str, Any], ref: Any, hw: str | None,
     """Why a notebook 23 block is not comparable with seed 42's detection block, or None."""
     if ref is None or registry.is_pending(ref):
         return "seed 42's detection block (block_det_p1.json) is pending"
-    prov, rp = block.get("_provenance") or {}, ref.get("_provenance") or {}
     if hw is None or registry.hardware(block) != hw:
         return f"hardware {registry.hardware(block)!r} is not the main run's {hw!r}"
     if block.get("seed") != seed:
         return f"the block is for seed {block.get('seed')!r}"
+    return _det_hash_problem(block.get("_provenance") or {}, ref.get("_provenance") or {})
+
+
+def _det_hash_problem(prov: Mapping[str, Any], rp: Mapping[str, Any]) -> str | None:
+    """Same P1 tar and CLIP probe as seed 42's block, and another checkpoint; else why not."""
     if not prov.get("tar") or prov["tar"] != (rp.get("tars") or {}).get("p1_subset"):
         return "P1 tar differs from seed 42's (or is not recorded)"
     if not prov.get("probe") or prov["probe"] != (rp.get("probes") or {}).get("probe_detection.pt"):

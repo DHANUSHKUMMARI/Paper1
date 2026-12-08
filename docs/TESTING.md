@@ -54,6 +54,10 @@ are read from the result files the notebooks write to Drive.
   - In notebook 20's dry run, every `detection_seeds` row is PENDING (no Phase C blocks).
 - **Next:** one notebook 20 rerun (CPU). Every existing `phase_c_test` row must be unchanged; this is
   checked against the current Drive copy.
+- **SonarCloud on `45a6c32` (2 critical, fixed):** S3776 cognitive complexity 16 in
+  `_det_provenance_problem`, whose hash checks are now split into `_det_hash_problem`; S1192 for
+  `"runs/phase_c (blocks)"` used 3 times in `tables.py`, now the constant `BLOCKS_SOURCE`. Same
+  behaviour. Checks rerun: ruff clean, pytest 771 passed, audit ok, 15 dry runs passed.
 
 ## L4 rate in compute records: 2.2 → 2.74 CU/h — 2026-12-08
 

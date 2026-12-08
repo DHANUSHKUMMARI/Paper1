@@ -19,6 +19,9 @@ Codex P2 on #101 (valid; Dhanush: fix in a reporting PR, not in #101). Code only
 - Tests: a CI-rule row always shows an interval or "CI PENDING", never a bare number; a pending or missing
   bound gives "CI PENDING"; seed rows carry the three block hashes.
 - After merge: notebook 20 on CPU once, then a docs PR copying RESULTS.md.
+- Checks (main b250902 + this commit): `ruff check src tests reporting` clean; pytest 748 passed;
+  `repo_audit --history` ok; 14 notebook dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20,
+  21, 25).
 
 ## Notebook 17e run (P2/P3 rescore) and notebooks 21, 20 on main 75f11c0 — 2026-12-07
 

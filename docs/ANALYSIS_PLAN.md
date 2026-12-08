@@ -183,3 +183,29 @@ run (notebook 17, src tree `4030c72…` = commit `13b239c`) saved only pooled va
   amendment approved by Dhanush.
 - **Compute:** cap 3.0 real CU (2.4 counted at 2.2 CU/h); estimates ≈ 0.8 real CU for the pilot alone and
   ≈ 2.65 real CU for all six blocks (main-run block times, 2.74 CU/h measured).
+
+### 8 Dec 2026 — detection seeds 123 and 2026 (Tranche 1), reporting only; written before any table code
+
+No rule, gate, threshold, resampling unit, test or seed-42 number changes. Tranche 1 (cap 17.6 CU,
+approved 8 Dec 2026) trained the detection model on seeds 123 and 2026 (notebook 23, main `8cf5a36`)
+and scored them on the frozen P1 subset. This states how they are reported.
+
+- **Section 1:** the detection model now has seeds 42, 123 and 2026 on P1. The CLIP probe is still
+  trained once (seed-independent), so it is reported once, from seed 42's block.
+- **Per seed (section 2):** P1 mean accuracy with the bootstrap 95% CI, as for seed 42: 10,000
+  resamples, seed 42, the image as unit, stratified by generator × label, mean over generators.
+- **Across seeds (section 1):** mean ± sample standard deviation (n − 1) of the three block mean
+  accuracies, raw and harmonized; never merged with the CIs.
+- **No hypothesis test for the new seeds:** no McNemar, so the Holm family of the P1 table and seed
+  42's p and Holm-adjusted p are unchanged.
+- **Own table (section 5):** `detection_seeds`. Seed 42's block is from the Phase C main run (src
+  `4030c72…`, notebook 17), the new seeds' from notebook 23 (src `9dad736…`), so they are never
+  mixed into `phase_c_test`. Between the two trees the P1 scoring path (`runner.p1_pass`,
+  `cp4.p1_table`, `testsets`, tiling, models) is unchanged; seeds 123 and 2026 were trained on code
+  newer than seed 42's (`f2d0e1c`), whose training-path changes are off by default (context-crop
+  share 0) or refactors. The table caption says so.
+- **Inputs:** a new seed is used only if its block has the main run's hardware label, the same P1 tar
+  and CLIP probe hashes as seed 42's detection block, a checkpoint other than seed 42's, a
+  `csv_sha256` equal to its CSV's, and a CSV that recomputes the block's P1 table. Otherwise PENDING.
+- **Not gated:** the rows are reported only; CP4 stays FAIL as recorded, and the C1 matrix row stays
+  seed 42.

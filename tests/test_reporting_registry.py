@@ -377,3 +377,114 @@ def test_seed_summary_rows_list_each_block_file_and_its_hash(tmp_path):
     rows = _matrix_rows(phase_c_stats.run(tmp_path, n_boot=50))["phase_c_test"]
     p2 = [r for r in rows if r["row"] == "seeds p2_iou_edited"]
     assert all(r["sha256"] == "" for r in p2)  # a missing block leaves the row PENDING
+
+
+# ------------------------------------------- detection seeds 123 and 2026 (amendment 8 Dec 2026)
+L4_42 = {**L4, "checkpoints": {"detection": "ck42"}, "tars": {"p1_subset": "tar"},
+         "probes": {"probe_detection.pt": "probe"}}  # fmt: skip
+T1A = {"code": {"src": "t1a"}, "gpu": {"gpu": "L4"}, "hardware_label": "L4 bf16",
+       "tar": "tar", "probe": "probe"}  # fmt: skip
+
+
+def _det_world(folder, rng, prov_by_seed=None):
+    """The L4 world with seed 42's detection block carrying its provenance, plus notebook 23's
+    blocks and CSVs for seeds 123 and 2026 (another code tree, as in the real run)."""
+    _l4_world(folder, rng)
+    det42 = json.loads((folder / "block_det_p1.json").read_text())
+    _block(folder, "det_p1", {**L4_42, **{k: v for k, v in det42["_provenance"].items()
+                                          if k == "code"}}, **{k: v for k, v in det42.items()
+                                                               if k != "_provenance"})  # fmt: skip
+    for s in phase_c_stats.DET_SEEDS:
+        fname = phase_c_stats.DET_SEED_CSV[s]
+        table = _p1_csv(folder, fname, ["detection", "detection_probe"], rng)
+        prov = {**T1A, "checkpoint": f"ck{s}", **(prov_by_seed or {}).get(s, {})}
+        _block(folder, phase_c_stats.DET_SEED_BLOCK[s], prov, seed=s, table=table, csv=fname,
+               csv_sha256=registry.sha256(folder / fname))  # fmt: skip
+
+
+def test_detection_seeds_reported_with_cis_and_seed_summary(tmp_path):
+    _det_world(tmp_path, np.random.default_rng(5))
+    out = phase_c_stats.run(tmp_path, n_boot=50)
+    det = out["detection_seeds"]
+    assert det["hardware"] == "L4 bf16"
+    for s in (42, *phase_c_stats.DET_SEEDS):
+        for v in ("raw", "harmonized"):
+            ci = det["per_seed"][s][v]["mean_acc"]
+            assert ci["lo"] <= ci["estimate"] <= ci["hi"]
+    assert det["per_seed"][42]["raw"]["mean_acc"] == out["p1"]["detection"]["raw"]["mean_acc"]
+    for v in ("raw", "harmonized"):
+        vals = [det["per_seed"][s][v]["block_mean_acc"] for s in (42, 123, 2026)]
+        from reporting import stats
+
+        assert det["seeds"][v] == stats.seed_summary(vals)
+    for name in ("t1a_det_p1_s123", "p1_detection_seed2026.csv"):
+        assert det["inputs"][name]["sha256"]
+
+
+def test_seed_42_and_holm_are_unchanged_by_the_new_seeds(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    _det_world(a, np.random.default_rng(6))
+    _det_world(b, np.random.default_rng(6))
+    for s in phase_c_stats.DET_SEEDS:  # b: no notebook 23 files at all
+        (b / f"block_{phase_c_stats.DET_SEED_BLOCK[s]}.json").unlink()
+        (b / phase_c_stats.DET_SEED_CSV[s]).unlink()
+    oa, ob = phase_c_stats.run(a, n_boot=30), phase_c_stats.run(b, n_boot=30)
+    assert json.dumps(oa["p1"], sort_keys=True, default=str) == \
+        json.dumps(ob["p1"], sort_keys=True, default=str)  # fmt: skip
+    assert oa["seeds"] == ob["seeds"]
+    from reporting import tables
+
+    pa, pb = tables.phase_c(oa), tables.phase_c(ob)
+    assert [(r["row"], r["metric"], r["version"], r["value"]) for r in pa] == \
+        [(r["row"], r["metric"], r["version"], r["value"]) for r in pb]  # fmt: skip
+    assert [r["value"] for r in tables.risk_coverage(oa)] == \
+        [r["value"] for r in tables.risk_coverage(ob)]  # fmt: skip
+    assert registry.is_pending(ob["detection_seeds"]["per_seed"][123])
+    assert registry.is_pending(ob["detection_seeds"]["seeds"]["raw"])
+
+
+@pytest.mark.parametrize(
+    ("prov", "why"),
+    [
+        ({"tar": "other"}, "P1 tar differs"),
+        ({"probe": "other"}, "CLIP probe differs"),
+        ({"checkpoint": "ck42"}, "checkpoint is seed 42's"),
+    ],
+)
+def test_detection_seed_provenance_mismatch_is_pending(tmp_path, prov, why):
+    _det_world(tmp_path, np.random.default_rng(7), {123: prov})
+    det = phase_c_stats.run(tmp_path, n_boot=20)["detection_seeds"]
+    assert why in det["per_seed"][123]["why"]
+    assert not registry.is_pending(det["per_seed"][2026])
+    assert registry.is_pending(det["seeds"]["raw"])
+
+
+def test_detection_seed_csv_must_be_the_one_its_block_wrote(tmp_path):
+    _det_world(tmp_path, np.random.default_rng(8))
+    _p1_csv(tmp_path, "p1_detection_seed2026.csv", ["detection", "detection_probe"],
+            np.random.default_rng(99))  # rewritten after the block  # fmt: skip
+    det = phase_c_stats.run(tmp_path, n_boot=20)["detection_seeds"]
+    assert "csv_sha256" in det["per_seed"][2026]["why"]
+    (tmp_path / "p1_detection_seed123.csv").unlink()
+    det = phase_c_stats.run(tmp_path, n_boot=20)["detection_seeds"]
+    assert det["per_seed"][123]["PENDING"] == "p1_detection_seed123.csv"
+
+
+def test_detection_seeds_table_rows_and_sources(tmp_path):
+    from reporting import tables
+
+    _det_world(tmp_path, np.random.default_rng(9))
+    out = phase_c_stats.run(tmp_path, n_boot=20)
+    rows = tables.detection_seeds(out)
+    assert {r["table"] for r in rows} == {"detection_seeds"}
+    assert len(rows) == 3 * 2 * 4 + 2 * 2
+    s42 = next(r for r in rows if r["row"] == "P1 detection seed 42")
+    p42 = next(r for r in tables.phase_c(out) if r["source"] == "p1_detection_seed42.csv")
+    assert (s42["source"], s42["sha256"]) == (p42["source"], p42["sha256"])
+    mean = [r for r in rows if r["metric"] == "mean_acc_mean"]
+    assert all(len(r["sha256"].split(", ")) == 3 for r in mean)
+    assert mean[0]["source"].endswith("block_t1a_det_p1_s2026.json")
+    assert not any(registry.is_pending(r["value"]) for r in rows)
+    assert all(registry.is_pending(r["value"]) for r in tables.detection_seeds({}))

@@ -5,6 +5,56 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Detection seeds 123 and 2026 in the reports (amendment of 8 Dec 2026) — 2026-12-08
+
+- **What:** `phase_c_stats.detection_seeds` (called last in `run`, into its own key) and the table
+  `detection_seeds` (`tables.detection_seeds`, notebook 20, `integrity.TABLE_NAMES`). Per seed and
+  version, the detection model's P1 mean accuracy with its 95% CI and image count. Seed 42's CI is
+  taken from `p1.detection`, not recomputed. Per version, the mean and sample std over the three
+  block values. ANALYSIS_PLAN amendment of 8 Dec 2026. No McNemar for the new seeds, so the Holm
+  family is unchanged. No gate: CP4 stays FAIL, and the C1 matrix row stays seed 42.
+- **Inputs read from Drive before the code (SHA-256 of the downloaded bytes):**
+  - `block_t1a_det_p1_s123.json` `b30dc66235c2…`; `block_t1a_det_p1_s2026.json` `42af17c3c1af…`;
+    `block_det_p1.json` (seed 42) `4267da33a6de…`.
+  - Code: src `9dad736…` with notebook 23 for the new seeds; `4030c72…` with notebook 17 for seed 42.
+  - Common to all three: L4 bf16, P1 tar `b9d659ed5f4e…` and probe `54df62607cdf…`.
+  - Checkpoints: `3e926bd27fbf…` (seed 123), `90176d88c2f3…` (seed 2026), `adb170e31f5f…` (seed 42).
+  - CSVs: `p1_detection_seed123.csv` `02a06e51b32d…` and `p1_detection_seed2026.csv` `c031dbeda264…`,
+    each equal to its block's `csv_sha256`.
+  - Health: `training_health_detection_seed123.json` `aa7fa9773e87…` PASS;
+    `…seed2026.json` `53de5e54a8be…` PASS.
+  - `train_inputs.json`: seed 123 `b499977de273…`, seed 2026 `92dadce74cac…`. Each equals the
+    `train_inputs` hash in its P1 block. Both training blocks ran as new runs.
+- **Block values:**
+
+  | model | version | s42 | s123 | s2026 |
+  |---|---|---|---|---|
+  | detection, mean accuracy | raw | 0.7825 | 0.76785 | 0.77825 |
+  | detection, mean accuracy | harmonized | 0.7754 | 0.7612 | 0.7678499999999999 |
+  | detection probe, mean accuracy (seed-independent) | raw / harmonized | 0.8128 / 0.79755 | same | same |
+
+  The CIs and the mean ± std come from the notebook 20 rerun.
+- **Code difference:**
+  - `git diff 13b239c 8cf5a36 -- src` touches only `data/pack.py`, `eval/p6data.py`,
+    `eval/phasec.py` and `eval/rescore.py`; the P1 scoring path is unchanged.
+  - Image and tile counts are equal per version.
+  - Seed 42 was trained on `f2d0e1c`. The training-path differences are off by default (context-crop
+    share 0) or are refactors.
+- **Tests:** `tests/test_reporting_registry.py`, 8 new:
+  - CIs plus `seed_summary`;
+  - seed 42, Holm, seed rows and risk-coverage are equal with and without the notebook 23 files;
+  - PENDING on a tar, probe or checkpoint mismatch;
+  - PENDING on a rewritten or missing CSV;
+  - table rows, and sources equal to `phase_c_test`'s for seed 42.
+- **Checks:**
+  - `ruff check src tests reporting` clean;
+  - pytest 771 passed;
+  - `repo_audit --history` ok;
+  - all 15 dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23).
+  - In notebook 20's dry run, every `detection_seeds` row is PENDING (no Phase C blocks).
+- **Next:** one notebook 20 rerun (CPU). Every existing `phase_c_test` row must be unchanged; this is
+  checked against the current Drive copy.
+
 ## L4 rate in compute records: 2.2 → 2.74 CU/h — 2026-12-08
 
 Code change; no notebook run, no compute.

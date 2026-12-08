@@ -77,7 +77,9 @@ def test_the_committed_manuscript_is_scanned_without_error():
     tex = (REPO / "paper" / "eviground_manuscript.tex").read_text()
     rep = integrity.check(tex, RESULTS, [])
     assert set(rep["tags"]) == set(integrity.TAGS)
-    assert rep["tags"]["VC"]["count"] == len(integrity.tags(tex)["VC"])
+    # any tag left (a \VC among them) must fail the verdict
+    if any(v["count"] for v in rep["tags"].values()):
+        assert rep["pass"] is False
     assert rep["numbers"]["found"] > 0
 
 
@@ -86,7 +88,7 @@ def test_uv_is_counted_in_the_bibliography_and_figslot_in_the_body():
         [
             r"\newcommand{\UV}{\textsuperscript{UV}}",
             r"\newcommand{\figslot}[3]{#1}",
-            r"Body \figslot{a}{b}{c} and \figslot{d}{e}{f}.",
+            r"Body \figslot{a}{b}{c} and \figslot{d}{e}{f}; a \UV in the body is not an entry.",
             r"\begin{thebibliography}{9}",
             r"\bibitem{b1} A. Author, Title. \UV",
             r"\bibitem{b2} B. Author, Title.",

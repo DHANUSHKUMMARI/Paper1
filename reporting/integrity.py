@@ -2,7 +2,7 @@
 
 Checks, all on the ``.tex`` source and the files notebook 20 wrote (``runs/report/``):
 1. **Tags:** every ``\\PENDING{}``, ``\\CITE{}``, ``\\VC{}`` and ``\\figslot{}`` left in the text,
-   and every ``\\UV`` (unverified entry) in the bibliography (line numbers).
+   and every ``\\UV`` (unverified entry) in the bibliography only (line numbers).
 2. **Claim words** (outperform, state of the art, SOTA, generalizes, robust): each use outside
    comments and the bibliography must carry ``% claim: C<n>`` on its line, and contribution C<n>
    must have at least one PASS row in the RESULTS.md claims–evidence matrix.
@@ -68,15 +68,22 @@ def _code_lines(tex: str) -> list[tuple[int, str]]:
     return out
 
 
+def _bibliography_lines(tex: str) -> list[tuple[int, str]]:
+    """(line number, text without its comment) from the start of the bibliography on."""
+    body = {i for i, _ in body_lines(tex)}
+    last_body = max(body, default=0)
+    return [(i, c) for i, c in _code_lines(tex) if i > last_body and i not in body]
+
+
 def tags(tex: str) -> dict[str, list[int]]:
-    """Line numbers of each tag. ``\\UV`` marks bibliography entries, so it is counted over the
-    whole file; the other tags over the body."""
+    """Line numbers of each tag. ``\\UV`` marks bibliography entries, so it is counted in the
+    bibliography only; the other tags in the body."""
     found: dict[str, list[int]] = {t: [] for t in TAGS}
     for i, code in body_lines(tex):
         for t in TAGS:
             if t != "UV":
                 found[t] += [i] * len(re.findall(r"\\" + t + r"\{", code))
-    for i, code in _code_lines(tex):
+    for i, code in _bibliography_lines(tex):
         found["UV"] += [i] * len(re.findall(r"\\UV(?![A-Za-z])", code))
     return found
 

@@ -40,6 +40,8 @@ Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on 
     stops and names the changed keys. Tests: reuse and resume, each with a changed config, shards, code and seed,
     and a run with no record. Notebook 23 dry run asserts the reuse stop and the resume stop.
   - Checks: ruff clean; pytest 764 passed; repo_audit --history ok; 15 notebook dry runs passed.
+- SonarCloud majors on #107 (S5778): the two `pytest.raises` blocks in `tests/test_phasec.py` now call only the
+  checked function. Re-checked: ruff clean; pytest 764 passed; repo_audit ok; 15 dry runs passed.
 
 ## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
 

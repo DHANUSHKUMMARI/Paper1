@@ -508,8 +508,9 @@ def test_a_finished_or_partial_run_is_used_only_with_the_same_inputs(tmp_path, m
         "seed": 2026,
     }
     for key, value in changes.items():
+        other = _inputs(**{key: value})
         with pytest.raises(phasec.TrainingInputsChanged, match=rf"cannot {state}.*'{key}'"):
-            phasec.training_inputs_check(run, _inputs(**{key: value}))
+            phasec.training_inputs_check(run, other)
     assert json.loads((run / phasec.TRAIN_INPUTS_FILE).read_text()) == _inputs()  # never rewritten
 
 
@@ -518,5 +519,6 @@ def test_an_existing_run_without_recorded_inputs_is_refused(tmp_path, marker, st
     run = tmp_path / "run"
     run.mkdir()
     (run / marker).write_text("x")
+    current = _inputs()
     with pytest.raises(phasec.TrainingInputsChanged, match=f"cannot {state}: no train_inputs"):
-        phasec.training_inputs_check(run, _inputs())
+        phasec.training_inputs_check(run, current)

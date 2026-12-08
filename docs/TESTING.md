@@ -31,6 +31,9 @@ Docs and reporting change; no notebook run, no compute.
   meaning of prose). Integrity on the edited file unchanged: 151 numbers, 0 untraced, UV 8.
 - Graphify follow-up (8 Dec): the committed-manuscript test now also caps `\VC` at the 3 the v2 port kept, so
   a new `\VC` fails it (shown by adding one: 1 failed); the body-`\UV` finding was already fixed in c575604.
+- Graphify P2s (Dhanush: push both): body tags allow whitespace before `{` (`\figslot {..}` was missed);
+  `\UV` scan stops at `\end{thebibliography}` (appendix text was counted). Both shown failing without the fix;
+  manuscript tag counts unchanged (PENDING 40, CITE 1, VC 3, figslot 12, UV 8).
 - No LaTeX build here: Dhanush builds on Overleaf.
 - Checks: `ruff check src tests reporting` clean; pytest 749 passed; `repo_audit --history` ok; 14 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25) passed.
 

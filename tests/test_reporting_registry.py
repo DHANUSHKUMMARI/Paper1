@@ -338,7 +338,8 @@ def test_matrix_rows_with_a_ci_rule_print_an_interval_never_a_bare_number(tmp_pa
         if m["ci"] is not None:
             lo, hi = m["ci"]
             assert lo <= m["value"] <= hi
-            assert cell.endswith("]") and "[" in cell
+            assert cell.endswith("]")
+            assert "[" in cell
             assert cell in text
     # every *_estimate row in MATRIX is one with a CI rule
     for _, _, table, _, metric, _ in results_md.MATRIX:

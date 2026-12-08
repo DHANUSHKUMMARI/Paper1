@@ -5,6 +5,47 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 17e run (P2/P3 rescore) and notebooks 21, 20 on main 75f11c0 — 2026-12-07
+
+Real Colab runs; numbers read from the notebooks' printouts and the Drive files.
+- **17e (L4, labelled, not part of the main run):** provenance code 3, checkpoints 3, tars 2, GPU 3,
+  hardware "L4 bf16". Pilot `rescore_s42_p2` reproduced the main run exactly, so the other five blocks ran.
+  Every block: dIoU 0.0, TP/FP/FN/TN deltas 0, 0 differing images (none only in the rescore or only in the
+  main run), 0 rows whose pixel total differs from the image's H × W; P3 unseen methods (4,800) also MATCH.
+  Main-run files unchanged: 15.
+
+  | Block | Images | Minutes | Images/s | Counts CSV SHA-256 |
+  |---|---|---|---|---|
+  | s42 P2 | 2,434 | 5.49 | 8.27 | `7b4df4e9071843e8346d98698fed76a3c2e9852ae1b32334894b650c824cb2ab` |
+  | s42 P3 | 6,000 | 7.34 | 13.64 | `2831c1ffe131b0799493ef16490aacb32f37db8b4e8cc3e1bd74d25ea2f4d073` |
+  | s123 P2 | 2,434 | 4.97 | 8.31 | `74a433ded0160f0e4a4e893287891777aa8b30c45ea2775caa4fd7afe2fe09be` |
+  | s123 P3 | 6,000 | 7.32 | 13.68 | `f7428b5efbf48e4fe807a91c512aa42a26c5a5c28d09c3a5dc339d5bac1afda1` |
+  | s2026 P2 | 2,434 | 4.97 | 8.32 | `df88a227a9e10f6b8065de0c446c7d1b2b8d0984e35bd41b2c5a6dc5788534f4` |
+  | s2026 P3 | 6,000 | 7.36 | 13.6 | `153bf08d92db443aa1f83706e16b094ff2b9d87e02e917ac3b0724b488f2e49e` |
+
+  Result `runs/phase_c/phase_c_rescore_p2p3.json`. Compute: 0.6662 h wall, 1.466 CU by the record (2.2 CU/h;
+  about 1.83 at the measured 2.74 CU/h); balance after 99.21 (before not read).
+- **21 (CPU):** one code hash (src `4030c72…`), "L4 bf16"; the six rescore CSVs and the main run's per-image
+  CSVs as inputs. P1 rows unchanged. Pooled edited IoU [95% CI] (10,000 resamples; P2 unit the image,
+  `pooled-checked`; P3 unit the BR-Gen source image, `per-image-checked`):
+
+  | Seed | P2 all (2,434) | P3 unseen methods (4,800) | P3 all (6,000) |
+  |---|---|---|---|
+  | 42 | 0.5204 [0.5088, 0.5323] | 0.3964 [0.3749, 0.4132] | 0.3889 [0.3674, 0.4058] |
+  | 123 | 0.5214 [0.5097, 0.5334] | 0.3944 [0.3725, 0.4119] | 0.3844 [0.3624, 0.4017] |
+  | 2026 | 0.5180 [0.5064, 0.5297] | 0.3706 [0.3499, 0.3872] | 0.3606 [0.3401, 0.3770] |
+
+  Point values equal the main-run blocks.
+- **20 (CPU):** `phase_c_test` 92 values, 0 PENDING (was 40 values, 2 PENDING); C1 P2 row REPORTED (0.5204,
+  `rescore_counts_s42_p2.csv`); efficiency rows now name `runs/phase_c/block_timings.json` (Drive-relative);
+  efficiency 12 of 28 PENDING (baseline timings). Open matrix rows: ablation 5 and P7 metrics.
+  `docs/RESULTS.md` replaced with the Drive file unedited (7,494 B, SHA-256 `e39f981a82fa…`).
+  Noted, not changed: the `runs/phase_c (blocks)` source row shows "PENDING" in its SHA-256 column though
+  its 6 values are reported (it stands for several block files, so it has no single hash).
+- Compute for 21 + 20: 0.05 CU by balance (99.21 → 99.16).
+- Checks (docs only): `ruff check src tests reporting` clean; pytest 745 passed; `repo_audit --history` ok; 14
+  notebook dry runs passed.
+
 ## P2/P3 rescore for pooled-pixel CIs: notebook 17e with a pilot, reporting checks — 2026-12-07
 
 Code only; nothing run on a GPU. Rules in `docs/ANALYSIS_PLAN.md` (amendment "7 Dec 2026 — P2 / P3 per-image

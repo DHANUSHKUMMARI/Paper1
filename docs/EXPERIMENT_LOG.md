@@ -69,6 +69,8 @@ Hours and CU are measured values from `runs/<run>/compute.json`, never estimates
 
 **Cap after Phase C (4 Dec 2026):** balance 1.17 CU after the P3b rerun (1.13 after notebooks 21 and 20 on CPU; still read as 1.13 after the notebook 20 rerun, an unverified reading, about 1.11 by rate); no cap beyond it is in force. `docs/COMPUTE_PLAN.md` (revised 4 Dec) proposes per-tranche caps: Tranche 1 (detection seeds + trimmed CP7 baselines) 18.4 CU, Tranche 2 (Phase F semantic-only) 11.4 CU, optional Tranche 3 (trace-only) 11.4 CU; EviGround v2 deferred. No GPU run starts until Dhanush approves a tranche cap in writing.
 
+**Tranche 1 cap (approved by Dhanush, 8 Dec 2026):** **17.6 CU** for the whole of Tranche 1 (estimate 16.0; `docs/COMPUTE_PLAN.md`), counted from the tranche start balance **99.14 CU**. Each Tranche 1 notebook skips a block, and stops, when (99.14 − the balance now) + the next block's estimate > 17.6. It also keeps a per-session cap of **11.4 CU**. T1-a (detection seeds 123 and 2026, training + their P1 blocks, estimate 10.4 CU + about 0.5 CU of staging) runs in notebook 23. Not run yet.
+
 **Budget deviation (approved by Dhanush, 3 Dec 2026, after seed 123):** `CU_CAP` raised from 11 (the 25 Nov hard limit) to **12.60** (= 14.5 − 3.98 + 2.08), so that seed 2026 could run under the pre-agreed rule (seed 123 cost ≤ 1.9 CU and B2 ≥ 0.7 reserve + 1.3 × seed 123's cost: 1.60 and 3.98 ≥ 2.78, both met). Phase C used 12.33 CU by balance; 2.17 CU remain, ≥ the 0.7 kept for the P3b post-freeze rerun.
 
 **Decision recorded (1 Dec 2026, Dhanush's research lead):** Phase C runs entirely on a T4 in **fp16**

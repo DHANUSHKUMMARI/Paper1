@@ -5,6 +5,44 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 1, T1-a: notebook 23 (detection seeds 123 and 2026) — 2026-12-08
+
+Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on an L4).
+- Path check before the PR: compared the detection training path and the P1 evaluation path between
+  seed 42's detection run commit (`f2d0e1c`) and main `4d66588`.
+  - Files on the training path changed (refactors), but the output is bit-identical. A detection Trainer
+    run (seed 123, debug config, fake shards) at both commits gives the same trained-weights SHA-256
+    (`7ef80c35…`) and identical `metrics.csv` and `steps.csv`.
+  - The P1 path is unchanged since `13b239c`, apart from phasec bookkeeping.
+- `pack.stage_shards(verify_sha256=True)`: test that the returned hashes equal the Drive shards' and that a
+  bad local copy raises and leaves no partial file.
+- `phasec.detection_seed_outputs`: tests that seed 123 and 2026 names never contain seed 42 and that seed 42
+  is refused; test of the tranche cap (17.6 from 99.14) together with the session cap (11.4).
+- Notebook 23 dry run, also added to CI. The asserts cover:
+  - one simulated mount drop per staging copy, retried;
+  - every block done, and its output names checked;
+  - seed 42's P1 files unchanged;
+  - a finished P1 block reused, and a finished training not run again;
+  - a block over the cap skipped.
+- Checks: ruff clean; pytest 756 passed; repo_audit --history ok; 15 notebook dry runs passed (14, 15, 16, 17,
+  17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23).
+- SonarCloud fixes on #107: `stage_shards` copy loop moved to `_copy_shards` (cognitive complexity 16 → under 15,
+  critical), composite test asserts split (major), float equality in the notebook 23 dry run replaced by a
+  tolerance (major), `dict.fromkeys` (minor). Re-checked: ruff clean; pytest 756 passed; repo_audit ok;
+  15 dry runs passed.
+- Graphify P2 fixes on #107 (pushed on Dhanush's word, 8 Dec), with his extension to resume:
+  - `stage_shards(verify_sha256=True)` stores each copied shard's SHA-256 in the staging marker (written after every
+    shard) and, on a resume, reuses a local shard only if its hash on disk equals the stored one; otherwise it is
+    copied again. Tests: a same-size altered shard is recopied; shards staged without a hash are recopied.
+  - `phasec.training_inputs_check`: a run's inputs (config hash, shard index + per-shard hashes, training-path code
+    hash `src/eviground/{train,data,models}` + `configs`, seed) are recorded in `train_inputs.json` before training;
+    a finished run is reused, and a partial run (`last.pt`) resumed, only if they match; otherwise the notebook
+    stops and names the changed keys. Tests: reuse and resume, each with a changed config, shards, code and seed,
+    and a run with no record. Notebook 23 dry run asserts the reuse stop and the resume stop.
+  - Checks: ruff clean; pytest 764 passed; repo_audit --history ok; 15 notebook dry runs passed.
+- SonarCloud majors on #107 (S5778): the two `pytest.raises` blocks in `tests/test_phasec.py` now call only the
+  checked function. Re-checked: ruff clean; pytest 764 passed; repo_audit ok; 15 dry runs passed.
+
 ## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
 
 Docs change only; no notebook run, no compute.

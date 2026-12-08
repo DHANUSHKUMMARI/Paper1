@@ -447,3 +447,78 @@ def test_a_block_stores_the_sha256_of_its_csv(tmp_path):
     nocsv = phasec.run_block("b", 0.0, lambda: {"csv": None}, out_dir=tmp_path, log={}, t0=0.0,
                              cu_cap=1.0, clock=Clock(0.0))  # fmt: skip
     assert "csv_sha256" not in nocsv
+
+
+# ---- Tranche 1, notebook 23 (8 Dec 2026) ------------------------------------------------------
+
+
+@pytest.mark.parametrize("seed", [123, 2026])
+def test_detection_seed_outputs_never_name_seed_42(seed):
+    out = phasec.detection_seed_outputs(seed)
+    assert out["csv"] == f"p1_detection_seed{seed}.csv"
+    assert out["p1_block"] == f"t1a_det_p1_s{seed}"
+    assert out["train_block"] == f"t1a_train_s{seed}"
+    for name in out.values():
+        assert "seed42" not in name
+        assert "s42" not in name
+        assert str(seed) in name
+    other = phasec.detection_seed_outputs(2026 if seed == 123 else 123)
+    assert not set(out.values()) & set(other.values())
+
+
+def test_detection_seed_outputs_refuse_the_reference_seed():
+    with pytest.raises(ValueError, match="reference"):
+        phasec.detection_seed_outputs(42)
+
+
+def test_the_tranche_cap_and_the_session_cap_both_bound_a_session():
+    # Dhanush, 8 Dec: stop when (99.14 - balance now) + next estimate > 17.6; and 11.4 per session
+    def cap(balance):
+        return min(11.4, phasec.session_cap(17.6, 99.14, balance))
+
+    assert abs(cap(99.14) - 11.4) < 1e-9
+    assert abs(cap(90.0) - 8.46) < 1e-9
+    with pytest.raises(ValueError, match="cap reached"):
+        cap(81.54)
+
+
+def _inputs(**kw):
+    base = {"config": {"name": "base", "sha256": "c" * 64}, "shards": {"index_sha256": "i" * 64,
+            "sha256": {"shard_000.tar": "a" * 64}}, "train_code": {"src/eviground/train": "t1"},
+            "seed": 123}  # fmt: skip
+    return {**base, **kw}
+
+
+def test_training_inputs_are_recorded_for_a_new_run(tmp_path):
+    run = tmp_path / "eviground_detection_seed123"
+    assert phasec.training_inputs_check(run, _inputs()) == "new"
+    assert json.loads((run / phasec.TRAIN_INPUTS_FILE).read_text()) == _inputs()
+
+
+@pytest.mark.parametrize(("marker", "state"), [("summary.json", "reuse"), ("last.pt", "resume")])
+def test_a_finished_or_partial_run_is_used_only_with_the_same_inputs(tmp_path, marker, state):
+    run = tmp_path / "eviground_detection_seed123"
+    phasec.training_inputs_check(run, _inputs())
+    (run / marker).write_text("x")
+    assert phasec.training_inputs_check(run, _inputs()) == state
+    changes = {
+        "config": {"name": "base", "sha256": "d" * 64},
+        "shards": {"index_sha256": "i" * 64, "sha256": {"shard_000.tar": "b" * 64}},
+        "train_code": {"src/eviground/train": "t2"},
+        "seed": 2026,
+    }
+    for key, value in changes.items():
+        other = _inputs(**{key: value})
+        with pytest.raises(phasec.TrainingInputsChanged, match=rf"cannot {state}.*'{key}'"):
+            phasec.training_inputs_check(run, other)
+    assert json.loads((run / phasec.TRAIN_INPUTS_FILE).read_text()) == _inputs()  # never rewritten
+
+
+@pytest.mark.parametrize(("marker", "state"), [("summary.json", "reuse"), ("last.pt", "resume")])
+def test_an_existing_run_without_recorded_inputs_is_refused(tmp_path, marker, state):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / marker).write_text("x")
+    current = _inputs()
+    with pytest.raises(phasec.TrainingInputsChanged, match=f"cannot {state}: no train_inputs"):
+        phasec.training_inputs_check(run, current)

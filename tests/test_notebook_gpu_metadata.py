@@ -16,6 +16,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
         ("17_phase_c_evaluation", "L4"),
         ("17d_p3b_postfreeze", "L4"),
         ("17e_p2p3_rescore", "L4"),
+        ("23_detection_seeds", "L4"),
         ("17b_t4_parity", "T4"),
         ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),
@@ -195,3 +196,34 @@ def test_report_notebook_keeps_the_hugging_face_cache_off_drive():
     assert "HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')" in src
     assert "model.semantic.cache_dir={HF_CACHE}" in src
     assert "cache_dir={paths.cache / 'hf'}" not in src
+
+
+def test_detection_seeds_notebook_never_names_seed_42_and_checks_both_caps():
+    # Tranche 1, T1-a (Dhanush, 8 Dec 2026)
+    src = _source("23_detection_seeds")
+    assert "seed42" not in src
+    assert "_s42" not in src
+    assert "OUTS = {s: phasec.detection_seed_outputs(s) for s in SEEDS}" in src
+    assert "SEEDS = [123, 2026]" in src
+    for setting in ("TRANCHE_BALANCE_START = 99.14", "TRANCHE_CAP = 17.6", "SESSION_CAP = 11.4"):
+        assert setting in src
+    assert "CAP = min(SESSION_CAP, TRANCHE_LEFT)" in src
+    tranche = "phasec.session_cap(TRANCHE_CAP, TRANCHE_BALANCE_START, CU_BALANCE_START)"
+    assert f"TRANCHE_LEFT = {tranche}" in src
+    assert "verify_sha256=True" in src
+    assert "force_remount=True" in src
+    # staging prints "staged" before the first cell that loads a model or trains
+    staged = src.index("print('staged: every input is on the local disk")
+    assert staged < src.index("Trainer(")
+    assert staged < src.index("runner.load_trained(")
+
+
+def test_detection_seeds_notebook_checks_training_inputs_before_reuse_or_resume():
+    # Graphify P2 on #107 + Dhanush, 8 Dec 2026: no reuse or resume of a run made from other inputs
+    src = _source("23_detection_seeds")
+    check = src.index("state = phasec.training_inputs_check(run, train_inputs(seed))")
+    assert check < src.index("if state == 'reuse':")
+    assert check < src.index("return block(name, lambda: train(seed), train_inputs(seed))")
+    for key in ("'config'", "'shards'", "'train_code'", "'seed'"):
+        assert key in src[src.index("def train_inputs(seed):") : check]
+    assert "'train_inputs': testcache.sha256_file(" in src

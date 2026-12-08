@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 23 run (T1-a, L4) on main 8cf5a36 — 2026-12-08
+
+Real Colab session; numbers read from `t1a_detection_seeds.json` and `compute_t1a_detection_seeds.json` on Drive.
+- Blocks: `t1a_train_s123` 83.51 min, `t1a_det_p1_s123` 20.45 min, `t1a_train_s2026` 82.92 min, `t1a_det_p1_s2026` 20.41 min; no cap stop.
+- Staging: 1 attempt each; 18 shards, 15,751,905,280 B in 507.1 s; index SHA-256 `1085a5271447…` (= seed 42's); P1 tar `b9d659ed5f4e…`.
+- Training: 15 epochs, 7,500 steps per seed; best s123 0.9997369945639509, s2026 0.9996409827846493 (epoch 14); health PASS for both.
+- P1 mean accuracy, detection model: raw s123 0.76785, s2026 0.77825; harmonized s123 0.7612, s2026 0.76785. Detection probe rows are identical
+  across seeds (raw 0.8128, harmonized 0.79755; probe `54df6260…` does not depend on the seed).
+- Compute: 9.54 CU by balance (98.94 → 89.4) over 3.6449 h. Known issue: `compute_t1a_detection_seeds.json` uses `cu_per_hour` 2.2
+  (8.019 by rate) and `cu_balance_end` null, while the blocks used 2.74; the ledger uses the balance.
+
 ## Tranche 1, T1-a: notebook 23 (detection seeds 123 and 2026) — 2026-12-08
 
 Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on an L4).

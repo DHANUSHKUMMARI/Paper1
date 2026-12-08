@@ -1,7 +1,8 @@
 """Notebook 25 (CP10): text-only integrity checks of the manuscript. No LaTeX build.
 
 Checks, all on the ``.tex`` source and the files notebook 20 wrote (``runs/report/``):
-1. **Tags:** every ``\\PENDING{}``, ``\\CITE{}`` and ``\\VC{}`` left in the text (line numbers).
+1. **Tags:** every ``\\PENDING{}``, ``\\CITE{}``, ``\\VC{}`` and ``\\figslot{}`` left in the text,
+   and every ``\\UV`` (unverified entry) in the bibliography only (line numbers).
 2. **Claim words** (outperform, state of the art, SOTA, generalizes, robust): each use outside
    comments and the bibliography must carry ``% claim: C<n>`` on its line, and contribution C<n>
    must have at least one PASS row in the RESULTS.md claims–evidence matrix.
@@ -24,7 +25,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-TAGS = ("PENDING", "CITE", "VC")
+TAGS = ("PENDING", "CITE", "VC", "figslot", "UV")
 CLAIM_WORDS = re.compile(
     r"\b(outperform(?:s|ed|ing)?|state[- ]of[- ]the[- ]art|sota|generali[sz]e[sd]?|robust)\b",
     re.IGNORECASE,
@@ -57,11 +58,41 @@ def body_lines(tex: str) -> list[tuple[int, str]]:
     return out
 
 
+def _code_lines(tex: str) -> list[tuple[int, str]]:
+    """(line number, text without its comment) for every line, definitions left out."""
+    out = []
+    for i, line in enumerate(tex.splitlines(), 1):
+        code = re.split(r"(?<!\\)%", line, maxsplit=1)[0]
+        if code.strip() and "\\newcommand" not in code:
+            out.append((i, code))
+    return out
+
+
+def _bibliography_lines(tex: str) -> list[tuple[int, str]]:
+    """(line number, text without its comment) inside the bibliography: from its start (the
+    first line the body leaves out) up to ``\\end{thebibliography}``."""
+    body = {i for i, _ in body_lines(tex)}
+    last_body = max(body, default=0)
+    out = []
+    for i, code in _code_lines(tex):
+        if i <= last_body or i in body:
+            continue
+        out.append((i, code))
+        if "\\end{thebibliography}" in code:
+            break
+    return out
+
+
 def tags(tex: str) -> dict[str, list[int]]:
+    """Line numbers of each tag. ``\\UV`` marks bibliography entries, so it is counted in the
+    bibliography only; the other tags in the body."""
     found: dict[str, list[int]] = {t: [] for t in TAGS}
     for i, code in body_lines(tex):
         for t in TAGS:
-            found[t] += [i] * len(re.findall(r"\\" + t + r"\{", code))
+            if t != "UV":
+                found[t] += [i] * len(re.findall(r"\\" + t + r"\s*\{", code))
+    for i, code in _bibliography_lines(tex):
+        found["UV"] += [i] * len(re.findall(r"\\UV(?![A-Za-z])", code))
     return found
 
 

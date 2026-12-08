@@ -25,6 +25,10 @@ Docs and reporting change; no notebook run, no compute.
 - Integrity check run locally on the new file with the notebook 20 tables of 8 Dec (07:48 UTC): 151 numbers,
   8 declared, **0 untraced**; claim words 0; secrets 0; RESULTS.md found. Tags left: PENDING 40, CITE 1,
   VC 3 (v2's own), figslot 12, UV 8. Verdict FAIL only because of those tags (expected).
+- Review fixes (Dhanush: push all three): Graphify P2, `\UV` counted in the bibliography only (test with a
+  body `\UV`, fails without the fix); Graphify P3, the committed-manuscript test asserts any left tag fails
+  the verdict; Codex P2, the introduction states exactly what the verifier checks (rules a–c, not the
+  meaning of prose). Integrity on the edited file unchanged: 151 numbers, 0 untraced, UV 8.
 - No LaTeX build here: Dhanush builds on Overleaf.
 - Checks: `ruff check src tests reporting` clean; pytest 749 passed; `repo_audit --history` ok; 14 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25) passed.
 

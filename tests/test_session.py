@@ -66,7 +66,7 @@ def test_gpu_type_and_rate():
     assert session.gpu_type("NVIDIA L4") == "L4"
     assert session.gpu_type("Tesla T4") == "T4"
     assert session.gpu_type(None) == "cpu"
-    assert session.cu_rate("NVIDIA L4") == 2.2
+    assert session.cu_rate("NVIDIA L4") == 2.74  # the rate the caps use (8 Dec 2026)
     assert session.cu_rate("Tesla T4") == 1.28
     assert session.cu_rate("Some new GPU") is None
 
@@ -86,7 +86,7 @@ def test_the_balance_drop_wins_over_the_rate(tmp_path):
     assert info["cu_measured"] == 1.71
     assert info["cu"] == 1.71
     assert info["cu_source"] == "balance"
-    assert abs(info["cu_estimate"] - 2.2) < 0.01
+    assert abs(info["cu_estimate"] - 2.74) < 0.01
 
 
 def test_with_balance_after_the_run(tmp_path):

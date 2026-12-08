@@ -6,6 +6,7 @@ from pathlib import Path
 from reporting import integrity
 
 REPO = Path(__file__).resolve().parents[1]
+VC_KEPT_IN_V2 = 3  # \VC tags the v2 port kept on purpose; resolving them may lower the count
 RESULTS = """| C | Experiment | Value | Criterion | Status | Source |
 |---|---|---|---|---|---|
 | C1 | P1 test | PENDING | x | **PENDING** | — |
@@ -77,7 +78,8 @@ def test_the_committed_manuscript_is_scanned_without_error():
     tex = (REPO / "paper" / "eviground_manuscript.tex").read_text()
     rep = integrity.check(tex, RESULTS, [])
     assert set(rep["tags"]) == set(integrity.TAGS)
-    # any tag left (a \VC among them) must fail the verdict
+    # v2 keeps 3 \VC tags (Dhanush, 8 Dec): a new one fails here; any tag left fails the verdict
+    assert rep["tags"]["VC"]["count"] <= VC_KEPT_IN_V2
     if any(v["count"] for v in rep["tags"].values()):
         assert rep["pass"] is False
     assert rep["numbers"]["found"] > 0

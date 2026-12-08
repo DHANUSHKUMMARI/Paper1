@@ -65,9 +65,10 @@ def preflight(
 
 
 # Colab compute units per hour by runtime type. L4 and T4 are measured from Dhanush's balance
-# (notebook 13: about 2.2 CU/h on the L4; notebook 15: 1.71 CU over 1.3405 h on a T4); the CPU
-# rate is Colab's listed one. The balance drop, when known, always wins over these rates.
-CU_RATES = {"L4": 2.2, "T4": 1.28, "cpu": 0.08}
+# (L4: 2.74 CU/h, Phase C session 1, 8.76 CU over 3.1971 h, the rate the Tranche 1 caps use
+# (docs/COMPUTE_PLAN.md); notebook 13 had read about 2.2. T4: notebook 15, 1.71 CU over
+# 1.3405 h); the CPU rate is Colab's listed one. The balance drop, when known, always wins.
+CU_RATES = {"L4": 2.74, "T4": 1.28, "cpu": 0.08}
 
 
 def gpu_type(name: str | None) -> str:

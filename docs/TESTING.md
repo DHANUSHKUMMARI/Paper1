@@ -5,6 +5,16 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## L4 rate in compute records: 2.2 → 2.74 CU/h — 2026-12-08
+
+Code change; no notebook run, no compute.
+- `session.CU_RATES['L4']` was 2.2 (notebook 13's early reading), so `session.finish` wrote 2.2 into every L4
+  compute record even though the caps and block estimates use the measured 2.74 (`docs/COMPUTE_PLAN.md`);
+  notebook 23's record said 8.019 CU by rate. Now 2.74; the balance drop, when typed in, still wins.
+- `tests/test_session.py`: the L4 rate and the 1-hour L4 estimate now expect 2.74.
+- Records already on Drive are unchanged; the ledger uses the balance for them.
+- Ledger: the 0.20 CU between 99.14 and 98.94 was a rerun Dhanush ran before the notebook 23 session.
+
 ## Notebook 23 run (T1-a, L4) on main 8cf5a36 — 2026-12-08
 
 Real Colab session; numbers read from `t1a_detection_seeds.json` and `compute_t1a_detection_seeds.json` on Drive.

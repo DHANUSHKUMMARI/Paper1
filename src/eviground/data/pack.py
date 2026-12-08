@@ -473,28 +473,48 @@ def _copy_shards(
     shard_dir: Path,
     local_dir: Path,
     sizes: dict[str, int],
+    hashes: dict[str, str],
     verify_sha256: bool,
+    save: Callable[[], None],
     say: Callable[[str], None],
     t0: float,
-) -> dict[str, str]:
-    """Copy each shard in ``todo`` (see :func:`stage_shards`); returns their SHA-256 when
-    ``verify_sha256``, else an empty map."""
-    hashes: dict[str, str] = {}
+) -> None:
+    """Copy each shard in ``todo`` (see :func:`stage_shards`). With ``verify_sha256`` its hash
+    goes into ``hashes``; otherwise any stale hash of it is dropped. ``save`` rewrites the staging
+    marker after every shard, so the hashes survive an interrupted staging."""
     for k, name in enumerate(todo, 1):
         src, dst = inside(shard_dir, name), inside(local_dir, name)
         if verify_sha256:
             hashes[name] = _copy_verified(src, dst, sizes[name], sha256=True) or ""
         else:
+            hashes.pop(name, None)
             _copy_verified(src, dst, sizes[name])
+        save()
         say(f"  {k}/{len(todo)} {name}: {sizes[name] / 1e9:.2f} GB, {time.time() - t0:.0f} s")
-    return hashes
 
 
-def _write_marker(marker: Path, index_sha: str, *, complete: bool) -> None:
+def _write_marker(
+    marker: Path, index_sha: str, *, complete: bool, hashes: dict[str, str] | None = None
+) -> None:
     marker.parent.mkdir(parents=True, exist_ok=True)
     tmp = marker.with_name(marker.name + PART)
-    tmp.write_text(json.dumps({"index_sha256": index_sha, "complete": complete}))
+    record: dict[str, Any] = {"index_sha256": index_sha, "complete": complete}
+    if hashes:  # only a SHA-256 staging stores them; a plain staging keeps the old record
+        record["sha256"] = hashes
+    tmp.write_text(json.dumps(record))
     os.replace(tmp, marker)
+
+
+def _reusable(
+    local_dir: Path, name: str, size: int, stored: dict[str, str], verify_sha256: bool
+) -> bool:
+    """A local shard of the same pack is reused if its size is right and, with
+    ``verify_sha256``, its SHA-256 on the local disk equals the one stored when it was copied
+    (Graphify P2 on #107, 8 Dec 2026: a same-size alteration is caught and the shard recopied)."""
+    path = inside(local_dir, name)
+    if not (path.is_file() and path.stat().st_size == size):
+        return False
+    return not verify_sha256 or (name in stored and file_sha256(path) == stored[name])
 
 
 def _clear_staged(local_dir: Path) -> None:
@@ -505,6 +525,25 @@ def _clear_staged(local_dir: Path) -> None:
         p.unlink()
     for name in (INDEX_FILE, DONE_FILE, STAGED_FILE):
         (local_dir / name).unlink(missing_ok=True)
+
+
+def _staging_plan(
+    marker: Path,
+    index_sha: str,
+    local_dir: Path,
+    shards: list[str],
+    sizes: dict[str, int],
+    verify_sha256: bool,
+) -> tuple[bool, list[str], dict[str, str]]:
+    """Whether the local folder holds this same pack, the shards still to copy, and the stored
+    hashes of the shards reused."""
+    old = json.loads(marker.read_text()) if marker.is_file() else {}
+    if old.get("index_sha256") != index_sha:
+        return False, list(shards), {}
+    stored: dict[str, str] = dict(old.get("sha256") or {})
+    todo = [n for n in shards if not _reusable(local_dir, n, sizes[n], stored, verify_sha256)]
+    kept = set(shards) - set(todo)
+    return True, todo, {n: h for n, h in stored.items() if n in kept}
 
 
 def stage_shards(
@@ -527,8 +566,9 @@ def stage_shards(
     local folder's summary; raises if the local disk lacks space or a copy differs.
 
     ``verify_sha256`` (Tranche 1, 8 Dec 2026): every shard copied is also hashed while it is read
-    and again on the local disk, and kept only if both agree; the summary's ``sha256`` maps each
-    copied shard to its hash (a shard skipped on resume was checked when it was copied).
+    and again on the local disk, and kept only if both agree; its hash is stored in the marker.
+    On a resume, a local shard is reused only if its hash on disk still equals the stored one
+    (otherwise it is copied again). The summary's ``sha256`` maps every shard to its hash.
     """
     say = progress or log.info
     t0 = time.time()
@@ -542,16 +582,9 @@ def stage_shards(
         sizes[name] = int(meta["tar_bytes"])
     index_sha = file_sha256(shard_dir / INDEX_FILE)
     marker = local_dir / STAGED_FILE
-    same_pack = marker.is_file() and json.loads(marker.read_text()).get("index_sha256") == index_sha
-    todo = [
-        n
-        for n in shards
-        if not (
-            same_pack
-            and inside(local_dir, n).is_file()
-            and inside(local_dir, n).stat().st_size == sizes[n]
-        )
-    ]
+    same_pack, todo, hashes = _staging_plan(
+        marker, index_sha, local_dir, shards, sizes, verify_sha256
+    )
     need = sum(sizes[n] for n in todo)
     if free_bytes is None:
         local_dir.mkdir(parents=True, exist_ok=True)
@@ -563,15 +596,18 @@ def stage_shards(
         )
     if not same_pack:  # another pack (or none) was staged here: nothing local can be reused
         _clear_staged(local_dir)
-    _write_marker(marker, index_sha, complete=False)
+    def save(complete: bool = False) -> None:
+        _write_marker(marker, index_sha, complete=complete, hashes=hashes)
+
+    save()
     say(f"staging {len(todo)} of {len(shards)} shards ({need / 1e9:.2f} GB) to {local_dir}")
-    hashes = _copy_shards(todo, shard_dir, local_dir, sizes, verify_sha256, say, t0)
+    _copy_shards(todo, shard_dir, local_dir, sizes, hashes, verify_sha256, save, say, t0)
     for name in (INDEX_FILE, DONE_FILE):
         src = shard_dir / name
         _copy_verified(src, local_dir / name, src.stat().st_size)
     if file_sha256(local_dir / INDEX_FILE) != index_sha:
         raise OSError("the local index differs from the Drive index")
-    _write_marker(marker, index_sha, complete=True)
+    save(complete=True)
     return {
         "local_dir": str(local_dir),
         "shards": len(shards),

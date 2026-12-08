@@ -388,6 +388,32 @@ def test_staging_with_sha256_returns_the_drive_hashes_and_rejects_a_bad_copy(  #
     assert not list((tmp_path / "bad").rglob("*" + pack.PART))
 
 
+def test_resumed_sha256_staging_recopies_a_same_size_altered_shard(packed, tmp_path):  # noqa: F811
+    # Graphify P2 on #107 (8 Dec 2026): a reused shard is re-hashed against the stored hash
+    local = tmp_path / "local_shards"
+    first = pack.stage_shards(packed["out"], local, progress=None, verify_sha256=True)
+    name = sorted(first["sha256"])[0]
+    victim = local / name
+    data = bytearray(victim.read_bytes())
+    data[-1] ^= 0xFF  # same size, other bytes
+    victim.write_bytes(bytes(data))
+    again = pack.stage_shards(packed["out"], local, progress=None, verify_sha256=True)
+    assert again["copied"] == 1
+    assert again["skipped"] == first["shards"] - 1
+    assert pack.file_sha256(victim) == pack.file_sha256(packed["out"] / name)
+    assert again["sha256"] == first["sha256"]  # every shard, reused or recopied
+    third = pack.stage_shards(packed["out"], local, progress=None, verify_sha256=True)
+    assert third["copied"] == 0
+
+
+def test_sha256_staging_recopies_shards_staged_without_a_hash(packed, tmp_path):  # noqa: F811
+    local = tmp_path / "local_shards"
+    plain = pack.stage_shards(packed["out"], local, progress=None)
+    verified = pack.stage_shards(packed["out"], local, progress=None, verify_sha256=True)
+    assert verified["copied"] == plain["shards"]
+    assert len(verified["sha256"]) == plain["shards"]
+
+
 def test_staging_stops_without_local_space(packed, tmp_path):  # noqa: F811
     with pytest.raises(pack.PackSpaceError, match="local disk"):
         pack.stage_shards(packed["out"], tmp_path / "x", free_bytes=10, progress=None)

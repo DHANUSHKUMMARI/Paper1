@@ -30,6 +30,16 @@ Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on 
   critical), composite test asserts split (major), float equality in the notebook 23 dry run replaced by a
   tolerance (major), `dict.fromkeys` (minor). Re-checked: ruff clean; pytest 756 passed; repo_audit ok;
   15 dry runs passed.
+- Graphify P2 fixes on #107 (pushed on Dhanush's word, 8 Dec), with his extension to resume:
+  - `stage_shards(verify_sha256=True)` stores each copied shard's SHA-256 in the staging marker (written after every
+    shard) and, on a resume, reuses a local shard only if its hash on disk equals the stored one; otherwise it is
+    copied again. Tests: a same-size altered shard is recopied; shards staged without a hash are recopied.
+  - `phasec.training_inputs_check`: a run's inputs (config hash, shard index + per-shard hashes, training-path code
+    hash `src/eviground/{train,data,models}` + `configs`, seed) are recorded in `train_inputs.json` before training;
+    a finished run is reused, and a partial run (`last.pt`) resumed, only if they match; otherwise the notebook
+    stops and names the changed keys. Tests: reuse and resume, each with a changed config, shards, code and seed,
+    and a run with no record. Notebook 23 dry run asserts the reuse stop and the resume stop.
+  - Checks: ruff clean; pytest 764 passed; repo_audit --history ok; 15 notebook dry runs passed.
 
 ## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
 

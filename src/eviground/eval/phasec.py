@@ -164,6 +164,45 @@ def detection_seed_outputs(seed: int) -> dict[str, str]:
     }
 
 
+TRAIN_CODE_PATHS = ("src/eviground/train", "src/eviground/data", "src/eviground/models", "configs")
+TRAIN_INPUTS_FILE = "train_inputs.json"
+
+
+class TrainingInputsChanged(RuntimeError):
+    """An existing run (finished or partial) was made from other inputs than the current ones."""
+
+
+def training_inputs_check(run_dir: Path, current: Mapping[str, Any]) -> str:
+    """Compare a run folder's recorded training inputs with ``current`` before it is reused or
+    resumed (Dhanush, 8 Dec 2026, after Graphify's P2 on #107). ``current`` names the config, the
+    shard hashes, the training-path code hash (:data:`TRAIN_CODE_PATHS`) and the seed.
+
+    Returns ``'new'`` when the folder holds neither ``summary.json`` nor ``last.pt`` (``current``
+    is then written to :data:`TRAIN_INPUTS_FILE`), ``'reuse'`` for a finished run and
+    ``'resume'`` for a partial one whose recorded inputs equal ``current``. Raises
+    :class:`TrainingInputsChanged`, naming the changed keys, when they differ or when an existing
+    run has no record: nothing is retrained or resumed silently (that is a CU decision)."""
+    run_dir = Path(run_dir)
+    now = json.loads(json.dumps(dict(current), default=_json_default))
+    path = run_dir / TRAIN_INPUTS_FILE
+    finished, partial = (run_dir / "summary.json").is_file(), (run_dir / "last.pt").is_file()
+    if not (finished or partial):
+        run_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(now, indent=1, sort_keys=True))
+        return "new"
+    state = "reuse" if finished else "resume"
+    if not path.is_file():
+        raise TrainingInputsChanged(f"{run_dir.name}: cannot {state}: no {TRAIN_INPUTS_FILE}")
+    saved = json.loads(path.read_text())
+    changed = sorted(k for k in set(saved) | set(now) if saved.get(k) != now.get(k))
+    if changed:
+        raise TrainingInputsChanged(
+            f"{run_dir.name}: cannot {state}: its training inputs differ in {changed}; "
+            "stop and ask Dhanush"
+        )
+    return state
+
+
 def scale_estimates(
     est: Mapping[str, float], time_ratio: float, rate_from: float, rate_to: float
 ) -> dict[str, float]:

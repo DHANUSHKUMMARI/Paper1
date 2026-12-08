@@ -480,3 +480,43 @@ def test_the_tranche_cap_and_the_session_cap_both_bound_a_session():
     assert abs(cap(90.0) - 8.46) < 1e-9
     with pytest.raises(ValueError, match="cap reached"):
         cap(81.54)
+
+
+def _inputs(**kw):
+    base = {"config": {"name": "base", "sha256": "c" * 64}, "shards": {"index_sha256": "i" * 64,
+            "sha256": {"shard_000.tar": "a" * 64}}, "train_code": {"src/eviground/train": "t1"},
+            "seed": 123}  # fmt: skip
+    return {**base, **kw}
+
+
+def test_training_inputs_are_recorded_for_a_new_run(tmp_path):
+    run = tmp_path / "eviground_detection_seed123"
+    assert phasec.training_inputs_check(run, _inputs()) == "new"
+    assert json.loads((run / phasec.TRAIN_INPUTS_FILE).read_text()) == _inputs()
+
+
+@pytest.mark.parametrize(("marker", "state"), [("summary.json", "reuse"), ("last.pt", "resume")])
+def test_a_finished_or_partial_run_is_used_only_with_the_same_inputs(tmp_path, marker, state):
+    run = tmp_path / "eviground_detection_seed123"
+    phasec.training_inputs_check(run, _inputs())
+    (run / marker).write_text("x")
+    assert phasec.training_inputs_check(run, _inputs()) == state
+    changes = {
+        "config": {"name": "base", "sha256": "d" * 64},
+        "shards": {"index_sha256": "i" * 64, "sha256": {"shard_000.tar": "b" * 64}},
+        "train_code": {"src/eviground/train": "t2"},
+        "seed": 2026,
+    }
+    for key, value in changes.items():
+        with pytest.raises(phasec.TrainingInputsChanged, match=rf"cannot {state}.*'{key}'"):
+            phasec.training_inputs_check(run, _inputs(**{key: value}))
+    assert json.loads((run / phasec.TRAIN_INPUTS_FILE).read_text()) == _inputs()  # never rewritten
+
+
+@pytest.mark.parametrize(("marker", "state"), [("summary.json", "reuse"), ("last.pt", "resume")])
+def test_an_existing_run_without_recorded_inputs_is_refused(tmp_path, marker, state):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / marker).write_text("x")
+    with pytest.raises(phasec.TrainingInputsChanged, match=f"cannot {state}: no train_inputs"):
+        phasec.training_inputs_check(run, _inputs())

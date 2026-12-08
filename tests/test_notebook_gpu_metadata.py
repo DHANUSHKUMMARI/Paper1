@@ -216,3 +216,14 @@ def test_detection_seeds_notebook_never_names_seed_42_and_checks_both_caps():
     staged = src.index("print('staged: every input is on the local disk")
     assert staged < src.index("Trainer(")
     assert staged < src.index("runner.load_trained(")
+
+
+def test_detection_seeds_notebook_checks_training_inputs_before_reuse_or_resume():
+    # Graphify P2 on #107 + Dhanush, 8 Dec 2026: no reuse or resume of a run made from other inputs
+    src = _source("23_detection_seeds")
+    check = src.index("state = phasec.training_inputs_check(run, train_inputs(seed))")
+    assert check < src.index("if state == 'reuse':")
+    assert check < src.index("return block(name, lambda: train(seed), train_inputs(seed))")
+    for key in ("'config'", "'shards'", "'train_code'", "'seed'"):
+        assert key in src[src.index("def train_inputs(seed):") : check]
+    assert "'train_inputs': testcache.sha256_file(" in src

@@ -5,6 +5,29 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Manuscript v2 in the v3.1 template; notebook 25 counts \UV and \figslot — 2026-12-08
+
+Docs and reporting change; no notebook run, no compute.
+- `paper/eviground_manuscript.tex` replaced by the v2 draft (uploaded 8 Dec), as Dhanush chose:
+  main's Springer Nature v3.1 preamble kept (`[pdflatex,sn-mathphys-num]`), v2's macros added
+  (`\UV`, `\figslot`, `\pedit`; `\VC` prints `[VERIFY: ...]`), v2's body and bibliography b1–b50 with
+  `\UV` kept; `\affil` in the template's `\orgaddress{\country{...}}` form.
+- Numbers not in a table now carry `% source[...]` on their line: the verifier tolerances 0.01/0.02
+  (`src/eviground/explain/verifier.py`), the 0.0075 raw−harmonized gap (cp4_dev mean_acc 0.7846 −
+  0.7771) with its 0.01 bound, and the DiffSeg30k SegFormer 0.951 (arXiv 2511.19111v2, Table 4; two lines).
+- Numbers checked by key (not only by value), all trace: Grad-CAM++ randomization SSIM 0.376
+  (faithfulness, validation gradcam rerun, 0.37567); token deletion AUC 0.435 / 0.503 / 0.569 (P6 all:
+  decoder / gradcam / random); Spearman 0.13 (validation decoder rerun, 0.1302); decoder SSIM 0.546
+  (0.5458). No number needed `\VC`.
+- `reporting/integrity.py`: TAGS add `figslot` (counted in the body) and `UV` (counted over the whole file,
+  bibliography included, `\newcommand` lines skipped). New test; the committed-manuscript test no longer
+  assumes 0 `\VC`; notebook 25's dry-run assert checks the tag keys instead.
+- Integrity check run locally on the new file with the notebook 20 tables of 8 Dec (07:48 UTC): 151 numbers,
+  8 declared, **0 untraced**; claim words 0; secrets 0; RESULTS.md found. Tags left: PENDING 40, CITE 1,
+  VC 3 (v2's own), figslot 12, UV 8. Verdict FAIL only because of those tags (expected).
+- No LaTeX build here: Dhanush builds on Overleaf.
+- Checks: `ruff check src tests reporting` clean; pytest 749 passed; `repo_audit --history` ok; 14 dry runs (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25) passed.
+
 ## Notebook 20 rerun after #102 (matrix CIs, per-file seed hashes) on main 0f658ba — 2026-12-08
 
 Real Colab run (CPU runtime); numbers read from the Drive `runs/report/RESULTS.md` and Dhanush's printout.

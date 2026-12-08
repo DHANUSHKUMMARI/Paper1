@@ -76,8 +76,29 @@ def test_check_fails_until_everything_is_clean(tmp_path):
 def test_the_committed_manuscript_is_scanned_without_error():
     tex = (REPO / "paper" / "eviground_manuscript.tex").read_text()
     rep = integrity.check(tex, RESULTS, [])
-    assert rep["tags"]["VC"]["count"] == 0
+    assert set(rep["tags"]) == set(integrity.TAGS)
+    assert rep["tags"]["VC"]["count"] == len(integrity.tags(tex)["VC"])
     assert rep["numbers"]["found"] > 0
+
+
+def test_uv_is_counted_in_the_bibliography_and_figslot_in_the_body():
+    tex = "\n".join(
+        [
+            r"\newcommand{\UV}{\textsuperscript{UV}}",
+            r"\newcommand{\figslot}[3]{#1}",
+            r"Body \figslot{a}{b}{c} and \figslot{d}{e}{f}.",
+            r"\begin{thebibliography}{9}",
+            r"\bibitem{b1} A. Author, Title. \UV",
+            r"\bibitem{b2} B. Author, Title.",
+            r"\bibitem{b3} C. Author, Title.\UV{}",
+            r"\bibitem{b4} \UVfoo not a tag",
+            r"% \UV in a comment",
+            r"\end{thebibliography}",
+        ]
+    )
+    t = integrity.tags(tex)
+    assert t["figslot"] == [3, 3]
+    assert t["UV"] == [5, 7]
 
 
 def test_a_bracketed_source_mark_declares_only_the_numbers_it_names():

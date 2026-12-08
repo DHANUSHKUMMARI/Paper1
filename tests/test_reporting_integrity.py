@@ -90,7 +90,7 @@ def test_uv_is_counted_in_the_bibliography_and_figslot_in_the_body():
         [
             r"\newcommand{\UV}{\textsuperscript{UV}}",
             r"\newcommand{\figslot}[3]{#1}",
-            r"Body \figslot{a}{b}{c} and \figslot{d}{e}{f}; a \UV in the body is not an entry.",
+            r"Body \figslot{a}{b}{c} and \figslot {d}{e}{f}; a \UV in the body is not an entry.",
             r"\begin{thebibliography}{9}",
             r"\bibitem{b1} A. Author, Title. \UV",
             r"\bibitem{b2} B. Author, Title.",
@@ -98,6 +98,7 @@ def test_uv_is_counted_in_the_bibliography_and_figslot_in_the_body():
             r"\bibitem{b4} \UVfoo not a tag",
             r"% \UV in a comment",
             r"\end{thebibliography}",
+            r"Appendix text after the references, \UV here is not an entry.",
         ]
     )
     t = integrity.tags(tex)

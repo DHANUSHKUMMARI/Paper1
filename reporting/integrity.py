@@ -69,10 +69,18 @@ def _code_lines(tex: str) -> list[tuple[int, str]]:
 
 
 def _bibliography_lines(tex: str) -> list[tuple[int, str]]:
-    """(line number, text without its comment) from the start of the bibliography on."""
+    """(line number, text without its comment) inside the bibliography: from its start (the
+    first line the body leaves out) up to ``\\end{thebibliography}``."""
     body = {i for i, _ in body_lines(tex)}
     last_body = max(body, default=0)
-    return [(i, c) for i, c in _code_lines(tex) if i > last_body and i not in body]
+    out = []
+    for i, code in _code_lines(tex):
+        if i <= last_body or i in body:
+            continue
+        out.append((i, code))
+        if "\\end{thebibliography}" in code:
+            break
+    return out
 
 
 def tags(tex: str) -> dict[str, list[int]]:
@@ -82,7 +90,7 @@ def tags(tex: str) -> dict[str, list[int]]:
     for i, code in body_lines(tex):
         for t in TAGS:
             if t != "UV":
-                found[t] += [i] * len(re.findall(r"\\" + t + r"\{", code))
+                found[t] += [i] * len(re.findall(r"\\" + t + r"\s*\{", code))
     for i, code in _bibliography_lines(tex):
         found["UV"] += [i] * len(re.findall(r"\\UV(?![A-Za-z])", code))
     return found

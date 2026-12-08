@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
+
+Docs change only; no notebook run, no compute.
+- All 50 entries matched an OpenAlex record on title, first author and year (48 exact, 2 likely:
+  b47 COCO 0.87 and b49 AWQ 0.82, both the cited paper). The 20 arXiv ids were looked up on
+  export.arxiv.org, and each points to the paper it is cited for. Every `\cite` has an entry and every entry
+  is cited. Whether each source supports its sentence was not checked.
+- Seven preprints updated to their published versions (DOIs from the OpenAlex records): b10
+  Multimedia Systems 2026; b15 IEEE TIFS 2026; b19 IEEE TMM 2026; b39 and b40 ACM MM 2026; b41
+  CVPR 2026 Findings; b50 ECCV 2024 Workshops (LNCS, 2025). arXiv ids kept where they existed.
+- b49 unchanged: the arXiv record's comment says "MLSys 2024", the venue cited.
+- `\UV` kept on b43–b50, as Dhanush asked (8 Dec), although all eight now match OpenAlex.
+- Integrity check (local, notebook 20 tables): 151 numbers, 8 declared, 0 untraced; tags PENDING 40,
+  CITE 1, VC 3, figslot 12, UV 8, the same as before.
+- Checks: ruff clean; pytest 749 passed; repo_audit --history ok; 14 notebook dry runs passed.
+
 ## Manuscript v2 in the v3.1 template; notebook 25 counts \UV and \figslot — 2026-12-08
 
 Docs and reporting change; no notebook run, no compute.

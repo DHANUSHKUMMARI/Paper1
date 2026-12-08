@@ -314,3 +314,66 @@ def test_reproduced_pixel_cis_print_in_notebook_21(tmp_path):
     assert phase_c_stats.headline_text(out["p2_ci"]).count("[") == 1
     assert "not checked" in out["pixel_ci"]["s42_p2"]["checked"]
     assert out["pixel_ci"]["s42_p3"]["checked"].startswith("pooled counts, image ids, each image")
+
+
+def _matrix_rows(stats):
+    from reporting import tables
+
+    return {tables.PHASE_C_TABLE: tables.phase_c(stats)}
+
+
+def test_matrix_rows_with_a_ci_rule_print_an_interval_never_a_bare_number(tmp_path):
+    from reporting import results_md
+
+    _rescore_world(tmp_path, np.random.default_rng(11))
+    all_rows = _matrix_rows(phase_c_stats.run(tmp_path, n_boot=100))
+    ci_rows = [m for m in results_md.matrix(all_rows) if m["ci"] is not None]
+    assert {m["experiment"].split(",")[0] for m in ci_rows} == {
+        "P1 cross-generator detection",
+        "P2 edit localization",
+    }
+    text = results_md.render(all_rows, {}, "now")
+    for m in results_md.matrix(all_rows):
+        cell = results_md._value_text(m["value"], m["ci"])
+        if m["ci"] is not None:
+            lo, hi = m["ci"]
+            assert lo <= m["value"] <= hi
+            assert cell.endswith("]")
+            assert "[" in cell
+            assert cell in text
+    # every *_estimate row in MATRIX is one with a CI rule
+    for _, _, table, _, metric, _ in results_md.MATRIX:
+        if metric.endswith("_estimate"):
+            assert table == "phase_c_test"
+
+
+def test_a_missing_or_pending_interval_prints_ci_pending():
+    from reporting import results_md
+
+    est = {"table": "phase_c_test", "row": "P2 unified_s42 all", "metric": "iou_estimate",
+           "value": 0.52, "source": "x.csv", "sha256": "ab"}  # fmt: skip
+    lo = {**est, "metric": "iou_lo", "value": registry.pending("x.csv", "not reproduced")}
+    hi = {**est, "metric": "iou_hi", "value": 0.53}
+    for rows in ([est], [est, lo, hi]):
+        m = [r for r in results_md.matrix({"phase_c_test": rows}) if r["value"] == 0.52][0]
+        assert m["ci"] == results_md.CI_PENDING
+        assert results_md._value_text(m["value"], m["ci"]) == "0.5200 [CI PENDING]"
+    # a verdict or p-value row carries no CI
+    assert results_md._ci({}, "phase_c_test", "P1 detection", "vs_probe_p_holm") is None
+
+
+def test_seed_summary_rows_list_each_block_file_and_its_hash(tmp_path):
+    _rescore_world(tmp_path, np.random.default_rng(12))
+    stats = phase_c_stats.run(tmp_path, n_boot=50)
+    rows = [r for r in _matrix_rows(stats)["phase_c_test"] if r["row"].startswith("seeds ")]
+    assert len(rows) == 6
+    for r in rows:
+        kind = r["row"].split()[1].split("_")[0]
+        files = [f"block_s{s}_{kind}.json" for s in phase_c_stats.SEEDS]
+        assert r["source"] == ", ".join(files)  # Drive-relative; tmp_path has no runs/ part
+        assert r["sha256"] == ", ".join(registry.sha256(tmp_path / f) for f in files)
+        assert "PENDING" not in r["sha256"]
+    (tmp_path / "block_s123_p2.json").unlink()
+    rows = _matrix_rows(phase_c_stats.run(tmp_path, n_boot=50))["phase_c_test"]
+    p2 = [r for r in rows if r["row"] == "seeds p2_iou_edited"]
+    assert all(r["sha256"] == "" for r in p2)  # a missing block leaves the row PENDING

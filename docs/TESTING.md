@@ -16,10 +16,13 @@ Docs change only; no notebook run, no compute.
   Multimedia Systems 2026; b15 IEEE TIFS 2026; b19 IEEE TMM 2026; b39 and b40 ACM MM 2026; b41
   CVPR 2026 Findings; b50 ECCV 2024 Workshops (LNCS, 2025). arXiv ids kept where they existed.
 - b49 unchanged: the arXiv record's comment says "MLSys 2024", the venue cited.
+- b19 author fix (Codex P2 on #105, pushed on Dhanush's word): third author "Jiang, W." → "He, Z.",
+  as in the published record (OpenAlex W4417098578, doi:10.1109/TMM.2026.3755582) and the latest
+  arXiv version of 2508.01248. The other six updated entries match their published author lists.
 - `\UV` kept on b43–b50, as Dhanush asked (8 Dec), although all eight now match OpenAlex.
 - Integrity check (local, notebook 20 tables): 151 numbers, 8 declared, 0 untraced; tags PENDING 40,
   CITE 1, VC 3, figslot 12, UV 8, the same as before.
-- Checks: ruff clean; pytest 749 passed; repo_audit --history ok; 14 notebook dry runs passed.
+- Checks (after the b19 fix): ruff clean; pytest 749 passed; repo_audit --history ok; 14 notebook dry runs passed.
 
 ## Manuscript v2 in the v3.1 template; notebook 25 counts \UV and \figslot — 2026-12-08
 

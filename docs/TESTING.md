@@ -5,6 +5,36 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Pooling-refactor equivalence with seed 42's training code (f2d0e1c) — 2026-12-08
+
+- **Why:** seed 42's detection model trained on `f2d0e1c`; seeds 123 and 2026 on `8cf5a36`
+  (Dhanush's review of #110: test the trace-token pooling refactor or state what differs).
+- **What differs, `git diff f2d0e1c 8cf5a36 -- src/eviground/models`:**
+  1. `EviGround.forward`: the inline trace pooling (`adaptive_avg_pool2d` to CLIP's grid when the
+     input is not 256, then `flatten(2).transpose(1, 2)`) moved unchanged into `_trace_tokens`.
+  2. `forward` gained `probe=False`; with False it runs the old `self.semantic(v["rgb"])` path
+     and returns the same keys.
+  3. New methods `branch_tokens` and `logits_from_tokens` (CP5); training does not call them.
+  4. `predict_tiled` (test time only): default batch 9 → `tiles.TILE_BATCH` = 32, crops stacked
+     per batch, the aggregation and label rule moved into `aggregate_tiles` / `decide`, and a
+     `gate` key added.
+  - `semantic.py`: additions only (`adapters_off`, `joint_tokens`, `probe_features`); `forward`
+    and `clip_tokens` unchanged.
+- **Tests (`tests/test_models.py`):** the f2d0e1c `forward` and aggregation/label code copied
+  verbatim into the test (CI clones shallow).
+  - `test_trace_pooling_refactor_matches_f2d0e1c[256|320|512]`: debug-config model, dropout off;
+    `torch.equal` on every output key and on every trainable parameter's gradient after one
+    backward pass. 320 and 512 take the pooling path. 3 passed.
+  - `test_predict_tiled_aggregation_matches_f2d0e1c`: `aggregate_tiles` and `decide` equal the
+    old code on random tile probabilities (1, 4, 9, 33 tiles), a real = generated tie and
+    P(edited) exactly at the threshold, thresholds 0, 0.5, 0.9, 1.0. 1 passed.
+- **Scope of the claim:** the training forward and backward are bit-identical on CPU on the debug
+  model. Whether seed 42 reruns bit for bit on an L4 is not claimed (GPU kernels, and the other
+  training diffs listed in the 3-seed entry below: context-crop share 0, the probe flag off).
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 775 passed;
+  `repo_audit --history` ok; 15 nbmake dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b,
+  19, 20, 21, 25, 23).
+
 ## Detection seeds 123 and 2026 in the reports (amendment of 8 Dec 2026) — 2026-12-08
 
 - **What:** `phase_c_stats.detection_seeds` (called last in `run`, into its own key) and the table

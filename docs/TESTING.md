@@ -26,6 +26,10 @@ Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on 
   - a block over the cap skipped.
 - Checks: ruff clean; pytest 756 passed; repo_audit --history ok; 15 notebook dry runs passed (14, 15, 16, 17,
   17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23).
+- SonarCloud fixes on #107: `stage_shards` copy loop moved to `_copy_shards` (cognitive complexity 16 → under 15,
+  critical), composite test asserts split (major), float equality in the notebook 23 dry run replaced by a
+  tolerance (major), `dict.fromkeys` (minor). Re-checked: ruff clean; pytest 756 passed; repo_audit ok;
+  15 dry runs passed.
 
 ## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
 

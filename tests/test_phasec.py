@@ -456,9 +456,12 @@ def test_a_block_stores_the_sha256_of_its_csv(tmp_path):
 def test_detection_seed_outputs_never_name_seed_42(seed):
     out = phasec.detection_seed_outputs(seed)
     assert out["csv"] == f"p1_detection_seed{seed}.csv"
-    assert out["p1_block"] == f"t1a_det_p1_s{seed}" and out["train_block"] == f"t1a_train_s{seed}"
+    assert out["p1_block"] == f"t1a_det_p1_s{seed}"
+    assert out["train_block"] == f"t1a_train_s{seed}"
     for name in out.values():
-        assert "seed42" not in name and "s42" not in name and str(seed) in name
+        assert "seed42" not in name
+        assert "s42" not in name
+        assert str(seed) in name
     other = phasec.detection_seed_outputs(2026 if seed == 123 else 123)
     assert not set(out.values()) & set(other.values())
 
@@ -473,7 +476,7 @@ def test_the_tranche_cap_and_the_session_cap_both_bound_a_session():
     def cap(balance):
         return min(11.4, phasec.session_cap(17.6, 99.14, balance))
 
-    assert cap(99.14) == 11.4
+    assert abs(cap(99.14) - 11.4) < 1e-9
     assert abs(cap(90.0) - 8.46) < 1e-9
     with pytest.raises(ValueError, match="cap reached"):
         cap(81.54)

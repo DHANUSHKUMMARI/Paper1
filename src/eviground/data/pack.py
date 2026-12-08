@@ -468,6 +468,28 @@ def _copy_verified(src: Path, dst: Path, size: int, *, sha256: bool = False) -> 
     return digest
 
 
+def _copy_shards(
+    todo: list[str],
+    shard_dir: Path,
+    local_dir: Path,
+    sizes: dict[str, int],
+    verify_sha256: bool,
+    say: Callable[[str], None],
+    t0: float,
+) -> dict[str, str]:
+    """Copy each shard in ``todo`` (see :func:`stage_shards`); returns their SHA-256 when
+    ``verify_sha256``, else an empty map."""
+    hashes: dict[str, str] = {}
+    for k, name in enumerate(todo, 1):
+        src, dst = inside(shard_dir, name), inside(local_dir, name)
+        if verify_sha256:
+            hashes[name] = _copy_verified(src, dst, sizes[name], sha256=True) or ""
+        else:
+            _copy_verified(src, dst, sizes[name])
+        say(f"  {k}/{len(todo)} {name}: {sizes[name] / 1e9:.2f} GB, {time.time() - t0:.0f} s")
+    return hashes
+
+
 def _write_marker(marker: Path, index_sha: str, *, complete: bool) -> None:
     marker.parent.mkdir(parents=True, exist_ok=True)
     tmp = marker.with_name(marker.name + PART)
@@ -543,14 +565,7 @@ def stage_shards(
         _clear_staged(local_dir)
     _write_marker(marker, index_sha, complete=False)
     say(f"staging {len(todo)} of {len(shards)} shards ({need / 1e9:.2f} GB) to {local_dir}")
-    hashes: dict[str, str] = {}
-    for k, name in enumerate(todo, 1):
-        src, dst = inside(shard_dir, name), inside(local_dir, name)
-        if verify_sha256:
-            hashes[name] = _copy_verified(src, dst, sizes[name], sha256=True) or ""
-        else:
-            _copy_verified(src, dst, sizes[name])
-        say(f"  {k}/{len(todo)} {name}: {sizes[name] / 1e9:.2f} GB, {time.time() - t0:.0f} s")
+    hashes = _copy_shards(todo, shard_dir, local_dir, sizes, verify_sha256, say, t0)
     for name in (INDEX_FILE, DONE_FILE):
         src = shard_dir / name
         _copy_verified(src, local_dir / name, src.stat().st_size)

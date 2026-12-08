@@ -201,7 +201,8 @@ def test_report_notebook_keeps_the_hugging_face_cache_off_drive():
 def test_detection_seeds_notebook_never_names_seed_42_and_checks_both_caps():
     # Tranche 1, T1-a (Dhanush, 8 Dec 2026)
     src = _source("23_detection_seeds")
-    assert "seed42" not in src and "_s42" not in src
+    assert "seed42" not in src
+    assert "_s42" not in src
     assert "OUTS = {s: phasec.detection_seed_outputs(s) for s in SEEDS}" in src
     assert "SEEDS = [123, 2026]" in src
     for setting in ("TRANCHE_BALANCE_START = 99.14", "TRANCHE_CAP = 17.6", "SESSION_CAP = 11.4"):
@@ -209,7 +210,9 @@ def test_detection_seeds_notebook_never_names_seed_42_and_checks_both_caps():
     assert "CAP = min(SESSION_CAP, TRANCHE_LEFT)" in src
     tranche = "phasec.session_cap(TRANCHE_CAP, TRANCHE_BALANCE_START, CU_BALANCE_START)"
     assert f"TRANCHE_LEFT = {tranche}" in src
-    assert "verify_sha256=True" in src and "force_remount=True" in src
+    assert "verify_sha256=True" in src
+    assert "force_remount=True" in src
     # staging prints "staged" before the first cell that loads a model or trains
     staged = src.index("print('staged: every input is on the local disk")
-    assert staged < src.index("Trainer(") and staged < src.index("runner.load_trained(")
+    assert staged < src.index("Trainer(")
+    assert staged < src.index("runner.load_trained(")

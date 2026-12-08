@@ -1,6 +1,8 @@
 # Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; pending approval)
 
-**Status:** proposal only. The balance is 1.17 CU and no cap beyond it is in force. **No GPU run starts until
+**Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
+T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
+cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not
 measurements; every run is entered in `EXPERIMENT_LOG.md` by balance.
 
@@ -41,8 +43,8 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 | Session | Content | CU |
 |---|---|---|
 | T1-a | Detection model seeds 123 and 2026 (v1 configuration, 40k + 40k SD v1.4 subset), trained in one session: 2 × 1.547 h ≈ 3.1 h (each measured hour already includes setup, so this over-counts by about one setup) | 8.5 |
-| T1-b | Detection P1 block for seeds 123 and 2026 on the frozen 20,000-image subset, raw + harmonized (2 × 20.7 min) | 1.9 |
-| | **NPR and AIDE**: P1 raw uses their published GenImage SD v1.4 numbers (spec rule: same protocol, not re-run); their released SD v1.4 weights (NPR `NPR_GenImage_sdv4.pth`, AIDE `sd14_train.pth`, both confirmed in their folders) run only on P1 harmonized and P4, labelled zero-shot, ≈ 0.32 h each | 1.8 |
+| T1-a | Detection P1 block for seeds 123 and 2026 on the frozen 20,000-image subset, raw + harmonized (2 × 20.7 min) | 1.9 |
+| T1-b | **NPR and AIDE**: P1 raw uses their published GenImage SD v1.4 numbers (spec rule: same protocol, not re-run); their released SD v1.4 weights (NPR `NPR_GenImage_sdv4.pth`, AIDE `sd14_train.pth`, both confirmed in their folders) run only on P1 harmonized and P4, labelled zero-shot, ≈ 0.32 h each | 1.8 |
 | | Session setup | 0.7 |
 | T1-c | TruFor, zero-shot, on P2, P3 and P3b: ≈ 1.5 × our 35.3 min for the same blocks ≈ 0.88 h (TruFor not yet measured) | 2.4 |
 | | Session setup (own session: TruFor's dependencies are kept apart from the detection environment; −0.7 if they install together with T1-b) | 0.7 |
@@ -51,7 +53,9 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 - T1-b basis: the earlier 0.45 h per detector covered ≈ 35k image passes (P1 raw 20k + the 10k harmonized
   generated + P4 5k). Harmonized alone still needs the 10k real images, so 20k + P4 5k = 25k → 0.45 × 25/35 ≈
   0.32 h; 2 × 0.32 × 2.74 = 1.75 → 1.8 CU (estimate; no baseline measured yet).
-- Stage 1 alone (missing seeds: T1-a + the detection P1 block + one setup): 8.5 + 1.9 + 0.7 = **11.1 CU**.
+- Stage 1 alone (T1-a: the missing seeds' training + their detection P1 blocks + one setup): 8.5 + 1.9 + 0.7 =
+  **11.1 CU**. It runs in notebook 23, one L4 session capped at 11.4 CU. (8 Dec 2026: the P1 block was listed
+  under T1-b by mistake; it is part of T1-a, as Dhanush set.)
 - **Not run, published numbers only** (labelled "published, not re-run" in every table): CNNSpot and DIRE
   (full GenImage protocol); NPR and AIDE on P1 raw (published, not re-run, full GenImage protocol); UnivFD and FatFormer, whose only public weights are ProGAN-trained, so a re-run
   would not use our training data.

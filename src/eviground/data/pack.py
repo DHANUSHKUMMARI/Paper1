@@ -440,16 +440,32 @@ def read_done(out_dir: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text())
 
 
-def _copy_verified(src: Path, dst: Path, size: int) -> None:
-    """Copy ``src`` to ``dst`` (atomic) and check the size; raises if it differs."""
+def _copy_verified(src: Path, dst: Path, size: int, *, sha256: bool = False) -> str | None:
+    """Copy ``src`` to ``dst`` (atomic) and check the size; raises if it differs.
+
+    With ``sha256``, the bytes read from ``src`` are hashed during the copy and the written copy is
+    hashed again from disk; the copy is kept only if both hashes agree (returned)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + PART)
-    shutil.copyfile(src, tmp)
+    digest = None
+    if sha256:
+        h = hashlib.sha256()
+        with open(src, "rb") as fin, open(tmp, "wb") as fout:
+            for chunk in iter(lambda: fin.read(8 << 20), b""):
+                h.update(chunk)
+                fout.write(chunk)
+        digest = h.hexdigest()
+    else:
+        shutil.copyfile(src, tmp)
     if tmp.stat().st_size != size:
         got = tmp.stat().st_size
         tmp.unlink()
         raise OSError(f"copy of {src} has {got} bytes, expected {size}")
+    if sha256 and file_sha256(tmp) != digest:
+        tmp.unlink()
+        raise OSError(f"copy of {src}: the local SHA-256 differs from the bytes read")
     os.replace(tmp, dst)
+    return digest
 
 
 def _write_marker(marker: Path, index_sha: str, *, complete: bool) -> None:
@@ -476,6 +492,7 @@ def stage_shards(
     reserve_bytes: int = 2_000_000_000,
     free_bytes: int | None = None,
     progress: Callable[[str], None] | None = None,
+    verify_sha256: bool = False,
 ) -> dict[str, Any]:
     """Copy the packed shards byte for byte to a local disk (decision of 15 Nov 2026: reads
     through Colab's Drive mount cost about a quarter of a second each).
@@ -486,6 +503,10 @@ def stage_shards(
     shard already there with the right size is skipped only if it was staged for this same index
     (so staging resumes), and a local folder staged for another pack is cleared first. Returns the
     local folder's summary; raises if the local disk lacks space or a copy differs.
+
+    ``verify_sha256`` (Tranche 1, 8 Dec 2026): every shard copied is also hashed while it is read
+    and again on the local disk, and kept only if both agree; the summary's ``sha256`` maps each
+    copied shard to its hash (a shard skipped on resume was checked when it was copied).
     """
     say = progress or log.info
     t0 = time.time()
@@ -522,8 +543,13 @@ def stage_shards(
         _clear_staged(local_dir)
     _write_marker(marker, index_sha, complete=False)
     say(f"staging {len(todo)} of {len(shards)} shards ({need / 1e9:.2f} GB) to {local_dir}")
+    hashes: dict[str, str] = {}
     for k, name in enumerate(todo, 1):
-        _copy_verified(inside(shard_dir, name), inside(local_dir, name), sizes[name])
+        src, dst = inside(shard_dir, name), inside(local_dir, name)
+        if verify_sha256:
+            hashes[name] = _copy_verified(src, dst, sizes[name], sha256=True) or ""
+        else:
+            _copy_verified(src, dst, sizes[name])
         say(f"  {k}/{len(todo)} {name}: {sizes[name] / 1e9:.2f} GB, {time.time() - t0:.0f} s")
     for name in (INDEX_FILE, DONE_FILE):
         src = shard_dir / name
@@ -538,6 +564,7 @@ def stage_shards(
         "skipped": len(shards) - len(todo),
         "bytes_copied": need,
         "seconds": round(time.time() - t0, 1),
+        **({"sha256": hashes} if verify_sha256 else {}),
     }
 
 

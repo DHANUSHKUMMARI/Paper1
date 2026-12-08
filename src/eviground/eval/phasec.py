@@ -144,6 +144,26 @@ def gpu_setup(
     }  # fmt: skip
 
 
+DETECTION_REF_SEED = 42
+
+
+def detection_seed_outputs(seed: int) -> dict[str, str]:
+    """The names notebook 23 (Tranche 1, 8 Dec 2026) writes for one extra detection seed: run
+    folder, training-health record, block names and the P1 CSV. Every name carries this seed
+    only, so seed 42's files are never written or shadowed (Dhanush, 8 Dec: "seed42" must not
+    appear in seed 123 or 2026 file names). Seed 42 itself is refused: it is the reference."""
+    seed = int(seed)
+    if seed == DETECTION_REF_SEED:
+        raise ValueError("seed 42 is the reference detection run: notebook 23 never writes it")
+    return {
+        "run": f"eviground_detection_seed{seed}",
+        "health": f"training_health_detection_seed{seed}.json",
+        "train_block": f"t1a_train_s{seed}",
+        "p1_block": f"t1a_det_p1_s{seed}",
+        "csv": f"p1_detection_seed{seed}.csv",
+    }
+
+
 def scale_estimates(
     est: Mapping[str, float], time_ratio: float, rate_from: float, rate_to: float
 ) -> dict[str, float]:

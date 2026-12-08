@@ -366,6 +366,28 @@ def test_staged_shards_are_identical_and_staging_resumes(packed, tmp_path):  # n
     assert pack.file_sha256(victim) == pack.file_sha256(packed["out"] / tars[0])
 
 
+def test_staging_with_sha256_returns_the_drive_hashes_and_rejects_a_bad_copy(  # noqa: F811
+    packed, tmp_path, monkeypatch
+):
+    local = tmp_path / "local_shards"
+    out = pack.stage_shards(packed["out"], local, progress=None, verify_sha256=True)
+    tars = sorted(p.relative_to(packed["out"]) for p in packed["out"].rglob("*.tar"))
+    assert len(out["sha256"]) == len(tars)
+    for name, digest in out["sha256"].items():
+        assert digest == pack.file_sha256(packed["out"] / name) == pack.file_sha256(local / name)
+    assert "sha256" not in pack.stage_shards(packed["out"], tmp_path / "plain", progress=None)
+
+    real = pack.file_sha256
+
+    def corrupt_local(path):  # the re-read of the local copy disagrees with the bytes read
+        return "0" * 64 if str(path).endswith(pack.PART) else real(path)
+
+    monkeypatch.setattr(pack, "file_sha256", corrupt_local)
+    with pytest.raises(OSError, match="SHA-256 differs"):
+        pack.stage_shards(packed["out"], tmp_path / "bad", progress=None, verify_sha256=True)
+    assert not list((tmp_path / "bad").rglob("*" + pack.PART))
+
+
 def test_staging_stops_without_local_space(packed, tmp_path):  # noqa: F811
     with pytest.raises(pack.PackSpaceError, match="local disk"):
         pack.stage_shards(packed["out"], tmp_path / "x", free_bytes=10, progress=None)

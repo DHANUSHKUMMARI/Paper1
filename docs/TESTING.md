@@ -5,6 +5,28 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 1, T1-a: notebook 23 (detection seeds 123 and 2026) — 2026-12-08
+
+Code, notebook and docs change; no notebook run, no compute (Dhanush runs it on an L4).
+- Path check before the PR: compared the detection training path and the P1 evaluation path between
+  seed 42's detection run commit (`f2d0e1c`) and main `4d66588`.
+  - Files on the training path changed (refactors), but the output is bit-identical. A detection Trainer
+    run (seed 123, debug config, fake shards) at both commits gives the same trained-weights SHA-256
+    (`7ef80c35…`) and identical `metrics.csv` and `steps.csv`.
+  - The P1 path is unchanged since `13b239c`, apart from phasec bookkeeping.
+- `pack.stage_shards(verify_sha256=True)`: test that the returned hashes equal the Drive shards' and that a
+  bad local copy raises and leaves no partial file.
+- `phasec.detection_seed_outputs`: tests that seed 123 and 2026 names never contain seed 42 and that seed 42
+  is refused; test of the tranche cap (17.6 from 99.14) together with the session cap (11.4).
+- Notebook 23 dry run, also added to CI. The asserts cover:
+  - one simulated mount drop per staging copy, retried;
+  - every block done, and its output names checked;
+  - seed 42's P1 files unchanged;
+  - a finished P1 block reused, and a finished training not run again;
+  - a block over the cap skipped.
+- Checks: ruff clean; pytest 756 passed; repo_audit --history ok; 15 notebook dry runs passed (14, 15, 16, 17,
+  17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23).
+
 ## Bibliography b1–b50 checked against OpenAlex and arXiv — 2026-12-08
 
 Docs change only; no notebook run, no compute.

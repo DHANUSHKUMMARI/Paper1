@@ -144,6 +144,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/17e_p2p3_rescore.ipynb
 
+      - name: Notebook 23 dry run (T1-a detection seeds; fake shards, staging retry, both caps)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/23_detection_seeds.ipynb
+
       - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
         env:
           EVIGROUND_DRY_RUN: "1"

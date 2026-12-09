@@ -21,17 +21,19 @@ def _fits(limit):
 
 def test_calibrate_finds_largest_fitting_side_and_applies_margin():
     cal = budget.calibrate(_fits(20000), lo=32, hi=512, step=4)
-    assert cal["side"] == 140 and cal["max_pixels"] == 19600  # 144^2 = 20736 > 20000
+    assert cal["side"] == 140
+    assert cal["max_pixels"] == 19600  # 144^2 = 20736 > 20000
     assert cal["pixel_limit"] == math.floor(0.9 * 19600) == 17640
     assert cal["tried"][0] == {"side": 32, "pixels": 1024, "fits": True}
     assert budget.calibrate(_fits(10**9), lo=32, hi=512, step=4)["side"] == 512  # hi itself fits
 
 
 def test_calibrate_refuses_when_nothing_fits_and_bad_grid():
+    fits = _fits(10)
     with pytest.raises(RuntimeError, match="nothing can be scored"):
-        budget.calibrate(_fits(10), lo=32, hi=512, step=4)
+        budget.calibrate(fits, lo=32, hi=512, step=4)
     with pytest.raises(ValueError, match="multiples"):
-        budget.calibrate(_fits(10), lo=30, hi=512, step=4)
+        budget.calibrate(fits, lo=30, hi=512, step=4)
 
 
 def test_header_size_and_split_by_size(tmp_path):
@@ -45,7 +47,9 @@ def test_header_size_and_split_by_size(tmp_path):
     assert skipped == [{"uid": "b", "h": 90, "w": 300, "pixels": 27000}]
     assert got == sizes
     cov = budget.coverage(3, ["a", "c"], skipped, [], 10000)
-    assert cov["scored"] == 2 and cov["total"] == 3 and cov["skipped_size"] == skipped
+    assert cov["scored"] == 2
+    assert cov["total"] == 3
+    assert cov["skipped_size"] == skipped
 
 
 def _items(n, odd=()):
@@ -77,18 +81,21 @@ def test_score_logged_resumes_keeps_oom_and_stops_cleanly(tmp_path):
         calls["n"] += 1
         return calls["n"] > 2
 
+    items = _items(4, odd={1})
     with pytest.raises(phasec.StopAtCap, match="kept in log.jsonl"):
         wholeimage.score_logged(
             _predict,
-            _items(4, odd={1}),
+            items,
             "trufor",
             log,
             should_stop=stop_after_two,
             oom_errors=(torch.OutOfMemoryError,),
             on_oom=lambda: calls.__setitem__("oom", calls["oom"] + 1),
         )
-    assert [r["uid"] for r in log.records] == ["u0"] and log.oom[0]["uid"] == "u1"
-    assert log.oom[0] == {"uid": "u1", "h": 9, "w": 8, "pixels": 72} and calls["oom"] == 1
+    assert [r["uid"] for r in log.records] == ["u0"]
+    assert log.oom[0]["uid"] == "u1"
+    assert log.oom[0] == {"uid": "u1", "h": 9, "w": 8, "pixels": 72}
+    assert calls["oom"] == 1
     with open(path, "a") as fh:
         fh.write('{"record": {"uid": "u2", "cut')  # a line cut by a crash is scored again
     again = wholeimage.ImageLog(path, header)
@@ -103,7 +110,8 @@ def test_score_logged_resumes_keeps_oom_and_stops_cleanly(tmp_path):
         oom_errors=(torch.OutOfMemoryError,),
     )
     assert [r["uid"] for r in recs] == ["u0", "u2", "u3"]
-    assert stats["images"] == 3 and stats["images_this_session"] == 2
+    assert stats["images"] == 3
+    assert stats["images_this_session"] == 2
     assert phasec.pixel_summary(recs)["iou_edited"] == 1.0  # restored histograms pool as before
     with pytest.raises(ValueError, match="other inputs"):
         wholeimage.ImageLog(path, {**header, "pixel_limit": 99})
@@ -121,7 +129,8 @@ def test_run_block_logs_stop_and_skips_later_blocks(tmp_path):
         )
         is None
     )
-    assert log["blocks"]["a"]["status"] == "stopped" and log["stopped"]
+    assert log["blocks"]["a"]["status"] == "stopped"
+    assert log["stopped"]
     assert not (tmp_path / "block_a.json").exists()  # resumed by a later session
     assert (
         phasec.run_block(
@@ -140,7 +149,8 @@ def test_blank_fits_on_fake_trufor(tmp_path, monkeypatch):
     ckpt = upstream.extract_member("trufor", weights, tmp_path / "x")
     model = trufor.build(root, ckpt, "cpu")
     cal = budget.calibrate(trufor.blank_fits(model, "cpu"), lo=32, hi=512, step=4)
-    assert cal["side"] == 140 and cal["pixel_limit"] == 17640  # the fake's 20,000-pixel budget
+    assert cal["side"] == 140
+    assert cal["pixel_limit"] == 17640  # the fake's 20,000-pixel budget
 
 
 def _rec(uid, gt, pred, label="edited", **meta):
@@ -180,14 +190,15 @@ def test_paired_p3_uses_the_same_uids_and_counts():
         for i, u in enumerate(uids)
     ]
     out = paired.p3(tru, ours, trufor_auc=0.7, our_full={"iou_edited": 0.5, "auc_pixel": 0.8})
-    assert out["subset_images"] == 2 and out["ours"]["all"]["images"] == 2
+    assert out["subset_images"] == 2
+    assert out["ours"]["all"]["images"] == 2
     c = [_rec(u, *_masks(i + 1))["mask"] for i, u in enumerate(uids[:2])]
     tp, fp, fn = (sum(m[k] for m in c) for k in ("tp", "fp", "fn"))
     assert out["ours"]["all"]["iou_edited"] == tp / (tp + fp + fn)
-    assert out["ours"]["sdxl"]["images"] == 1 and out["trufor"]["unseen_methods"]["images"] == 1
-    assert (
-        out["auc"]["label"].startswith("not paired") and out["ours_full_set"]["iou_edited"] == 0.5
-    )
+    assert out["ours"]["sdxl"]["images"] == 1
+    assert out["trufor"]["unseen_methods"]["images"] == 1
+    assert out["auc"]["label"].startswith("not paired")
+    assert out["ours_full_set"]["iou_edited"] == 0.5
     assert paired.p3(tru, ours[1:])["ours"]["status"] == "PENDING"
 
 
@@ -213,7 +224,8 @@ def test_paired_p3b_recovers_counts_only_when_they_reproduce_the_block():
     tru = [recs[0], recs[1], recs[3], recs[4]]  # TruFor scored 4 of 5
     out = paired.p3b(tru, ours, sizes, our_full=full)
     assert out["ours"]["recovery_check"]["ok"]
-    assert out["ours"]["image"]["images"] == 4 and out["ours"]["image"]["acc"] == 0.75
+    assert out["ours"]["image"]["images"] == 4
+    assert out["ours"]["image"]["acc"] == 0.75
     m = [r["mask"] for r in recs[:2]]
     tp, fp, fn = (sum(x[k] for x in m) for k in ("tp", "fp", "fn"))
     assert out["ours"]["tampered_pixels"]["iou_edited"] == tp / (tp + fp + fn)

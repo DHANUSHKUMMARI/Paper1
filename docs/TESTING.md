@@ -38,6 +38,13 @@ are read from the result files the notebooks write to Drive.
   3.5, calibration before the size filter before scoring, the mask audit before P3b, P3 before P3b).
 - **Checks before the push:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,267 history blobs); the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
 
+- **SonarCloud on #115 (3 critical, 15 major; fixed, no behaviour change):**
+  - S3776 cognitive complexity: `ImageLog`'s loading moved into `_load`, `_entry` and `_restore_hists`, and
+    `recovered_p3b_counts`' per-image check into `_reproduced_counts`;
+  - S1192: the repeated `'| ours'` print label in the notebook is now a constant;
+  - S9073 / S5778 in the tests: composite asserts split, and the arguments built before `pytest.raises`.
+- **Checks after the fix:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,273 history blobs); the 17 nbmake dry runs passed.
+
 ## Notebook 24b: TruFor imports at call time (adapter fix, attempt 2) — 2026-12-09
 
 - **What happened:** the 24b rerun on main `f708e4b` (L4, 11:29–11:32 UTC, `compute_t1c_trufor.json` 0.0577 h)

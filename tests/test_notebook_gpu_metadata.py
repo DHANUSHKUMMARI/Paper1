@@ -280,4 +280,5 @@ def test_trufor_notebook_label_and_cap():
     assert src.index("block('t1c_trufor_p3', p3_block") < src.index(
         "block('t1c_trufor_p3b', p3b_block"
     )
-    assert "paired.p3(" in src and "paired.p3b(" in src
+    assert "paired.p3(" in src
+    assert "paired.p3b(" in src

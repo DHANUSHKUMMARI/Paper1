@@ -152,6 +152,25 @@ def _plain(o: Any) -> Any:
     raise TypeError(f"not JSON serializable: {type(o).__name__}")
 
 
+def _entry(line: str) -> dict[str, Any] | None:
+    """One log line, or None for a blank line or one cut by a crash (that image is scored again)."""
+    if not line.strip():
+        return None
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        return None
+
+
+def _restore_hists(rec: dict[str, Any]) -> dict[str, Any]:
+    mask = rec.get("mask")
+    if mask:
+        for k in HISTS:
+            if k in mask:
+                mask[k] = np.asarray(mask[k], dtype=np.int64)
+    return rec
+
+
 class ImageLog:
     """One JSON line per finished image (and per image skipped on out-of-memory), appended and
     flushed to disk as each image ends, so a crash or a stop keeps every finished image. The first
@@ -164,30 +183,24 @@ class ImageLog:
         self.records: list[dict[str, Any]] = []
         self.oom: list[dict[str, Any]] = []
         if self.path.is_file() and self.path.stat().st_size:
-            lines = self.path.read_text().splitlines()
-            first = json.loads(lines[0])
-            if first.get("header") != self.header:
-                raise ValueError(
-                    f"{self.path.name}: written for other inputs; move it away to start over"
-                )
-            for line in lines[1:]:
-                if not line.strip():
-                    continue
-                try:
-                    entry = json.loads(line)
-                except json.JSONDecodeError:  # a line cut by a crash: that image is scored again
-                    continue
-                if "oom" in entry:
-                    self.oom.append(entry["oom"])
-                else:
-                    rec = entry["record"]
-                    for k in HISTS:
-                        if "mask" in rec and k in rec["mask"]:
-                            rec["mask"][k] = np.asarray(rec["mask"][k], dtype=np.int64)
-                    self.records.append(rec)
+            self._load(self.path.read_text().splitlines())
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._append({"header": self.header})
+
+    def _load(self, lines: list[str]) -> None:
+        if json.loads(lines[0]).get("header") != self.header:
+            raise ValueError(
+                f"{self.path.name}: written for other inputs; move it away to start over"
+            )
+        for line in lines[1:]:
+            entry = _entry(line)
+            if entry is None:
+                continue
+            if "oom" in entry:
+                self.oom.append(entry["oom"])
+            else:
+                self.records.append(_restore_hists(entry["record"]))
 
     @property
     def done(self) -> set[str]:

@@ -114,6 +114,33 @@ def _image_level(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return {k: s[k] for k in ("images", "acc", "f1", "macro_f1", "confusion")}
 
 
+def _reproduced_counts(
+    r: Mapping[str, Any], sizes: Mapping[str, tuple[int, int]]
+) -> dict[str, Any] | None:
+    """One image's counts from its IoU, shares and W x H; None unless its IoU is reproduced."""
+    uid = str(r["uid"])
+    if uid not in sizes:
+        return None
+    h, w = sizes[uid]
+    c = rescore.image_counts(r, h * w)
+    if c is None:
+        return None
+    tp, fp, fn = c
+    iou = tp / (tp + fp + fn) if tp + fp + fn else None
+    ref = r.get("px_iou")
+    ref = None if ref in ("", None, "None") else float(ref)
+    if (iou is None) != (ref is None) or (iou is not None and abs(iou - ref) > TOLERANCE):
+        return None
+    return {
+        "uid": uid,
+        "label_pred": r["label_pred"],
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "tn": h * w - tp - fp - fn,
+    }
+
+
 def recovered_p3b_counts(
     our_rows: Sequence[Mapping[str, Any]],
     sizes: Mapping[str, tuple[int, int]],
@@ -132,30 +159,11 @@ def recovered_p3b_counts(
     counts: dict[str, dict[str, Any]] = {}
     bad: list[str] = []
     for r in rows:
-        uid = str(r["uid"])
-        if uid not in sizes:
-            bad.append(uid)
-            continue
-        h, w = sizes[uid]
-        c = rescore.image_counts(r, h * w)
+        c = _reproduced_counts(r, sizes)
         if c is None:
-            bad.append(uid)
-            continue
-        tp, fp, fn = c
-        iou = tp / (tp + fp + fn) if tp + fp + fn else None
-        ref = r.get("px_iou")
-        ref = None if ref in ("", None, "None") else float(ref)
-        if (iou is None) != (ref is None) or (iou is not None and abs(iou - ref) > TOLERANCE):
-            bad.append(uid)
-            continue
-        counts[uid] = {
-            "uid": uid,
-            "label_pred": r["label_pred"],
-            "tp": tp,
-            "fp": fp,
-            "fn": fn,
-            "tn": h * w - tp - fp - fn,
-        }
+            bad.append(str(r["uid"]))
+        else:
+            counts[c["uid"]] = c
     pooled = (
         rescore.ratios(rescore.pooled_counts(list(counts.values())))["iou_edited"]
         if counts

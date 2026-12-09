@@ -5,6 +5,7 @@ import argparse
 import pickle
 import subprocess
 import sys
+import zipfile
 
 import numpy as np
 import pytest
@@ -86,6 +87,28 @@ def test_load_checkpoint_allows_args_and_refuses_other_types(tmp_path):
     torch.save({"model": {}, "x": _Unsafe()}, bad)
     with pytest.raises(pickle.UnpicklingError):
         upstream.load_checkpoint(bad)
+
+
+def _as_numpy1_pickle(src, dst):
+    """Rewrite a checkpoint so its pickle names numpy 1's ``numpy.core`` path (TruFor's weights)."""
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_STORED) as zout:
+        for name in zin.namelist():
+            data = zin.read(name)
+            if name.endswith("data.pkl"):
+                data = data.replace(b"numpy._core.multiarray", b"numpy.core.multiarray")
+            zout.writestr(name, data)
+
+
+def test_load_checkpoint_accepts_numpy1_scalar_name(tmp_path):
+    src, old = tmp_path / "new.pth", tmp_path / "old.pth"
+    torch.save({"state_dict": {"w": torch.ones(1)}, "best": np.float64(0.5)}, src)
+    _as_numpy1_pickle(src, old)
+    assert upstream.load_checkpoint(old)["best"] == pytest.approx(0.5)
+    bad, bad_old = tmp_path / "bad.pth", tmp_path / "bad_old.pth"
+    torch.save({"best": np.float64(0.5), "x": _Unsafe()}, bad)
+    _as_numpy1_pickle(bad, bad_old)
+    with pytest.raises(pickle.UnpicklingError, match="_Unsafe"):
+        upstream.load_checkpoint(bad_old)
 
 
 def test_isolated_import_purges_clashing_modules(tmp_path):

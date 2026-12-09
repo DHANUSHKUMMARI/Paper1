@@ -44,9 +44,9 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 |---|---|---|
 | T1-a | Detection model seeds 123 and 2026 (v1 configuration, 40k + 40k SD v1.4 subset), trained in one session: 2 × 1.547 h ≈ 3.1 h (each measured hour already includes setup, so this over-counts by about one setup) | 8.5 |
 | T1-a | Detection P1 block for seeds 123 and 2026 on the frozen 20,000-image subset, raw + harmonized (2 × 20.7 min) | 1.9 |
-| T1-b | **NPR and AIDE**: P1 raw uses their published GenImage SD v1.4 numbers (spec rule: same protocol, not re-run); their released SD v1.4 weights (NPR `NPR_GenImage_sdv4.pth`, AIDE `sd14_train.pth`, both confirmed in their folders) run only on P1 harmonized and P4, labelled zero-shot, ≈ 0.32 h each | 1.8 |
+| T1-b | **NPR and AIDE**: P1 raw uses their published GenImage SD v1.4 numbers (spec rule: same protocol, not re-run); their released SD v1.4 weights (NPR `NPR_GenImage_sdv4.pth`, AIDE `sd14_train.pth`, both confirmed in their folders) run only on P1 harmonized and P4, labelled "released SD v1.4 weights, not retrained" (8 Dec 2026; was "zero-shot"), ≈ 0.32 h each, after the adapter fidelity check below | 1.8 |
 | | Session setup | 0.7 |
-| T1-c | TruFor, zero-shot, on P2, P3 and P3b: ≈ 1.5 × our 35.3 min for the same blocks ≈ 0.88 h (TruFor not yet measured) | 2.4 |
+| T1-c | TruFor, labelled "released weights, zero-shot", on P2, P3 and P3b: ≈ 1.5 × our 35.3 min for the same blocks ≈ 0.88 h (TruFor not yet measured) | 2.4 |
 | | Session setup (own session: TruFor's dependencies are kept apart from the detection environment; −0.7 if they install together with T1-b) | 0.7 |
 | | **Tranche 1 total** | **16.0** |
 
@@ -107,8 +107,8 @@ and SHA-256 per file in Drive `Paper 1/runs/baselines/weights_record.json` (run 
 
 | Baseline | Code | Released weights | Training data of the weights | Licence | Use here |
 |---|---|---|---|---|---|
-| NPR | github.com/chuangchuangtan/NPR-DeepfakeDetection | Google Drive folder | GenImage SD v1.4 (seed 70) | no licence file in the repo | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b) |
-| AIDE | github.com/shilinyan99/AIDE | Google Drive folder: `GenImage_train.pth`, `progan_train.pth`, `sd14_train.pth` | ProGAN and GenImage | MIT | published numbers for P1 raw; run on P1 harmonized and P4, zero-shot (T1-b); SD v1.4 checkpoint `sd14_train.pth` confirmed (7 Dec) |
+| NPR | github.com/chuangchuangtan/NPR-DeepfakeDetection | Google Drive folder | GenImage SD v1.4 (seed 70) | no licence file in the repo | published numbers for P1 raw; run on P1 harmonized and P4, released SD v1.4 weights, not retrained (T1-b) |
+| AIDE | github.com/shilinyan99/AIDE | Google Drive folder: `GenImage_train.pth`, `progan_train.pth`, `sd14_train.pth` | ProGAN and GenImage | MIT | published numbers for P1 raw; run on P1 harmonized and P4, released SD v1.4 weights, not retrained (T1-b); SD v1.4 checkpoint `sd14_train.pth` confirmed (7 Dec) |
 | UnivFD | github.com/Yuheng-Li/UniversalFakeDetect | `fc_weights.pth` in the repo (on CLIP ViT-L/14) | ProGAN | MIT | published numbers only |
 | FatFormer | github.com/Michel-liu/FatFormer | Baidu, OneDrive, Google Drive | ProGAN (2- or 4-class) | Apache 2.0 | published numbers only |
 | TruFor | github.com/grip-unina/TruFor | zip from grip.unina.it | its own training sets (zero-shot here) | non-commercial | run on P2, P3, P3b (T1-c) |
@@ -130,6 +130,53 @@ NPR's README reports, for its GenImage SD v1.4 model, a mean accuracy of 90.1 an
 | UnivFD | `fc_weights.pth` | 4,083 | `477100745713bcc957beb2b40859536859b6483fd6301b3b9293151b194c7847` |
 | AIDE | `sd14_train.pth` (via a Drive copy; gdown was quota-blocked) | 3,592,077,976 | `382a50d199541db79d4bb4f3b1647e69289dff3e88eb2d6907081f6f12f91989` |
 
+### T1-b / T1-c: how the baselines are run (Dhanush, 8 and 9 Dec 2026; notebooks 24 and 24b)
+
+- **Upstream code**, cloned in the Colab runtime at a pinned commit (`src/eviground/baselines/upstream.py`),
+  never committed here or copied to Drive; the commit is checked with `git rev-parse` before use:
+
+  | Baseline | Repository | Commit | Licence at that commit |
+  |---|---|---|---|
+  | NPR | chuangchuangtan/NPR-DeepfakeDetection | `781ced3f7ca2cdc69ec9dd4ef27e8d0b3c07752a` | none stated (no licence file); run, never redistributed; the paper is cited |
+  | AIDE | shilinyan99/AIDE | `6725b710d5c437ab2f59792908ce0377dfc907de` | MIT (`LICENSE`, © 2024 Shilin Yan) |
+  | TruFor | grip-unina/TruFor | `ae54475df6f41a491d7615100feb19263dec13f7` | GRIP-UNINA: non-profit and informational use only, notices kept, authors cited (`LICENSE.txt`); CMX part MIT |
+
+- **Weights** are used only when size and SHA-256 equal the "Weights confirmed" table above; a mismatch stops
+  the notebook. AIDE is built with `resnet_path=None, convnext_path=None` (no download) and loaded strictly
+  from `sd14_train.pth`; NPR and TruFor are loaded strictly too.
+- **Preprocessing: each model's own whole-image test protocol** (this replaces "on the tiled path"):
+  - NPR: its README's GenImage test at `781ced3`: translate-and-duplicate to 224 (in place of resize), center
+    crop 224, ImageNet normalisation; P(generated) = sigmoid of the logit.
+  - AIDE: its `TestDataset`: the DCT patch module on the whole image, then `Resize([256, 256])` (tensor,
+    `antialias=False` as in the pinned torchvision 0.12) and ImageNet normalisation on the 4 patches and the
+    image; P(generated) = softmax index 1.
+  - TruFor: its `test.py`: the whole image at full resolution, batch 1, `/ 256.0`, cuDNN as `trufor_ph3.yaml`
+    sets it; map = softmax(pred)[1], image score = sigmoid(det); it has no "generated" class.
+  - All three run in float32 (the upstream test code uses no autocast).
+- **Adapter fidelity check (notebook 24, before any scoring; a check, not a result).** NPR and AIDE each
+  score a fixed 1,000-image sample of the frozen P1 subset (raw; seed 42; stratified by generator × label,
+  largest-remainder allocation; the uid list and its SHA-256 are in the file). Per generator, accuracy is the
+  mean of the real and generated accuracies, as the papers average it. The mean over the generators shared
+  with the reference is compared with the reference mean; **if they differ by more than 5 points the notebook
+  stops before scoring**. Files: `fidelity_npr.json`, `fidelity_aide.json`; never in a result table. On a
+  failed check only clear adapter bugs are fixed, every attempt is logged in `TESTING.md`, and nothing is tuned
+  toward the reference (the sample is test data). References, same checkpoint setting only (trained on GenImage
+  SD v1.4, tested on GenImage; never ProGAN-trained results):
+  - **AIDE:** Yan et al., "A Sanity Check for AI-generated Image Detection", ICLR 2025 (arXiv 2406.19435v3),
+    **Table 4, p. 8**, row AIDE, accuracy (%): Midjourney 79.38, SD v1.4 99.74, SD v1.5 99.76, ADM 78.54,
+    GLIDE 91.82, Wukong 98.65, VQDM 80.26, BigGAN 66.89 (mean 86.88). The reference mean is recomputed over
+    the generators in the sample; the P1 subset holds all 8, so it is 86.88.
+  - **NPR:** the paper (CVPR 2024, arXiv 2312.10461v2) has ProGAN-trained results only. The reference is the
+    **authors' README at commit `781ced3`** — a README, not a paper — section GenImage, "Train with sdv4 as the
+    training set, using a random seed of 70", Acc.: ADM 87.8, BigGAN 80.7, GLIDE 93.2, Midjourney 91.7, VQDM
+    88.7, Wukong 94.0. Its row `sdv5` is not explained there and is excluded, and it has no SD v1.4 row
+    (Dhanush, 9 Dec 2026): **6 generators, mean 89.35**, compared with our mean on the same 6.
+- **Caps:** notebook 24 2.6 CU (T1-b 1.8 + the fidelity pass 0.1, 2 × 1,000 images + setup 0.7; raised
+  from 2.5 by Dhanush, 9 Dec 2026, after Codex noted the estimates sum to 2.6 on #112), notebook 24b 3.1 CU (T1-c 2.4 + 0.7); both also check the 11.4 CU session cap and the 17.6 CU
+  tranche cap from the 99.14 start balance.
+- **Not in these notebooks:** any table or RESULTS row. The baseline rows are added after the runs, in a
+  reporting PR built against the real block files.
+
 ## Deferred, not scheduled: EviGround v2
 
 Its pre-registration stays in `ANALYSIS_PLAN.md` (amendment of 4 Dec 2026), marked deferred. It is not part of
@@ -141,8 +188,9 @@ training set is about 93 GB against 114.8 GB free on Drive.
 
 ## Code needed (the batched PR; built only after a tranche cap is approved, merged before its first run)
 
-- Tranche 1: baseline wrappers for NPR, AIDE and TruFor on the tiled path (tests on tiny fakes); new
-  notebooks (detection seeds; baselines) with dry runs in CI.
+- Tranche 1: baseline wrappers for NPR, AIDE and TruFor (tests on tiny fakes); new notebooks (detection
+  seeds; baselines) with dry runs in CI. The wrappers use each model's own whole-image test protocol, not
+  the tiled path (Dhanush, 8 Dec 2026; see "T1-b / T1-c: how the baselines are run").
 - Tranche 2 / 3: semantic-only and trace-only switches in the model (the default forward bit-identical and
   tested); the two ablation configs; the Phase F notebook with a dry run.
 - Notebook 17 stays as it is if possible.

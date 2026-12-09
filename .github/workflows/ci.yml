@@ -149,6 +149,16 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/23_detection_seeds.ipynb
 
+      - name: Notebook 24 dry run (T1-b NPR + AIDE; fake upstream repos, fidelity check and its stop path)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/24_baselines_detection.ipynb
+
+      - name: Notebook 24b dry run (T1-c TruFor; fake upstream repo, P2 / P3 / P3b)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/24b_trufor.ipynb
+
       - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
         env:
           EVIGROUND_DRY_RUN: "1"

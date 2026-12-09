@@ -5,6 +5,42 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 1 PR 2: NPR / AIDE / TruFor baselines, notebooks 24 and 24b (code and dry runs only) — 2026-12-09
+
+- **No GPU run, 0 CU.** Upstream code was read at the pinned commits in a scratch clone (never committed):
+  NPR `781ced3f7ca2…`, AIDE `6725b710d5c4…`, TruFor `ae54475df6f4…`.
+- **Adapters, each the authors' own whole-image test code path** (Dhanush, 8 Dec):
+  - NPR: `networks.resnet.resnet50(num_classes=1)`; README GenImage test transform (translate-and-duplicate
+    to 224, center crop 224, ImageNet normalisation); sigmoid = P(generated) (`validate.py`). Both
+    checkpoint layouts load strictly (raw state dict as `test.py`, `['model']` as `validate.py`).
+  - AIDE: `models.AIDE.AIDE(None, None)` (no download), strict load of `checkpoint['model']`;
+    `data.dct.DCT_base_Rec_Module` from the clone; the two torchvision transforms of `data/datasets.py` are
+    restated so its kornia import is not needed; `Resize` with `antialias=False`, the tensor behaviour of the
+    pinned torchvision 0.12; softmax index 1 = P(generated).
+  - TruFor: `lib.config` + `trufor_ph3.yaml` (absolute path), `lib.utils.get_model`, strict load of
+    `['state_dict']` from `weights/trufor.pth.tar` in the checked zip; input `/ 256.0`, batch 1, cuDNN flags
+    from the config; map = softmax(pred)[1], score = sigmoid(det).
+  - `torch.load(weights_only=False)` only for AIDE and TruFor, after the file's SHA-256 matched (their
+    checkpoints hold non-tensor training state); NPR loads with `weights_only=True`.
+- **Fidelity check** (`baselines/fidelity.py`): references and means checked by test — NPR README at
+  `781ced3`, 6 generators, `sdv5` excluded, mean 89.35 (536.1 / 6); AIDE Table 4 p. 8, 8 generators, mean
+  86.88 (695.04 / 8). Stop only when |difference| > 5.0 (exactly 5.0 passes, 5.01 stops). The sample is fixed
+  (seed 42, rows sorted by uid, largest remainder by generator × label) and independent of row order.
+- **Tests:** `tests/test_baselines_fidelity.py` (7), `tests/test_baselines.py` (13: commit pin, wrong
+  hash / size / missing weights refused, strict load failure, isolated import, no upstream module imported
+  by our modules, each adapter on a fake upstream repo, the whole-image passes feeding `cp4.p1_table`,
+  `runner.p2_summary`, `phasec.p3b_summary`), `tests/test_notebook_gpu_metadata.py` (+5: L4 metadata, the
+  three caps, pin and hash before any model, the fidelity gate before scoring, labels, P3b mask audit first).
+- **Dry runs** (fake upstream repos from `baselines/fake.py`, CPU): notebook 24 — staging retry, strict
+  loads, fidelity files labelled "check, not a result" with the uid hash, the stop path against the
+  published references (the fake models are 100%, > 5 points away, so both would stop), then P1 harmonized
+  and P4 blocks, reuse on rerun, a wrong weights hash refused. Notebook 24b — P2 (pooled edited IoU 1.0 on
+  the fake), P3, P3b (mask audit first; the fully synthetic image is called real: TruFor has no generated
+  class), reuse on rerun. Both added to CI.
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 801 passed; `repo_audit --history` ok
+  (1,227 history blobs); 17 dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23,
+  24, 24b).
+
 ## Notebook 20 rerun with detection seeds (CPU) on main 8b0a927 — 2026-12-09
 
 - **Run:** Dhanush, CPU runtime, after #110 merged. `compute_report.json`: 0.5394 h, 2026-12-09T07:43:11Z,

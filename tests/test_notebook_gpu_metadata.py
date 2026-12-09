@@ -17,6 +17,8 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
         ("17d_p3b_postfreeze", "L4"),
         ("17e_p2p3_rescore", "L4"),
         ("23_detection_seeds", "L4"),
+        ("24_baselines_detection", "L4"),
+        ("24b_trufor", "L4"),
         ("17b_t4_parity", "T4"),
         ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),
@@ -227,3 +229,38 @@ def test_detection_seeds_notebook_checks_training_inputs_before_reuse_or_resume(
     for key in ("'config'", "'shards'", "'train_code'", "'seed'"):
         assert key in src[src.index("def train_inputs(seed):") : check]
     assert "'train_inputs': testcache.sha256_file(" in src
+
+
+@pytest.mark.parametrize("name", ["24_baselines_detection", "24b_trufor"])
+def test_baseline_notebooks_check_caps_pins_and_hashes(name):
+    # Tranche 1, T1-b / T1-c (Dhanush, 8 Dec 2026): all three caps; pinned commit and weights hash
+    # before any model is built; staging before any GPU work; upstream code on the local disk only
+    src = _source(name)
+    for setting in ("TRANCHE_BALANCE_START = 99.14", "TRANCHE_CAP = 17.6", "SESSION_CAP = 11.4"):
+        assert setting in src
+    assert "CAP = min(NOTEBOOK_CAP, SESSION_CAP, TRANCHE_LEFT)" in src
+    assert "upstream.check_commit(name, ROOTS[name])" in src
+    assert "upstream.check_weights(name, p)" in src
+    assert "Path('/content/upstream')" in src
+    staged = src.index("print('staged: every input is on the local disk")
+    assert staged < src.index(".build(ROOTS[")
+
+
+def test_detection_baselines_notebook_labels_and_fidelity_gate():
+    src = _source("24_baselines_detection")
+    assert "LABEL = 'released SD v1.4 weights, not retrained'" in src
+    assert "zero-shot" not in src.split("# Cell 2")[1]
+    assert "NOTEBOOK_CAP = 2.5" in src
+    # the fidelity check runs before any scoring block, and a failure stops the notebook
+    gate = src.index("FAILED = fidelity_failures(FID)")
+    assert src.index("block(f't1b_{name}_fidelity'") < gate < src.index("block(f't1b_{name}_p1h'")
+    assert "raise RuntimeError(f'fidelity check failed, nothing scored" in src
+    assert "aide.build(ROOTS['aide'], WEIGHTS['aide'], DEVICE)" in src
+
+
+def test_trufor_notebook_label_and_cap():
+    src = _source("24b_trufor")
+    assert "LABEL = 'released weights, zero-shot'" in src
+    assert "NOTEBOOK_CAP = 3.1" in src
+    score = "wholeimage.score(PRED, fetched(phasec.item_tasks(ROWS['p3b'])"
+    assert src.index("phasec.mask_audit(ROWS['p3b'])") < src.index(score)

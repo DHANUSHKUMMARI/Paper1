@@ -15,7 +15,7 @@ import pickle
 import subprocess
 import sys
 import zipfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +118,7 @@ def check_weights(name: str, path: Path | str) -> dict[str, Any]:
     return {"file": path.name, "bytes": size, "sha256": digest}
 
 
-def modules_of(prefixes: Sequence[str] | set[str]) -> dict[str, Any]:
+def modules_of(prefixes: Collection[str]) -> dict[str, Any]:
     """The loaded modules under ``prefixes`` (taken inside :func:`isolated`)."""
     return {m: mod for m, mod in sys.modules.items() if m.split(".")[0] in prefixes}
 
@@ -146,7 +146,7 @@ def extract_member(name: str, archive: Path | str, dest: Path | str) -> Path:
         return Path(z.extract(member, dest))
 
 
-def _purge(prefixes: Sequence[str]) -> None:
+def _purge(prefixes: Collection[str]) -> None:
     for mod in [m for m in sys.modules if m.split(".")[0] in prefixes]:
         del sys.modules[mod]
 

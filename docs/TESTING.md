@@ -36,6 +36,9 @@ are read from the result files the notebooks write to Drive.
   - Neither touched preprocessing, thresholds or outputs.
 - **Checks before the push:** `ruff check src tests reporting` clean; pytest 803 passed; `repo_audit --history` ok
   (1,254 history blobs); the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
+- **SonarCloud S5655 (critical ×2) on #114:** `restored()` passed a set to `_purge`, which was annotated
+  `Sequence[str]`. `_purge` and `modules_of` now take `Collection[str]`; type annotation only, no behaviour
+  change. Checks before that push: ruff clean; pytest 803 passed; audit ok (1,255 history blobs); 17 dry runs passed.
 
 ## Notebook 24b: TruFor checkpoint load under numpy 2 (adapter-load fix) — 2026-12-09
 

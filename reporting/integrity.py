@@ -42,6 +42,7 @@ TABLE_NAMES = (
     "cp8_generation",
     "t4_gate_attempt",
     "phase_c_test",
+    "detection_seeds",
 )
 
 

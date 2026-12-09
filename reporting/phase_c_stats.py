@@ -158,7 +158,98 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
     out["pixel_ci"] = pixel_cis(Path(phase_c), blocks, out, **boot)
     out["p2_ci"] = _headline(out["pixel_ci"]["s42_p2"], "all")  # the C1 matrix row: seed 42
     out["p3_ci"] = _headline(out["pixel_ci"]["s42_p3"], "unseen_methods")
+    # last, and into its own key: nothing above (seed 42, the Holm family) depends on it
+    out["detection_seeds"] = detection_seeds(Path(phase_c), blocks, out, **boot)
     return out
+
+
+# ------------------------------------------------- detection seeds 123 and 2026 (Tranche 1)
+# ANALYSIS_PLAN amendment of 8 Dec 2026: reported next to seed 42, not gated (CP4 stays as
+# recorded), no McNemar for the new seeds (the Holm family above is unchanged), in a table of its
+# own because the blocks come from notebook 23 (another code tree than the Phase C main run).
+DET_SEEDS = (123, 2026)
+DET_SEED_BLOCK = {s: f"t1a_det_p1_s{s}" for s in DET_SEEDS}  # notebook 23
+DET_SEED_CSV = {s: f"p1_detection_seed{s}.csv" for s in DET_SEEDS}
+VERSIONS = ("raw", "harmonized")
+
+
+def detection_seeds(phase_c: Path, main: Mapping[str, Any], out: Mapping[str, Any],
+                    **boot: Any) -> dict[str, Any]:  # fmt: skip
+    """Per seed and version: the detection model's P1 mean accuracy with its 95% CI (seed 42's
+    taken from ``out['p1']``, not recomputed); per version: mean and sample std over the three
+    seeds' block values. A seed is PENDING unless its block is from the main run's hardware, P1
+    tar and CLIP probe, holds another checkpoint than seed 42's, and its CSV is the one it wrote."""
+    blocks = registry.phase_c_blocks(phase_c, DET_SEED_BLOCK.values())  # one code hash among them
+    hw = (out.get("hardware") or {}).get("hardware")
+    ref = main.get("det_p1")
+    res: dict[str, Any] = {"inputs": {}, "hardware": hw, "per_seed": {}}
+    if ref is None or registry.is_pending(ref) or registry.is_pending(out["p1"]["detection"]):
+        res["per_seed"][42] = registry.pending(P1_FILES["detection"], "seed 42 detection pending")
+    else:
+        res["per_seed"][42] = {v: {"images": out["p1"]["detection"][v]["images"],
+                                   "mean_acc": out["p1"]["detection"][v]["mean_acc"],
+                                   "block_mean_acc": ref["table"]["detection"][v]["mean_acc"]}
+                               for v in VERSIONS}  # fmt: skip
+    for s in DET_SEEDS:
+        res["per_seed"][s] = _det_seed(phase_c, s, blocks[DET_SEED_BLOCK[s]], ref, hw, res, **boot)
+    res["seeds"] = {}
+    for v in VERSIONS:
+        vals = [res["per_seed"][s] for s in (42, *DET_SEEDS)]
+        bad = next((x for x in vals if registry.is_pending(x)), None)
+        res["seeds"][v] = bad or stats.seed_summary([x[v]["block_mean_acc"] for x in vals])
+    res["note"] = "std over seeds = training variance; never merged with the image bootstrap CIs"
+    return res
+
+
+def _det_seed(phase_c: Path, seed: int, block: Any, ref: Any, hw: str | None,
+              res: dict[str, Any], **boot: Any) -> Any:  # fmt: skip
+    if registry.is_pending(block):
+        return block
+    res["inputs"][DET_SEED_BLOCK[seed]] = {"file": block["_file"], "sha256": block["_sha256"]}
+    why = _det_provenance_problem(block, ref, hw, seed)
+    if why:
+        return registry.pending(Path(block["_file"]).name, why)
+    fname = DET_SEED_CSV[seed]
+    rows = registry.read_csv(Path(phase_c) / fname)
+    if registry.is_pending(rows):
+        return rows
+    sha = registry.sha256(Path(phase_c) / fname)
+    res["inputs"][fname] = {"file": str(Path(phase_c) / fname), "sha256": sha}
+    if not block.get("csv_sha256"):
+        return registry.pending(fname, "its block records no csv_sha256")
+    mismatch = csv_mismatch(rows, block, fname, sha)
+    if mismatch:
+        return registry.pending(fname, f"CSV does not reproduce its block: {mismatch}")
+    out: dict[str, Any] = {}
+    for v in VERSIONS:
+        s = p1_head_stats(rows, "detection", v, **boot)
+        out[v] = {"images": s["images"], "mean_acc": s["mean_acc"],
+                  "block_mean_acc": block["table"]["detection"][v]["mean_acc"]}  # fmt: skip
+    return out
+
+
+def _det_provenance_problem(block: Mapping[str, Any], ref: Any, hw: str | None,
+                            seed: int) -> str | None:  # fmt: skip
+    """Why a notebook 23 block is not comparable with seed 42's detection block, or None."""
+    if ref is None or registry.is_pending(ref):
+        return "seed 42's detection block (block_det_p1.json) is pending"
+    if hw is None or registry.hardware(block) != hw:
+        return f"hardware {registry.hardware(block)!r} is not the main run's {hw!r}"
+    if block.get("seed") != seed:
+        return f"the block is for seed {block.get('seed')!r}"
+    return _det_hash_problem(block.get("_provenance") or {}, ref.get("_provenance") or {})
+
+
+def _det_hash_problem(prov: Mapping[str, Any], rp: Mapping[str, Any]) -> str | None:
+    """Same P1 tar and CLIP probe as seed 42's block, and another checkpoint; else why not."""
+    if not prov.get("tar") or prov["tar"] != (rp.get("tars") or {}).get("p1_subset"):
+        return "P1 tar differs from seed 42's (or is not recorded)"
+    if not prov.get("probe") or prov["probe"] != (rp.get("probes") or {}).get("probe_detection.pt"):
+        return "CLIP probe differs from seed 42's (or is not recorded)"
+    s42 = (rp.get("checkpoints") or {}).get("detection")
+    if not prov.get("checkpoint") or prov["checkpoint"] == s42:
+        return "checkpoint is seed 42's (or is not recorded)"
+    return None
 
 
 CHECKED = {

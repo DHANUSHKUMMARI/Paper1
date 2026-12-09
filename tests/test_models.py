@@ -375,3 +375,98 @@ def test_token_hooks_reproduce_the_forward_logits(model):
         s, t = model.branch_tokens(x)
         assert s.shape[1] == t.shape[1] + 1
         assert torch.allclose(model.logits_from_tokens(s, t), model(x)["logits"], atol=1e-5)
+
+
+# --- Refactor equivalence with the code seed 42 trained on (f2d0e1c, Nov 2026) ---------------
+# Seed 42's detection model was trained on f2d0e1c; seeds 123 and 2026 on 8cf5a36. Between the
+# two, ``EviGround.forward`` moved the trace pooling into ``_trace_tokens`` and gained a
+# ``probe=False`` argument. The two references below are copied verbatim from
+# ``git show f2d0e1c:src/eviground/models/eviground.py`` (``forward`` and the aggregation and
+# label rule of ``predict_tiled``), so the check does not depend on git history in CI.
+
+
+def _forward_f2d0e1c(self, images):
+    b, _, h, w = images.shape
+    v = self.views(images)
+    s = self.semantic(v["rgb"])  # (B, 1 + g*g, d)
+    grid = int(round((s.shape[1] - 1) ** 0.5))
+    tr = self.trace(v["trace"])
+    t16 = tr["t16"]
+    if t16.shape[-2:] != (grid, grid):  # inputs other than 256: align with CLIP's grid
+        t16 = F.adaptive_avg_pool2d(t16, (grid, grid))
+    t = t16.flatten(2).transpose(1, 2)
+    f = self.fusion(s, t)
+    logits, alpha = self.cls_head(f["s"][:, 0], f["z"])
+    z_map = f["z"].transpose(1, 2).reshape(b, self.d, grid, grid)
+    t_map = f["t"].transpose(1, 2).reshape(b, self.d, grid, grid)
+    mask_logits = self.decoder(z_map, t_map, tr["s8"], tr["s4"], (h, w))
+    return {
+        "logits": logits,
+        "mask_logits": mask_logits,
+        "alpha": alpha,
+        "gate": f["gate"],
+        "z": f["z"],
+    }
+
+
+def _aggregate_and_label_f2d0e1c(p, edit_threshold):
+    from eviground.models.eviground import CLASSES, REAL
+
+    agg = {
+        "real": float(p[:, REAL].mean()),
+        "generated": float(p[:, CLASSES.index("generated")].mean()),
+        "edited": float(p[:, EDITED].max()),
+    }
+    if agg["edited"] >= edit_threshold:
+        label = "edited"
+    else:
+        label = "real" if agg["real"] >= agg["generated"] else "generated"
+    return agg, label
+
+
+def _trainable_grads(m):
+    return {n: p.grad.detach().clone() for n, p in m.named_parameters() if p.grad is not None}
+
+
+@pytest.mark.parametrize("size", [256, 320, 512])
+def test_trace_pooling_refactor_matches_f2d0e1c(size):
+    """Bit-identical outputs and gradients on CPU; 320 and 512 take the pooling path."""
+    torch.manual_seed(0)
+    m = build_model(load_config("debug").model)
+    m.train()
+    disable_dropout(m)  # the same draws are not replayed between the two passes otherwise
+    x = torch.rand(2, 3, size, size, generator=torch.Generator().manual_seed(size))
+
+    new = m(x)  # probe=False, the default, as the trainer calls it
+    sum(o.float().sum() for o in new.values()).backward()
+    g_new = _trainable_grads(m)
+    m.zero_grad(set_to_none=True)
+
+    old = _forward_f2d0e1c(m, x)
+    sum(o.float().sum() for o in old.values()).backward()
+    g_old = _trainable_grads(m)
+
+    assert set(new) == set(old)
+    for k in old:
+        assert torch.equal(new[k], old[k]), k
+    assert g_new.keys() == g_old.keys()
+    assert g_new
+    for n in g_old:
+        assert torch.equal(g_new[n], g_old[n]), n
+
+
+def test_predict_tiled_aggregation_matches_f2d0e1c():
+    from eviground.models.eviground import aggregate_tiles, decide
+
+    gen = torch.Generator().manual_seed(42)
+    cases = [torch.softmax(torch.randn(n, 3, generator=gen), dim=-1) for n in (1, 4, 9, 33)]
+    cases += [
+        torch.tensor([[0.5, 0.5, 0.0]]),  # real == generated: real wins in both
+        torch.tensor([[0.2, 0.3, 0.5], [0.4, 0.4, 0.2]]),  # edited max exactly at 0.5
+    ]
+    for p in cases:
+        for thr in (0.0, 0.5, 0.9, 1.0):
+            agg_old, label_old = _aggregate_and_label_f2d0e1c(p, thr)
+            agg_new = aggregate_tiles(p)
+            assert agg_new == agg_old
+            assert decide(agg_new, thr) == label_old

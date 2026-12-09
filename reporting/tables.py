@@ -33,6 +33,7 @@ P3B_PIXELS = (
     "image_acc_edited",
 )
 PHASE_C_TABLE = "phase_c_test"
+BLOCKS_SOURCE = "runs/phase_c (blocks)"  # a row read from several block files
 CI = ("estimate", "lo", "hi")
 HLINE = "\\hline"
 P1_HEADS = {
@@ -476,7 +477,7 @@ def _seed_sources(name: str, stats: Mapping[str, Any]) -> dict[str, str]:
     kind = name.split("_", 1)[0]
     recs = [(stats.get("inputs") or {}).get(f"s{seed}_{kind}") for seed in phase_c_stats.SEEDS]
     if any(r is None or registry.is_pending(r) for r in recs):
-        return {"source": "runs/phase_c (blocks)", "sha256": ""}
+        return {"source": BLOCKS_SOURCE, "sha256": ""}
     return {
         "source": ", ".join(drive_relative(r["file"]) for r in recs),
         "sha256": ", ".join(r["sha256"] for r in recs),
@@ -665,10 +666,74 @@ def _stat_row(
         "split": "test",
         "version": version,
         "hardware": hw,
-        "source": fname or "runs/phase_c (blocks)",
+        "source": fname or BLOCKS_SOURCE,
         "key": metric,
         "sha256": rec.get("sha256", ""),
     }
+
+
+# ------------------------------------------------- detection seeds (Tranche 1, notebook 23)
+DETECTION_SEEDS_TABLE = "detection_seeds"
+
+
+def detection_seeds(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Rows from ``phase_c_stats.run()['detection_seeds']`` (ANALYSIS_PLAN amendment of 8 Dec
+    2026): per seed and version the detection model's P1 mean accuracy with its 95% CI and image
+    count (source: that seed's CSV); per version the mean and sample std over the three seeds
+    (source: the three block files). Reported, not gated."""
+    from reporting import phase_c_stats as pcs
+
+    det = stats.get("detection_seeds") or registry.pending("detection seeds", "not computed")
+    hw = (det.get("hardware") or registry.PENDING_TEXT) if not registry.is_pending(det) else \
+        registry.PENDING_TEXT  # fmt: skip
+    out: list[dict[str, Any]] = []
+    for seed in (42, *pcs.DET_SEEDS):
+        entry = det if registry.is_pending(det) else det["per_seed"].get(seed)
+        src = _det_seed_source(seed, stats, det)
+        for v in pcs.VERSIONS:
+            r = entry if registry.is_pending(entry) else entry[v]
+            values = [("images", _pick(r, "images"))]
+            values += [(f"mean_acc_{c}", _pick(_pick(r, "mean_acc"), c)) for c in CI]
+            out += [_det_row(f"P1 detection seed {seed}", m, x, v, hw, src) for m, x in values]
+    for v in pcs.VERSIONS:
+        s = det if registry.is_pending(det) else det["seeds"][v]
+        src = _det_mean_source(stats, det)
+        out += [_det_row("P1 detection seeds 42/123/2026", f"mean_acc_{m}", _pick(s, m), v, hw,
+                         src) for m in ("mean", "std")]  # fmt: skip
+    return out
+
+
+def _det_row(label: str, metric: str, value: Any, version: str, hw: str,
+             src: tuple[str, str]) -> dict[str, Any]:  # fmt: skip
+    return {"table": DETECTION_SEEDS_TABLE, "row": label, "metric": metric, "value": value,
+            "split": "test", "version": version, "hardware": hw, "source": src[0],
+            "key": metric, "sha256": src[1]}  # fmt: skip
+
+
+def _det_seed_source(seed: int, stats: Mapping[str, Any], det: Any) -> tuple[str, str]:
+    """A seed's per-image CSV and its SHA-256 (seed 42: the same record as ``phase_c_test``)."""
+    from reporting import phase_c_stats as pcs
+
+    if seed == 42:
+        fname = pcs.P1_FILES["detection"]
+        return fname, ((stats.get("inputs") or {}).get(fname) or {}).get("sha256", "")
+    fname = pcs.DET_SEED_CSV[seed]
+    rec = {} if registry.is_pending(det) else det["inputs"].get(fname) or {}
+    return fname, rec.get("sha256", "")
+
+
+def _det_mean_source(stats: Mapping[str, Any], det: Any) -> tuple[str, str]:
+    """The three block files the mean and std read, with their hashes in the same order; empty
+    hash (shown PENDING) when any is missing."""
+    from reporting import phase_c_stats as pcs
+
+    recs = [(stats.get("inputs") or {}).get("det_p1")]
+    if not registry.is_pending(det):
+        recs += [det["inputs"].get(pcs.DET_SEED_BLOCK[s]) for s in pcs.DET_SEEDS]
+    if len(recs) < 3 or any(r is None or registry.is_pending(r) for r in recs):
+        return BLOCKS_SOURCE, ""
+    return (", ".join(drive_relative(r["file"]) for r in recs),
+            ", ".join(r["sha256"] for r in recs))  # fmt: skip
 
 
 # ------------------------------------------------------------------------------- writers

@@ -44,6 +44,8 @@ are read from the result files the notebooks write to Drive.
   24, 24b).
 - **Checks before the SonarCloud fix push:** ruff clean; pytest 802 passed; `repo_audit --history` ok (1,238
   history blobs); the same 17 dry runs passed.
+- **SonarCloud S5778 (MAJOR) on 159d90f**, `tests/test_baselines.py`: the predictor is now built before the
+  `pytest.raises` block, so only `wholeimage.score` can raise inside it. Test-only change.
 
 ## Notebook 20 rerun with detection seeds (CPU) on main 8b0a927 — 2026-12-09
 

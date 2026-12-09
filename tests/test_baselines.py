@@ -219,8 +219,9 @@ def test_diagnosis_and_score_passes_feed_summaries():
     assert p3b["acc"] == pytest.approx(1.0)
     assert p3b["images"] == 2
     no_map = [Item("t2", img, mask=mask)]
+    det_only = _det(lambda im: 0.9)
     with pytest.raises(ValueError, match="no map"):
-        wholeimage.score(_det(lambda im: 0.9), no_map, "npr")
+        wholeimage.score(det_only, no_map, "npr")
     wrong = [Item("t3", img, mask=mask)]
 
     def small_map(im):

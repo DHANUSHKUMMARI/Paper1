@@ -45,8 +45,7 @@ def build(root: Path | str, checkpoint: Path | str, device: Any) -> torch.nn.Mod
         torch.backends.cudnn.deterministic = config.CUDNN.DETERMINISTIC
         torch.backends.cudnn.enabled = config.CUDNN.ENABLED
         model = get_model(config)
-    # the archive's hash was checked; the checkpoint also holds non-tensor training state
-    ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    ckpt = upstream.load_checkpoint(checkpoint)
     model.load_state_dict(ckpt["state_dict"], strict=True)
     return model.to(device).eval()
 

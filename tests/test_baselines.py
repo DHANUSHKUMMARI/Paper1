@@ -1,6 +1,8 @@
 """Upstream baselines (T1-b, T1-c): commit pin, weight hashes, isolated import, the NPR / AIDE /
 TruFor adapters on tiny fake upstream repositories, and the whole-image passes."""
 
+import argparse
+import pickle
 import subprocess
 import sys
 
@@ -72,6 +74,20 @@ def test_real_pins_match_compute_plan():
         assert len(pin["commit"]) == 40
 
 
+class _Unsafe:
+    pass
+
+
+def test_load_checkpoint_allows_args_and_refuses_other_types(tmp_path):
+    ok = tmp_path / "ok.pth"
+    torch.save({"model": {"w": torch.ones(1)}, "args": argparse.Namespace(lr=1.0)}, ok)
+    assert upstream.load_checkpoint(ok)["args"].lr == pytest.approx(1.0)
+    bad = tmp_path / "bad.pth"
+    torch.save({"model": {}, "x": _Unsafe()}, bad)
+    with pytest.raises(pickle.UnpicklingError):
+        upstream.load_checkpoint(bad)
+
+
 def test_isolated_import_purges_clashing_modules(tmp_path):
     for tag in ("a", "b"):
         fake._repo(tmp_path / tag, {"data/__init__.py": f"WHO = '{tag}'\n"})
@@ -123,10 +139,12 @@ def test_aide_build_and_predict(tmp_path, monkeypatch):
     assert out["probs"]["generated"] + out["probs"]["real"] == pytest.approx(1.0)
     assert out["label"] == "generated"
     assert aide.predictor(model, dct, "cpu")(np.zeros((64, 80, 3), np.uint8))["label"] == "real"
-    assert "models" not in sys.modules and "data" not in sys.modules
+    assert "models" not in sys.modules
+    assert "data" not in sys.modules
 
 
 def test_trufor_build_and_predict(tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.backends.cudnn, "enabled", torch.backends.cudnn.enabled)
     root, archive, commit = _fake(monkeypatch, tmp_path, "trufor")
     assert upstream.check_weights("trufor", archive)["bytes"] == archive.stat().st_size
     got = upstream.extract_member("trufor", archive, tmp_path / "x")
@@ -140,8 +158,8 @@ def test_trufor_build_and_predict(tmp_path, monkeypatch):
     assert out["probs"]["generated"] == 0.0
     assert out["label"] in ("real", "edited")
     prov = upstream.provenance("trufor", root, {"sha256": "x"})
-    assert prov["commit"] == commit and "non-profit" in prov["licence"]
-    torch.backends.cudnn.enabled = True
+    assert prov["commit"] == commit
+    assert "non-profit" in prov["licence"]
 
 
 def _det(p):
@@ -160,7 +178,8 @@ def test_p1_pass_feeds_p1_table():
         for i in range(3)
     ]
     recs, stats = wholeimage.p1_pass(_det(lambda im: im.mean() / 255), items, "npr", "harmonized")
-    assert stats["images"] == 12 and stats["tiles"] is None
+    assert stats["images"] == 12
+    assert stats["tiles"] is None
     assert all(r["tiles"] is None and r["head"] == "npr" for r in recs)
     table = cp4.p1_table(recs)["npr"]["harmonized"]
     assert table["mean_acc"] == 1.0
@@ -185,7 +204,8 @@ def test_diagnosis_and_score_passes_feed_summaries():
     diag = wholeimage.diagnosis_pass(_loc, items)
     assert diag["stats"]["images"] == 2
     p2 = runner.p2_summary(diag["edited"], "model")
-    assert p2["all"]["images"] == 1 and p2["all"]["image_acc_edited"] == 1.0
+    assert p2["all"]["images"] == 1
+    assert p2["all"]["image_acc_edited"] == pytest.approx(1.0)
     assert diag["real"][0]["heads"]["model"]["marked_share"] == 0.0
     recs, _ = wholeimage.score(
         _loc,
@@ -196,12 +216,15 @@ def test_diagnosis_and_score_passes_feed_summaries():
         "trufor",
     )
     p3b = phasec.p3b_summary(recs)
-    assert p3b["acc"] == 1.0 and p3b["images"] == 2
+    assert p3b["acc"] == pytest.approx(1.0)
+    assert p3b["images"] == 2
+    no_map = [Item("t2", img, mask=mask)]
     with pytest.raises(ValueError, match="no map"):
-        wholeimage.score(_det(lambda im: 0.9), [Item("t2", img, mask=mask)], "npr")
+        wholeimage.score(_det(lambda im: 0.9), no_map, "npr")
+    wrong = [Item("t3", img, mask=mask)]
+
+    def small_map(im):
+        return wholeimage.localization_result(0.9, np.zeros((2, 2)))
+
     with pytest.raises(ValueError, match="map"):
-        wholeimage.score(
-            lambda im: wholeimage.localization_result(0.9, np.zeros((2, 2))),
-            [Item("t3", img, mask=mask)],
-            "trufor",
-        )
+        wholeimage.score(small_map, wrong, "trufor")

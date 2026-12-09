@@ -9,6 +9,7 @@ non-profit use only). Weights are used only when their SHA-256 equals the value 
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import subprocess
 import sys
@@ -16,6 +17,9 @@ import zipfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
+
+import numpy as np
+import torch
 
 from eviground.data.testcache import sha256_file
 
@@ -121,9 +125,8 @@ def extract_member(name: str, archive: Path | str, dest: Path | str) -> Path:
 
 
 def _purge(prefixes: Sequence[str]) -> None:
-    for mod in list(sys.modules):
-        if mod.split(".")[0] in prefixes:
-            del sys.modules[mod]
+    for mod in [m for m in sys.modules if m.split(".")[0] in prefixes]:
+        del sys.modules[mod]
 
 
 @contextlib.contextmanager
@@ -140,6 +143,22 @@ def isolated(root: Path | str, prefixes: Sequence[str]) -> Iterator[None]:
         with contextlib.suppress(ValueError):
             sys.path.remove(root)
         _purge(prefixes)
+
+
+def _numpy_globals() -> list:
+    core = getattr(np, "_core", None) or np.core
+    return [core.multiarray.scalar, np.dtype, *{type(np.dtype(t)) for t in ("f4", "f8", "i8", "b")}]
+
+
+# non-tensor objects that training scripts store next to the weights (``args``, numpy metrics)
+SAFE_GLOBALS = [argparse.Namespace, *_numpy_globals()]
+
+
+def load_checkpoint(path: Path | str) -> Any:
+    """``torch.load`` with ``weights_only=True``: no arbitrary code runs from the file. Only the
+    types in :data:`SAFE_GLOBALS` are allowed besides tensors; any other type raises, naming it."""
+    with torch.serialization.safe_globals(SAFE_GLOBALS):
+        return torch.load(path, map_location="cpu", weights_only=True)
 
 
 def provenance(name: str, path: Path | str, weights: dict[str, Any]) -> dict[str, Any]:

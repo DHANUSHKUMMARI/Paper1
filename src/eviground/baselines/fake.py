@@ -5,6 +5,7 @@ untrained but bright images score as generated (NPR, AIDE) and bright pixels as 
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import subprocess
 import textwrap
@@ -132,7 +133,8 @@ def npr(folder: Path) -> tuple[Path, Path, str]:
 
 
 def aide(folder: Path) -> tuple[Path, Path, str]:
-    """(clone, weights, commit) of a fake AIDE; the checkpoint holds ``model`` and an epoch."""
+    """(clone, weights, commit) of a fake AIDE; like the real one, the checkpoint holds ``model``,
+    the epoch and the training ``args``."""
     root = Path(folder) / "aide"
     commit = _repo(root, AIDE_FILES)
 
@@ -142,7 +144,8 @@ def aide(folder: Path) -> tuple[Path, Path, str]:
         return AIDE(None, None)
 
     w = Path(folder) / upstream.PINS["aide"]["weights"]["file"]
-    torch.save({"model": _state(root, "aide", build), "epoch": 3}, w)
+    args = argparse.Namespace(lr=1e-4, model="AIDE")
+    torch.save({"model": _state(root, "aide", build), "epoch": 3, "args": args}, w)
     return root, w, commit
 
 

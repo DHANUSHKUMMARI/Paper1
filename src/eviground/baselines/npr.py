@@ -60,7 +60,7 @@ def build(root: Path | str, weights: Path | str, device: Any) -> torch.nn.Module
         from networks.resnet import resnet50
 
         model = resnet50(num_classes=1)
-    state = torch.load(weights, map_location="cpu", weights_only=True)
+    state = upstream.load_checkpoint(weights)
     if isinstance(state, dict) and "model" in state:
         state = state["model"]  # validate.py's layout; test.py loads the raw state dict
     model.load_state_dict(state, strict=True)

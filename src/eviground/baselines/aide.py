@@ -52,8 +52,7 @@ def build(root: Path | str, weights: Path | str, device: Any) -> tuple[torch.nn.
 
         model = AIDE(None, None)
         dct = DCT_base_Rec_Module()
-    # the file's hash was checked above; the checkpoint also holds non-tensor training state
-    ckpt = torch.load(weights, map_location="cpu", weights_only=False)
+    ckpt = upstream.load_checkpoint(weights)
     model.load_state_dict(ckpt["model"], strict=True)
     return model.to(device).eval(), dct.eval()
 

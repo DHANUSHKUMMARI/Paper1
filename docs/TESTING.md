@@ -20,8 +20,10 @@ are read from the result files the notebooks write to Drive.
   - TruFor: `lib.config` + `trufor_ph3.yaml` (absolute path), `lib.utils.get_model`, strict load of
     `['state_dict']` from `weights/trufor.pth.tar` in the checked zip; input `/ 256.0`, batch 1, cuDNN flags
     from the config; map = softmax(pred)[1], score = sigmoid(det).
-  - `torch.load(weights_only=False)` only for AIDE and TruFor, after the file's SHA-256 matched (their
-    checkpoints hold non-tensor training state); NPR loads with `weights_only=True`.
+  - Checkpoints load with `torch.load(weights_only=True)` (`upstream.load_checkpoint`), allowing only
+    `argparse.Namespace` and numpy scalars / dtypes besides tensors (training scripts store `args` next to the
+    weights). Any other type raises and names it, so the notebook stops before scoring. (SonarCloud S6985 on
+    #112: the first push used `weights_only=False` after the hash check for AIDE and TruFor.)
 - **Fidelity check** (`baselines/fidelity.py`): references and means checked by test — NPR README at
   `781ced3`, 6 generators, `sdv5` excluded, mean 89.35 (536.1 / 6); AIDE Table 4 p. 8, 8 generators, mean
   86.88 (695.04 / 8). Stop only when |difference| > 5.0 (exactly 5.0 passes, 5.01 stops). The sample is fixed
@@ -40,6 +42,8 @@ are read from the result files the notebooks write to Drive.
 - **Checks before the push:** `ruff check src tests reporting` clean; pytest 801 passed; `repo_audit --history` ok
   (1,227 history blobs); 17 dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23,
   24, 24b).
+- **Checks before the SonarCloud fix push:** ruff clean; pytest 802 passed; `repo_audit --history` ok (1,238
+  history blobs); the same 17 dry runs passed.
 
 ## Notebook 20 rerun with detection seeds (CPU) on main 8b0a927 — 2026-12-09
 

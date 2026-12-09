@@ -47,7 +47,8 @@ def test_sample_fixed_stratified_and_hashed():
     a = fidelity.sample(rows, n=100, seed=42)
     b = fidelity.sample(list(reversed(rows)), n=100, seed=42)
     assert [r["uid"] for r in a] == [r["uid"] for r in b]
-    assert len(a) == 100 and len({r["uid"] for r in a}) == 100
+    assert len(a) == 100
+    assert len({r["uid"] for r in a}) == 100
     counts = {}
     for r in a:
         counts[(r["generator"], r["label"])] = counts.get((r["generator"], r["label"]), 0) + 1
@@ -83,6 +84,7 @@ def test_check_balanced_accuracy_and_skip():
     assert out["ours_per_generator_points"]["adm"] == pytest.approx(75.0)
     assert out["generators_compared"] == ["adm"]
     skip = fidelity.check("npr", _per({"sd14": 0.9}), uids="x", n=10)
-    assert skip["passed"] is None and "skipped" in skip
+    assert skip["passed"] is None
+    assert "skipped" in skip
     with pytest.raises(ValueError):
         fidelity.check("npr", {"adm": {"acc_real": None, "acc_generated": 1.0}}, uids="x", n=1)

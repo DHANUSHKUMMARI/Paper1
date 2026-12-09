@@ -175,7 +175,10 @@ def test_trufor_build_and_predict(tmp_path, monkeypatch):
     model = trufor.build(root, got, "cpu")
     img = np.zeros((40, 50, 3), np.uint8)
     img[:20] = 255
+    with pytest.raises(ModuleNotFoundError, match="lib"):  # forward imports at call time
+        model(trufor.preprocess(img), save_np=False)
     out = trufor.predictor(model, "cpu")(img)
+    assert not [m for m in sys.modules if m.split(".")[0] == "lib"]  # still isolated afterwards
     assert out["prob_map"].shape == (40, 50)
     assert out["prob_map"][:20].min() > 0.5 > out["prob_map"][20:].max()
     assert out["probs"]["generated"] == 0.0

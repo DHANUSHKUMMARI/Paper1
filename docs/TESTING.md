@@ -5,6 +5,38 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 24b: TruFor imports at call time (adapter fix, attempt 2) — 2026-12-09
+
+- **What happened:** the 24b rerun on main `f708e4b` (L4, 11:29–11:32 UTC, `compute_t1c_trufor.json` 0.0577 h)
+  loaded the TruFor checkpoint strictly (the numpy fix worked), then all three blocks (P2, P3, P3b) failed
+  on their first image with `ModuleNotFoundError: No module named 'lib'`. Nothing was scored; no block file
+  was written.
+- **Cause:** TruFor's `EncoderDecoder.encode_decode` runs `from .layer_utils import
+  weighted_statistics_pooling` inside `forward` (`lib/models/cmx/builder_np_conf.py:251` at `ae54475`).
+  `upstream.isolated` drops the clone's `lib` modules from `sys.modules` after the build (so `lib`, `data`,
+  `models` of different baselines cannot clash), and the relative import then has no parent package. It is
+  the only import inside a function on the forward path (`grep` over `lib/` at the pinned commit).
+- **Fix:**
+  - `upstream.modules_of` captures the clone's `lib` modules at build time.
+  - `upstream.restored` puts those same module objects back around each model call and drops them again,
+    so nothing is re-imported and isolation holds between calls.
+  - `trufor.build` imports `lib.models.cmx.layer_utils` while building, and `trufor.predictor` calls the
+    model inside `restored`.
+  - Preprocessing, thresholds and the model are unchanged.
+- **Checked on the real upstream code** (scratch clone at `ae54475`, CPU, a random-initialised `detconfcmx`
+  saved and loaded strictly through `trufor.build`, since the real weights cannot be fetched here):
+  - calling the model directly reproduces `No module named 'lib'`;
+  - `trufor.predictor` returns a 96 × 128 map and a score, with no `lib` module left in `sys.modules` afterwards.
+- **Fake repo:** `baselines/fake.py`'s TruFor now imports `.layer_utils` inside `forward`, as the real one
+  does, so the notebook 24b dry run covers this path. `tests/test_baselines.py` asserts that the direct call
+  fails, that the predictor works, and that isolation holds.
+- **Attempt log (adapter fidelity rule):**
+  - attempt 1: the numpy-1 checkpoint name (#113);
+  - attempt 2: this import-time failure.
+  - Neither touched preprocessing, thresholds or outputs.
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 803 passed; `repo_audit --history` ok
+  (1,254 history blobs); the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
+
 ## Notebook 24b: TruFor checkpoint load under numpy 2 (adapter-load fix) — 2026-12-09
 
 - **What happened:** the first notebook 24b run (Dhanush, L4, main `5d07d0f`) stopped at the strict

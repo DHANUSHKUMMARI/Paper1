@@ -73,20 +73,29 @@ TRUFOR_FILES = {
         config = _Cfg()
     """,
     "TruFor_train_test/lib/config/trufor_ph3.yaml": "MODEL: {}\n",
-    "TruFor_train_test/lib/utils.py": """
+    "TruFor_train_test/lib/models/__init__.py": "",
+    "TruFor_train_test/lib/models/cmx/__init__.py": "",
+    "TruFor_train_test/lib/models/cmx/layer_utils.py": """
+        def pool(g):
+            return g.flatten(1).max(dim=1).values[:, None]
+    """,
+    "TruFor_train_test/lib/models/cmx/builder_np_conf.py": """
         import torch, torch.nn as nn
-        class _M(nn.Module):
+        class EncoderDecoder(nn.Module):
             def __init__(self):
                 super().__init__()
                 self.w = nn.Parameter(torch.tensor(20.0))
             def forward(self, x, save_np=False):
+                from .layer_utils import pool  # imported at call time, as the real TruFor does
                 g = (x.mean(dim=1, keepdim=True) - 0.5) * self.w
                 pred = torch.cat([-g, g], dim=1)
-                det = g.flatten(1).max(dim=1).values[:, None]
-                return pred, None, det, None
+                return pred, None, pool(g), None
+    """,
+    "TruFor_train_test/lib/utils.py": """
         def get_model(config):
+            from lib.models.cmx.builder_np_conf import EncoderDecoder
             assert config.TEST.MODEL_FILE
-            return _M()
+            return EncoderDecoder()
     """,
 }
 

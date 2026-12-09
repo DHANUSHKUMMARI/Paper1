@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import pickle
 import subprocess
 import sys
 import zipfile
@@ -147,7 +148,13 @@ def isolated(root: Path | str, prefixes: Sequence[str]) -> Iterator[None]:
 
 def _numpy_globals() -> list:
     core = getattr(np, "_core", None) or np.core
-    return [core.multiarray.scalar, np.dtype, *{type(np.dtype(t)) for t in ("f4", "f8", "i8", "b")}]
+    dtypes = {type(np.dtype(t)) for t in ("f4", "f8", "i8", "b")}
+    allowed = [core.multiarray.scalar, np.dtype, *dtypes]
+    if core.__name__ != "numpy.core":
+        # numpy 2 renamed numpy.core to numpy._core; checkpoints pickled under numpy 1 (TruFor's)
+        # still name the old path, and torch matches allowed globals by name. Same type, old name.
+        allowed.append((core.multiarray.scalar, "numpy.core.multiarray.scalar"))
+    return allowed
 
 
 # non-tensor objects that training scripts store next to the weights (``args``, numpy metrics)
@@ -158,7 +165,19 @@ def load_checkpoint(path: Path | str) -> Any:
     """``torch.load`` with ``weights_only=True``: no arbitrary code runs from the file. Only the
     types in :data:`SAFE_GLOBALS` are allowed besides tensors; any other type raises, naming it."""
     with torch.serialization.safe_globals(SAFE_GLOBALS):
-        return torch.load(path, map_location="cpu", weights_only=True)
+        try:
+            return torch.load(path, map_location="cpu", weights_only=True)
+        except pickle.UnpicklingError as err:
+            missing = [g for g in torch.serialization.get_unsafe_globals_in_checkpoint(path)
+                       if g not in _allowed_names()]
+            raise pickle.UnpicklingError(
+                f"{Path(path).name}: not allowed (all of them, so one rerun shows every one): "
+                f"{missing or 'none listed'}; nothing is scored") from err
+
+
+def _allowed_names() -> set[str]:
+    return {g[1] if isinstance(g, tuple) else f"{g.__module__}.{g.__qualname__}"
+            for g in SAFE_GLOBALS}
 
 
 def provenance(name: str, path: Path | str, weights: dict[str, Any]) -> dict[str, Any]:

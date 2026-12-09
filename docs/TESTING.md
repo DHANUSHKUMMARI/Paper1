@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 24b: TruFor checkpoint load under numpy 2 (adapter-load fix) — 2026-12-09
+
+- **What happened:** the first notebook 24b run (Dhanush, L4, main `5d07d0f`) stopped at the strict
+  TruFor load, before any block was scored: `UnpicklingError: Unsupported global: GLOBAL
+  numpy.core.multiarray.scalar` from `upstream.load_checkpoint`. The weights hash check had passed.
+- **Cause:** `weights/trufor.pth.tar` was pickled under numpy 1, so it names `numpy.core.multiarray.scalar`.
+  Colab has numpy 2, where the type lives at `numpy._core.multiarray.scalar`, and torch matches allowed
+  globals by name. Reproduced here in memory (torch 2.15, numpy 2.5.3): a checkpoint whose `data.pkl`
+  names the numpy 1 path fails with the old allowlist and loads with the alias.
+- **Fix** (`baselines/upstream.py`): under numpy 2 the allowlist also carries
+  `(numpy._core.multiarray.scalar, "numpy.core.multiarray.scalar")`, the same type under its old name. No new
+  type is allowed and `weights_only=True` stays. On any further refusal, `load_checkpoint` now lists every
+  global in the checkpoint that is not allowed (`torch.serialization.get_unsafe_globals_in_checkpoint`), so
+  a rerun shows all of them at once; nothing is scored.
+- **Not checked on the real file here:** the weights host is blocked by this sandbox's network policy and the
+  260,878,690-byte zip is over the Drive connector's download limit. The notebook still stops safely, naming
+  every missing type, if the checkpoint needs anything else.
+- **Tests:** `tests/test_baselines.py` (+1): a checkpoint rewritten to the numpy 1 name loads; a non-allowed
+  type under the same rewrite is still refused and named.
+- **Attempt log (adapter fidelity rule):** attempt 1 = the load error above; this change touches only how
+  the checkpoint is unpickled, not preprocessing, thresholds or the model.
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 803 passed; `repo_audit --history`
+  ok (1,249 history blobs); 17 dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25,
+  23, 24, 24b).
+
 ## Tranche 1 PR 2: NPR / AIDE / TruFor baselines, notebooks 24 and 24b (code and dry runs only) — 2026-12-09
 
 - **No GPU run, 0 CU.** Upstream code was read at the pinned commits in a scratch clone (never committed):

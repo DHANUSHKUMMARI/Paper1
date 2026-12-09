@@ -62,7 +62,6 @@ def test_cp8_generation_runs_on_a_standard_t4_and_stops_on_repeated_failures():
     assert ">= MAX_FAILS" in src
 
 
-
 def test_cp8_install_pins_a_python_313_stack_and_shows_errors():
     """transformers 4.42.4 needs tokenizers 0.19, which does not install on Python 3.13 (28 Nov)."""
     src = _source("19_cp8_generation")
@@ -236,7 +235,13 @@ def test_baseline_notebooks_check_caps_pins_and_hashes(name):
     # Tranche 1, T1-b / T1-c (Dhanush, 8 Dec 2026): all three caps; pinned commit and weights hash
     # before any model is built; staging before any GPU work; upstream code on the local disk only
     src = _source(name)
-    for setting in ("TRANCHE_BALANCE_START = 99.14", "TRANCHE_CAP = 17.6", "SESSION_CAP = 11.4"):
+    # Tranche 1 cap raised to 21.1 for the 24b P3/P3b rerun (Dhanush, 9 Dec 2026)
+    tranche_cap = "21.1" if name == "24b_trufor" else "17.6"
+    for setting in (
+        "TRANCHE_BALANCE_START = 99.14",
+        f"TRANCHE_CAP = {tranche_cap}",
+        "SESSION_CAP = 11.4",
+    ):
         assert setting in src
     assert "CAP = min(NOTEBOOK_CAP, SESSION_CAP, TRANCHE_LEFT)" in src
     assert "upstream.check_commit(name, ROOTS[name])" in src
@@ -261,6 +266,19 @@ def test_detection_baselines_notebook_labels_and_fidelity_gate():
 def test_trufor_notebook_label_and_cap():
     src = _source("24b_trufor")
     assert "LABEL = 'released weights, zero-shot'" in src
-    assert "NOTEBOOK_CAP = 3.1" in src
-    score = "wholeimage.score(PRED, fetched(phasec.item_tasks(ROWS['p3b'])"
-    assert src.index("phasec.mask_audit(ROWS['p3b'])") < src.index(score)
+    assert "NOTEBOOK_CAP = 3.5" in src
+    # P3/P3b rerun (Dhanush, 9 Dec 2026): the pixel limit is measured before any image is
+    # scored, images over it are skipped from their headers, finished images are logged per
+    # image, and our model is paired on TruFor's subset
+    assert src.index("budget.calibrate(trufor.blank_fits(MODEL, DEVICE)") < src.index(
+        "budget.split_by_size("
+    )
+    assert src.index("budget.split_by_size(") < src.index("wholeimage.score_logged(")
+    p3b = src[src.index("def p3b_block(") :]
+    assert p3b.index("phasec.mask_audit(ROWS['p3b'])") < p3b.index("logged('p3b'")
+    assert "'status': 'kept from run 3'" in src  # P2 is not rerun
+    assert src.index("block('t1c_trufor_p3', p3_block") < src.index(
+        "block('t1c_trufor_p3b', p3b_block"
+    )
+    assert "paired.p3(" in src
+    assert "paired.p3b(" in src

@@ -12,8 +12,11 @@ A predictor takes one H x W x 3 uint8 image and returns ``{"probs": {"real", "ge
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -108,6 +111,22 @@ def diagnosis_pass(predict: ImagePredictor, items: Iterable[Item]) -> dict[str, 
     return {"edited": edited, "real": real, "stats": _run(predict, items, on_image, keep)}
 
 
+def _record(item: Item, r: Mapping[str, Any], head: str, masks: bool) -> dict[str, Any]:
+    rec = {
+        "uid": item.uid,
+        "head": head,
+        **item.meta,
+        "probs": dict(r["probs"]),
+        "label_pred": r["label"],
+        "tiles": None,
+    }
+    if masks and item.mask is not None:
+        if r["prob_map"] is None:
+            raise ValueError(f"{head}: no map for masked image {item.uid}")
+        rec["mask"] = mask_record(r["prob_map"], item.mask, editors=item.editors)
+    return rec
+
+
 def score(
     predict: ImagePredictor, items: Iterable[Item], head: str, *, masks: bool = True
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -115,19 +134,154 @@ def score(
     records: list[dict[str, Any]] = []
 
     def on_image(item: Item, res: Mapping[str, Mapping[str, Any]]) -> None:
-        r = res["model"]
-        rec = {
-            "uid": item.uid,
-            "head": head,
-            **item.meta,
-            "probs": dict(r["probs"]),
-            "label_pred": r["label"],
-            "tiles": None,
-        }
-        if masks and item.mask is not None:
-            if r["prob_map"] is None:
-                raise ValueError(f"{head}: no map for masked image {item.uid}")
-            rec["mask"] = mask_record(r["prob_map"], item.mask, editors=item.editors)
-        records.append(rec)
+        records.append(_record(item, res["model"], head, masks))
 
     return records, _run(predict, items, on_image)
+
+
+# ---- per-image log: scoring that survives a crash or a stop (T1-c rerun, Dhanush, 9 Dec 2026) ----
+
+HISTS = ("hist_pos", "hist_neg")
+
+
+def _plain(o: Any) -> Any:
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, np.generic):
+        return o.item()
+    raise TypeError(f"not JSON serializable: {type(o).__name__}")
+
+
+def _entry(line: str) -> dict[str, Any] | None:
+    """One log line, or None for a blank line or one cut by a crash (that image is scored again)."""
+    if not line.strip():
+        return None
+    try:
+        return json.loads(line)
+    except json.JSONDecodeError:
+        return None
+
+
+def _drop_cut_tail(path: Path) -> None:
+    """Cut the file back to just after its last newline. Every entry is written with its newline
+    in one write, so bytes after the last newline are a line cut by a crash; left in place, the
+    next appended entry would be glued onto them and lost on the next load (Codex, #115). That
+    image is scored again."""
+    data = path.read_bytes()
+    keep = data.rfind(b"\n") + 1  # 0 when even the header line was cut
+    if keep == len(data):
+        return
+    with open(path, "r+b") as fh:
+        fh.truncate(keep)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _restore_hists(rec: dict[str, Any]) -> dict[str, Any]:
+    mask = rec.get("mask")
+    if mask:
+        for k in HISTS:
+            if k in mask:
+                mask[k] = np.asarray(mask[k], dtype=np.int64)
+    return rec
+
+
+class ImageLog:
+    """One JSON line per finished image (and per image skipped on out-of-memory), appended and
+    flushed to disk as each image ends, so a crash or a stop keeps every finished image. The first
+    line is ``{"header": ...}`` (the block's provenance and the pixel limit); an existing log with
+    another header is refused, so a resumed block never mixes inputs."""
+
+    def __init__(self, path: Path | str, header: Mapping[str, Any]) -> None:
+        self.path = Path(path)
+        self.header = json.loads(json.dumps(dict(header), default=_plain))
+        self.records: list[dict[str, Any]] = []
+        self.oom: list[dict[str, Any]] = []
+        if self.path.is_file():
+            _drop_cut_tail(self.path)
+        if self.path.is_file() and self.path.stat().st_size:
+            self._load(self.path.read_text().splitlines())
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._append({"header": self.header})
+
+    def _load(self, lines: list[str]) -> None:
+        if json.loads(lines[0]).get("header") != self.header:
+            raise ValueError(
+                f"{self.path.name}: written for other inputs; move it away to start over"
+            )
+        for line in lines[1:]:
+            entry = _entry(line)
+            if entry is None:
+                continue
+            if "oom" in entry:
+                self.oom.append(entry["oom"])
+            else:
+                self.records.append(_restore_hists(entry["record"]))
+
+    @property
+    def done(self) -> set[str]:
+        return {r["uid"] for r in self.records} | {o["uid"] for o in self.oom}
+
+    def _append(self, entry: Mapping[str, Any]) -> None:
+        with open(self.path, "a") as fh:
+            fh.write(json.dumps(entry, default=_plain) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+
+    def add(self, rec: dict[str, Any]) -> None:
+        self._append({"record": rec})
+        self.records.append(rec)
+
+    def add_oom(self, entry: dict[str, Any]) -> None:
+        self._append({"oom": entry})
+        self.oom.append(entry)
+
+
+def score_logged(
+    predict: ImagePredictor,
+    items: Iterable[Item],
+    head: str,
+    log: ImageLog,
+    *,
+    should_stop: Callable[[], bool],
+    oom_errors: tuple[type[BaseException], ...] = (),
+    on_oom: Callable[[], None] = lambda: None,
+    masks: bool = True,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """:func:`score` with every finished image written to ``log``; images already in it are not
+    scored again. ``should_stop()`` is checked before each image: when it holds, the pass stops
+    cleanly with :class:`phasec.StopAtCap` (the finished images stay in the log). An image whose
+    forward pass raises one of ``oom_errors`` is logged as skipped (out of memory) with its size,
+    ``on_oom()`` frees the GPU memory, and the pass goes on."""
+    from eviground.eval.phasec import StopAtCap
+
+    n, t = 0, time.time()
+    for item in items:
+        if item.uid in log.done:
+            continue
+        if should_stop():
+            raise StopAtCap(
+                f"{head}: stopped before the cap after {n} images this session; "
+                f"{len(log.records)} scored in all, kept in {log.path.name}"
+            )
+        h, w = item.image.shape[:2]
+        try:
+            res = dict(predict(item.image))
+        except oom_errors:
+            on_oom()
+            log.add_oom({"uid": item.uid, "h": int(h), "w": int(w), "pixels": int(h * w)})
+            continue
+        pm = res.get("prob_map")
+        if pm is not None and pm.shape != (h, w):
+            raise ValueError(f"{item.uid}: map {pm.shape} for image {(h, w)}")
+        log.add(_record(item, res, head, masks))
+        n += 1
+    stats = {
+        "images": len(log.records),
+        "images_this_session": n,
+        "tiles": None,
+        "protocol": PROTOCOL,
+        "seconds": round(time.time() - t, 1),
+    }
+    return list(log.records), stats

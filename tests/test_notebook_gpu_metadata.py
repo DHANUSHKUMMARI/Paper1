@@ -250,7 +250,7 @@ def test_detection_baselines_notebook_labels_and_fidelity_gate():
     src = _source("24_baselines_detection")
     assert "LABEL = 'released SD v1.4 weights, not retrained'" in src
     assert "zero-shot" not in src.split("# Cell 2")[1]
-    assert "NOTEBOOK_CAP = 2.5" in src
+    assert "NOTEBOOK_CAP = 2.6" in src
     # the fidelity check runs before any scoring block, and a failure stops the notebook
     gate = src.index("FAILED = fidelity_failures(FID)")
     assert src.index("block(f't1b_{name}_fidelity'") < gate < src.index("block(f't1b_{name}_p1h'")

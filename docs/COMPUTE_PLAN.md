@@ -171,8 +171,8 @@ NPR's README reports, for its GenImage SD v1.4 model, a mean accuracy of 90.1 an
     training set, using a random seed of 70", Acc.: ADM 87.8, BigGAN 80.7, GLIDE 93.2, Midjourney 91.7, VQDM
     88.7, Wukong 94.0. Its row `sdv5` is not explained there and is excluded, and it has no SD v1.4 row
     (Dhanush, 9 Dec 2026): **6 generators, mean 89.35**, compared with our mean on the same 6.
-- **Caps:** notebook 24 2.5 CU (T1-b 1.8 + setup 0.7; the fidelity pass, 2 × 1,000 images, is estimated at
-  0.1 CU), notebook 24b 3.1 CU (T1-c 2.4 + 0.7); both also check the 11.4 CU session cap and the 17.6 CU
+- **Caps:** notebook 24 2.6 CU (T1-b 1.8 + the fidelity pass 0.1, 2 × 1,000 images + setup 0.7; raised
+  from 2.5 by Dhanush, 9 Dec 2026, after Codex noted the estimates sum to 2.6 on #112), notebook 24b 3.1 CU (T1-c 2.4 + 0.7); both also check the 11.4 CU session cap and the 17.6 CU
   tranche cap from the 99.14 start balance.
 - **Not in these notebooks:** any table or RESULTS row. The baseline rows are added after the runs, in a
   reporting PR built against the real block files.

@@ -51,6 +51,8 @@ are read from the result files the notebooks write to Drive.
 - **Notebook 24 cap 2.5 → 2.6 CU** (Dhanush, 9 Dec 2026, on the Codex P2 thread of #112: the estimates
   sum to 2.6 = fidelity 0.1 + scoring 1.8 + setup 0.7). Changed in `make_nb24.py` (regenerated), the source
   test and COMPUTE_PLAN; estimates unchanged. Notebook 24b unchanged.
+  Checks before the push: ruff clean; pytest 802 passed; `repo_audit --history` ok (1,245 history blobs);
+  the same 17 dry runs passed.
 
 ## Notebook 20 rerun with detection seeds (CPU) on main 8b0a927 — 2026-12-09
 

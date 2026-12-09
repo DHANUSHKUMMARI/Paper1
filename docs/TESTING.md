@@ -5,6 +5,44 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 rerun with detection seeds (CPU) on main 8b0a927 — 2026-12-09
+
+- **Run:** Dhanush, CPU runtime, after #110 merged. `compute_report.json`: 0.5394 h, 2026-12-09T07:43:11Z,
+  0.043 CU by rate (0.08 CU/h); balance 89.4 → 89.37 = **0.03 CU by balance** (ledger row added).
+- **`RESULTS.md`** (Drive, SHA-256 `140d8eca3eed6167a948eb8a14b07a97e863784ad14c1eae318fbfad26b1ade1`) against
+  the copy on main (`ab7513630353…`), diffed line by line here:
+  - header: new time and commit `8b0a927`;
+  - new `detection_seeds` section: the 3 per-seed CSVs with their hashes and the 3 block files
+    (`4267da33…`, `b30dc662…`, `42af17c3…`);
+  - `efficiency_flops.json` hash `ba2a8123…` → `f0f4928d…`: `reporting/efficiency.write` stamps `utc` and
+    `git_commit` on every run. Its values are unchanged: 165.511734272 GFLOPs per 256 tile, 322,706,209
+    parameters, 19,526,433 trainable (as on 7 Dec);
+  - nothing else differs: the claims–evidence matrix and every other source and hash are identical.
+- **`detection_seeds.csv`** (28 rows, 20,000 images per row), P1 detection mean accuracy with 95% CI:
+
+  | seed | raw | harmonized |
+  |---|---|---|
+  | 42 | 0.7825 [0.77895, 0.78605] | 0.7754 [0.7718, 0.7789999999999999] |
+  | 123 | 0.76785 [0.7644, 0.7712512499999999] | 0.7612000000000001 [0.7577, 0.76465] |
+  | 2026 | 0.77825 [0.7746999999999999, 0.78175] | 0.7678499999999999 [0.76445, 0.77145] |
+
+  Mean ± SD over seeds: raw 0.7761999999999999 ± 0.007537075029479244; harmonized 0.76815 ±
+  0.007104751930926227. These equal the block-value preview in #110. Seed 42's rows cite the same CSV
+  hash (`a186a6b8…`) as `phase_c_test`.
+- **`phase_c_test.csv`:** SHA-256 `9b1b9e15774aefe829d85a27f9093c971a3d4602e2651210ae9da53b47252619`,
+  92 rows, 18,789 B. Drive's API does not serve older revisions, so it could not be byte-compared with the
+  8 Dec file. Evidence it is unchanged: the matrix rows built from it are identical, every source hash
+  in RESULTS is identical, P1 detection is still 0.7825 / 0.7754, and #110's guard test asserts the
+  `phase_c_test` rows are equal with and without the T1-a files. The hash is recorded here so the next
+  rerun can be compared byte for byte.
+- **Ledger correction:** the 0.20 CU between 99.14 and 98.94 was a runtime left connected before the
+  notebook 23 session (Dhanush, 8 Dec), not a rerun; fixed in `docs/EXPERIMENT_LOG.md` and in the
+  L4 rate entry below.
+- **Checks before the push:** `ruff check src tests reporting` clean; `pytest -q` 775 passed; `repo_audit --history`
+  ok; 15 nbmake dry runs passed (14, 15, 16, 17, 17b, 17c, 17d, 17e, 18, 18b, 19, 20, 21, 25, 23). The first
+  run hit the 10-minute background limit during 17c ("NBMAKE INTERNAL ERROR" at the kill); 17c to 23 were
+  rerun and all passed (17c 22.17 s).
+
 ## Pooling-refactor equivalence with seed 42's training code (f2d0e1c) — 2026-12-08
 
 - **Why:** seed 42's detection model trained on `f2d0e1c`; seeds 123 and 2026 on `8cf5a36`
@@ -97,7 +135,7 @@ Code change; no notebook run, no compute.
   notebook 23's record said 8.019 CU by rate. Now 2.74; the balance drop, when typed in, still wins.
 - `tests/test_session.py`: the L4 rate and the 1-hour L4 estimate now expect 2.74.
 - Records already on Drive are unchanged; the ledger uses the balance for them.
-- Ledger: the 0.20 CU between 99.14 and 98.94 was a rerun Dhanush ran before the notebook 23 session.
+- Ledger: the 0.20 CU between 99.14 and 98.94 was a runtime left connected before the notebook 23 session (Dhanush, 8 Dec; corrected 9 Dec).
 
 ## Notebook 23 run (T1-a, L4) on main 8cf5a36 — 2026-12-08
 

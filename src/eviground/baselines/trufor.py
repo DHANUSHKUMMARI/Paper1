@@ -10,6 +10,7 @@ The localization map is ``softmax(pred)[1]``; the image score is ``sigmoid(det)`
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -63,3 +64,21 @@ def predictor(model: torch.nn.Module, device: Any) -> ImagePredictor:
         return localization_result(torch.sigmoid(det).item(), prob_map)
 
     return predict
+
+
+def blank_fits(model: torch.nn.Module, device: Any) -> Callable[[int], bool]:
+    """``fits(side)``: the model runs on a blank side x side image on ``device`` without running
+    out of memory (for :func:`eviground.baselines.budget.calibrate`, before any image is scored)."""
+    predict = predictor(model, device)
+
+    def fits(side: int) -> bool:
+        try:
+            predict(np.zeros((side, side, 3), np.uint8))
+            return True
+        except torch.OutOfMemoryError:
+            return False
+        finally:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    return fits

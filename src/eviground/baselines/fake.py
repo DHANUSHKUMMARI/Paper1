@@ -85,8 +85,12 @@ TRUFOR_FILES = {
             def __init__(self):
                 super().__init__()
                 self.w = nn.Parameter(torch.tensor(20.0))
+            MAX_PIXELS = 20000  # above this, out of GPU memory (the dry run's budget path)
             def forward(self, x, save_np=False):
                 from .layer_utils import pool  # imported at call time, as the real TruFor does
+                h, w = x.shape[-2:]
+                if h * w > self.MAX_PIXELS or h % 2:  # an odd height: an OOM under the size limit
+                    raise torch.OutOfMemoryError(f'fake TruFor: {h} x {w} does not fit')
                 g = (x.mean(dim=1, keepdim=True) - 0.5) * self.w
                 pred = torch.cat([-g, g], dim=1)
                 return pred, None, pool(g), None

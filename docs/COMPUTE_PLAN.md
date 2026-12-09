@@ -1,6 +1,7 @@
 # Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; pending approval)
 
 **Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
+**9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
 T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
 cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not
@@ -174,6 +175,28 @@ NPR's README reports, for its GenImage SD v1.4 model, a mean accuracy of 90.1 an
 - **Caps:** notebook 24 2.6 CU (T1-b 1.8 + the fidelity pass 0.1, 2 × 1,000 images + setup 0.7; raised
   from 2.5 by Dhanush, 9 Dec 2026, after Codex noted the estimates sum to 2.6 on #112), notebook 24b 3.1 CU (T1-c 2.4 + 0.7); both also check the 11.4 CU session cap and the 17.6 CU
   tranche cap from the 99.14 start balance.
+- **Notebook 24b rerun of P3 and P3b (Dhanush, 9 Dec 2026, option 2).** Run 3 (main `6c3c40c`, L4) scored P2
+  (2,434 images; the result stands, labelled "released weights, zero-shot"); P3 and P3b stopped on CUDA
+  out-of-memory, because TruFor runs the whole image at full resolution (its `test.py` never resizes).
+  Resizing would destroy TruFor's noise traces, so it is not used. Instead:
+  - **Caps:** notebook 24b 3.5 CU; Tranche 1 21.1 CU. P2 is not rerun: its block file is kept and its
+    SHA-256 recorded. P3 runs first, then P3b; each starts only if its estimate (P3 0.8, P3b 2.3) fits.
+  - **Pixel limit, fixed before scoring:** once per GPU, a binary search over blank square images finds the
+    largest side a forward pass survives; the limit is 0.9 × that side² pixels (W × H, every aspect ratio).
+    It is saved to `trufor_pixel_limit.json` (GPU, sides tried, side, limit) and reused; a later session on
+    another GPU stops.
+  - **Size pre-filter:** image dimensions are read from the file header before loading; images above the
+    limit are skipped and each is listed with its size.
+  - **Runtime OOM:** an image that still runs out of memory is logged as "skipped (OOM)" with its size,
+    separately from the size skips; the CUDA cache is emptied and scoring continues.
+  - **Resume and time limit:** each finished image is appended to a per-image log
+    (`t1c_<set>_trufor_images.jsonl`, header = provenance + pixel limit; a mismatch stops). A block stops
+    cleanly before the session cap (reserve 0.15 CU) and resumes from the log in the next session.
+  - **Reporting:** "n scored / N" for each set. Our model (unified, seed 42) is scored on the same subset
+    from our saved per-image files, next to our full-set numbers (`t1c_trufor_paired.json`): accuracy, F1
+    and pooled IoU are paired; AUC is ours on the full set and TruFor's on its subset, labelled "not paired",
+    with no comparison drawn. P3b pixel rows are reported only if the counts recovered from our CSV
+    reproduce every per-image IoU and the full-set pooled IoU exactly (to `rescore.TOLERANCE`, float rounding only); otherwise PENDING, never estimated.
 - **Not in these notebooks:** any table or RESULTS row. The baseline rows are added after the runs, in a
   reporting PR built against the real block files.
 

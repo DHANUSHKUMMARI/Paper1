@@ -5,6 +5,39 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 24b: P3/P3b rerun under a pixel limit, per-image resume and a time stop — 2026-12-09
+
+- **Run 3 (main `6c3c40c`, L4; balance 86.42 → 82.95 = 3.47 CU by balance, 0.37 over its 3.1 cap):**
+  - P2 done: 2,434 images in 15.96 min; edited IoU (pooled) 0.31662559647909677. It stands.
+  - P3 failed after 3.35 min: CUDA out of memory, 8.49 GiB requested.
+  - P3b failed after 49.55 min: CUDA out of memory, 77.58 GiB requested.
+  - Cause: TruFor runs the whole image at full resolution (the authors' `test.py` has no resize,
+    `batch_size=1 # to allow arbitrary input sizes`). The overrun came from P3b, which started under
+    the cap and ran 49.55 min before failing; the cap is only checked between blocks.
+- **Decision (Dhanush, 9 Dec 2026): option 2,** no resizing. Tranche 1 cap 21.1 CU, notebook 24b cap
+  3.5 CU. The rules are in `COMPUTE_PLAN.md` (T1-b / T1-c section).
+- **Code:**
+  - `baselines/budget.py` (new): `header_size` reads (H, W) from the header; `calibrate` binary-searches the
+    largest blank square side that fits and sets `pixel_limit = floor(0.9 × side²)`; `split_by_size` and
+    `coverage` give n scored / N with the size and OOM skips listed separately.
+  - `baselines/wholeimage.py`: `ImageLog` (JSON lines, flushed and fsynced per image; a header mismatch
+    refuses; a line cut off by a crash is ignored) and `score_logged` (skips finished uids, logs a caught
+    OOM with the size, raises `phasec.StopAtCap` when the time limit is reached).
+  - `eval/phasec.py`: `StopAtCap`; `run_block` logs it as `stopped`, saves nothing, and the later blocks are
+    skipped.
+  - `baselines/trufor.py`: `blank_fits` runs the predictor on a blank image and returns False on OOM.
+  - `baselines/paired.py` (new): our model on TruFor's subset from our saved files (P3 from 17e's integer
+    counts; P3b from 17d's CSV, with the pixel counts recovered and checked against every per-image IoU and
+    the full-set pooled IoU, else PENDING); AUC labelled "not paired".
+  - `baselines/fake.py`: the fake TruFor runs out of memory above 20,000 pixels (and on odd heights), so the
+    dry run covers calibration (side 140, limit 17,640), a size skip, a runtime OOM skip, a stop and resume.
+- **Notebook 24b** (generator `make_nb24b.py`): `expandable_segments` set before CUDA starts; calibration
+  and the size pre-filter before any image; P2 kept from run 3 (SHA-256 recorded); P3, then P3b; a paired
+  cell writes `t1c_trufor_paired.json`. The dry run asserts all of the above.
+- **Tests:** `tests/test_trufor_budget.py` (8 new); `tests/test_notebook_gpu_metadata.py` (24b caps 21.1 /
+  3.5, calibration before the size filter before scoring, the mask audit before P3b, P3 before P3b).
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,267 history blobs); the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
+
 ## Notebook 24b: TruFor imports at call time (adapter fix, attempt 2) — 2026-12-09
 
 - **What happened:** the 24b rerun on main `f708e4b` (L4, 11:29–11:32 UTC, `compute_t1c_trufor.json` 0.0577 h)

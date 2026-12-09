@@ -231,6 +231,12 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+class StopAtCap(RuntimeError):
+    """Raised inside a block that stops itself before the session cap (its finished work is kept
+    elsewhere, e.g. a per-image log): :func:`run_block` logs it as ``stopped``, saves nothing for
+    the block (so a later session resumes it) and skips the blocks after it."""
+
+
 def run_block(
     name: str,
     est_cu: float,
@@ -280,6 +286,14 @@ def run_block(
     start = clock()
     try:
         result = dict(fn())
+    except StopAtCap as e:  # stopped cleanly inside the block (T1-c rerun, 9 Dec 2026)
+        log.setdefault("blocks", {})[name] = {
+            "status": "stopped",
+            "minutes": round((clock() - start) / 60, 2),
+            "reason": str(e),
+        }
+        log["stopped"] = True
+        return None
     except Exception as e:  # noqa: BLE001 - a failed block is logged and the session goes on
         log.setdefault("blocks", {})[name] = {
             "status": "failed",

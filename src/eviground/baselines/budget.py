@@ -47,7 +47,7 @@ def calibrate(fits: Callable[[int], bool], lo: int, hi: int, step: int) -> dict[
     a, b = lo // step, hi // step  # a fits; search the largest fitting multiple in [a, b]
     if check(b * step):
         a = b
-    while b - a > 1 and a != b:
+    while b - a > 1:
         mid = (a + b) // 2
         if check(mid * step):
             a = mid
@@ -70,12 +70,13 @@ def split_by_size(
     skipped: list[dict[str, Any]] = []
     sizes: dict[str, tuple[int, int]] = {}
     for r in rows:
+        uid = str(r["uid"])
         h, w = size(r["path"])
-        sizes[str(r["uid"])] = (h, w)
+        sizes[uid] = (h, w)
         if h * w <= limit:
             keep.append(r)
         else:
-            skipped.append({"uid": str(r["uid"]), "h": h, "w": w, "pixels": h * w})
+            skipped.append({"uid": uid, "h": h, "w": w, "pixels": h * w})
     return keep, skipped, sizes
 
 

@@ -19,7 +19,7 @@ no rescoring. Our full-set numbers are reported unchanged next to these.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from eviground.eval import phasec, rescore
@@ -60,18 +60,24 @@ def _record_counts(records: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]
 
 
 def _p3_groups(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    parts = {r["uid"]: phasec.brgen_parts(r["uid"]) for r in rows}
-    unseen = [r for r in rows if parts[r["uid"]]["method"] != rescore.SEEN_EDITOR]
-    methods = sorted({p["method"] for p in parts.values()})
+    method = {r["uid"]: phasec.brgen_parts(r["uid"])["method"] for r in rows}
+
+    def where(keep: Callable[[str], bool]) -> dict[str, Any]:
+        return counts_metrics([r for r in rows if keep(method[r["uid"]])])
+
     return {
         "all": counts_metrics(rows),
-        "unseen_methods": counts_metrics(unseen),
-        "sdxl": counts_metrics(
-            [r for r in rows if parts[r["uid"]]["method"] == rescore.SEEN_EDITOR]
-        ),
-        "by_method": {
-            m: counts_metrics([r for r in rows if parts[r["uid"]]["method"] == m]) for m in methods
-        },
+        "unseen_methods": where(lambda m: m != rescore.SEEN_EDITOR),
+        "sdxl": where(lambda m: m == rescore.SEEN_EDITOR),
+        "by_method": {m: where(lambda x, m=m: x == m) for m in sorted(set(method.values()))},
+    }
+
+
+def _missing(missing: Sequence[str]) -> dict[str, Any]:
+    return {
+        "status": "PENDING",
+        "reason": f"{len(missing)} scored uids not in our rows",
+        "missing": list(missing[:20]),
     }
 
 
@@ -89,11 +95,7 @@ def p3(
     missing = [u for u in uids if u not in ours_by]
     out: dict[str, Any] = {"subset_images": len(uids), "trufor": _p3_groups(tru)}
     if missing:
-        out["ours"] = {
-            "status": "PENDING",
-            "reason": f"{len(missing)} scored uids not in our rows",
-            "missing": missing[:20],
-        }
+        out["ours"] = _missing(missing)
     else:
         ours = [
             {**ours_by[u], **{k: int(ours_by[u][k]) for k in ("tp", "fp", "fn", "tn")}}
@@ -185,6 +187,16 @@ def recovered_p3b_counts(
     }
 
 
+def _our_pixels(rec: Mapping[str, Any], tru_px: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Our tampered-pixel metrics on TruFor's pixel subset; PENDING unless every count is exact."""
+    if not rec["ok"]:
+        return {"status": "PENDING", "reason": NOT_REPRODUCED}
+    px = [rec["counts"][r["uid"]] for r in tru_px if r["uid"] in rec["counts"]]
+    if len(px) != len(tru_px):
+        return {"status": "PENDING", "reason": NO_COUNTS}
+    return counts_metrics(px)
+
+
 def p3b(
     trufor_records: Sequence[Mapping[str, Any]],
     our_rows: Sequence[Mapping[str, Any]],
@@ -206,11 +218,7 @@ def p3b(
     out["trufor"]["tampered_pixels"] = counts_metrics(_record_counts(tru_px))
     full = dict(our_full or {})
     if missing:
-        out["ours"] = {
-            "status": "PENDING",
-            "reason": f"{len(missing)} scored uids not in our rows",
-            "missing": missing[:20],
-        }
+        out["ours"] = _missing(missing)
     else:
         out["ours"] = {"image": _image_level([ours_by[u] for u in uids])}
         rec = recovered_p3b_counts(
@@ -219,14 +227,7 @@ def p3b(
         check = {k: v for k, v in rec.items() if k != "counts"}
         check["not_reproduced"] = check["not_reproduced"][:20]
         out["ours"]["recovery_check"] = check
-        if rec["ok"]:
-            px = [rec["counts"][r["uid"]] for r in tru_px if r["uid"] in rec["counts"]]
-            if len(px) == len(tru_px):
-                out["ours"]["tampered_pixels"] = counts_metrics(px)
-            else:
-                out["ours"]["tampered_pixels"] = {"status": "PENDING", "reason": NO_COUNTS}
-        else:
-            out["ours"]["tampered_pixels"] = {"status": "PENDING", "reason": NOT_REPRODUCED}
+        out["ours"]["tampered_pixels"] = _our_pixels(rec, tru_px)
     out["ours_full_set"] = full
     out["auc"] = {
         "trufor_subset": trufor_auc,

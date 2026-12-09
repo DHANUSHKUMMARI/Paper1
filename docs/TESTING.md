@@ -45,6 +45,16 @@ are read from the result files the notebooks write to Drive.
   - S9073 / S5778 in the tests: composite asserts split, and the arguments built before `pytest.raises`.
 - **Checks after the fix:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,273 history blobs); the 17 nbmake dry runs passed.
 
+- **Simplification (no behaviour change):**
+  - `budget.calibrate`: a redundant loop condition removed.
+  - `split_by_size`: the uid is computed once.
+  - `paired.py`:
+    - one `_missing` helper for the PENDING-on-missing-uids result;
+    - `_p3_groups` filters through one `where`;
+    - our P3b pixel rows come from `_our_pixels`, which uses guard clauses.
+  - Tests unchanged.
+- **Checks after the simplification:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,276 history blobs); the 17 nbmake dry runs passed.
+
 ## Notebook 24b: TruFor imports at call time (adapter fix, attempt 2) — 2026-12-09
 
 - **What happened:** the 24b rerun on main `f708e4b` (L4, 11:29–11:32 UTC, `compute_t1c_trufor.json` 0.0577 h)

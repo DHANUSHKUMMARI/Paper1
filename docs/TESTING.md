@@ -55,6 +55,16 @@ are read from the result files the notebooks write to Drive.
   - Tests unchanged.
 - **Checks after the simplification:** `ruff check src tests reporting` clean; pytest 811 passed; `repo_audit --history` ok (1,276 history blobs); the 17 nbmake dry runs passed.
 
+- **Codex P2 on #115: a log line cut by a crash (fixed on Dhanush's OK, 9 Dec).**
+  - The problem: bytes after the log's last newline were skipped on load but left in the file, so the next
+    appended record was glued onto them and lost on the next load. Reproduced: crash during u1, resume,
+    reload → `['u0', 'u2']`.
+  - The fix: `ImageLog` now cuts the file back to just after its last newline before loading
+    (`_drop_cut_tail`); the cut image is scored again, as before. If even the header line was cut, the log
+    starts over.
+  - Two new tests: crash, resume and reload keeps u0, u1 and u2; and a cut header. Both fail without the fix.
+- **Checks after the fix:** `ruff check src tests reporting` clean; pytest 813 passed; `repo_audit --history` ok (1,279 history blobs); the 17 nbmake dry runs passed.
+
 ## Notebook 24b: TruFor imports at call time (adapter fix, attempt 2) — 2026-12-09
 
 - **What happened:** the 24b rerun on main `f708e4b` (L4, 11:29–11:32 UTC, `compute_t1c_trufor.json` 0.0577 h)

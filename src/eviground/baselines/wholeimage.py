@@ -162,6 +162,21 @@ def _entry(line: str) -> dict[str, Any] | None:
         return None
 
 
+def _drop_cut_tail(path: Path) -> None:
+    """Cut the file back to just after its last newline. Every entry is written with its newline
+    in one write, so bytes after the last newline are a line cut by a crash; left in place, the
+    next appended entry would be glued onto them and lost on the next load (Codex, #115). That
+    image is scored again."""
+    data = path.read_bytes()
+    keep = data.rfind(b"\n") + 1  # 0 when even the header line was cut
+    if keep == len(data):
+        return
+    with open(path, "r+b") as fh:
+        fh.truncate(keep)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
 def _restore_hists(rec: dict[str, Any]) -> dict[str, Any]:
     mask = rec.get("mask")
     if mask:
@@ -182,6 +197,8 @@ class ImageLog:
         self.header = json.loads(json.dumps(dict(header), default=_plain))
         self.records: list[dict[str, Any]] = []
         self.oom: list[dict[str, Any]] = []
+        if self.path.is_file():
+            _drop_cut_tail(self.path)
         if self.path.is_file() and self.path.stat().st_size:
             self._load(self.path.read_text().splitlines())
         else:

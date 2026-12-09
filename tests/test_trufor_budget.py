@@ -234,3 +234,26 @@ def test_paired_p3b_recovers_counts_only_when_they_reproduce_the_block():
     assert bad["ours"]["tampered_pixels"]["status"] == "PENDING"  # never estimated
     wrong_size = paired.p3b(tru, ours, {**sizes, "t0": (8, 9)}, our_full=full)
     assert wrong_size["ours"]["tampered_pixels"]["status"] == "PENDING"
+
+
+def test_image_log_drops_a_line_cut_by_a_crash_before_appending(tmp_path):
+    # Codex P2 on #115: a crash mid-line must not swallow the next appended record
+    path = tmp_path / "log.jsonl"
+    log = wholeimage.ImageLog(path, {"h": 1})
+    log.add({"uid": "u0"})
+    with open(path, "a") as fh:
+        fh.write('{"record": {"uid": "u1", "x"')  # cut by a crash: no newline
+    log = wholeimage.ImageLog(path, {"h": 1})
+    assert sorted(log.done) == ["u0"]
+    assert path.read_bytes().endswith(b"\n")
+    log.add({"uid": "u1"})
+    log.add({"uid": "u2"})
+    assert sorted(wholeimage.ImageLog(path, {"h": 1}).done) == ["u0", "u1", "u2"]
+
+
+def test_image_log_starts_over_when_the_header_line_was_cut(tmp_path):
+    path = tmp_path / "log.jsonl"
+    path.write_text('{"header": {"h"')
+    log = wholeimage.ImageLog(path, {"h": 1})
+    log.add({"uid": "u0"})
+    assert sorted(wholeimage.ImageLog(path, {"h": 1}).done) == ["u0"]

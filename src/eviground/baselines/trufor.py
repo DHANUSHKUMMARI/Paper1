@@ -45,15 +45,20 @@ def build(root: Path | str, checkpoint: Path | str, device: Any) -> torch.nn.Mod
         torch.backends.cudnn.deterministic = config.CUDNN.DETERMINISTIC
         torch.backends.cudnn.enabled = config.CUDNN.ENABLED
         model = get_model(config)
+        import lib.models.cmx.layer_utils  # noqa: F401  (imported by forward at call time)
+
+        modules = upstream.modules_of(upstream.PINS["trufor"]["modules"])
     ckpt = upstream.load_checkpoint(checkpoint)
     model.load_state_dict(ckpt["state_dict"], strict=True)
+    model.upstream_modules = modules  # the clone's ``lib`` modules, put back around each call
     return model.to(device).eval()
 
 
 def predictor(model: torch.nn.Module, device: Any) -> ImagePredictor:
     @torch.no_grad()
     def predict(image: np.ndarray) -> dict[str, Any]:
-        pred, _conf, det, _npp = model(preprocess(image).to(device), save_np=False)
+        with upstream.restored(model.upstream_modules):
+            pred, _conf, det, _npp = model(preprocess(image).to(device), save_np=False)
         prob_map = F.softmax(torch.squeeze(pred, 0), dim=0)[1].float().cpu().numpy()
         return localization_result(torch.sigmoid(det).item(), prob_map)
 

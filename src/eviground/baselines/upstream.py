@@ -15,7 +15,7 @@ import pickle
 import subprocess
 import sys
 import zipfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +118,27 @@ def check_weights(name: str, path: Path | str) -> dict[str, Any]:
     return {"file": path.name, "bytes": size, "sha256": digest}
 
 
+def modules_of(prefixes: Collection[str]) -> dict[str, Any]:
+    """The loaded modules under ``prefixes`` (taken inside :func:`isolated`)."""
+    return {m: mod for m, mod in sys.modules.items() if m.split(".")[0] in prefixes}
+
+
+@contextlib.contextmanager
+def restored(modules: dict[str, Any]) -> Iterator[None]:
+    """Put modules captured by :func:`modules_of` back into ``sys.modules`` for the block, for
+    upstream code that imports at call time (TruFor's ``forward`` imports ``.layer_utils``).
+    The same module objects are reused, nothing is re-imported, and they are dropped afterwards."""
+    prefixes = {m.split(".")[0] for m in modules}
+    before = modules_of(prefixes)
+    _purge(prefixes)
+    sys.modules.update(modules)
+    try:
+        yield
+    finally:
+        _purge(prefixes)
+        sys.modules.update(before)
+
+
 def extract_member(name: str, archive: Path | str, dest: Path | str) -> Path:
     """The checkpoint inside a checked weights archive (TruFor), extracted into ``dest``."""
     member = PINS[name]["weights"]["member"]
@@ -125,7 +146,7 @@ def extract_member(name: str, archive: Path | str, dest: Path | str) -> Path:
         return Path(z.extract(member, dest))
 
 
-def _purge(prefixes: Sequence[str]) -> None:
+def _purge(prefixes: Collection[str]) -> None:
     for mod in [m for m in sys.modules if m.split(".")[0] in prefixes]:
         del sys.modules[mod]
 

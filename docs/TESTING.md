@@ -30,7 +30,9 @@ Real Colab sessions (L4); numbers read from the files the notebook wrote to Driv
     rate: 2,011 images left × (47.17 min / 3,988 images) = 23.79 min = 0.3964 h × 2.74 CU/h = 1.086 CU.
 - **Run 5 (main `f686288`, 11 Dec; balance 80.00 → 78.86 = 1.14 CU by balance; record 0.4558 h, 1.249 by rate):**
   - P3 `reused` (provenance unchanged); P3b resumed: 3,988 already in the log, 2,011 scored, 23.65 min,
-    4.24 img/s. **P3b 5,999 / 6,000 scored**, 1 skipped (size), 0 skipped (OOM). Accuracy
+    **1.42 img/s** (2,011 / 1413.4 s scoring; run 4's P3b: 3,988 in 47.17 min = 1.41 img/s). The block file's
+    `images_per_s` 4.24 divides all 5,999 logged images by this session's 1413.4 s, so it overstates the
+    rate (Codex review on #116). **P3b 5,999 / 6,000 scored**, 1 skipped (size), 0 skipped (OOM). Accuracy
     0.4025670945157526, macro F1 0.30820808804536015 (TruFor has no "generated" class: its F1 is 0.0).
   - Tranche 1: 99.14 → 78.86 = **20.28 of 21.1 used, 0.82 left**.
 - **Paired comparison** (`t1c_trufor_paired.json`; our model = unified, seed 42, from our saved files, no
@@ -52,6 +54,7 @@ Real Colab sessions (L4); numbers read from the files the notebook wrote to Driv
 - **Ledger:** rows for notebook 24, the 0.20 runtime before it, the two failed 24b attempts, and 24b runs 3, 4
   and 5 added to `docs/EXPERIMENT_LOG.md`. Docs only: no code or notebook changed.
 - **Checks before the push:** `ruff check src tests reporting` clean; pytest 813 passed; `repo_audit --history` ok; the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
+- **Checks after the throughput fix (docs only):** ruff clean; pytest 813 passed; `repo_audit --history` ok; 17 dry runs passed. Dry runs 14 and 15 first failed after 7.5 and 5.9 min while pytest ran alongside; each rerun alone passed (29.60 s and 22.11 s). No code changed.
 
 ## Notebook 24b: P3/P3b rerun under a pixel limit, per-image resume and a time stop — 2026-12-09
 

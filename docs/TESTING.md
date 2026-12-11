@@ -5,6 +5,54 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 24b runs 4 and 5: T1-c complete — 2026-12-11
+
+Real Colab sessions (L4); numbers read from the files the notebook wrote to Drive (`runs/phase_c/`).
+
+- **Run 4 (main `f686288`, 9 Dec; balance 82.95 → 80.00 = 2.95 CU by balance):**
+  - Pixel limit (`trufor_pixel_limit.json`, measured once before any image): largest blank square side 2560
+    (6,553,600 pixels; 10 sides tried, 0.62 min), × 0.9 = **5,898,240 pixels**; NVIDIA L4, torch 2.14.1+cu130.
+  - P2 kept from run 3: `block_t1c_trufor_p2.json` SHA-256 `5fa57e8cf1996f52de4a56e9af39440ccc251d0d561631f34f3312a15e4c1004`.
+  - P3 done: 5,995 / 6,000 scored, 5 skipped (size), 0 skipped (OOM); 22.16 min, 4.51 img/s; edited IoU
+    (pooled) 0.18806990879484128.
+  - P3b mask audit: 2,000 masks, 1,872 same size, 2 resized, 126 flagged (aspect > 2%), none missing or
+    unreadable. P3b stopped cleanly by the time limit after 47.17 min: 3,988 images kept in
+    `t1c_p3b_trufor_images.jsonl`.
+- **Blocker for the resume, and why there was no PR:**
+  - `phasec.run_block` skips a block when CU used + its estimate > the session cap. The notebook's P3b
+    estimate is 2.3 (the whole set), and the session cap at 80.00 was 1.96 (21.1 − (99.14 − 80.00)), so a
+    resume would have skipped P3b.
+  - A code change could not fix it: every block and per-image log records `phasec.code_tree` (the git
+    hashes of `src/`, `configs/` and the 24b notebook) in its provenance and header. Any change would have
+    rerun P3 and made the P3b log refuse to load, losing the 3,988 images.
+  - **Run 5 used main `f686288` unchanged**, with one line added in Dhanush's Colab copy of cell 2 (Dhanush,
+    11 Dec): `EST['t1c_trufor_p3b'] = 1.1`. The estimate is not part of the provenance. 1.1 is an estimate by
+    rate: 2,011 images left × (47.17 min / 3,988 images) = 23.79 min = 0.3964 h × 2.74 CU/h = 1.086 CU.
+- **Run 5 (main `f686288`, 11 Dec; balance 80.00 → 78.86 = 1.14 CU by balance; record 0.4558 h, 1.249 by rate):**
+  - P3 `reused` (provenance unchanged); P3b resumed: 3,988 already in the log, 2,011 scored, 23.65 min,
+    4.24 img/s. **P3b 5,999 / 6,000 scored**, 1 skipped (size), 0 skipped (OOM). Accuracy
+    0.4025670945157526, macro F1 0.30820808804536015 (TruFor has no "generated" class: its F1 is 0.0).
+  - Tranche 1: 99.14 → 78.86 = **20.28 of 21.1 used, 0.82 left**.
+- **Paired comparison** (`t1c_trufor_paired.json`; our model = unified, seed 42, from our saved files, no
+  rescoring; inputs `rescore_counts_s42_p3.csv` `2831c1ff…d073`, `block_s42_p3.json` `ded49986…1a01`,
+  `p3b_unified_postfreeze_seed42.csv` `1299198b…dad9`, `block_p3b_postfreeze.json` `b35d571d…8dc4`):
+
+  | set | images | metric | TruFor | ours (same images) | ours (full set) |
+  |---|---|---|---|---|---|
+  | P3 | 5,995 | edited IoU (pooled) | 0.18806990879484128 | 0.39812831320942677 | 0.3889379408203758 (6,000) |
+  | P3 | 5,995 | F1 (pooled) | 0.31659737765030393 | 0.5695161301690781 | 0.560050855246491 |
+  | P3b | 5,999 | accuracy | 0.4025670945157526 | 0.6606101016836139 | 0.6605 (6,000) |
+  | P3b | 5,999 | macro F1 | 0.30820808804536015 | 0.6701976340342822 | 0.6700983193168987 |
+  | P3b tampered pixels | 1,874 | edited IoU (pooled) | 0.15885592887384686 | 0.26714905519264276 | 0.26714905519264276 |
+
+  - P3b pixel counts: the recovery check passed (1,874 images, 0 not reproduced; pooled IoU recovered
+    0.26714905519264276 = the block's), so the P3b pixel rows are reported, not PENDING.
+  - AUC, **not paired** (no comparison drawn): P3 TruFor on its subset 0.5593023274532803, ours on the full
+    set 0.7027796495079724; P3b tampered pixels TruFor 0.7452512336432408, ours 0.8158403437304493.
+- **Ledger:** rows for notebook 24, the 0.20 runtime before it, the two failed 24b attempts, and 24b runs 3, 4
+  and 5 added to `docs/EXPERIMENT_LOG.md`. Docs only: no code or notebook changed.
+- **Checks before the push:** `ruff check src tests reporting` clean; pytest 813 passed; `repo_audit --history` ok; the 17 nbmake dry runs (14 … 25, 23, 24, 24b) passed.
+
 ## Notebook 24b: P3/P3b rerun under a pixel limit, per-image resume and a time stop — 2026-12-09
 
 - **Run 3 (main `6c3c40c`, L4; balance 86.42 → 82.95 = 3.47 CU by balance, 0.37 over its 3.1 cap):**

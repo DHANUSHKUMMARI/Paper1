@@ -212,15 +212,49 @@ def scale_estimates(
     return {name: round(v * k, 3) for name, v in est.items()}
 
 
-def _throughput(result: Any) -> tuple[int, float]:
-    """Images and seconds summed over every stats dict (``images`` and ``seconds``) in a block's
-    result, at any depth."""
+NOT_MEASURED_RESUMED = "not measured (resumed run)"
+
+
+def _stats_dicts(result: Any) -> list[Mapping[str, Any]]:
+    """Every stats dict (``images`` and ``seconds``) in a block's result, at any depth."""
     if isinstance(result, Mapping):
         if isinstance(result.get("images"), int) and isinstance(result.get("seconds"), int | float):
-            return result["images"], float(result["seconds"])
-        pairs = [_throughput(v) for v in result.values()]
-        return sum(p[0] for p in pairs), sum(p[1] for p in pairs)
-    return 0, 0.0
+            return [result]
+        return [s for v in result.values() for s in _stats_dicts(v)]
+    return []
+
+
+def throughput(result: Any) -> dict[str, Any]:
+    """A block's images per second, counting only the images finished in this session over this
+    session's wall time (Dhanush, 14 Dec 2026). A per-image-log stats dict
+    (:func:`wholeimage.score_logged`) holds ``images`` = every image in the log, earlier sessions
+    included, and ``images_this_session`` = the images it appended to the log in this session; its
+    ``seconds`` cover this session only, so only the latter is divided by them. A stats dict with
+    no ``images_this_session`` comes from a scorer that cannot resume: all its images are this
+    session's.
+
+    ``resumed`` is true when a log already held images from an earlier session. A resumed block
+    whose session work cannot be told apart (``images_this_session`` not an int from 0 to
+    ``images``, or no image finished this session) gets ``images_per_s`` =
+    :data:`NOT_MEASURED_RESUMED`; it is never estimated. Works on a saved block file too, so the
+    report recomputes speeds that older code saved from the whole log."""
+    images, seconds, resumed, separable = 0, 0.0, False, True
+    for s in _stats_dicts(result):
+        total = s["images"]
+        this = s.get("images_this_session", total)
+        if not isinstance(this, int) or isinstance(this, bool) or not 0 <= this <= total:
+            resumed = resumed or "images_this_session" in s
+            separable = False
+            continue
+        if this < total:
+            resumed = True
+        images += this
+        seconds += float(s["seconds"])
+    if resumed and (not separable or images == 0):
+        speed: float | str | None = NOT_MEASURED_RESUMED
+    else:
+        speed = round(images / seconds, 2) if seconds > 0 else None
+    return {"images": images, "seconds": seconds, "images_per_s": speed, "resumed": resumed}
 
 
 def _sha256_file(path: Path) -> str:
@@ -262,7 +296,8 @@ def run_block(
     An exception raised by ``fn`` does not end the session (Dhanush, 25 Nov): the block is logged
     as ``failed`` with the error, its traceback and its minutes, nothing is saved for it (so a
     later session runs it again), and the next block runs. ``images_per_s`` is logged from the
-    block's own stats, so a speed-up is measured."""
+    block's own stats (:func:`throughput`: this session's images over this session's seconds),
+    so a speed-up is measured."""
     path = Path(out_dir) / f"block_{name}.json"
     prov = json.loads(json.dumps(dict(provenance or {}), default=_json_default))
     rerun = None
@@ -308,14 +343,17 @@ def run_block(
         # binds the per-image CSV to its block (post-Phase C, 4 Dec 2026): a later CSV of the
         # same name is caught by the reporting registry
         result["csv_sha256"] = _sha256_file(Path(out_dir) / csv_name)
-    images, seconds = _throughput(result)
-    speed = round(images / seconds, 2) if seconds > 0 else None
+    speed = throughput(result)
     result["_block"] = {"name": name, "minutes": minutes, "est_cu": est_cu, "cu_before": used,
-                        "images": images, "images_per_s": speed}  # fmt: skip
+                        "images": speed["images"], "images_per_s": speed["images_per_s"],
+                        "resumed": speed["resumed"]}  # fmt: skip
     result["_provenance"] = prov
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=1, default=_json_default))
-    entry: dict[str, Any] = {"status": "done", "minutes": minutes, "images_per_s": speed}
+    entry: dict[str, Any] = {"status": "done", "minutes": minutes,
+                             "images_per_s": speed["images_per_s"]}  # fmt: skip
+    if speed["resumed"]:
+        entry["resumed"] = True
     if rerun is not None:
         entry.update(status="rerun", changed_inputs=rerun)
     log.setdefault("blocks", {})[name] = entry

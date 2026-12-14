@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Ledger: the 89.6 CU reading was a misreading — 2026-12-14
+
+Docs only. Dhanush confirmed on 14 Dec that the 89.6 balance reading between the two failed 24b
+attempts was a human error (no CU were added); the `EXPERIMENT_LOG.md` row now says so. The ledger
+arithmetic (86.9 → 86.67 → 86.42) and the current balance (78.86) are unchanged.
+
+- New container: CI's CPU torch index (download.pytorch.org) is blocked here, so the checks ran on the
+  PyPI build, torch 2.15.0+cu132 / torchvision 0.29.2+cu132 on CPU (CI pins 2.14.1 CPU); 7z and zip
+  installed with apt for `test_cp4_prep`.
+- `ruff check src tests reporting`: all checks passed.
+- `python -m pytest -p no:warnings -o addopts="" -q`: 812 passed, 1 skipped (7z not yet installed);
+  `tests/test_cp4_prep.py` then rerun with 7z: 17 passed.
+- `python -m eviground.utils.repo_audit --history`: `"ok": true` (611 history blobs).
+- 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time): 14, 15, 16, 17, 17b, 17c, 17d, 17e, 18,
+  18b, 19, 20, 21, 25, 23, 24, 24b all passed (3.2 s to 37.1 s each).
+
 ## Notebook 24b runs 4 and 5: T1-c complete — 2026-12-11
 
 Real Colab sessions (L4); numbers read from the files the notebook wrote to Drive (`runs/phase_c/`).

@@ -2,6 +2,7 @@
 
 **Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
 **9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
+**Tranche 1 closed (14 Dec 2026):** 99.14 → 78.86 = **20.28 CU by balance**, of the 21.1 CU cap (0.82 unused). Later runs are not counted in it.
 T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
 cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not

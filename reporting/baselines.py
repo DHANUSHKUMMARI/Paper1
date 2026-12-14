@@ -42,6 +42,7 @@ T1B_PARTS = ("p1h", "p4")
 T1C_PARTS = ("p2", "p3", "p3b")
 LOGS = {"p3": "t1c_p3_brgen_trufor_images.jsonl", "p3b": "t1c_p3b_trufor_images.jsonl"}
 P2_PIXELS_PENDING = "no per-image pixel data saved, run 3"
+CSV_SHA_DIFFERS = "its SHA-256 differs from the block's csv_sha256"
 AUC_P2_LABEL = (
     "not paired: both on all P2 images, but TruFor's P2 per-image pixel data were not "
     "saved (run 3); no comparison is drawn"
@@ -123,7 +124,7 @@ def block_csv(phase_c: Path, block: Mapping[str, Any], res: dict[str, Any]) -> A
     if not block.get("csv_sha256"):
         return registry.pending(fname, "its block records no csv_sha256")
     if block["csv_sha256"] != sha:
-        return registry.pending(fname, "its SHA-256 differs from the block's csv_sha256")
+        return registry.pending(fname, CSV_SHA_DIFFERS)
     return rows
 
 
@@ -294,7 +295,7 @@ def ours_p4(phase_c: Path, main: Mapping[str, Any], res: dict[str, Any]) -> Any:
         "sha256": registry.sha256(Path(phase_c) / fname),
     }
     if block.get("csv_sha256") and block["csv_sha256"] != res["inputs"][fname]["sha256"]:
-        return registry.pending(fname, "its SHA-256 differs from the block's csv_sha256")
+        return registry.pending(fname, CSV_SHA_DIFFERS)
     rows = _parse_probs(rows)
     for m in OURS.values():
         why = _differs(
@@ -325,7 +326,7 @@ def ours_p3b(phase_c: Path, sizes: Mapping[str, tuple[int, int]], res: dict[str,
     if block.get("csv") != fname:
         return registry.pending(fname, f"the block names {block.get('csv')!r}")
     if block.get("csv_sha256") != res["inputs"][fname]["sha256"]:
-        return registry.pending(fname, "its SHA-256 differs from the block's csv_sha256")
+        return registry.pending(fname, CSV_SHA_DIFFERS)
     ref = block["p3b"]
     s = phasec.p3b_summary([{"label": r["label"], "label_pred": r["label_pred"]} for r in rows])
     why = _differs(s, ref, ("images", "acc", "macro_f1"))
@@ -387,7 +388,7 @@ def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
     res["results"][(TRUFOR, "p3b")] = trufor_p3b(
         phase_c, blocks[block_name(TRUFOR, "p3b")], res, **boot
     )
-    res["auc"] = auc_rows(blocks, phase_c, main)
+    res["auc"] = auc_rows(blocks, phase_c)
     return res
 
 
@@ -631,6 +632,7 @@ def trufor_p3(
         ]
         t = [tru[i] for i in keep]
         clusters = None if missing else [by[r["uid"]]["cluster"] for r in t]
+        n_total = len(t) if part != "all" else total
         for m, key in (("iou", "iou_edited"), ("f1", "f1_pooled")):
             name = f"{key}_{part}"
             ci: Any = registry.pending(
@@ -639,25 +641,32 @@ def trufor_p3(
             if clusters is not None:
                 ci = _ci(pixel_stat(t, m), len(t), clusters=clusters, **boot)
             out["metrics"][name] = {"value": block["p3"][part][key], "ci": ci}
-            if registry.is_pending(ours_rows):
-                pr: Any = ours_rows
-            elif missing:
-                pr = registry.pending(
-                    "rescore_counts_s42_p3.csv", f"{len(missing)} scored images not in our rows"
-                )
-            else:
-                o = [by[r["uid"]] for r in t]
-                pr = _paired(
-                    pixel_stat(o, m),
-                    pixel_stat(t, m),
-                    len(t),
-                    len(t) if part != "all" else total,
-                    clusters=clusters,
-                    **boot,
-                )
-            out["paired"].setdefault("unified", {})[name] = pr
+            out["paired"].setdefault("unified", {})[name] = _paired_p3(
+                ours_rows, by, missing, t, m, n_total, clusters, **boot
+            )
     out["n_scored"] = len(tru)
     return out
+
+
+def _paired_p3(
+    ours_rows: Any,
+    by: Mapping[str, Any],
+    missing: Sequence[str],
+    t: Sequence[Mapping[str, Any]],
+    m: str,
+    n_total: int,
+    clusters: Any,
+    **boot: Any,
+) -> Any:
+    """Ours - TruFor on TruFor's scored P3 images, or PENDING when our rows are missing."""
+    if registry.is_pending(ours_rows):
+        return ours_rows
+    if missing:
+        return registry.pending(
+            "rescore_counts_s42_p3.csv", f"{len(missing)} scored images not in our rows"
+        )
+    o = [by[r["uid"]] for r in t]
+    return _paired(pixel_stat(o, m), pixel_stat(t, m), len(t), n_total, clusters=clusters, **boot)
 
 
 def _log_mismatch(
@@ -799,7 +808,7 @@ def _paired_p3b(
 # ---- AUC: point values, not paired ---------------------------------------------------------
 
 
-def auc_rows(blocks: Mapping[str, Any], phase_c: Path, main: Mapping[str, Any]) -> dict[str, Any]:
+def auc_rows(blocks: Mapping[str, Any], phase_c: Path) -> dict[str, Any]:
     """TruFor's pixel AUC (its scored images) and ours (all images), labelled "not paired"."""
     out: dict[str, Any] = {
         "label": paired.AUC_LABEL,

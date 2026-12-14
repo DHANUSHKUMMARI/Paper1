@@ -597,6 +597,7 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
 
 
 EFF_NOT_MEASURED = registry.pending("tranche1_baseline_timings", "not measured in Tranche 1")
+NOT_COMPUTED = "not computed"
 
 
 def baseline_efficiency(bl: Any) -> list[dict[str, Any]]:
@@ -609,18 +610,25 @@ def baseline_efficiency(bl: Any) -> list[dict[str, Any]]:
     for b in EFF_BASELINES:
         parts = ("fidelity", *bmod.T1B_PARTS) if b in bmod.T1B else bmod.T1C_PARTS
         for part in parts:
-            name = bmod.block_name(b, part)
-            label = f"{b} ({BASELINE_PARTS[part]})"
-            thr = registry.pending(f"block_{name}.json", "baselines not computed") \
-                if bl is None else bl["throughput"][name]  # fmt: skip
-            info = {} if bl is None else bl["blocks"][name]
-            for k in ("images", "seconds", "images_per_s", "resumed"):
-                v = thr if registry.is_pending(thr) else thr[k]
-                out.append(_baseline_row(EFF_TABLE, label, k, v, info, "-", "test"))
-            for k in EFF_BASELINE_METRICS:
-                if k != "images_per_s":
-                    out.append(_baseline_row(EFF_TABLE, label, k, EFF_NOT_MEASURED, info, "-",
-                                             "test"))  # fmt: skip
+            out += _baseline_eff_rows(b, part, bl)
+    return out
+
+
+def _baseline_eff_rows(b: str, part: str, bl: Any) -> list[dict[str, Any]]:
+    """The efficiency rows of one baseline block."""
+    from reporting import baselines as bmod
+
+    name = bmod.block_name(b, part)
+    label = f"{b} ({BASELINE_PARTS[part]})"
+    thr = registry.pending(f"block_{name}.json", "baselines not computed") \
+        if bl is None else bl["throughput"][name]  # fmt: skip
+    info = {} if bl is None else bl["blocks"][name]
+    out = []
+    for k in ("images", "seconds", "images_per_s", "resumed"):
+        v = thr if registry.is_pending(thr) else thr[k]
+        out.append(_baseline_row(EFF_TABLE, label, k, v, info, "-", "test"))
+    out += [_baseline_row(EFF_TABLE, label, k, EFF_NOT_MEASURED, info, "-", "test")
+            for k in EFF_BASELINE_METRICS if k != "images_per_s"]  # fmt: skip
     return out
 
 
@@ -723,7 +731,7 @@ def detection_seeds(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     (source: the three block files). Reported, not gated."""
     from reporting import phase_c_stats as pcs
 
-    det = stats.get("detection_seeds") or registry.pending("detection seeds", "not computed")
+    det = stats.get("detection_seeds") or registry.pending("detection seeds", NOT_COMPUTED)
     hw = (det.get("hardware") or registry.PENDING_TEXT) if not registry.is_pending(det) else \
         registry.PENDING_TEXT  # fmt: skip
     out: list[dict[str, Any]] = []
@@ -791,12 +799,14 @@ def _baseline_row(table: str, label: str, metric: str, value: Any, info: Any, ve
                   sha: str | None = None) -> dict[str, Any]:  # fmt: skip
     """One baseline number; source and SHA-256 default to the block file's."""
     pend = registry.is_pending(info) or not info
+    if sha is None:
+        sha = "" if pend else info["sha256"]
     return {"table": table, "row": label, "metric": metric, "value": value, "split": split,
             "version": version,
             "hardware": registry.PENDING_TEXT if pend else info["hardware"],
             "source": source or ("" if pend else f"runs/phase_c/{info['file']}"),
             "key": metric,
-            "sha256": sha if sha is not None else ("" if pend else info["sha256"])}  # fmt: skip
+            "sha256": sha}  # fmt: skip
 
 
 def baselines(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -813,7 +823,7 @@ def baselines(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
             name = bmod.block_name(b, part)
             if bl is None:
                 out.append(_baseline_row(BASELINES_TABLE, f"{b} {BASELINE_PARTS[part]}", "value",
-                                         registry.pending(f"block_{name}.json", "not computed"),
+                                         registry.pending(f"block_{name}.json", NOT_COMPUTED),
                                          {}, "-", "test"))  # fmt: skip
                 continue
             out += _baseline_rows(b, part, bl["results"][(b, part)], bl["blocks"][name], bl)
@@ -837,25 +847,29 @@ def _baseline_rows(b: str, part: str, r: Mapping[str, Any], info: Any,
                          *src)]  # fmt: skip
     for m, v in r["metrics"].items():
         out.append(_baseline_row(BASELINES_TABLE, label, m, v["value"], info, version, split))
-        for c in ("lo", "hi"):
-            ci = v["ci"]
-            out.append(_baseline_row(BASELINES_TABLE, label, f"{m}_ci_{c}",
-                                     ci if registry.is_pending(ci) else ci[c], info, version,
-                                     split, *src))  # fmt: skip
+        ci = v["ci"]
+        out += [_baseline_row(BASELINES_TABLE, label, f"{m}_ci_{c}",
+                              ci if registry.is_pending(ci) else ci[c], info, version, split,
+                              *src) for c in ("lo", "hi")]  # fmt: skip
     for model, diffs in r["paired"].items():
         spec = bmod.OURS[model]
-        plabel = f"{spec['name']} - {b}, {BASELINE_PARTS[part]}"
-        if part == "p3b":
-            plabel += " (our rows: post-freeze P3b rerun, notebook 17d)"
-        if spec.get("like_for_like"):
-            plabel += f" [{spec['like_for_like']}]"
+        plabel = _paired_label(spec, b, part)
         pversion = f"ours trained on {spec['training']}; {b}: {version}"
-        for m, d in diffs.items():
-            for c in CI:
-                v = d if registry.is_pending(d) else d[c]
-                out.append(_baseline_row(BASELINES_TABLE, plabel, f"diff_{m}_{c}", v, info,
-                                         pversion, split, *src))  # fmt: skip
+        out += [_baseline_row(BASELINES_TABLE, plabel, f"diff_{m}_{c}",
+                              d if registry.is_pending(d) else d[c], info, pversion, split, *src)
+                for m, d in diffs.items() for c in CI]  # fmt: skip
     return out
+
+
+def _paired_label(spec: Mapping[str, Any], b: str, part: str) -> str:
+    """The row label of ours - baseline: our model, the test set and, where it applies, which
+    of our runs the rows come from and the like-for-like note."""
+    plabel = f"{spec['name']} - {b}, {BASELINE_PARTS[part]}"
+    if part == "p3b":
+        plabel += " (our rows: post-freeze P3b rerun, notebook 17d)"
+    if spec.get("like_for_like"):
+        plabel += f" [{spec['like_for_like']}]"
+    return plabel
 
 
 def _auc_rows(bl: Any) -> list[dict[str, Any]]:
@@ -867,20 +881,25 @@ def _auc_rows(bl: Any) -> list[dict[str, Any]]:
         info = {} if bl is None else bl["blocks"][name]
         auc = {} if bl is None else bl["auc"][part]
         label = "not paired" if bl is None else bl["auc"]["labels"][part]
-        for who in ("trufor", "ours"):
-            v = auc.get(who, registry.pending(f"block_{name}.json", "baselines not computed"))
-            src = auc.get("ours_source") if who == "ours" else None
-            row_label = f"pixel AUC {BASELINE_PARTS[part]}"
-            if who == "ours" and part == "p3b":
-                row_label += " (ours: post-freeze P3b rerun, notebook 17d)"
-            r = _baseline_row(BASELINES_TABLE, row_label, f"auc_pixel_{who}", v, info, label,
-                              "test")  # fmt: skip
-            if who == "ours":
-                r.update(source=src["file"] if src else registry.PENDING_TEXT,
-                         sha256=src["sha256"] if src else "",
-                         hardware=(src["hardware"] if src else registry.PENDING_TEXT))  # fmt: skip
-            out.append(r)
+        missing = registry.pending(f"block_{name}.json", "baselines not computed")
+        row_label = f"pixel AUC {BASELINE_PARTS[part]}"
+        out.append(_baseline_row(BASELINES_TABLE, row_label, "auc_pixel_trufor",
+                                 auc.get("trufor", missing), info, label, "test"))  # fmt: skip
+        if part == "p3b":
+            row_label += " (ours: post-freeze P3b rerun, notebook 17d)"
+        out.append(_ours_auc_row(row_label, auc.get("ours", missing), info, label,
+                                 auc.get("ours_source")))  # fmt: skip
     return out
+
+
+def _ours_auc_row(row_label: str, v: Any, info: Any, label: str, src: Any) -> dict[str, Any]:
+    """Our pixel AUC; its source, hash and hardware are our block's, not TruFor's."""
+    r = _baseline_row(BASELINES_TABLE, row_label, "auc_pixel_ours", v, info, label, "test")
+    if src:
+        r.update(source=src["file"], sha256=src["sha256"], hardware=src["hardware"])
+    else:
+        r.update(source=registry.PENDING_TEXT, sha256="", hardware=registry.PENDING_TEXT)
+    return r
 
 
 def adapter_checks(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -894,21 +913,21 @@ def adapter_checks(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     for b in bmod.T1B:
         name = bmod.block_name(b, "fidelity")
         info = {} if bl is None else bl["blocks"][name]
-        chk = registry.pending(f"block_{name}.json", "not computed") if bl is None else \
+        chk = registry.pending(f"block_{name}.json", NOT_COMPUTED) if bl is None else \
             bl["adapter_checks"][b]  # fmt: skip
-        src: tuple[str | None, str | None] = (None, None)
-        if not registry.is_pending(chk):
-            src = (f"runs/phase_c/{chk['csv']}",
-                   (bl["inputs"].get(chk["csv"]) or {}).get("sha256", ""))  # fmt: skip
-        n = "-" if registry.is_pending(chk) else chk["images"]
-        split = f"GenImage sample ({n} images)"
-        version = "check, not a result" if registry.is_pending(chk) else \
-            f"{chk['label']}; src {chk['code'][:7]}"  # fmt: skip
+        if registry.is_pending(chk):
+            out += [_baseline_row(ADAPTER_TABLE, b, m, chk, info, "check, not a result",
+                                  "GenImage sample (- images)")
+                    for m in ADAPTER_METRICS]  # fmt: skip
+            continue
+        src = (f"runs/phase_c/{chk['csv']}",
+               (bl["inputs"].get(chk["csv"]) or {}).get("sha256", ""))  # fmt: skip
+        split = f"GenImage sample ({chk['images']} images)"
+        version = f"{chk['label']}; src {chk['code'][:7]}"
         for m in ADAPTER_METRICS:
-            v = chk if registry.is_pending(chk) else chk[m]
-            if isinstance(v, list):
-                v = ", ".join(v)
-            out.append(_baseline_row(ADAPTER_TABLE, b, m, v, info, version, split, *src))
+            v = chk[m]
+            out.append(_baseline_row(ADAPTER_TABLE, b, m, ", ".join(v) if isinstance(v, list)
+                                     else v, info, version, split, *src))  # fmt: skip
     return out
 
 

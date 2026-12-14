@@ -53,6 +53,20 @@ no GPU run, no Drive write.
 - `python -m pytest -p no:warnings -o addopts="" -q`: 831 passed (818 + 13 new).
 - `python -m eviground.utils.repo_audit --history`: `"ok": true` (636 history blobs).
 - 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time, after pytest): all passed.
+- SonarCloud fix on #120 (17 issues: 7 critical, 10 major). Changes:
+  - S1192: added the constants `CSV_SHA_DIFFERS` and `NOT_COMPUTED`.
+  - S3776: split `trufor_p3`, `baseline_efficiency`, `_baseline_rows`, `_auc_rows` and `adapter_checks`
+    into helpers (`_paired_p3`, `_baseline_eff_rows`, `_paired_label`, `_ours_auc_row`).
+  - S3358: un-nested the sha ternary in `_baseline_row`.
+  - S1172: dropped the unused `main` parameter of `auc_rows`.
+  - S9073: split 8 composite asserts.
+
+  The rows did not change: on the test fake world, `tables.baselines` + `adapter_checks` +
+  `baseline_efficiency` give identical rows before (c0c7cbb) and after (194 rows with results; 92 rows
+  when no result was computed). `make_nb20.py --check`: identical. Checks rerun: see the next line.
+- Checks before the push: `ruff check src tests reporting tools` all checks passed; pytest 831 passed;
+  `repo_audit --history` `"ok": true` (637 history blobs); 17 dry runs (one at a time, after pytest) all
+  passed (20_report 11.14 s).
 
 ## Notebook generators committed: `tools/notebooks/make_nb20.py` — 2026-12-14
 

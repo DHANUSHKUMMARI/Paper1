@@ -432,7 +432,8 @@ def test_every_baseline_row_is_computed_and_reproduces_its_block(tmp_path):
                 assert v["ci"]["estimate"] == pytest.approx(v["value"], abs=1e-12), (key, m)
     p3b = res["results"][("TruFor", "p3b")]
     assert (p3b["n_scored"], p3b["n_total"]) == (30, 31)
-    assert p3b["recovery_check"]["ok"] and p3b["recovery_check"]["not_reproduced"] == 0
+    assert p3b["recovery_check"]["ok"]
+    assert p3b["recovery_check"]["not_reproduced"] == 0
     assert res["results"][("TruFor", "p3")]["metrics"]["iou_edited_all"]["ci"]["unit"] == "cluster"
     assert res["adapter_checks"]["NPR"]["pass"] is True
     assert res["adapter_checks"]["AIDE"]["difference"] == pytest.approx(-1.0)
@@ -448,14 +449,17 @@ def test_paired_differences_are_ours_minus_baseline_on_the_same_images(tmp_path)
     ]
     for model in ("unified", "detection"):
         d = p4["paired"][model]["acc"]
-        assert d["direction"] == "ours - baseline" and d["n_scored"] == d["n_total"] == 30
+        assert d["direction"] == "ours - baseline"
+        assert d["n_scored"] == 30
+        assert d["n_total"] == 30
         assert d["estimate"] == pytest.approx(
             phasec.p4_summary(rows, model)["acc"] - p4["metrics"]["acc"]["value"]
         )
     for model in ("unified", "detection"):
         assert not registry.is_pending(res["results"][("AIDE", "p1h")]["paired"][model]["mean_acc"])
     p3 = res["results"][("TruFor", "p3")]["paired"]["unified"]
-    assert p3["iou_edited_all"]["n_total"] == 25 and p3["iou_edited_all"]["n_scored"] == 24
+    assert p3["iou_edited_all"]["n_total"] == 25
+    assert p3["iou_edited_all"]["n_scored"] == 24
 
 
 def test_trufor_p2_pixel_rows_are_pending_and_its_image_accuracy_is_paired(tmp_path):
@@ -514,7 +518,8 @@ def test_p3b_pixel_pairs_are_pending_unless_the_recovery_is_exact(tmp_path):
     b["csv_sha256"] = sha
     bpath.write_text(json.dumps(b))
     pr = _run(tmp_path, main)["results"][("TruFor", "p3b")]["paired"]["unified"]
-    assert not registry.is_pending(pr["acc"]) and not registry.is_pending(pr["macro_f1"])
+    assert not registry.is_pending(pr["acc"])
+    assert not registry.is_pending(pr["macro_f1"])
     for m in ("tampered_iou_edited", "tampered_f1_pooled"):
         assert pr[m]["why"] == paired.NOT_REPRODUCED
 
@@ -594,10 +599,12 @@ def test_tables_label_every_row_and_keep_the_post_freeze_rows_labelled(tmp_path)
         ]
     )
     det = [r for r in rows if r["row"].startswith("ours: detection")]
-    assert det and all("like-for-like" in r["row"] for r in det)
+    assert det
+    assert all("like-for-like" in r["row"] for r in det)
     assert all("GenImage SD v1.4 only" in r["version"] for r in det)
     p3b = [r for r in rows if "TruFor, P3b" in r["row"]]
-    assert p3b and all("notebook 17d" in r["row"] for r in p3b)
+    assert p3b
+    assert all("notebook 17d" in r["row"] for r in p3b)
     assert {r["split"] for r in p3b} == {"test, scored 30 / 31"}
     versions = {r["version"] for r in rows if r["row"].startswith("TruFor P")}
     assert {"src " + "b" * 7 in v for v in versions} == {True, False}  # both 24b trees named
@@ -611,5 +618,6 @@ def test_tables_label_every_row_and_keep_the_post_freeze_rows_labelled(tmp_path)
     with pytest.raises(registry.RegistryError):
         tables.check_t4_isolated({"phase_c_test": auc})
     chk = {r["metric"]: r["value"] for r in tables.adapter_checks(main) if r["row"] == "NPR"}
-    assert set(chk) == set(tables.ADAPTER_METRICS) and chk["pass"] is True
+    assert set(chk) == set(tables.ADAPTER_METRICS)
+    assert chk["pass"] is True
     assert chk["generators_compared"] == "adm, glide"

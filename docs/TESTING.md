@@ -55,7 +55,7 @@ no GPU run, no Drive write.
 - 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time, after pytest): all passed.
 - SonarCloud fix on #120 (17 issues: 7 critical, 10 major). Changes:
   - S1192: added the constants `CSV_SHA_DIFFERS` and `NOT_COMPUTED`.
-  - S3776: split `trufor_p3`, `baseline_efficiency`, `_baseline_rows`, `_auc_rows` and `adapter_checks`
+  - S3776: split `trufor_p3` (twice: `_paired_p3`, then `_ci_p3` for the 16 left), `baseline_efficiency`, `_baseline_rows`, `_auc_rows` and `adapter_checks`
     into helpers (`_paired_p3`, `_baseline_eff_rows`, `_paired_label`, `_ours_auc_row`).
   - S3358: un-nested the sha ternary in `_baseline_row`.
   - S1172: dropped the unused `main` parameter of `auc_rows`.
@@ -67,6 +67,30 @@ no GPU run, no Drive write.
 - Checks before the push: `ruff check src tests reporting tools` all checks passed; pytest 831 passed;
   `repo_audit --history` `"ok": true` (637 history blobs); 17 dry runs (one at a time, after pytest) all
   passed (20_report 11.14 s).
+
+- Codex P2 findings on #120, fixed on Dhanush's OK (one test each, each failing on 92dfca5):
+  1. **P4 pairs.** They now also require the same label per uid; otherwise PENDING with "label
+     differs on a shared image". Test: `test_p4_pairs_are_pending_when_a_shared_image_has_another_label`.
+  2. **Adapter-check rows.** They cite both inputs: the CSV and the fidelity block, giving paths and
+     SHA-256 as "csv, block". Test: `test_adapter_rows_cite_the_csv_and_the_fidelity_block`.
+  3. **P3.** The log must also recompute the block's `unseen_methods` image count and pooled IoU / F1;
+     otherwise every P3 row is PENDING. Test: `test_p3_is_pending_when_the_unseen_method_summary_is_not_the_log`.
+  4. **P3b pixel rows.** The tampered-pixel IoU / F1 rows, their CIs and their paired rows get the split
+     "test, tampered pixel images n / N scored", and a `pixel_images` row is added. Test:
+     `test_p3b_pixel_rows_show_the_tampered_pixel_image_count`; the post-freeze test was updated.
+
+  Reported values that change:
+  - **P3b.** The pixel rows' n reads 1874 / 5999 scored (real block: `tampered_pixels.images` 1874,
+    scored 5999), and the new `pixel_images` row = 1874. No point value or CI changes.
+  - **P4.** On the real CSVs, NPR and AIDE P4 against `p4_seed42.csv` have the same 5,000 uids and 0
+    label differences for both heads, so no pair changes. The AIDE CSV SHA-256 equals its block's
+    `csv_sha256`.
+  - **P3.** The `unseen_methods` check could not be run on the real files: the P3 log is over the 10 MB
+    Drive-connector limit. It was tested on fakes only.
+  - **Adapter rows.** Only their source and SHA-256 fields change.
+- Checks before the push (P2 fixes and the last S3776 split): ruff all checks passed; pytest 835 passed
+  (831 + 4 new); `repo_audit --history` `"ok": true` (642 history blobs); 17 dry runs (one at a time, after
+  pytest) all passed; `make_nb20.py --check` identical.
 
 ## Notebook generators committed: `tools/notebooks/make_nb20.py` — 2026-12-14
 

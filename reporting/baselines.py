@@ -42,6 +42,7 @@ T1B_PARTS = ("p1h", "p4")
 T1C_PARTS = ("p2", "p3", "p3b")
 LOGS = {"p3": "t1c_p3_brgen_trufor_images.jsonl", "p3b": "t1c_p3b_trufor_images.jsonl"}
 P2_PIXELS_PENDING = "no per-image pixel data saved, run 3"
+P3_PARTS = ("all", "unseen_methods")
 CSV_SHA_DIFFERS = "its SHA-256 differs from the block's csv_sha256"
 AUC_P2_LABEL = (
     "not paired: both on all P2 images, but TruFor's P2 per-image pixel data were not "
@@ -180,7 +181,11 @@ def p4_arrays(rows: Sequence[Mapping[str, Any]], head: str) -> dict[str, np.ndar
     sel = [r for r in rows if r["head"] == head]
     fake = np.array([r["label"] != "real" for r in sel])
     called = np.array([float(r["probs"]["real"]) < 0.5 for r in sel])
-    return {"uid": np.array([r["uid"] for r in sel]), "correct": called == fake}
+    return {
+        "uid": np.array([r["uid"] for r in sel]),
+        "label": np.array([str(r["label"]) for r in sel]),
+        "correct": called == fake,
+    }
 
 
 # ---- statistics of an index (fast forms of the stats helpers) ------------------------------
@@ -506,6 +511,8 @@ def _paired_p4(rows: Any, head: str, d: Mapping[str, np.ndarray], base: Stat, **
     if set(by) != set(d["uid"]) or len(by) != o["uid"].size:
         return registry.pending("p4_seed42.csv", "not the same P4 images")
     ix = np.array([by[u] for u in d["uid"]])
+    if not np.array_equal(o["label"][ix], d["label"]):
+        return registry.pending("p4_seed42.csv", "label differs on a shared image")
     n = d["uid"].size
     return _paired(mean_stat(o["correct"][ix]), base, n, n, **boot)
 
@@ -617,35 +624,35 @@ def trufor_p3(
     if registry.is_pending(recs):
         return _pending_all(recs)
     tru = paired._record_counts(recs)
-    why = _log_mismatch(recs, tru, rows, block["p3"]["all"])
+    why = _log_mismatch(recs, tru, rows, block["p3"])
     if why:
         return _pending_all(registry.pending(LOGS["p3"], why))
     total = block["coverage"]["total"]
     out = {**_common(block), "images": len(tru), "n_total": total, "metrics": {}, "paired": {}}
     by = {} if registry.is_pending(ours_rows) else {r["uid"]: r for r in ours_rows}
     missing = [r["uid"] for r in tru if r["uid"] not in by]
-    for part in ("all", "unseen_methods"):
-        keep = [
-            i
-            for i, r in enumerate(tru)
-            if part == "all" or phasec.brgen_parts(r["uid"])["method"] != rescore.SEEN_EDITOR
-        ]
-        t = [tru[i] for i in keep]
+    for part in P3_PARTS:
+        t = _p3_part(tru, part)
         clusters = None if missing else [by[r["uid"]]["cluster"] for r in t]
         n_total = len(t) if part != "all" else total
         for m, key in (("iou", "iou_edited"), ("f1", "f1_pooled")):
             name = f"{key}_{part}"
-            ci: Any = registry.pending(
-                "rescore_counts_s42_p3.csv", "the source-image clusters come from our P3 rows"
-            )
-            if clusters is not None:
-                ci = _ci(pixel_stat(t, m), len(t), clusters=clusters, **boot)
+            ci = _ci_p3(t, m, clusters, **boot)
             out["metrics"][name] = {"value": block["p3"][part][key], "ci": ci}
             out["paired"].setdefault("unified", {})[name] = _paired_p3(
                 ours_rows, by, missing, t, m, n_total, clusters, **boot
             )
     out["n_scored"] = len(tru)
     return out
+
+
+def _ci_p3(t: Sequence[Mapping[str, Any]], m: str, clusters: Any, **boot: Any) -> Any:
+    """TruFor's P3 CI with the BR-Gen source image as the unit, or PENDING without clusters."""
+    if clusters is None:
+        return registry.pending(
+            "rescore_counts_s42_p3.csv", "the source-image clusters come from our P3 rows"
+        )
+    return _ci(pixel_stat(t, m), len(t), clusters=clusters, **boot)
 
 
 def _paired_p3(
@@ -673,19 +680,31 @@ def _log_mismatch(
     recs: Sequence[Mapping[str, Any]],
     tru: Sequence[Mapping[str, Any]],
     rows: Sequence[Mapping[str, str]],
-    ref: Mapping[str, Any],
+    p3: Mapping[str, Any],
 ) -> str | None:
-    """Why a per-image log is not the one the block and its CSV were built from, or None."""
+    """Why a per-image log is not the one the block and its CSV were built from, or None: the
+    uids, and per part (all images, unseen methods) the image count and pooled IoU / F1."""
     if {r["uid"] for r in recs} != {r["uid"] for r in rows} or len(recs) != len(rows):
         return "its scored uids are not the CSV's"
-    if len(tru) != ref["images"]:
-        return f"{len(tru)} images, the block has {ref['images']}"
-    c = rescore.ratios(rescore.pooled_counts(tru))
-    if not (
-        _close(c["iou_edited"], ref["iou_edited"]) and _close(c["f1_pooled"], ref["f1_pooled"])
-    ):
-        return "its counts do not recompute the block's pooled IoU / F1"
+    for part in P3_PARTS:
+        ref = p3[part]
+        t = _p3_part(tru, part)
+        if len(t) != ref["images"]:
+            return f"{part}: {len(t)} images, the block has {ref['images']}"
+        c = rescore.ratios(rescore.pooled_counts(t))
+        if not (
+            _close(c["iou_edited"], ref["iou_edited"])
+            and _close(c["f1_pooled"], ref["f1_pooled"])
+        ):
+            return f"{part}: its counts do not recompute the block's pooled IoU / F1"
     return None
+
+
+def _p3_part(tru: Sequence[Mapping[str, Any]], part: str) -> list[Mapping[str, Any]]:
+    """The scored P3 images of a part: all, or those not edited with the seen editor."""
+    if part == "all":
+        return list(tru)
+    return [r for r in tru if phasec.brgen_parts(r["uid"])["method"] != rescore.SEEN_EDITOR]
 
 
 def trufor_p3b(phase_c: Path, block: Any, res: dict[str, Any], **boot: Any) -> dict[str, Any]:

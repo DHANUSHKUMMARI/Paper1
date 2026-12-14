@@ -845,18 +845,25 @@ def _baseline_rows(b: str, part: str, r: Mapping[str, Any], info: Any,
     src = (f"runs/phase_c/{r['csv']}", csv_rec.get("sha256", ""))
     out = [_baseline_row(BASELINES_TABLE, label, "images", r["images"], info, version, split,
                          *src)]  # fmt: skip
+    px_split = split
+    if "pixel_images" in r:
+        px_split = f"test, tampered pixel images {r['pixel_images']} / {r['images']} scored"
+        out.append(_baseline_row(BASELINES_TABLE, label, "pixel_images", r["pixel_images"], info,
+                                 version, px_split, *src))  # fmt: skip
     for m, v in r["metrics"].items():
-        out.append(_baseline_row(BASELINES_TABLE, label, m, v["value"], info, version, split))
+        ms = px_split if m.startswith("tampered_") else split
+        out.append(_baseline_row(BASELINES_TABLE, label, m, v["value"], info, version, ms))
         ci = v["ci"]
         out += [_baseline_row(BASELINES_TABLE, label, f"{m}_ci_{c}",
-                              ci if registry.is_pending(ci) else ci[c], info, version, split,
+                              ci if registry.is_pending(ci) else ci[c], info, version, ms,
                               *src) for c in ("lo", "hi")]  # fmt: skip
     for model, diffs in r["paired"].items():
         spec = bmod.OURS[model]
         plabel = _paired_label(spec, b, part)
         pversion = f"ours trained on {spec['training']}; {b}: {version}"
         out += [_baseline_row(BASELINES_TABLE, plabel, f"diff_{m}_{c}",
-                              d if registry.is_pending(d) else d[c], info, pversion, split, *src)
+                              d if registry.is_pending(d) else d[c], info, pversion,
+                              px_split if m.startswith("tampered_") else split, *src)
                 for m, d in diffs.items() for c in CI]  # fmt: skip
     return out
 
@@ -920,8 +927,7 @@ def adapter_checks(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
                                   "GenImage sample (- images)")
                     for m in ADAPTER_METRICS]  # fmt: skip
             continue
-        src = (f"runs/phase_c/{chk['csv']}",
-               (bl["inputs"].get(chk["csv"]) or {}).get("sha256", ""))  # fmt: skip
+        src = _adapter_source(chk, info, bl)
         split = f"GenImage sample ({chk['images']} images)"
         version = f"{chk['label']}; src {chk['code'][:7]}"
         for m in ADAPTER_METRICS:
@@ -929,6 +935,18 @@ def adapter_checks(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
             out.append(_baseline_row(ADAPTER_TABLE, b, m, ", ".join(v) if isinstance(v, list)
                                      else v, info, version, split, *src))  # fmt: skip
     return out
+
+
+def _adapter_source(chk: Mapping[str, Any], info: Any,
+                    bl: Mapping[str, Any]) -> tuple[str, str]:  # fmt: skip
+    """Both inputs of a check row: its CSV (ours, difference, pass, sample hash are recomputed
+    from it) and its fidelity block (reference source, reference mean, tolerance), as
+    "csv, block" with their SHA-256 in the same order; empty hash when either is unknown."""
+    csv_sha = (bl["inputs"].get(chk["csv"]) or {}).get("sha256", "")
+    files = f"runs/phase_c/{chk['csv']}, runs/phase_c/{info['file']}"
+    if not csv_sha or not info.get("sha256"):
+        return files, ""
+    return files, f"{csv_sha}, {info['sha256']}"
 
 
 # ------------------------------------------------------------------------------- writers

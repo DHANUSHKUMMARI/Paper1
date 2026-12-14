@@ -605,7 +605,9 @@ def test_tables_label_every_row_and_keep_the_post_freeze_rows_labelled(tmp_path)
     p3b = [r for r in rows if "TruFor, P3b" in r["row"]]
     assert p3b
     assert all("notebook 17d" in r["row"] for r in p3b)
-    assert {r["split"] for r in p3b} == {"test, scored 30 / 31"}
+    px = "test, tampered pixel images "
+    assert {r["split"] for r in p3b if "tampered_" not in r["metric"]} == {"test, scored 30 / 31"}
+    assert all(r["split"].startswith(px) for r in p3b if "tampered_" in r["metric"])
     versions = {r["version"] for r in rows if r["row"].startswith("TruFor P")}
     assert {"src " + "b" * 7 in v for v in versions} == {True, False}  # both 24b trees named
     auc = [r for r in rows if r["metric"] == "auc_pixel_ours"]
@@ -621,3 +623,59 @@ def test_tables_label_every_row_and_keep_the_post_freeze_rows_labelled(tmp_path)
     assert set(chk) == set(tables.ADAPTER_METRICS)
     assert chk["pass"] is True
     assert chk["generators_compared"] == "adm, glide"
+
+
+# ---- Codex review of #120 (P2 findings, fixed on the PR owner's OK) ---------------------------
+
+
+def test_p4_pairs_are_pending_when_a_shared_image_has_another_label(tmp_path):
+    main = _world(tmp_path)
+    fname = tmp_path / "p4_seed42.csv"
+    rows = list(csv.DictReader(open(fname)))
+    uid = next(r["uid"] for r in rows if r["label"] == "generated")
+    for r in rows:
+        if r["uid"] == uid:
+            r["label"] = "edited"  # still not real: our correctness and summaries are unchanged
+    _csv(fname, rows)
+    p4 = _run(tmp_path, main)["results"][("NPR", "p4")]
+    for model in ("unified", "detection"):
+        assert p4["paired"][model]["acc"]["why"] == "label differs on a shared image"
+    assert not registry.is_pending(p4["metrics"]["acc"]["ci"])
+
+
+def test_p3_is_pending_when_the_unseen_method_summary_is_not_the_log(tmp_path):
+    main = _world(tmp_path)
+    path = tmp_path / "block_t1c_trufor_p3.json"
+    block = json.loads(path.read_text())
+    block["p3"]["unseen_methods"]["iou_edited"] += 0.01
+    _json(path, block)
+    r = _run(tmp_path, main)["results"][("TruFor", "p3")]
+    assert (
+        r["pending"]["why"]
+        == "unseen_methods: its counts do not recompute the block's pooled IoU / F1"
+    )
+
+
+def test_adapter_rows_cite_the_csv_and_the_fidelity_block(tmp_path):
+    main = _world(tmp_path)
+    main["baselines"] = _run(tmp_path, main)
+    rows = [r for r in tables.adapter_checks(main) if r["row"] == "NPR"]
+    block = tmp_path / "block_t1b_npr_fidelity.json"
+    want_src = "runs/phase_c/t1b_fidelity_npr.csv, runs/phase_c/block_t1b_npr_fidelity.json"
+    want_sha = f"{_sha(tmp_path / 't1b_fidelity_npr.csv')}, {_sha(block)}"
+    assert {r["source"] for r in rows} == {want_src}
+    assert {r["sha256"] for r in rows} == {want_sha}
+
+
+def test_p3b_pixel_rows_show_the_tampered_pixel_image_count(tmp_path):
+    main = _world(tmp_path)
+    main["baselines"] = _run(tmp_path, main)
+    r = main["baselines"]["results"][("TruFor", "p3b")]
+    rows = [x for x in tables.baselines(main) if x["row"] == "TruFor P3b"]
+    by = {x["metric"]: x for x in rows}
+    px = f"test, tampered pixel images {r['pixel_images']} / {r['images']} scored"
+    assert by["pixel_images"]["value"] == r["pixel_images"]
+    assert r["pixel_images"] < r["images"]
+    for m in ("tampered_iou_edited", "tampered_f1_pooled"):
+        assert {by[k]["split"] for k in (m, f"{m}_ci_lo", f"{m}_ci_hi")} == {px}
+    assert by["acc"]["split"] == "test, scored 30 / 31"

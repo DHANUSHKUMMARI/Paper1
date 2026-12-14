@@ -296,12 +296,15 @@ def test_resumed_run_speed_counts_only_this_sessions_images(tmp_path, monkeypatc
         return phasec.run_block("p3b", 0.1, block, **kw), blog
 
     out, blog = session(3)  # session 1 stops by the time limit after 3 images
-    assert out is None and blog["blocks"]["p3b"]["status"] == "stopped"
+    assert out is None
+    assert blog["blocks"]["p3b"]["status"] == "stopped"
     out, blog = session(99)  # session 2 resumes: 2 more images in 4 s
-    assert out["stats"]["images"] == 5 and out["stats"]["images_this_session"] == 2
+    assert out["stats"]["images"] == 5
+    assert out["stats"]["images_this_session"] == 2
     assert out["stats"]["seconds"] == 4.0
     assert out["_block"]["images_per_s"] == 0.5  # 2 / 4 s, not 5 / 4 s = 1.25
-    assert out["_block"]["images"] == 2 and out["_block"]["resumed"] is True
+    assert out["_block"]["images"] == 2
+    assert out["_block"]["resumed"] is True
     assert blog["blocks"]["p3b"] == {"status": "done", "minutes": 0.07, "images_per_s": 0.5,
                                      "resumed": True}  # fmt: skip
     (tmp_path / "block_p3b.json").unlink()

@@ -31,6 +31,9 @@ estimate.
 - `python -m eviground.utils.repo_audit --history`: `"ok": true` (615 history blobs).
 - 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time, after pytest): 14, 15, 16, 17, 17b, 17c,
   17d, 17e, 18, 18b, 19, 20, 21, 25, 23, 24, 24b all passed (2.3 s to 36.3 s each).
+- SonarCloud on #118 flagged 3 major findings (python:S9073, composite assertions) in the new test:
+  each `assert a and b` was split into two asserts. Checks rerun: ruff clean; pytest 815 passed;
+  audit `"ok": true` (617 history blobs); the 17 dry runs all passed. Codex: no findings.
 
 ## Ledger: the 89.6 CU reading was a misreading — 2026-12-14
 

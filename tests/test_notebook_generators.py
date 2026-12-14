@@ -23,12 +23,9 @@ def test_generator_writes_the_committed_notebook_byte_for_byte(gen):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_render_is_valid_nbformat_4_5():
-    sys.path.insert(0, str(REPO / "tools" / "notebooks"))
-    try:
-        import nbgen
-    finally:
-        sys.path.pop(0)
+def test_render_is_valid_nbformat_4_5(monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO / "tools" / "notebooks"))
+    import nbgen
     text = nbgen.render([nbgen.md("a", "# t\n\nx"), nbgen.code("b", "print(1)\n")])
     nb = json.loads(text)
     assert (nb["nbformat"], nb["nbformat_minor"]) == (4, 5)

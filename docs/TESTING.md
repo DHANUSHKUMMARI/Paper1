@@ -20,6 +20,9 @@ No notebook change. Rule (Dhanush, 14 Dec): notebooks change only through genera
 - `python -m pytest -p no:warnings -o addopts="" -q`: 818 passed (815 + 3 new).
 - `python -m eviground.utils.repo_audit --history`: `"ok": true` (624 history blobs).
 - 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time): all passed.
+- SonarCloud fix (2 MAJOR S8997: the test changed `sys.path` by hand): `test_render_is_valid_nbformat_4_5`
+  now uses `monkeypatch.syspath_prepend`. Rerun before the push: ruff all checks passed; pytest 818 passed;
+  `repo_audit --history` `"ok": true`; 17 dry runs (one at a time, after pytest): all passed.
 
 ## Throughput of resumed blocks: this session's images only — 2026-12-14
 

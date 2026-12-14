@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook generators committed: `tools/notebooks/make_nb20.py` — 2026-12-14
+
+No notebook change. Rule (Dhanush, 14 Dec): notebooks change only through generators committed under
+`tools/notebooks/`. The earlier generators lived outside the repository and were lost with a container.
+
+- `tools/notebooks/nbgen.py` (shared `md`, `code`, `render` and `main` with `--check`) and `make_nb20.py`, rebuilt
+  from `notebooks/20_report.ipynb` at main `15295fb`: `python tools/notebooks/make_nb20.py --check` gives
+  "identical", and running it without `--check` leaves `git status` clean.
+- `tests/test_notebook_generators.py` (3 tests) runs every `make_nb*.py --check` in CI.
+- `pyproject.toml`: E501 ignored in `tools/notebooks/make_nb*.py` only (they hold the cells' text verbatim).
+  CI lint is now `ruff check src tests reporting tools`.
+- `ruff check src tests reporting tools`: all checks passed.
+- `python -m pytest -p no:warnings -o addopts="" -q`: 818 passed (815 + 3 new).
+- `python -m eviground.utils.repo_audit --history`: `"ok": true` (624 history blobs).
+- 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time): all passed.
+
 ## Throughput of resumed blocks: this session's images only — 2026-12-14
 
 Code change in `phasec`; no GPU run. `run_block` used to divide every image in a resumed block's

@@ -1,0 +1,19 @@
+# Notebook generators
+
+**Rule (Dhanush, 14 Dec 2026):** a notebook changes only through its generator, committed here.
+Never edit a generated `.ipynb` by hand.
+
+- `make_nbXX.py` holds notebook `XX`'s cells as text and writes `notebooks/XX_*.ipynb` with
+  `nbgen.render` (nbformat 4.5, JSON `indent=1`, non-ASCII kept, one trailing newline).
+- To change a notebook, edit its generator and run it:
+  `python tools/notebooks/make_nb20.py`. With `--check`, the generator only compares and exits 1 on a
+  difference.
+- `tests/test_notebook_generators.py` runs every `make_nb*.py --check` in CI, so a notebook that
+  differs from its generator fails the build.
+- The earlier generators lived outside the repository and were lost. A notebook that has no
+  generator here gets one rebuilt from the committed notebook the next time it changes, in its own
+  PR, with the same byte-identity test before any cell changes.
+
+| Notebook | Generator | Rebuilt |
+| --- | --- | --- |
+| `notebooks/20_report.ipynb` | `make_nb20.py` | 14 Dec 2026, from the notebook at main `15295fb` |

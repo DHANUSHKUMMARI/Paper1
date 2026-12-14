@@ -1,0 +1,219 @@
+"""Generator for ``notebooks/20_report.ipynb`` (tables, figures and RESULTS; CPU).
+
+Rebuilt on 14 Dec 2026 from the committed notebook (the earlier generator was lost with a
+container); ``tests/test_notebook_generators.py`` checks that it writes that notebook byte for
+byte. Change notebook 20 only here, then run ``python tools/notebooks/make_nb20.py``.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nbgen import code, main, md  # noqa: E402
+
+TARGET = "notebooks/20_report.ipynb"
+
+C00 = r"""# 20 · Tables, figures and RESULTS (CPU runtime, 0 GPU)
+
+**CPU runtime**, about 0.01 CU (estimate). It implements `docs/ANALYSIS_PLAN.md` section 5 (frozen 2 Dec 2026):
+
+- every number is read from a file named in the **input registry** (`reporting/inputs.py`); Phase C blocks only through `reporting.registry` (one code hash, one hardware label). Nothing is globbed and nothing is typed by hand;
+- a missing input or key is written `\PENDING{file}`; every row carries `split`, `version` and `hardware`, plus its source file, key and SHA-256;
+- the failed 1 Dec T4 gate appears only in its own table, **"T4 gate attempt (not used for results)"**.
+
+Outputs on Drive `Paper 1/runs/report/`: `tables/*.csv|.tex`, `figures/*.png|.pdf`, `RESULTS.md`. The notebook never commits: `RESULTS.md` goes into the repo by a docs PR.
+
+It also writes the **verifier** table (first pass vs final HR-GT, verdict vs region claims, rejections per rule from the notebook 18 log), the **risk-coverage** diagnostic (amendment of 7 Dec 2026) and the **efficiency** table (parameters, FLOPs per tile counted here on the CPU from the config, throughput and peak memory from the Phase C `timings` block; run baselines PENDING until Tranche 1). Every figure also writes the exact rows it plots as a CSV beside it.
+
+**Result** (send to Claude): `Paper 1/runs/report/RESULTS.md`."""
+
+C01 = r"""# Cell 1: mount Drive, get the code, install it and the reporting requirements
+import os, subprocess, sys
+
+DRY = os.environ.get('EVIGROUND_DRY_RUN') == '1'   # CI / local test: fake sources, temp folders
+REPO_URL = 'github.com/DHANUSHKUMMARI/Paper1.git'
+BRANCH = 'main'                                    # 'claude/nice-curie-3tzxzr' before the merge
+
+if DRY:
+    REPO = os.path.abspath('..' if os.path.basename(os.getcwd()) == 'notebooks' else '.')
+else:
+    from google.colab import drive, userdata
+    drive.mount('/content/drive')
+    REPO = '/content/Paper1'
+    if not os.path.exists(REPO):
+        try:
+            tok = userdata.get('GITHUB_TOKEN')       # never printed
+        except Exception:
+            tok = None
+        url = f'https://{tok}@{REPO_URL}' if tok else f'https://{REPO_URL}'
+        r = subprocess.run(['git', 'clone', '--depth', '1', '--branch', BRANCH, url, REPO],
+                           capture_output=True, text=True)
+        if r.returncode != 0:                        # stderr is not shown: it can contain the URL
+            raise RuntimeError('git clone failed: check GITHUB_TOKEN (Secrets panel) and BRANCH')
+        subprocess.run(['git', '-C', REPO, 'remote', 'set-url', 'origin', f'https://{REPO_URL}'],
+                       check=True)
+    else:
+        subprocess.run(['git', '-C', REPO, 'pull', '--ff-only'], check=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-e', REPO], check=True)
+    # reporting only: statsmodels and krippendorff (never installed by notebooks 17-19)
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r',
+                    os.path.join(REPO, 'reporting', 'requirements.txt')], check=True)
+    # Colab ships torchao 0.10; peft refuses a torchao older than 0.16 with an ImportError when it
+    # adds the LoRA layers, although EviGround never uses torchao: remove an old one.
+    import importlib, importlib.metadata as _md
+    from packaging.version import Version
+    try:
+        if Version(_md.version('torchao')) < Version('0.16.0'):
+            subprocess.run([sys.executable, '-m', 'pip', 'uninstall', '-y', '-q', 'torchao'], check=True)
+            importlib.invalidate_caches()
+    except _md.PackageNotFoundError:
+        pass
+
+sys.path.insert(0, os.path.join(REPO, 'src'))
+# Re-running in a runtime that already imported eviground would keep the OLD code in memory
+# although git pulled the new one: drop it so the next import reads the files on disk.
+for _name in [m for m in sys.modules if m == 'eviground' or m.startswith('eviground.')]:
+    del sys.modules[_name]
+# the top-level reporting/ package lives at the repo root (outside the Phase C code hash)
+sys.path.insert(0, REPO)
+for _name in [m for m in sys.modules if m == 'reporting' or m.startswith('reporting.')]:
+    del sys.modules[_name]
+import reporting
+assert os.path.realpath(os.path.dirname(reporting.__file__)) == os.path.realpath(os.path.join(REPO, 'reporting')), (
+    f'reporting imported from {reporting.__file__}, not from {REPO}')
+print('repo:', REPO, '| branch:', BRANCH, '| dry run:', DRY)"""
+
+C02 = r"""# Cell 2: settings
+import datetime, json, shutil, tempfile, time
+from pathlib import Path
+from eviground.env import get_paths, session_info
+from eviground.utils import session
+from reporting import efficiency, fake, figures, inputs, phase_c_stats, registry, results_md, tables
+
+T0 = time.time()
+info = session_info(cu_per_hour=session.CU_RATES['cpu'])
+paths = get_paths()
+N_BOOT = 10_000
+if DRY:
+    from eviground.env import Paths
+    _dry = Path(tempfile.gettempdir()) / 'eviground_report_dry'
+    shutil.rmtree(_dry, ignore_errors=True)
+    paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
+    N_BOOT = 200
+paths.ensure()
+ROOT = paths.root                       # Drive "Paper 1/": the registry paths are relative to it
+OUT = paths.runs / 'report'
+TABLES, FIGURES = OUT / 'tables', OUT / 'figures'
+for d in (TABLES, FIGURES):
+    d.mkdir(parents=True, exist_ok=True)
+print('inputs under', ROOT)
+for name, rel in inputs.FILES.items():
+    print(f'  {name:20s} {rel}')"""
+
+C03 = r"""# Cell 3: in the dry run, a fake Drive with every registry input (one deleted: it must become PENDING)
+if DRY:
+    fake.write(ROOT, skip=('cp8_generation',))
+    (paths.runs / 'phase_c').mkdir(parents=True, exist_ok=True)
+    (paths.runs / 'phase_c' / 'block_s42_p1.json').write_text(json.dumps(        # never named: never read
+        {'table': {'unified_s42': {'raw': {'mean_acc': 0.99}}}, '_provenance': {'code': {'src': 'x'}, 'hardware_label': 'T4 fp16, parity failed'}}))"""
+
+C04 = r"""# Cell 4: FLOPs per 256 x 256 tile and parameters (CPU; the architecture only, so no checkpoint is loaded)
+from eviground.config import load_config
+from eviground.models.eviground import build_model
+CONFIG = 'debug' if DRY else 'base'      # unified and detection models: the same network
+# Hugging Face cache on the local disk, as in notebooks 05/06: Drive cannot hold HF's symlinks
+HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')
+_cfg = load_config(CONFIG, [f"model.semantic.cache_dir={HF_CACHE}"])
+_rec = efficiency.count(build_model(_cfg.model))
+FLOPS_FILE = efficiency.write(inputs.path(ROOT, 'efficiency_flops'), {m: dict(_rec) for m in tables.EFF_MODELS},
+                              {'config': CONFIG, 'note': 'unified and detection models share one network', 'git_commit': info['git_commit']})
+print(f"{_rec['gflops_per_tile']:.3f} GFLOPs per tile, {_rec['params_total']:,} parameters ({_rec['params_trainable']:,} trainable) ->", FLOPS_FILE)"""
+
+C05 = r"""# Cell 5: read the inputs and build every table
+SRCS = inputs.load_all(ROOT)
+for name, s in SRCS.items():
+    print(f'{name:20s}', 'PENDING (' + s['why'] + ')' if registry.is_pending(s) else f"{s['sha256'][:12]}  {s['hardware']}")
+ALL = {name: build(SRCS) for name, build in tables.BUILDERS.items()}
+PHASE_C = phase_c_stats.run(paths.runs / 'phase_c', n_boot=N_BOOT)
+ALL['phase_c_test'] = tables.phase_c(PHASE_C)
+ALL['risk_coverage'] = tables.risk_coverage(PHASE_C)
+ALL['detection_seeds'] = tables.detection_seeds(PHASE_C)   # Tranche 1 seeds (amendment of 8 Dec 2026)
+ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
+tables.check_t4_isolated(ALL)          # the 1 Dec T4 gate and the P3b rerun never enter another table
+for name, rows in ALL.items():
+    print(f'{name:16s} {len(rows):4d} values, {len(tables.pending_rows(rows)):4d} PENDING')"""
+
+C06 = r"""# Cell 6: write tables (CSV full precision + LaTeX), figures and RESULTS.md
+CAPTIONS = {
+    'data_integrity': 'CP1 data integrity: a metadata-only classifier (format, JPEG quality, crop size) on harmonized training crops; chance is 0.5.',
+    'cp4_dev': 'CP4 gate on the dev split (L4): P1 20,000 images (per generator for the detection model), P2 486 images; validation diagnosis rows marked split val. Not test results.',
+    'faithfulness': 'CP5 evidence faithfulness: validation and P6 (EPG ratio, token deletion, randomization rerun with Spearman).',
+    'explanations': 'CP6 explanation quality on P6 and P6_mllm: first-pass GR and HR-E, HR-GT (all, verdict, region claims) and verdict accuracy.',
+    'cp8_generation': 'Claims-Edit (P7) generation: kept pairs, drop rule, tar.',
+    't4_gate_attempt': tables.T4_TITLE,
+    'p3b_postfreeze': tables.P3B_TITLE + ': SID-Set validation (P3b), unified model seed 42, notebook 17d (4 Dec 2026); code hash differs from the main run.',
+    'phase_c_test': 'Phase C test-set results (P1 with 95% bootstrap CI; seeds mean and std).',
+    'verifier': 'CP6 verifier effect on the same images (flagged masks excluded): first pass vs final reports, HR-GT for all, verdict and region claims, verdict accuracy; first-pass rejections per rule and per rule and region kind (notebook 18 log).',
+    'detection_seeds': 'Detection model, P1 test, seeds 42 / 123 / 2026 (ANALYSIS_PLAN amendment of 8 Dec 2026): per-seed 95% bootstrap CI (image unit) and mean +/- SD over seeds (training variance; never merged with the CIs). Seed 42 is from the Phase C main run (src 4030c72, notebook 17); seeds 123 and 2026 are from Tranche 1 (src 9dad736, notebook 23). The P1 scoring path, P1 tar and CLIP probe are the same in both. Reported, not gated: CP4 remains FAIL.',
+    'risk_coverage': 'Diagnostic (amendment of 7 Dec 2026): P1 test selective accuracy vs coverage, ranked by confidence max(p, 1 - p), and AURC; model and its CLIP probe on the same images. The reported operating point stays full coverage at threshold 0.5.',
+    'efficiency': 'Efficiency: parameters, FLOPs per 256 x 256 tile (2 FLOPs per multiply-add; an image costs its tile count times this), throughput and peak GPU memory (Phase C timings block, L4 bf16, batch 32). Run baselines: measured in Tranche 1.',
+}
+OUTPUTS = {}
+for name, rows in ALL.items():
+    c = tables.write_csv(rows, TABLES / f'{name}.csv')
+    t = tables.write_tex(rows, TABLES / f'{name}.tex', CAPTIONS[name])
+    OUTPUTS[name] = f'`tables/{c.name}`, `tables/{t.name}`'
+FIGS = {
+    'explanations_hr_gt': figures.bars([r for r in ALL['explanations'] if r['row'].startswith('P6_mllm ') and r['version'] == 'flagged masks excluded'],
+                                       ('hr_gt_verdict', 'hr_gt_region'), FIGURES, 'explanations_hr_gt', title='HR-GT on P6_mllm: verdict vs region claims'),
+    'verifier_hr_gt': figures.bars([r for r in ALL['verifier'] if 'first pass' in r['row'] or 'final' in r['row']],
+                                   ('hr_gt_verdict', 'hr_gt_region'), FIGURES, 'verifier_hr_gt', title='HR-GT, first pass vs final: verdict vs region claims'),
+    'risk_coverage_p1': figures.risk_coverage([r for r in ALL['risk_coverage'] if r['version'] == 'raw'],
+                                              FIGURES, 'risk_coverage_p1', title='P1 test, raw: selective accuracy vs coverage (diagnostic)'),
+    'faithfulness_epg': figures.bars([r for r in ALL['faithfulness'] if r['row'].startswith('P6 ')],
+                                     ('epg_ratio',), FIGURES, 'faithfulness_epg', title='EPG ratio (attribution in mask / mask area), P6'),
+}
+for k, v in FIGS.items():
+    print(k, '->', v)
+GENERATED = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds') + ', commit ' + str(info['git_commit'])
+RESULTS = OUT / 'RESULTS.md'
+RESULTS.write_text(results_md.render(ALL, OUTPUTS, GENERATED))
+print('saved', RESULTS)"""
+
+C07 = r"""# Cell 7: the compute record
+COMPUTE = session.finish(OUT, T0, gpu='cpu', name='compute_report.json', extra={'git_commit': info['git_commit']})
+if DRY:
+    text = RESULTS.read_text()
+    assert '\\PENDING{cp8\\_generation\\_seed42.json}' in (TABLES / 'cp8_generation.tex').read_text()
+    assert all(r['source'] != 'runs/phase_c/block_s42_p1.json' for rows in ALL.values() for r in rows)
+    assert SRCS['cp4_dev']['sha256'] in text
+    assert {r['hardware'] for r in ALL['t4_gate_attempt']} == {'T4 fp16, parity failed'}
+    assert {r['table'] for r in ALL['p3b_postfreeze']} == {tables.P3B_TITLE} and not tables.pending_rows(ALL['p3b_postfreeze'])
+    assert tables.P3B_TITLE in text
+    assert all(registry.is_pending(r['value']) for r in ALL['phase_c_test'])
+    assert all(registry.is_pending(r['value']) for r in ALL['risk_coverage'])
+    assert ALL['detection_seeds'] and all(registry.is_pending(r['value']) for r in ALL['detection_seeds'])
+    assert not tables.pending_rows(ALL['verifier'])
+    eff = {(r['row'], r['metric']): r['value'] for r in ALL['efficiency']}
+    assert eff[('unified', 'flops_per_tile')] == _rec['flops_per_tile'] > 0
+    assert registry.is_pending(eff[('NPR', 'images_per_s')])
+    for f in ('explanations_hr_gt', 'verifier_hr_gt', 'faithfulness_epg'):
+        assert (FIGURES / f'{f}.csv').is_file(), f
+RELEASED = session.release(DRY)"""
+
+CELLS = [
+    md("c00", C00),
+    code("c01", C01),
+    code("c02", C02),
+    code("c03", C03),
+    code("c04", C04),
+    code("c05", C05),
+    code("c06", C06),
+    code("c07", C07),
+]
+
+
+if __name__ == "__main__":
+    sys.exit(main(TARGET, CELLS))

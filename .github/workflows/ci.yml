@@ -39,7 +39,7 @@ jobs:
           pip install --only-binary :all: timm==1.0.31 peft==0.21.3 transformers==5.20.2  # model tests (CPU, no weights)
 
       - name: Lint
-        run: ruff check src tests reporting
+        run: ruff check src tests reporting tools
 
       - name: Tests
         run: pytest -q

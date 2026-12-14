@@ -554,8 +554,16 @@ def _risk_rows(
     if registry.is_pending(rc):
         return [_stat_row(name, "aurc", rc, version, label, stats, head, RISK_TABLE)]
     rows = [
-        _stat_row(name, f"accuracy_at_{p['coverage']:.1f}", p["accuracy"], version, label, stats,
-                  head, RISK_TABLE)  # fmt: skip
+        _stat_row(
+            name,
+            f"accuracy_at_{p['coverage']:.1f}",
+            p["accuracy"],
+            version,
+            label,
+            stats,
+            head,
+            RISK_TABLE,
+        )  # fmt: skip
         for p in rc["rows"]
     ]
     return rows + [_stat_row(name, "aurc", rc["aurc"], version, label, stats, head, RISK_TABLE)]
@@ -584,10 +592,42 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
         for k in EFF_FLOPS:
             out.append(row(EFF_TABLE, m, k, srcs["efficiency_flops"], f"models.{m}.{k}",
                            split="-"))  # fmt: skip
-    why = registry.pending("tranche1_baseline_timings", "measured in Tranche 1")
-    for b in EFF_BASELINES:
-        out += [_block_row(EFF_TABLE, b, k, why, k) for k in EFF_BASELINE_METRICS]
+    out += baseline_efficiency(stats.get("baselines"))
     return out
+
+
+EFF_NOT_MEASURED = registry.pending("tranche1_baseline_timings", "not measured in Tranche 1")
+
+
+def baseline_efficiency(bl: Any) -> list[dict[str, Any]]:
+    """Per baseline block: images, seconds and images per second this session
+    (``phasec.throughput``; "not measured (resumed run)" when its sessions cannot be told apart);
+    parameters, FLOPs and peak memory were not measured in Tranche 1 (PENDING)."""
+    from reporting import baselines as bmod
+
+    out: list[dict[str, Any]] = []
+    for b in EFF_BASELINES:
+        parts = ("fidelity", *bmod.T1B_PARTS) if b in bmod.T1B else bmod.T1C_PARTS
+        for part in parts:
+            name = bmod.block_name(b, part)
+            label = f"{b} ({BASELINE_PARTS[part]})"
+            thr = registry.pending(f"block_{name}.json", "baselines not computed") \
+                if bl is None else bl["throughput"][name]  # fmt: skip
+            info = {} if bl is None else bl["blocks"][name]
+            for k in ("images", "seconds", "images_per_s", "resumed"):
+                v = thr if registry.is_pending(thr) else thr[k]
+                out.append(_baseline_row(EFF_TABLE, label, k, v, info, "-", "test"))
+            for k in EFF_BASELINE_METRICS:
+                if k != "images_per_s":
+                    out.append(_baseline_row(EFF_TABLE, label, k, EFF_NOT_MEASURED, info, "-",
+                                             "test"))  # fmt: skip
+    return out
+
+
+def resumed_rows(stats: Mapping[str, Any]) -> list[str]:
+    """The efficiency rows that come from resumed runs (for the caption)."""
+    return sorted({r["row"] for r in baseline_efficiency(stats.get("baselines"))
+                   if r["metric"] == "resumed" and r["value"] is True})  # fmt: skip
 
 
 def _block_row(table: str, label: str, metric: str, block: Any, key: str) -> dict[str, Any]:
@@ -736,6 +776,142 @@ def _det_mean_source(stats: Mapping[str, Any], det: Any) -> tuple[str, str]:
             ", ".join(r["sha256"] for r in recs))  # fmt: skip
 
 
+# ------------------------------------------- Tranche 1 baselines (notebooks 24 and 24b)
+BASELINES_TABLE = "baselines"
+ADAPTER_TABLE = "adapter_checks"
+ADAPTER_TITLE = "Adapter fidelity checks, not results"
+BASELINE_PARTS = {"fidelity": "fidelity check", "p1h": "P1 harmonized", "p4": "P4",
+                  "p2": "P2", "p3": "P3", "p3b": "P3b"}  # fmt: skip
+ADAPTER_METRICS = ("reference_source", "generators_compared", "reference_mean", "ours",
+                   "difference", "tolerance", "pass", "sample_hash")  # fmt: skip
+
+
+def _baseline_row(table: str, label: str, metric: str, value: Any, info: Any, version: str,
+                  split: str, source: str | None = None,
+                  sha: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """One baseline number; source and SHA-256 default to the block file's."""
+    pend = registry.is_pending(info) or not info
+    return {"table": table, "row": label, "metric": metric, "value": value, "split": split,
+            "version": version,
+            "hardware": registry.PENDING_TEXT if pend else info["hardware"],
+            "source": source or ("" if pend else f"runs/phase_c/{info['file']}"),
+            "key": metric,
+            "sha256": sha if sha is not None else ("" if pend else info["sha256"])}  # fmt: skip
+
+
+def baselines(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Rows from ``baselines.run()`` (``stats['baselines']``; ANALYSIS_PLAN amendment of 14 Dec
+    2026): per baseline and test set the block's value with its 95% CI, then ours - baseline on
+    the same images with its paired 95% CI (descriptive; no tests), then the pixel AUCs, labelled
+    "not paired". Each row's version names the label and code hash of its block."""
+    from reporting import baselines as bmod
+
+    bl = stats.get("baselines")
+    out: list[dict[str, Any]] = []
+    for b in EFF_BASELINES:
+        for part in bmod.T1B_PARTS if b in bmod.T1B else bmod.T1C_PARTS:
+            name = bmod.block_name(b, part)
+            if bl is None:
+                out.append(_baseline_row(BASELINES_TABLE, f"{b} {BASELINE_PARTS[part]}", "value",
+                                         registry.pending(f"block_{name}.json", "not computed"),
+                                         {}, "-", "test"))  # fmt: skip
+                continue
+            out += _baseline_rows(b, part, bl["results"][(b, part)], bl["blocks"][name], bl)
+    out += _auc_rows(bl)
+    return out
+
+
+def _baseline_rows(b: str, part: str, r: Mapping[str, Any], info: Any,
+                   bl: Mapping[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
+    from reporting import baselines as bmod
+
+    label = f"{b} {BASELINE_PARTS[part]}"
+    if "pending" in r:
+        return [_baseline_row(BASELINES_TABLE, label, "value", r["pending"], info, "-", "test")]
+    version = f"{r['label']}; src {r['code'][:7]}"
+    split = "test" if r["images"] == r["n_total"] else \
+        f"test, scored {r['images']} / {r['n_total']}"  # fmt: skip
+    csv_rec = bl["inputs"].get(r["csv"]) or {}
+    src = (f"runs/phase_c/{r['csv']}", csv_rec.get("sha256", ""))
+    out = [_baseline_row(BASELINES_TABLE, label, "images", r["images"], info, version, split,
+                         *src)]  # fmt: skip
+    for m, v in r["metrics"].items():
+        out.append(_baseline_row(BASELINES_TABLE, label, m, v["value"], info, version, split))
+        for c in ("lo", "hi"):
+            ci = v["ci"]
+            out.append(_baseline_row(BASELINES_TABLE, label, f"{m}_ci_{c}",
+                                     ci if registry.is_pending(ci) else ci[c], info, version,
+                                     split, *src))  # fmt: skip
+    for model, diffs in r["paired"].items():
+        spec = bmod.OURS[model]
+        plabel = f"{spec['name']} - {b}, {BASELINE_PARTS[part]}"
+        if part == "p3b":
+            plabel += " (our rows: post-freeze P3b rerun, notebook 17d)"
+        if spec.get("like_for_like"):
+            plabel += f" [{spec['like_for_like']}]"
+        pversion = f"ours trained on {spec['training']}; {b}: {version}"
+        for m, d in diffs.items():
+            for c in CI:
+                v = d if registry.is_pending(d) else d[c]
+                out.append(_baseline_row(BASELINES_TABLE, plabel, f"diff_{m}_{c}", v, info,
+                                         pversion, split, *src))  # fmt: skip
+    return out
+
+
+def _auc_rows(bl: Any) -> list[dict[str, Any]]:
+    from reporting import baselines as bmod
+
+    out: list[dict[str, Any]] = []
+    for part in bmod.T1C_PARTS:
+        name = bmod.block_name(bmod.TRUFOR, part)
+        info = {} if bl is None else bl["blocks"][name]
+        auc = {} if bl is None else bl["auc"][part]
+        label = "not paired" if bl is None else bl["auc"]["labels"][part]
+        for who in ("trufor", "ours"):
+            v = auc.get(who, registry.pending(f"block_{name}.json", "baselines not computed"))
+            src = auc.get("ours_source") if who == "ours" else None
+            row_label = f"pixel AUC {BASELINE_PARTS[part]}"
+            if who == "ours" and part == "p3b":
+                row_label += " (ours: post-freeze P3b rerun, notebook 17d)"
+            r = _baseline_row(BASELINES_TABLE, row_label, f"auc_pixel_{who}", v, info, label,
+                              "test")  # fmt: skip
+            if who == "ours":
+                r.update(source=src["file"] if src else registry.PENDING_TEXT,
+                         sha256=src["sha256"] if src else "",
+                         hardware=(src["hardware"] if src else registry.PENDING_TEXT))  # fmt: skip
+            out.append(r)
+    return out
+
+
+def adapter_checks(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The adapter fidelity checks (a check, not a result; ANALYSIS_PLAN amendment of 14 Dec
+    2026): reference source, generators compared, reference mean, ours, difference, tolerance
+    (points), pass and sample hash, recomputed from each fidelity block's CSV."""
+    from reporting import baselines as bmod
+
+    bl = stats.get("baselines")
+    out: list[dict[str, Any]] = []
+    for b in bmod.T1B:
+        name = bmod.block_name(b, "fidelity")
+        info = {} if bl is None else bl["blocks"][name]
+        chk = registry.pending(f"block_{name}.json", "not computed") if bl is None else \
+            bl["adapter_checks"][b]  # fmt: skip
+        src: tuple[str | None, str | None] = (None, None)
+        if not registry.is_pending(chk):
+            src = (f"runs/phase_c/{chk['csv']}",
+                   (bl["inputs"].get(chk["csv"]) or {}).get("sha256", ""))  # fmt: skip
+        n = "-" if registry.is_pending(chk) else chk["images"]
+        split = f"GenImage sample ({n} images)"
+        version = "check, not a result" if registry.is_pending(chk) else \
+            f"{chk['label']}; src {chk['code'][:7]}"  # fmt: skip
+        for m in ADAPTER_METRICS:
+            v = chk if registry.is_pending(chk) else chk[m]
+            if isinstance(v, list):
+                v = ", ".join(v)
+            out.append(_baseline_row(ADAPTER_TABLE, b, m, v, info, version, split, *src))
+    return out
+
+
 # ------------------------------------------------------------------------------- writers
 def pending_rows(rows: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return [r for r in rows if registry.is_pending(r["value"])]
@@ -821,11 +997,15 @@ BUILDERS = {
     "t4_gate_attempt": t4_gate_attempt,
     "p3b_postfreeze": p3b_postfreeze,
 }
+# built from phase_c_stats.run() (+ baselines.run()), as phase_c_test: notebook 20 calls them
+STATS_BUILDERS = {"baselines": baselines, "adapter_checks": adapter_checks}
 
-# input name -> (the only table its rows may appear in, its name in errors)
+# input name -> (the only tables its rows may appear in, its name in errors). The post-freeze
+# P3b rerun may also feed the baselines table: TruFor is compared on P3b with our 17d rows
+# (Dhanush, 9 and 14 Dec 2026), each such row labelled "post-freeze P3b rerun, notebook 17d".
 ISOLATED = {
-    "t4_gate": ("t4_gate_attempt", "T4 gate"),
-    "p3b_postfreeze": ("p3b_postfreeze", "P3b post-freeze"),
+    "t4_gate": (("t4_gate_attempt",), "T4 gate"),
+    "p3b_postfreeze": (("p3b_postfreeze", "baselines"), "P3b post-freeze"),
 }
 
 
@@ -834,7 +1014,7 @@ def check_t4_isolated(tables: Mapping[str, Sequence[Mapping[str, Any]]]) -> None
     for src_name, (own, what) in ISOLATED.items():
         f = inputs.FILES[src_name]
         for name, rows in tables.items():
-            if name != own and any(r["source"] == f for r in rows):
+            if name not in own and any(r["source"] == f for r in rows):
                 raise registry.RegistryError(f"{what} rows in table {name}")
     for name, rows in tables.items():
         if (

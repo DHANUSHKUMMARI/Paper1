@@ -209,3 +209,68 @@ and scored them on the frozen P1 subset. This states how they are reported.
   `csv_sha256` equal to its CSV's, and a CSV that recomputes the block's P1 table. Otherwise PENDING.
 - **Not gated:** the rows are reported only; CP4 stays FAIL as recorded, and the C1 matrix row stays
   seed 42.
+
+### 14 Dec 2026 — Tranche 1 baselines (T1-b NPR and AIDE, T1-c TruFor), reporting only, no gate; written before any table code
+
+No rule, gate, threshold, resampling unit, test or number of ours changes. Tranche 1 ran released
+baseline weights on our test sets: NPR and AIDE (notebook 24, T1-b, label "released SD v1.4 weights,
+not retrained") on P1 harmonized and P4, and TruFor (notebook 24b, T1-c, label "released weights,
+zero-shot") on P2, P3 and P3b. This states how they are reported (Dhanush, 14 Dec 2026).
+
+- **Own tables (section 5):** `baselines` and `adapter_checks`. The blocks come from notebooks 24 and
+  24b (other code trees than the Phase C main run), so they are never mixed into `phase_c_test`. Each
+  row carries its block's label.
+- **Inputs:** blocks are named, never globbed (`block_t1b_{npr,aide}_{fidelity,p1h,p4}.json`,
+  `block_t1c_trufor_{p2,p3,p3b}.json`). A block counts only if its per-image CSV has the SHA-256 the
+  block records and recomputes the block's headline numbers. Otherwise PENDING, never estimated.
+- **Code hash: one per block** (Dhanush, 14 Dec 2026). Each row shows its block's code hash. Notebook
+  24's blocks share src `ba53c62…`; notebook 24b's come from two trees, P2 from run 3 (src
+  `7738ddd…`) and P3 / P3b from runs 4 and 5 (src `31e00a5…`), and the caption names both. Condition:
+  the TruFor scoring path (adapter, preprocessing, pixel metric, threshold) is the same in both trees,
+  apart from the run-4 additions (size filter, out-of-memory catch, per-image log, in-block time
+  limit); otherwise the P2 rows are PENDING. Checked on 14 Dec 2026 (docs/TESTING.md): `trufor.predictor`,
+  `tiled.mask_record`, `wholeimage.diagnosis_pass`, `configs/` and notebook 24b's `p2_block` are
+  unchanged; `wholeimage.score` moved its record into `_record` with the same fields. Of the 2,434 P2
+  images none exceeds the run-4 pixel limit (5,898,240; the largest has 1,048,576 pixels, from the
+  pixel totals of our P2 rescore rows), so the size filter would have skipped no P2 image.
+- **Per-baseline CI (section 2 rules):** 10,000 resamples, seed 42, percentile, from the baseline's
+  per-image file. P1 harmonized: mean accuracy over generators, the image as unit, stratified by
+  generator × label. P4: accuracy, the image. TruFor P2: image-level edited accuracy, the image (its
+  pooled IoU and F1 are the block's point values, CI PENDING: see pixel counts). P3: pooled
+  edited IoU and F1, the BR-Gen source image. P3b: accuracy and macro F1, the image; tampered-pixel pooled
+  IoU and F1, the image.
+- **Paired difference, ours − baseline:** on the same images, both systems resampled with the same
+  indices (`stats.paired_bootstrap_diff`), same units as above; a 95% CI of the difference.
+  - NPR and AIDE on P1 harmonized and P4: our **unified** and our **detection** model, seed 42, in
+    separate rows (only seed 42 has P1 harmonized and P4 for both models). Each row names the model's
+    training data; the detection rows are marked "like-for-like (trained on GenImage SD v1.4, as the
+    baseline weights)".
+  - TruFor: our unified model, seed 42. P2 on the full set (2,434 images; image-level edited accuracy
+    only); P3 and P3b on the images TruFor scored, with
+    **n scored / N** shown (images above TruFor's pixel limit are listed in its blocks, never scored
+    another way).
+- **Pixel counts:** TruFor's per-image TP / FP / FN for P3 and P3b come from its per-image logs, and
+  must recompute the block's pooled IoU. TruFor P2 (run 3) saved no per-image pixel data: its CSV holds
+  uid, base type, image label and score only, and run 3 kept no per-image log. So its P2 pixel CI and
+  the paired P2 pixel difference are PENDING ("no per-image pixel data saved, run 3"), never recovered
+  or estimated. Our P3b counts are recovered as in notebook 24b, and a row using them is reported only
+  if they reproduce **every per-image IoU** and the 17d block's **pooled IoU exactly**; otherwise
+  PENDING (the rule of 9 Dec 2026). Deferred, run only if requested: a notebook 24b P2 rerun that saves
+  per-image counts (about 0.8 CU, a figure from the rate). Baseline block writers are to save per-image
+  TP / FP / FN / TN from now on (a later change, with a test).
+- **Our P3b rows** are the post-freeze rerun (notebook 17d), as in notebook 24b (Dhanush, 9 Dec 2026).
+  Its block may feed the `baselines` table as well as its own; every such row says "post-freeze P3b
+  rerun, notebook 17d". No other table may use it (the isolation check in `reporting/tables.py`).
+- **No tests:** no McNemar and no Holm for baselines. Paired CIs are descriptive, with no multiplicity
+  correction; the caption says so.
+- **AUC:** TruFor's pixel AUC (on its subset) and ours (full set) stay in rows labelled "not paired",
+  with no CI and no difference.
+- **Adapter fidelity checks** (NPR, AIDE; a check, not a result) go in `adapter_checks`, in the RESULTS
+  section "Adapter fidelity checks, not results": reference source (NPR: the README at `781ced3`; AIDE:
+  ICLR 2025, Table 4, p. 8), generators compared, reference mean, ours, difference, tolerance 5 points,
+  pass, sample hash. The `baselines` caption points to it.
+- **Efficiency (section 5):** a baseline's throughput is `phasec.throughput` of its block (images
+  finished in that session over that session's seconds; "not measured (resumed run)" when the sessions
+  cannot be told apart), one row per block. Rows from resumed runs are listed in the caption (TruFor
+  P3b). Parameters, FLOPs and peak memory of the baselines were not measured in Tranche 1: PENDING.
+- **Not gated:** the rows are reported only; no checkpoint, gate or claim threshold changes.

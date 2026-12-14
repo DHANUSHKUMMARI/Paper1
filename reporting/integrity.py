@@ -43,6 +43,8 @@ TABLE_NAMES = (
     "t4_gate_attempt",
     "phase_c_test",
     "detection_seeds",
+    "baselines",
+    "adapter_checks",
 )
 
 

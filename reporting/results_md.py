@@ -204,7 +204,8 @@ def render(
     lines += ["", "## Outputs and their sources", ""]
     for name, files in outputs.items():
         rows = all_rows.get(name, ())
-        titles = {"t4_gate_attempt": tables.T4_TITLE, "p3b_postfreeze": tables.P3B_TITLE}
+        titles = {"t4_gate_attempt": tables.T4_TITLE, "p3b_postfreeze": tables.P3B_TITLE,
+                  "adapter_checks": tables.ADAPTER_TITLE}  # fmt: skip
         title = titles.get(name, name)
         lines += [
             f"### {title}",

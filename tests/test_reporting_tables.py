@@ -250,8 +250,10 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
     assert by[("unified", "tiles_per_s")]["hardware"] == "L4 bf16"
     assert by[("detection", "gflops_per_tile")]["value"] == 0.002
     assert by[("detection", "gflops_per_tile")]["source"] == inputs.FILES["efficiency_flops"]
-    for b in tables.EFF_BASELINES:
-        assert registry.is_pending(by[(b, "images_per_s")]["value"])
+    for b in tables.EFF_BASELINES:  # no baselines.run() result: every baseline row is PENDING
+        rows_b = [r for r in rows if r["row"].startswith(f"{b} (")]
+        assert rows_b and all(registry.is_pending(r["value"]) for r in rows_b)
+    assert registry.is_pending(by[("TruFor (P3b)", "images_per_s")]["value"])
     none = tables.efficiency(_drive(tmp_path / "b", skip=("efficiency_flops",)), {})
     assert all(registry.is_pending(r["value"]) for r in none)
 

@@ -5,6 +5,33 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Throughput of resumed blocks: this session's images only — 2026-12-14
+
+Code change in `phasec`; no GPU run. `run_block` used to divide every image in a resumed block's
+per-image log by the current session's seconds; T1-c P3b saved 4.24 img/s although run 5 scored 2,011
+images in 1413.4 s (1.42 img/s). Rule (Dhanush, 14 Dec): count only the images finished in this session,
+over this session's wall time, using the count of lines the per-image log writer added in this session; when the sessions
+cannot be told apart (or no image finished this session), report "not measured (resumed run)" and never
+estimate.
+
+- `phasec.throughput(result)` (replaces `_throughput`): `images_this_session` over this session's
+  `seconds`; `resumed` is true when the log already held earlier images. `NOT_MEASURED_RESUMED` is used
+  when `images_this_session` is missing, out of range or not an int, or is 0. It works on saved block
+  files, so the report recomputes older speeds. `run_block` saves `_block.resumed`;
+  `_block.images` now counts this session's images.
+- New tests in `tests/test_trufor_budget.py`:
+  - `test_resumed_run_speed_counts_only_this_sessions_images`: a fake run across three sessions.
+    Session 1 stops after 3 images. Session 2 scores 2 more in 4 s, giving 0.5 img/s (the old code gave
+    5 / 4 = 1.25). Session 3 scores nothing, giving "not measured (resumed run)".
+  - `test_throughput_recomputes_a_saved_resumed_block`: the run 5 P3b stats (5,999 / 2,011 / 1413.4 s)
+    give 1.42, plus fresh, legacy and unseparable cases.
+- Same container as the entry below (PyPI torch 2.15.0+cu132 on CPU; 7z and zip installed).
+- `ruff check src tests reporting`: all checks passed.
+- `python -m pytest -p no:warnings -o addopts="" -q`: 815 passed (813 + 2 new).
+- `python -m eviground.utils.repo_audit --history`: `"ok": true` (615 history blobs).
+- 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time, after pytest): 14, 15, 16, 17, 17b, 17c,
+  17d, 17e, 18, 18b, 19, 20, 21, 25, 23, 24, 24b all passed (2.3 s to 36.3 s each).
+
 ## Ledger: the 89.6 CU reading was a misreading — 2026-12-14
 
 Docs only. Dhanush confirmed on 14 Dec that the 89.6 balance reading between the two failed 24b

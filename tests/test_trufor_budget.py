@@ -257,3 +257,80 @@ def test_image_log_starts_over_when_the_header_line_was_cut(tmp_path):
     log = wholeimage.ImageLog(path, {"h": 1})
     log.add({"uid": "u0"})
     assert sorted(wholeimage.ImageLog(path, {"h": 1}).done) == ["u0"]
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def time(self):
+        return self.t
+
+
+def test_resumed_run_speed_counts_only_this_sessions_images(tmp_path, monkeypatch):
+    """A fake run resumed across sessions: images_per_s divides only the images finished in the
+    session by that session's seconds, never the whole log (Dhanush, 14 Dec 2026)."""
+    clock = _Clock()
+    monkeypatch.setattr(wholeimage, "time", clock)
+
+    def predict(image):  # 2 s per image
+        clock.t += 2.0
+        return _predict(image)
+
+    path, header = tmp_path / "log.jsonl", {"provenance": {"tar": "x"}, "pixel_limit": 100}
+
+    def session(stop_after):
+        log, done = wholeimage.ImageLog(path, header), {"n": 0}
+
+        def should_stop():
+            done["n"] += 1
+            return done["n"] > stop_after
+
+        def block():
+            recs, stats = wholeimage.score_logged(predict, _items(5), "trufor", log,
+                                                  should_stop=should_stop)  # fmt: skip
+            return {"n": len(recs), "stats": stats}
+
+        blog = {}
+        kw = dict(out_dir=tmp_path, log=blog, t0=0, cu_cap=9.0, clock=clock.time)
+        return phasec.run_block("p3b", 0.1, block, **kw), blog
+
+    out, blog = session(3)  # session 1 stops by the time limit after 3 images
+    assert out is None and blog["blocks"]["p3b"]["status"] == "stopped"
+    out, blog = session(99)  # session 2 resumes: 2 more images in 4 s
+    assert out["stats"]["images"] == 5 and out["stats"]["images_this_session"] == 2
+    assert out["stats"]["seconds"] == 4.0
+    assert out["_block"]["images_per_s"] == 0.5  # 2 / 4 s, not 5 / 4 s = 1.25
+    assert out["_block"]["images"] == 2 and out["_block"]["resumed"] is True
+    assert blog["blocks"]["p3b"] == {"status": "done", "minutes": 0.07, "images_per_s": 0.5,
+                                     "resumed": True}  # fmt: skip
+    (tmp_path / "block_p3b.json").unlink()
+    out, _ = session(99)  # session 3: every image already in the log, none scored now
+    assert out["stats"]["images_this_session"] == 0
+    assert out["_block"]["images_per_s"] == phasec.NOT_MEASURED_RESUMED
+
+
+def test_throughput_recomputes_a_saved_resumed_block():
+    # block_t1c_trufor_p3b.json (run 5): 5,999 in the log, 2,011 this session in 1413.4 s; the
+    # older code saved 4.24 (5,999 / 1413.4)
+    block = {"stats": {"images": 5999, "images_this_session": 2011, "seconds": 1413.4},
+             "_block": {"images_per_s": 4.24}}  # fmt: skip
+    assert phasec.throughput(block) == {
+        "images": 2011,
+        "seconds": 1413.4,
+        "images_per_s": 1.42,
+        "resumed": True,
+    }
+    fresh = {"stats": {"images": 6000, "images_this_session": 6000, "seconds": 1200.0}}
+    assert phasec.throughput(fresh)["resumed"] is False
+    assert phasec.throughput(fresh)["images_per_s"] == 5.0
+    legacy = {"raw": {"images": 30, "seconds": 10.0}}  # a scorer that cannot resume
+    assert phasec.throughput(legacy)["images_per_s"] == 3.0
+    for bad in (None, 6000, -1, "2011", True):  # sessions cannot be told apart: never estimated
+        stats = {"stats": {"images": 5999, "images_this_session": bad, "seconds": 1413.4}}
+        assert phasec.throughput(stats) == {
+            "images": 0,
+            "seconds": 0.0,
+            "images_per_s": phasec.NOT_MEASURED_RESUMED,
+            "resumed": True,
+        }

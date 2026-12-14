@@ -5,6 +5,93 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 1 baselines in notebook 20: `baselines` and `adapter_checks` tables — 2026-12-14
+
+Reporting only, no gate (ANALYSIS_PLAN amendment of 14 Dec 2026, written before the table code). CPU only;
+no GPU run, no Drive write.
+
+- `reporting/baselines.py`: named blocks only (`block_t1b_{npr,aide}_{fidelity,p1h,p4}.json`,
+  `block_t1c_trufor_{p2,p3,p3b}.json`). Each block counts only if its CSV has the recorded SHA-256 and
+  recomputes the block's headline; TruFor's P3 / P3b logs must carry the block's provenance in their header
+  and recompute its pooled IoU / F1. Our rows are used only where `phase_c_stats.run` accepted them (same
+  SHA-256); our P4 block must be from the main run and its CSV must recompute both heads; our P3b (17d)
+  rows must match their block's `csv_sha256` and recompute it, and their recovered counts must be exact.
+- Per-baseline 95% CIs and paired ours − baseline CIs (`stats.paired_bootstrap_diff`), 10,000 resamples,
+  seed 42; no McNemar, no Holm. AUC rows: point values, "not paired".
+- TruFor P2: `t1c_p2_trufor.csv` (SHA-256 a705f306…be48, equal to its block's) holds uid, base type, image
+  label and score only, and run 3 kept no per-image log. Its pooled IoU / F1 CIs and the paired P2 pixel
+  differences are PENDING ("no per-image pixel data saved, run 3"); P2 is paired on image-level edited
+  accuracy (the CSV recomputes the block's 0.6503697617091208 exactly). Deferred, run only if requested: a
+  notebook 24b P2 rerun that saves per-image counts (about 0.8 CU, a figure from the rate).
+- Code hash per block (Dhanush, 14 Dec). TruFor scoring path, src tree `7738ddd` (P2, run 3; commit
+  6c3c40c) vs `31e00a5` (P3 / P3b, runs 4 and 5; commit 437cf41), `git diff 7738ddd 31e00a5`:
+  `trufor.predictor`, `tiled.mask_record`, `wholeimage.diagnosis_pass`, `runner._edited_record`, the
+  threshold and `configs/` (f5559a6 in both) are unchanged; `wholeimage.score` moved its record into
+  `_record` with the same fields; notebook 24b's `p2_block` body is identical in both notebook blobs
+  (412d273, e7dc489). The rest is the run-4 additions: `budget.py` (size filter), `ImageLog` /
+  `score_logged` (per-image log, OOM catch), `phasec.StopAtCap` (in-block time limit), `trufor.blank_fits`,
+  `paired.py`, the fake model's OOM. So the P2 rows stand.
+- P2 sizes against the run-4 pixel limit (5,898,240): from the pixel totals of `rescore_counts_s42_p2.csv`
+  (2,434 images, the same uids as TruFor's P2 CSV), the largest image has 1,048,576 pixels; 0 images exceed
+  the limit.
+- Throughput (`phasec.throughput` on the Drive blocks): only TruFor P3b is resumed, 2,011 images / 1,413.4 s
+  = 1.42 img/s; the others are single sessions (NPR P1h 135.96, NPR P4 151.06, AIDE P1h 10.5, AIDE P4 7.77,
+  TruFor P2 2.54, TruFor P3 4.51 img/s).
+- Checked on the Drive copies here (500 resamples): NPR P1h and P4, AIDE P4, TruFor P2 and the NPR adapter
+  check reproduce their blocks; the NPR sample hash recomputes (bfd9390d…3f03). Our P1 CSVs and TruFor's
+  P3 / P3b logs are over the connector's 10 MB limit, so those paths are tested on fake files only; notebook
+  20 runs them on the real files.
+- `reporting/tables.py`: `baselines`, `adapter_checks`, per-block baseline efficiency rows, `resumed_rows`;
+  the isolation check lets the 17d P3b block feed `baselines` (rows labelled "post-freeze P3b rerun,
+  notebook 17d"), no other table. `results_md`: section "Adapter fidelity checks, not results".
+- Notebook 20 changed only through `tools/notebooks/make_nb20.py` (regenerated; `--check` identical):
+  `baselines.run`, the two tables, captions, resumed rows printed and in the efficiency caption, new dry
+  asserts.
+- `tests/test_reporting_baselines.py` (13 tests, fake files); `tests/test_reporting_tables.py` efficiency
+  test updated for per-block rows.
+- `ruff check src tests reporting tools`: all checks passed.
+- `python -m pytest -p no:warnings -o addopts="" -q`: 831 passed (818 + 13 new).
+- `python -m eviground.utils.repo_audit --history`: `"ok": true` (636 history blobs).
+- 17 notebook dry runs (`EVIGROUND_DRY_RUN=1`, one at a time, after pytest): all passed.
+- SonarCloud fix on #120 (17 issues: 7 critical, 10 major). Changes:
+  - S1192: added the constants `CSV_SHA_DIFFERS` and `NOT_COMPUTED`.
+  - S3776: split `trufor_p3` (twice: `_paired_p3`, then `_ci_p3` for the 16 left), `baseline_efficiency`, `_baseline_rows`, `_auc_rows` and `adapter_checks`
+    into helpers (`_paired_p3`, `_baseline_eff_rows`, `_paired_label`, `_ours_auc_row`).
+  - S3358: un-nested the sha ternary in `_baseline_row`.
+  - S1172: dropped the unused `main` parameter of `auc_rows`.
+  - S9073: split 8 composite asserts.
+
+  The rows did not change: on the test fake world, `tables.baselines` + `adapter_checks` +
+  `baseline_efficiency` give identical rows before (c0c7cbb) and after (194 rows with results; 92 rows
+  when no result was computed). `make_nb20.py --check`: identical. Checks rerun: see the next line.
+- Checks before the push: `ruff check src tests reporting tools` all checks passed; pytest 831 passed;
+  `repo_audit --history` `"ok": true` (637 history blobs); 17 dry runs (one at a time, after pytest) all
+  passed (20_report 11.14 s).
+
+- Codex P2 findings on #120, fixed on Dhanush's OK (one test each, each failing on 92dfca5):
+  1. **P4 pairs.** They now also require the same label per uid; otherwise PENDING with "label
+     differs on a shared image". Test: `test_p4_pairs_are_pending_when_a_shared_image_has_another_label`.
+  2. **Adapter-check rows.** They cite both inputs: the CSV and the fidelity block, giving paths and
+     SHA-256 as "csv, block". Test: `test_adapter_rows_cite_the_csv_and_the_fidelity_block`.
+  3. **P3.** The log must also recompute the block's `unseen_methods` image count and pooled IoU / F1;
+     otherwise every P3 row is PENDING. Test: `test_p3_is_pending_when_the_unseen_method_summary_is_not_the_log`.
+  4. **P3b pixel rows.** The tampered-pixel IoU / F1 rows, their CIs and their paired rows get the split
+     "test, tampered pixel images n / N scored", and a `pixel_images` row is added. Test:
+     `test_p3b_pixel_rows_show_the_tampered_pixel_image_count`; the post-freeze test was updated.
+
+  Reported values that change:
+  - **P3b.** The pixel rows' n reads 1874 / 5999 scored (real block: `tampered_pixels.images` 1874,
+    scored 5999), and the new `pixel_images` row = 1874. No point value or CI changes.
+  - **P4.** On the real CSVs, NPR and AIDE P4 against `p4_seed42.csv` have the same 5,000 uids and 0
+    label differences for both heads, so no pair changes. The AIDE CSV SHA-256 equals its block's
+    `csv_sha256`.
+  - **P3.** The `unseen_methods` check could not be run on the real files: the P3 log is over the 10 MB
+    Drive-connector limit. It was tested on fakes only.
+  - **Adapter rows.** Only their source and SHA-256 fields change.
+- Checks before the push (P2 fixes and the last S3776 split): ruff all checks passed; pytest 835 passed
+  (831 + 4 new); `repo_audit --history` `"ok": true` (642 history blobs); 17 dry runs (one at a time, after
+  pytest) all passed; `make_nb20.py --check` identical.
+
 ## Notebook generators committed: `tools/notebooks/make_nb20.py` — 2026-12-14
 
 No notebook change. Rule (Dhanush, 14 Dec): notebooks change only through generators committed under

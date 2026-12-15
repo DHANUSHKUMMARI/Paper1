@@ -522,3 +522,69 @@ def test_an_existing_run_without_recorded_inputs_is_refused(tmp_path, marker, st
     current = _inputs()
     with pytest.raises(phasec.TrainingInputsChanged, match=f"cannot {state}: no train_inputs"):
         phasec.training_inputs_check(run, current)
+
+
+# ---- chunked_score (Tranche 2, notebook 26) ------------------------------------------------
+
+
+def _chunk_rows(n):
+    return [{"uid": f"u{i}"} for i in range(n)]
+
+
+def _scorer(calls):
+    def score_chunk(rows):
+        calls.append([r["uid"] for r in rows])
+        recs = [{"uid": r["uid"], "v": int(r["uid"][1:]) * 2} for r in rows]
+        return recs, {"images": len(rows), "tiles": 2 * len(rows), "max_tiles": 2, "seconds": 1.0}
+
+    return score_chunk
+
+
+def test_chunked_score_keeps_row_order_and_stats(tmp_path):
+    calls = []
+    recs, st = phasec.chunked_score("p", _chunk_rows(5), _scorer(calls), part_dir=tmp_path,
+                                    provenance={"a": 1}, chunk=2)  # fmt: skip
+    assert [r["uid"] for r in recs] == [f"u{i}" for i in range(5)]
+    assert calls == [["u0", "u1"], ["u2", "u3"], ["u4"]]
+    assert st == {"images": 5, "images_this_session": 5, "seconds": 3.0, "tiles": 10,
+                  "max_tiles": 2, "parts": 3, "parts_reused": 0}  # fmt: skip
+    assert phasec.throughput({"stats": st})["images_per_s"] == round(5 / 3.0, 2)
+
+
+def test_chunked_score_stops_at_the_deadline_and_resumes(tmp_path):
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    calls = []
+
+    def slow(rows):
+        now[0] += 100.0  # each chunk takes 100 s
+        return _scorer(calls)(rows)
+
+    rows = _chunk_rows(5)
+    with pytest.raises(phasec.StopAtCap, match="1 of 3 parts done"):
+        phasec.chunked_score("p", rows, slow, part_dir=tmp_path, provenance={"a": 1},
+                             chunk=2, deadline=150.0, first_margin_s=10.0, clock=clock)  # fmt: skip
+    assert calls == [["u0", "u1"]]
+    recs, st = phasec.chunked_score("p", _chunk_rows(5), slow, part_dir=tmp_path,
+                                    provenance={"a": 1}, chunk=2)  # fmt: skip
+    assert calls == [["u0", "u1"], ["u2", "u3"], ["u4"]]  # the first part was reused
+    assert [r["v"] for r in recs] == [0, 2, 4, 6, 8]
+    assert st["parts_reused"] == 1
+    assert st["images"] == 5
+    assert st["images_this_session"] == 3
+    assert phasec.throughput({"stats": st})["resumed"] is True
+
+
+def test_chunked_score_rescores_a_part_with_other_inputs(tmp_path):
+    calls = []
+    phasec.chunked_score("p", _chunk_rows(2), _scorer(calls), part_dir=tmp_path,
+                         provenance={"a": 1}, chunk=2)  # fmt: skip
+    phasec.chunked_score("p", _chunk_rows(2), _scorer(calls), part_dir=tmp_path,
+                         provenance={"a": 2}, chunk=2)  # fmt: skip
+    rows = [{"uid": "u0"}, {"uid": "u9"}]
+    phasec.chunked_score("p", rows, _scorer(calls), part_dir=tmp_path, provenance={"a": 2},
+                         chunk=2)  # fmt: skip
+    assert len(calls) == 3  # a changed provenance, then changed uids: scored again each time

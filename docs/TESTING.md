@@ -5,6 +5,53 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 2 code: SonarCloud fixes on the JSON parts — 2026-12-15
+
+**Why:** SonarCloud on `5474b64` (#130): S3776 (critical, cognitive complexity 18 > 15) on `phasec.encode_part` and S3358 (major, nested conditional) in `phasec._float_out`.
+
+**Changes:** the numpy branch of `encode_part` moved into `_encode_numpy` (arrays and scalars, the same dtype check); `_float_out` names NaN / inf / -inf with plain `if` statements. Same output for every value; the refusal message for a non-numeric numpy value now reads "numpy value" for arrays and scalars alike (no test matched the old wording).
+
+- Checks before the push: ruff clean; pytest 888 passed; `repo_audit --history` ok, 0 findings (476 commits, 1,392 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
+## Tranche 2 code: resumable parts as JSON (Codex P2), S7500 — 2026-12-15
+
+**Why:** Codex on #130 (P2): `chunked_score` read its resumable parts with `pickle.load` before the provenance and uid checks, so whoever can edit that Drive folder could run code in the Colab session. Dhanush (15 Dec): switch to JSON with explicit numpy -> Python conversion, dtypes restored on load, NaN / infinity handled explicitly, the checks kept; a resumed part must be bit-identical to a fresh score. Also SonarCloud's minor S7500 in notebook 26.
+
+**Changes:**
+- `phasec.encode_part` / `decode_part`: numpy arrays (bool, int, uint, float) as `{dtype, shape, data}` and numpy scalars as `{dtype, v}`, restored with the same dtype; tuples kept; finite floats as JSON numbers (the shortest repr, which reads back as the same double); NaN, inf and -inf as tagged strings, and the file written with `allow_nan=False` (strict JSON); anything else (object or complex arrays, non-string keys, sets, the tag key) raises `TypeError`.
+- `chunked_score` writes `part_kkkk.json` and reads it with `json.loads` (no pickle import left in `phasec.py`); the provenance and uid checks are unchanged. Notebook 26's dry run looks for `part_*.json`.
+- Notebook 26 (generator): `list(difflib.unified_diff(...))` in place of the comprehension (S7500).
+
+**Tests (new, `tests/test_chunked_parts_json.py`):** every value type (int64 beyond 2^63, -0.0, 5e-324, NaN / inf / -inf as floats, in float32 arrays and as numpy scalars, empty arrays, bool and uint64 arrays, tuples, nesting) comes back bit-identical, from strict JSON; six unsupported values are refused; a part file is strict JSON named `.json`; for P1 (`runner.p1_pass`), P2 (`runner.diagnosis_pass`) and P3 (`phasec.score`) with a deterministic stand-in predictor on notebook 17's dry-run rows: the resumed records (all parts reused, the scorer refuses to run), and their summaries (`cp4.p1_table`, `strip_hist`, `rescore.p2_rows` / `p3_rows`, `runner.p2_summary`, `phasec.p3_summary`) equal the fresh ones bit for bit: same types, dtypes, shapes, float bits; a second independent fresh score equals them too. Check that it can fail: with arrays decoded as float64 in a temporary edit, the type test and the P2 and P3 resume tests fail (P1 records hold no arrays).
+
+- Checks before the push: ruff clean; pytest 888 passed; `repo_audit --history` ok, 0 findings (475 commits, 1,387 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
+## Tranche 2 code: SonarCloud fixes on #130 — 2026-12-15
+
+**Why:** SonarCloud on #130 (head `e68b2d7`): 2 critical and 13 major maintainability issues, fixed without asking (standing rule); 1 minor (S7500, a set comprehension in notebook 26) left and asked.
+
+**Changes:** notebook 26 (generator): a `CONFIG_YAML` constant for the four `'config.yaml'` literals (S1192). `config.flat_diff`: the flattening moved to module-level `_flatten` / `_flat` (S3776, cognitive complexity 16 > 15); same behaviour and tests. `phasec.chunked_score`: the `noqa` comment's explanation moved to its own line (S7632). Tests: composite assertions split (S9073), one possibly-raising call per `pytest.raises` block (S5778) in `test_ablation_semantic_only.py`, `test_phasec.py`, `test_trainer.py`. The Codex P2 (pickle for resumable parts) was answered on its thread; fixed in the next entry.
+
+- Checks before the push: ruff clean; pytest 877 passed; `repo_audit --history` ok, 0 findings (474 commits, 1,379 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
+## Tranche 2 code: semantic-only switch, training deadline, chunked scoring, notebook 26 — 2026-12-15
+
+**Why:** Tranche 2 (spec ablation 2, semantic-only, seed 42; cap 11.4 CU by balance from 77.93), defined in the ANALYSIS_PLAN amendment of 15 Dec 2026 and its correction. No GPU run; Dhanush runs notebook 26 after the merge.
+
+**Changes:**
+- `models/eviground.py`, `models/heads.py`: `model.branches: fused | semantic_only` (default `fused`; a bad name raises). `semantic_only` builds no `TraceBranch`, no `BiFusion`, no decoder laterals; Z = the semantic patch tokens; the decoder's top layer takes d channels and is upsampled to `ceil(H/8)` and `ceil(H/4)` (`heads.stride_size`) with `fuse8` / `fuse4` alone; no gate in the output. `branch_tokens` / `logits_from_tokens` refuse it.
+- `train/trainer.py`: `model.branches` added to the resume check; `predict` / `evaluate` handle a missing gate (`gate_mean` empty); `fit(deadline=...)` stops after the step that passes the deadline, saves `last.pt`, sets `stopped_at_deadline` (in `summary()`).
+- `eval/phasec.py`: `chunked_score` scores a block in parts (pickled with uids and provenance; reused only when both match), raises `StopAtCap` before a part that would pass the deadline.
+- `configs/ablation_semantic_only.yaml` = `base` + `data.context_crop_share: 0.3333` + `model.branches: semantic_only`.
+- `config.py`: `flat_diff(a, b)` (dotted key -> (a, b), `<absent>` for a missing key) and `require_only_diff(a, b, allowed)` (`ValueError` listing every difference unless the diff is exactly `allowed`).
+- `tools/notebooks/make_nb26.py` → `notebooks/26_ablation_semantic_only.ipynb` (L4): pre-flight (L4, balance, caps, the full model's blocks name the same tars and checkpoint `48df4d47ee07…`, hashes of its files checked again at the end); training with the deadline (resume from `last.pt`); a descriptive training-health report (A1 not run); **config preflight before any training** (Dhanush, 15 Dec): `eviground_ctx_unified_seed42/config.yaml` (now in `NEEDED`) against the ablation's resolved config, text diff and differing keys printed, the notebook stops unless the only difference is `model.branches` (absent -> `semantic_only`); the same check on the run's saved `config.yaml` after training (replaces the line diff); **the model's total and trainable parameter counts** in every block and in the result file (not in the provenance); then P1 (raw + harmonized), P2, P3 with notebook 17's scoring code via `run_block` + `chunked_score`, writing the P1 CSV and per-image TP / FP / FN / TN for P2 / P3 (notebook 17e's columns). CI dry run added; GPU-metadata and generator tests list it.
+
+**Tests (new):** `tests/test_pre_pr3_training_step.py` (Dhanush, 15 Dec): one fused optimizer step of the debug model (CPU, one thread, fp32, seed 42, unified, the fake-world shards) on the code before the switch (`git archive` of main `1c3a32b` after #129; its `src` and `configs` equal `5b8b46d`) and on this branch, each in its own process: the loss terms, every gradient just before the optimizer step and the trainable weights after it are `torch.equal`, with the same names (fails under `CI` if the commit is missing; CI clones the full history). Check that it can fail: with the old decoder output scaled by 1 + 1e-6 in a temporary copy, 207 of 211 gradients and 141 of 276 trainable weights differ. `tests/test_config.py`: `flat_diff` (changed, missing, list values); `require_only_diff` passes `base` + share 0.3333 against `ablation_semantic_only` with only `model.branches`, stops on `train.epochs`, stops when the allowed difference is missing. `tests/test_ablation_semantic_only.py` (12 tests, 17 cases): default and explicit `fused` identical; `fused` initial weights and state-dict keys equal the pre-switch construction; `stride_size` equals the trace s8 / s4 shapes at 256 / 320 / 512; semantic-only parameters, removed modules, forward shapes, gradients, param groups, `predict_tiled` without a gate, refused methods, the config. `tests/test_trainer.py`: resume with other branches stops; semantic-only smoke run (no gate) resumes; a deadline stops after the step and saves `last.pt` (global step 1); no deadline by default. `tests/test_phasec.py`: `chunked_score` order and stats; deadline stop and resume; rescoring when provenance or uids change.
+
+**Notebook 26 dry run:** the config preflight passes on a stand-in full config (the resolved config without `branches`; diff `+ branches: semantic_only`) and a stand-in with `train.epochs` changed is shown to stop; parameter counts equal a fresh `build_model` (trainable < total) and are in all three blocks; training stops at a passed deadline after one step and resumes to the end; P2 stops after 1 of 2 parts (block file and CSV not written), then resumes reusing that part; P1 (12 images, CSV 16 rows), P2 (3 count rows, 1 real image), P3 (4 count rows) done; counts are integers; a second `run_block` reuses P3; the full model's stand-in files unchanged.
+
+- Checks before the push (on main `1c3a32b` + this PR): ruff clean; pytest 877 passed; `repo_audit --history` ok, 0 findings (475 commits, 1,381 history blobs); 18 nbmake dry runs rc=0 (the 17 earlier ones and 26), one at a time after pytest.
+
 ## ANALYSIS_PLAN correction: Tranche 2 seed-42 provenance and training config — 2026-12-15
 
 **Why:** the amendment merged in #128 said the full model's seed-42 checkpoint was trained on `f2d0e1c` (notebook 06) and set the ablation to plain `base.yaml`. Phase C scores `eviground_ctx_unified_seed42/best.pt` (notebook 11, commit `ff36b71`, context-crop share 0.3333). Dhanush chose a docs-only correction before any Tranche 2 code (15 Dec), with three checks first.

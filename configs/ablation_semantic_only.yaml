@@ -1,0 +1,11 @@
+# Tranche 2: spec ablation 2, semantic-only (ANALYSIS_PLAN amendment of 15 Dec 2026 and its
+# correction). The full model's seed 42 = runs/eviground_ctx_unified_seed42 (notebook 11, commit
+# ff36b71): base.yaml + data.context_crop_share 0.3333. This config is that one plus the switch;
+# nothing else differs (tests/test_ablation_semantic_only.py).
+defaults: [base]
+
+data:
+  context_crop_share: 0.3333  # the final configuration (CP4 fix, 17 Nov 2026), as the full model
+
+model:
+  branches: semantic_only     # no trace branch, no fusion, no gate, no decoder laterals

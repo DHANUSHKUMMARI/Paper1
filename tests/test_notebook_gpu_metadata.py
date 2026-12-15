@@ -19,6 +19,7 @@ NOTEBOOKS = Path(__file__).resolve().parents[1] / "notebooks"
         ("23_detection_seeds", "L4"),
         ("24_baselines_detection", "L4"),
         ("24b_trufor", "L4"),
+        ("26_ablation_semantic_only", "L4"),
         ("17b_t4_parity", "T4"),
         ("17c_t4_fp32_check", "T4"),
         ("18_cp6_reports", "T4"),

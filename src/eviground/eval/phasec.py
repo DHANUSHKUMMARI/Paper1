@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import subprocess
 import time
 import traceback
@@ -562,6 +563,159 @@ def score(
         "seconds": round(time.time() - t, 1),
     }
     return records, stats
+
+
+# ---- lossless JSON for the resumable parts of chunked_score --------------------------------
+
+_TAG = "__ev__"  # marks an encoded value; a record key of this name is refused
+_NONFINITE = {"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")}
+
+
+def _float_out(x: float) -> Any:
+    if math.isfinite(x):
+        return x  # json writes repr(x), which reads back as the same double
+    if math.isnan(x):
+        name = "nan"
+    else:
+        name = "inf" if x > 0 else "-inf"
+    return {_TAG: "float", "v": name}
+
+
+def _encode_numpy(x: np.ndarray | np.generic) -> dict[str, Any]:
+    if x.dtype.kind not in "biuf":
+        raise TypeError(f"cannot store a numpy value of dtype {x.dtype}")
+    if isinstance(x, np.generic):
+        return {_TAG: "scalar", "dtype": x.dtype.str, "v": encode_part(x.item())}
+    data = [_float_out(v) if isinstance(v, float) else v for v in x.ravel().tolist()]
+    return {_TAG: "ndarray", "dtype": x.dtype.str, "shape": list(x.shape), "data": data}
+
+
+def encode_part(x: Any) -> Any:
+    """``x`` as plain JSON values that :func:`decode_part` turns back into equal objects, bit for
+    bit: numpy arrays keep dtype and shape, numpy scalars their dtype, tuples stay tuples, and NaN
+    or infinity are written explicitly (the file is strict JSON). Anything else raises
+    ``TypeError`` (Codex on #130: parts are JSON, not pickle, so reading one runs no code)."""
+    if x is None or isinstance(x, (bool, str)):
+        return x
+    if isinstance(x, (np.ndarray, np.generic)):
+        return _encode_numpy(x)
+    if isinstance(x, int):
+        return x
+    if isinstance(x, float):
+        return _float_out(x)
+    if isinstance(x, tuple):
+        return {_TAG: "tuple", "items": [encode_part(v) for v in x]}
+    if isinstance(x, list):
+        return [encode_part(v) for v in x]
+    if isinstance(x, Mapping):
+        if not all(isinstance(k, str) for k in x) or _TAG in x:
+            raise TypeError(f"cannot store a mapping with keys {list(x)[:5]}")
+        return {k: encode_part(v) for k, v in x.items()}
+    raise TypeError(f"cannot store a value of type {type(x).__name__}")
+
+
+def _float_in(v: Any) -> Any:
+    return _NONFINITE[v["v"]] if isinstance(v, dict) else v
+
+
+def decode_part(x: Any) -> Any:
+    """The inverse of :func:`encode_part`."""
+    if isinstance(x, list):
+        return [decode_part(v) for v in x]
+    if not isinstance(x, dict):
+        return x
+    kind = x.get(_TAG)
+    if kind is None:
+        return {k: decode_part(v) for k, v in x.items()}
+    if kind == "float":
+        return _float_in(x)
+    if kind == "tuple":
+        return tuple(decode_part(v) for v in x["items"])
+    dtype = np.dtype(x["dtype"])
+    if kind == "scalar":
+        return dtype.type(decode_part(x["v"]))
+    if kind == "ndarray":
+        return np.array([_float_in(v) for v in x["data"]], dtype=dtype).reshape(x["shape"])
+    raise ValueError(f"unknown encoded value {kind!r}")
+
+
+def chunked_score(
+    name: str,
+    rows: Sequence[Mapping[str, Any]],
+    score_chunk: Callable[[Sequence[Mapping[str, Any]]], tuple[list[dict[str, Any]], Mapping]],
+    *,
+    part_dir: Path,
+    provenance: Mapping[str, Any],
+    chunk: int = 1000,
+    deadline: float | None = None,
+    first_margin_s: float = 600.0,
+    clock: Callable[[], float] = time.time,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Score ``rows`` in chunks of ``chunk`` images that survive a stopped session (Tranche 2,
+    notebook 26; the in-block deadline of notebook 24b, ANALYSIS_PLAN amendment of 15 Dec 2026).
+
+    ``score_chunk(rows)`` returns ``(records, stats)`` as :func:`score` or the ``runner`` passes.
+    Each finished chunk is written as JSON (:func:`encode_part`, lossless) to
+    ``part_dir/<name>/part_<k>.json`` with its uids and
+    ``provenance``; a later session reuses a part only when both are unchanged, so finished work
+    is kept and the rest resumes. Before a new chunk starts, if ``deadline`` is set and
+    ``clock() + margin`` passes it, :class:`StopAtCap` is raised (``run_block`` logs the block as
+    stopped and saves nothing for it); the margin is the longest chunk of this session so far
+    (``first_margin_s`` before the first). Every image is scored on its own and harmonization is
+    seeded per uid, so the records do not depend on the chunking; a chunk boundary only flushes
+    the tile batch.
+
+    Returns the records in row order and one stats dict: ``images`` (all parts), and
+    ``images_this_session``, ``seconds``, ``tiles`` and ``max_tiles`` of the parts scored now
+    (:func:`throughput` divides only those), plus ``parts`` and ``parts_reused``."""
+    folder = Path(part_dir) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    prov = json.loads(json.dumps(dict(provenance), default=_json_default))
+    records: list[dict[str, Any]] = []
+    images = this = tiles = max_tiles = reused = 0
+    seconds, longest = 0.0, None
+    n_parts = (len(rows) + chunk - 1) // chunk
+    for k in range(n_parts):
+        part = rows[k * chunk : (k + 1) * chunk]
+        uids = [str(r["uid"]) for r in part]
+        path = folder / f"part_{k:04d}.json"
+        if path.is_file():
+            saved = json.loads(path.read_text())  # plain JSON: reading a part runs no code
+            if saved.get("provenance") == prov and saved.get("uids") == uids:
+                records += decode_part(saved["records"])
+                images += len(uids)
+                reused += 1
+                continue
+        margin = first_margin_s if longest is None else longest
+        if deadline is not None and clock() + margin >= deadline:
+            raise StopAtCap(
+                f"{name}: {k} of {n_parts} parts done; the next would pass the deadline "
+                f"(margin {margin:.0f} s). Finished parts are kept; run again to resume."
+            )
+        t = clock()
+        recs, stats = score_chunk(part)
+        took = clock() - t
+        longest = took if longest is None else max(longest, took)
+        tmp = path.with_suffix(".tmp")
+        body = {"provenance": prov, "uids": uids, "records": encode_part(recs)}
+        tmp.write_text(json.dumps(body, allow_nan=False))
+        tmp.replace(path)
+        records += recs
+        images += len(uids)
+        this += len(uids)
+        seconds += float(stats.get("seconds", took))
+        tiles += int(stats.get("tiles", 0))
+        max_tiles = max(max_tiles, int(stats.get("max_tiles", 0)))
+    stats_out = {
+        "images": images,
+        "images_this_session": this,
+        "seconds": round(seconds, 1),
+        "tiles": tiles,
+        "max_tiles": max_tiles,
+        "parts": n_parts,
+        "parts_reused": reused,
+    }
+    return records, stats_out
 
 
 def strip_hist(records: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

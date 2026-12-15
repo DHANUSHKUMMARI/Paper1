@@ -45,14 +45,39 @@ def count(model: Any, tile: int = TILE) -> dict[str, Any]:
     }
 
 
+PROVENANCE = ("utc", "git_commit")
+
+
 def write(path: Path, models: dict[str, dict[str, Any]], extra: dict[str, Any]) -> Path:
-    """``efficiency_flops.json``: one ``count`` per model name, with provenance in ``extra``."""
+    """``efficiency_flops.json``: one ``count`` per model name, with provenance in ``extra``.
+
+    Written only when its values change (Dhanush, 15 Dec 2026): when ``path`` already holds a file
+    whose every field except ``PROVENANCE`` (``utc``, ``git_commit``) equals the new record exactly
+    (parsed JSON, no tolerance), the file is kept byte for byte, so its SHA-256 in RESULTS does not
+    change on a rerun. Its ``utc`` and ``git_commit`` then name the run that wrote these values. A
+    missing or unreadable file is written."""
     rec = {
         "models": models,
         **extra,
         "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     }
     path = Path(path)
+    if _values(_read(path)) == _values(json.loads(json.dumps(rec))):
+        return path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rec, indent=1))
     return path
+
+
+def _read(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _values(rec: Any) -> Any:
+    """A record without its provenance keys; ``None`` for anything that is not a record."""
+    if not isinstance(rec, dict):
+        return None
+    return {k: v for k, v in rec.items() if k not in PROVENANCE}

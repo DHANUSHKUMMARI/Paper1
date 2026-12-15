@@ -329,8 +329,11 @@ plain (unadjusted) 95% CI, the raw p and the Holm-adjusted p, all from the same 
 distribution of differences.
 
 **Pre-registered decision rule.** A difference is **"real"** only if all three hold: (a) its plain
-paired 95% CI excludes 0, **and** (b) its Holm-adjusted p < 0.05, **and** (c) |difference| > 2 × the
-full model's 3-seed SD for that protocol and metric (Dhanush, 15 Dec 2026). Otherwise it is reported as **"no detectable difference"**. The SDs (sample SD,
+(unadjusted) paired 95% bootstrap CI excludes 0, **and** (b) its Holm-adjusted p < 0.05, Holm over
+the 5-comparison family above, **and** (c) |difference| > 2 × the full model's 3-seed SD for that
+protocol and metric. The CI in (a) and the p in (b) come from the same bootstrap distribution of
+paired differences (10,000 resamples, seed 42). Otherwise it is reported as **"no detectable
+difference"** (Dhanush, 15 Dec 2026). The SDs (sample SD,
 n − 1, seeds 42 / 123 / 2026, from the Phase C blocks), fixed now:
 
 | Protocol, metric | Seeds 42 / 123 / 2026 | SD | 2 × SD |

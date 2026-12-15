@@ -31,6 +31,10 @@ are read from the result files the notebooks write to Drive.
   - the rule now reads: plain 95% CI excludes 0 AND Holm-adjusted p < 0.05 AND |diff| > 2 × the 3-seed SD; the plain CI, raw p and Holm p are shown side by side from the same bootstrap distribution;
   - the COMPUTE_PLAN title and status sentence record only decided items (Tranche 2 approved at 11.4 CU from 77.93; Tranche 3 not approved; C4 not run).
   - Checks before the push: ruff clean; pytest 848 passed; `repo_audit --history` ok (688 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
+- Third push (Dhanush, 15 Dec, before merging):
+  - the rule sentence now states every part itself: plain 95% CI excludes 0; Holm-adjusted p < 0.05 with Holm over the 5-comparison family; |diff| > 2 × the 3-seed SD; CI and p from the same bootstrap distribution;
+  - COMPUTE_PLAN: the old Tranche 1 cap is annotated "17.6, raised to 21.1 on 9 Dec (TruFor P3/P3b)" in the Tranche 1 heading and the totals table; the two sums built on it are marked "(with the original 17.6)". Nothing deleted or recomputed.
+  - Checks before the push: ruff clean; pytest 848 passed; `repo_audit --history` ok (691 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
 
 ## Notebook 20 run after #126: TruFor P2 values filled — 2026-12-15
 

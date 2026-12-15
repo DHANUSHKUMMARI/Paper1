@@ -50,7 +50,7 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 ## Tranches
 
-### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.0, **cap 17.6 CU**
+### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.0, **cap 17.6 CU, raised to 21.1 on 9 Dec (TruFor P3/P3b)**
 
 | Session | Content | CU |
 |---|---|---|
@@ -89,11 +89,11 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 | | Estimate | Cap (+10%) |
 |---|---|---|
-| Tranche 1 | 16.0 | 17.6 |
+| Tranche 1 | 16.0 | 17.6, raised to 21.1 on 9 Dec (TruFor P3/P3b) |
 | Tranche 2 | 10.3 | 11.4 |
-| **Tranches 1 + 2** | **26.3** | **29.0** |
+| **Tranches 1 + 2** | **26.3** | **29.0** (with the original 17.6) |
 | Tranche 3 (optional) | 10.3 | 11.4 |
-| **All three** | **36.6** | **40.4** |
+| **All three** | **36.6** | **40.4** (with the original 17.6) |
 
 Order: Tranche 1, then 2, then 3 only on its own written approval.
 

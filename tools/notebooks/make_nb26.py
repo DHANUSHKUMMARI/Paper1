@@ -231,8 +231,8 @@ from eviground.config import flat_diff, require_only_diff
 def config_check(full_path, ablation_cfg, what):
     full = OmegaConf.load(full_path)
     ours = OmegaConf.create(ablation_cfg)
-    text = [x for x in difflib.unified_diff(OmegaConf.to_yaml(full).splitlines(), OmegaConf.to_yaml(ours).splitlines(),
-                                            'full model (seed 42)', what, lineterm='', n=1)]
+    text = list(difflib.unified_diff(OmegaConf.to_yaml(full).splitlines(), OmegaConf.to_yaml(ours).splitlines(),
+                                     'full model (seed 42)', what, lineterm='', n=1))
     print(f'config: full model vs {what}:'); print('\n'.join(text) or '  identical')
     print('differing keys:', flat_diff(full, ours))
     return require_only_diff(full, ours, ALLOWED_DIFF)   # ValueError: stop, nothing trained
@@ -428,7 +428,7 @@ if TRAINED:
         finally:
             runner.diagnosis_pass = _orig
         assert LOG['blocks'][block_name('p2')]['status'] == 'stopped', LOG
-        assert len(list((PARTS / 'p2').glob('part_*.pkl'))) == 1
+        assert len(list((PARTS / 'p2').glob('part_*.json'))) == 1
         assert not (OUT / f"block_{block_name('p2')}.json").exists() and not (OUT / CSV['p2']).exists()
         LOG.clear()   # as in the next session
     for kind in ('p1', 'p2', 'p3'):

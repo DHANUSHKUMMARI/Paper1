@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import pickle
+import math
 import subprocess
 import time
 import traceback
@@ -565,6 +565,74 @@ def score(
     return records, stats
 
 
+# ---- lossless JSON for the resumable parts of chunked_score --------------------------------
+
+_TAG = "__ev__"  # marks an encoded value; a record key of this name is refused
+_NONFINITE = {"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")}
+
+
+def _float_out(x: float) -> Any:
+    if math.isfinite(x):
+        return x  # json writes repr(x), which reads back as the same double
+    return {_TAG: "float", "v": "nan" if math.isnan(x) else ("inf" if x > 0 else "-inf")}
+
+
+def encode_part(x: Any) -> Any:
+    """``x`` as plain JSON values that :func:`decode_part` turns back into equal objects, bit for
+    bit: numpy arrays keep dtype and shape, numpy scalars their dtype, tuples stay tuples, and NaN
+    or infinity are written explicitly (the file is strict JSON). Anything else raises
+    ``TypeError`` (Codex on #130: parts are JSON, not pickle, so reading one runs no code)."""
+    if x is None or isinstance(x, (bool, str)):
+        return x
+    if isinstance(x, np.ndarray):
+        if x.dtype.kind not in "biuf":
+            raise TypeError(f"cannot store an array of dtype {x.dtype}")
+        data = [_float_out(v) if isinstance(v, float) else v for v in x.ravel().tolist()]
+        return {_TAG: "ndarray", "dtype": x.dtype.str, "shape": list(x.shape), "data": data}
+    if isinstance(x, np.generic):
+        if x.dtype.kind not in "biuf":
+            raise TypeError(f"cannot store a numpy scalar of dtype {x.dtype}")
+        return {_TAG: "scalar", "dtype": x.dtype.str, "v": encode_part(x.item())}
+    if isinstance(x, int):
+        return x
+    if isinstance(x, float):
+        return _float_out(x)
+    if isinstance(x, tuple):
+        return {_TAG: "tuple", "items": [encode_part(v) for v in x]}
+    if isinstance(x, list):
+        return [encode_part(v) for v in x]
+    if isinstance(x, Mapping):
+        if not all(isinstance(k, str) for k in x) or _TAG in x:
+            raise TypeError(f"cannot store a mapping with keys {list(x)[:5]}")
+        return {k: encode_part(v) for k, v in x.items()}
+    raise TypeError(f"cannot store a value of type {type(x).__name__}")
+
+
+def _float_in(v: Any) -> Any:
+    return _NONFINITE[v["v"]] if isinstance(v, dict) else v
+
+
+def decode_part(x: Any) -> Any:
+    """The inverse of :func:`encode_part`."""
+    if isinstance(x, list):
+        return [decode_part(v) for v in x]
+    if not isinstance(x, dict):
+        return x
+    kind = x.get(_TAG)
+    if kind is None:
+        return {k: decode_part(v) for k, v in x.items()}
+    if kind == "float":
+        return _float_in(x)
+    if kind == "tuple":
+        return tuple(decode_part(v) for v in x["items"])
+    dtype = np.dtype(x["dtype"])
+    if kind == "scalar":
+        return dtype.type(decode_part(x["v"]))
+    if kind == "ndarray":
+        return np.array([_float_in(v) for v in x["data"]], dtype=dtype).reshape(x["shape"])
+    raise ValueError(f"unknown encoded value {kind!r}")
+
+
 def chunked_score(
     name: str,
     rows: Sequence[Mapping[str, Any]],
@@ -581,7 +649,8 @@ def chunked_score(
     notebook 26; the in-block deadline of notebook 24b, ANALYSIS_PLAN amendment of 15 Dec 2026).
 
     ``score_chunk(rows)`` returns ``(records, stats)`` as :func:`score` or the ``runner`` passes.
-    Each finished chunk is pickled to ``part_dir/<name>/part_<k>.pkl`` with its uids and
+    Each finished chunk is written as JSON (:func:`encode_part`, lossless) to
+    ``part_dir/<name>/part_<k>.json`` with its uids and
     ``provenance``; a later session reuses a part only when both are unchanged, so finished work
     is kept and the rest resumes. Before a new chunk starts, if ``deadline`` is set and
     ``clock() + margin`` passes it, :class:`StopAtCap` is raised (``run_block`` logs the block as
@@ -603,13 +672,11 @@ def chunked_score(
     for k in range(n_parts):
         part = rows[k * chunk : (k + 1) * chunk]
         uids = [str(r["uid"]) for r in part]
-        path = folder / f"part_{k:04d}.pkl"
+        path = folder / f"part_{k:04d}.json"
         if path.is_file():
-            with open(path, "rb") as fh:
-                # the parts are written by this function, on the user's own Drive
-                saved = pickle.load(fh)  # noqa: S301
+            saved = json.loads(path.read_text())  # plain JSON: reading a part runs no code
             if saved.get("provenance") == prov and saved.get("uids") == uids:
-                records += saved["records"]
+                records += decode_part(saved["records"])
                 images += len(uids)
                 reused += 1
                 continue
@@ -624,8 +691,8 @@ def chunked_score(
         took = clock() - t
         longest = took if longest is None else max(longest, took)
         tmp = path.with_suffix(".tmp")
-        with open(tmp, "wb") as fh:
-            pickle.dump({"provenance": prov, "uids": uids, "records": recs}, fh)
+        body = {"provenance": prov, "uids": uids, "records": encode_part(recs)}
+        tmp.write_text(json.dumps(body, allow_nan=False))
         tmp.replace(path)
         records += recs
         images += len(uids)

@@ -5,11 +5,24 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 2 code: resumable parts as JSON (Codex P2), S7500 — 2026-12-15
+
+**Why:** Codex on #130 (P2): `chunked_score` read its resumable parts with `pickle.load` before the provenance and uid checks, so whoever can edit that Drive folder could run code in the Colab session. Dhanush (15 Dec): switch to JSON with explicit numpy -> Python conversion, dtypes restored on load, NaN / infinity handled explicitly, the checks kept; a resumed part must be bit-identical to a fresh score. Also SonarCloud's minor S7500 in notebook 26.
+
+**Changes:**
+- `phasec.encode_part` / `decode_part`: numpy arrays (bool, int, uint, float) as `{dtype, shape, data}` and numpy scalars as `{dtype, v}`, restored with the same dtype; tuples kept; finite floats as JSON numbers (the shortest repr, which reads back as the same double); NaN, inf and -inf as tagged strings, and the file written with `allow_nan=False` (strict JSON); anything else (object or complex arrays, non-string keys, sets, the tag key) raises `TypeError`.
+- `chunked_score` writes `part_kkkk.json` and reads it with `json.loads` (no pickle import left in `phasec.py`); the provenance and uid checks are unchanged. Notebook 26's dry run looks for `part_*.json`.
+- Notebook 26 (generator): `list(difflib.unified_diff(...))` in place of the comprehension (S7500).
+
+**Tests (new, `tests/test_chunked_parts_json.py`):** every value type (int64 beyond 2^63, -0.0, 5e-324, NaN / inf / -inf as floats, in float32 arrays and as numpy scalars, empty arrays, bool and uint64 arrays, tuples, nesting) comes back bit-identical, from strict JSON; six unsupported values are refused; a part file is strict JSON named `.json`; for P1 (`runner.p1_pass`), P2 (`runner.diagnosis_pass`) and P3 (`phasec.score`) with a deterministic stand-in predictor on notebook 17's dry-run rows: the resumed records (all parts reused, the scorer refuses to run), and their summaries (`cp4.p1_table`, `strip_hist`, `rescore.p2_rows` / `p3_rows`, `runner.p2_summary`, `phasec.p3_summary`) equal the fresh ones bit for bit: same types, dtypes, shapes, float bits; a second independent fresh score equals them too. Check that it can fail: with arrays decoded as float64 in a temporary edit, the type test and the P2 and P3 resume tests fail (P1 records hold no arrays).
+
+- Checks before the push: ruff clean; pytest 888 passed; `repo_audit --history` ok, 0 findings (475 commits, 1,387 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
 ## Tranche 2 code: SonarCloud fixes on #130 — 2026-12-15
 
 **Why:** SonarCloud on #130 (head `e68b2d7`): 2 critical and 13 major maintainability issues, fixed without asking (standing rule); 1 minor (S7500, a set comprehension in notebook 26) left and asked.
 
-**Changes:** notebook 26 (generator): a `CONFIG_YAML` constant for the four `'config.yaml'` literals (S1192). `config.flat_diff`: the flattening moved to module-level `_flatten` / `_flat` (S3776, cognitive complexity 16 > 15); same behaviour and tests. `phasec.chunked_score`: the `noqa` comment's explanation moved to its own line (S7632). Tests: composite assertions split (S9073), one possibly-raising call per `pytest.raises` block (S5778) in `test_ablation_semantic_only.py`, `test_phasec.py`, `test_trainer.py`. The Codex P2 (pickle for resumable parts) is answered on its thread and waits for Dhanush.
+**Changes:** notebook 26 (generator): a `CONFIG_YAML` constant for the four `'config.yaml'` literals (S1192). `config.flat_diff`: the flattening moved to module-level `_flatten` / `_flat` (S3776, cognitive complexity 16 > 15); same behaviour and tests. `phasec.chunked_score`: the `noqa` comment's explanation moved to its own line (S7632). Tests: composite assertions split (S9073), one possibly-raising call per `pytest.raises` block (S5778) in `test_ablation_semantic_only.py`, `test_phasec.py`, `test_trainer.py`. The Codex P2 (pickle for resumable parts) was answered on its thread; fixed in the next entry.
 
 - Checks before the push: ruff clean; pytest 877 passed; `repo_audit --history` ok, 0 findings (474 commits, 1,379 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
 

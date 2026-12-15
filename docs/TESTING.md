@@ -5,6 +5,26 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## `efficiency_flops.json` rewritten only when its values change — 2026-12-15
+
+**Why:** notebook 20 cell 4 calls `reporting.efficiency.write` on every run. Each call wrote a new `utc` and `git_commit`, so the file's SHA-256 in `docs/RESULTS.md` changed on every rerun even with identical values (#121: `f0f4928d…` → `5049193b…`). Logged as deferred in #121 and fixed on Dhanush's request (option A, 15 Dec).
+
+**Change:** in `reporting/efficiency.py`, `write` keeps the existing file byte for byte when every field except `PROVENANCE = ("utc", "git_commit")` is exactly equal (parsed JSON, no tolerance).
+- Otherwise it rewrites the file.
+- A missing or unreadable file is written.
+- A kept file's `utc` and `git_commit` name the run that wrote those values.
+- Notebook 20 is unchanged (`make_nb20.py --check`: identical).
+
+**Tests** in `tests/test_reporting_efficiency.py`:
+- **Identical values, later commit:** the file bytes are unchanged and `git_commit` is still the first one. This test failed on main `844ff92` (`write` always rewrote) and passes now.
+- **`gflops_per_tile` changed in its last digit** (165.511734272 → 165.511734273): the file is rewritten with the new commit.
+- **Missing file:** it is written.
+- **Corrupt file:** it is rewritten.
+
+**Expected on the next notebook-20 run** with unchanged values: the efficiency source row keeps SHA-256 `5049193b…` (the Drive file from the 12a6dce run).
+
+- Checks before the push: ruff clean; pytest 839 passed (835 + 4 new); `repo_audit --history` ok (650 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest; `make_nb20.py --check` identical.
+
 ## Notebook 20 run after #120: `docs/RESULTS.md` copied, Tranche 1 closed — 2026-12-14
 
 Run on main `12a6dce`, CPU, by Dhanush. The balance went 78.86 → 78.83, so 0.03 CU by balance.

@@ -235,10 +235,11 @@ def test_baseline_notebooks_check_caps_pins_and_hashes(name):
     # Tranche 1, T1-b / T1-c (Dhanush, 8 Dec 2026): all three caps; pinned commit and weights hash
     # before any model is built; staging before any GPU work; upstream code on the local disk only
     src = _source(name)
-    # Tranche 1 cap raised to 21.1 for the 24b P3/P3b rerun (Dhanush, 9 Dec 2026)
-    tranche_cap = "21.1" if name == "24b_trufor" else "17.6"
+    # 24b is now the Tranche 1 addendum (Dhanush, 15 Dec 2026): its own cap of 1.5 CU, counted
+    # from the balance 78.77 when it was approved
+    start, tranche_cap = ("78.77", "1.5") if name == "24b_trufor" else ("99.14", "17.6")
     for setting in (
-        "TRANCHE_BALANCE_START = 99.14",
+        f"TRANCHE_BALANCE_START = {start}",
         f"TRANCHE_CAP = {tranche_cap}",
         "SESSION_CAP = 11.4",
     ):
@@ -266,7 +267,7 @@ def test_detection_baselines_notebook_labels_and_fidelity_gate():
 def test_trufor_notebook_label_and_cap():
     src = _source("24b_trufor")
     assert "LABEL = 'released weights, zero-shot'" in src
-    assert "NOTEBOOK_CAP = 3.5" in src
+    assert "NOTEBOOK_CAP = 1.5" in src  # the addendum cap (Dhanush, 15 Dec 2026)
     # P3/P3b rerun (Dhanush, 9 Dec 2026): the pixel limit is measured before any image is
     # scored, images over it are skipped from their headers, finished images are logged per
     # image, and our model is paired on TruFor's subset
@@ -276,9 +277,19 @@ def test_trufor_notebook_label_and_cap():
     assert src.index("budget.split_by_size(") < src.index("wholeimage.score_logged(")
     p3b = src[src.index("def p3b_block(") :]
     assert p3b.index("phasec.mask_audit(ROWS['p3b'])") < p3b.index("logged('p3b'")
-    assert "'status': 'kept from run 3'" in src  # P2 is not rerun
-    assert src.index("block('t1c_trufor_p3', p3_block") < src.index(
-        "block('t1c_trufor_p3b', p3b_block"
-    )
+    # the addendum (15 Dec 2026): P2 rerun with per-image counts; P3 and P3b kept read only
+    assert "'status': 'kept from runs 4 and 5'" in src
+    assert "rows = rescore.p2_rows(diag['edited'], 'model')" in src
+    # only the P2 images within the pixel limit are scored
+    assert "diagnosis_pass(PRED, fetched(testsets.file_item_tasks(SPLIT['p2']['keep'])))" in src
+    assert "RESULT = OUT / 't1c_trufor_p2_counts.json'" in src
+    assert "P2_NAME = 't1c_trufor_p2_counts'" in src
+    # the pre-registered stop rule
+    assert "RUN3_P2_IOU = 0.31662559647909677" in src
+    assert "STOP_TOLERANCE = 0.005" in src
+    # the real session never reruns P3 / P3b nor rewrites the paired file
+    real = src.split("RESULTS[P2_NAME] = block(")[0].split("for k, f in KEPT.items():")[1]
+    assert "block('t1c_trufor_p3" not in real
+    assert "if DRY:\n    # our model (unified, seed 42)" in src
     assert "paired.p3(" in src
     assert "paired.p3b(" in src

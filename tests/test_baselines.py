@@ -255,3 +255,38 @@ def test_diagnosis_and_score_passes_feed_summaries():
 
     with pytest.raises(ValueError, match="map"):
         wholeimage.score(small_map, wrong, "trufor")
+
+
+def test_trufor_p2_count_rows_pool_exactly_to_the_p2_summary(tmp_path):
+    """The 24b P2 rerun (Tranche 1 addendum, 15 Dec 2026) writes TruFor's per-image counts with
+    ``rescore.p2_rows``: integers equal to each image's mask record, and, read back from the CSV,
+    they give the block's pooled IoU and F1 exactly."""
+    import csv
+
+    from eviground.eval import rescore
+
+    rng = np.random.default_rng(1)
+    items = []
+    for i in range(4):
+        img = rng.integers(0, 256, (12, 20, 3), dtype=np.uint8)
+        mask = np.zeros((12, 20), bool)
+        mask[2 : 6 + i, 3:11] = True
+        items.append(Item(f"e{i}", img, mask=mask, meta={"base_type": "real" if i % 2 else "ai"}))
+    diag = wholeimage.diagnosis_pass(_loc, items)
+    rows = rescore.p2_rows(diag["edited"], "model")
+    ref = runner.p2_summary(diag["edited"], "model")["all"]
+    for row, rec in zip(rows, diag["edited"], strict=True):
+        assert all(
+            type(row[k]) is int and row[k] == rec["heads"]["model"][k] for k in rescore.COUNTS
+        )
+    path = tmp_path / "t1c_p2_trufor_counts.csv"
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=sorted(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    with open(path, newline="") as fh:
+        back = list(csv.DictReader(fh))
+    got = rescore.ratios(rescore.pooled_counts(back))
+    assert len(back) == ref["images"] == 4
+    assert all(got[k] == ref[k] for k in rescore.RATIOS)
+    assert 0 < got["iou_edited"] < 1  # a non-degenerate case: TP, FP and FN all present

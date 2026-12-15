@@ -5,6 +5,30 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 24b: TruFor P2 rerun saves per-image pixel counts (Tranche 1 addendum) — 2026-12-15
+
+**Why:** Dhanush approved (15 Dec) a TruFor P2 rerun, cap 1.5 CU by balance, recorded in `docs/COMPUTE_PLAN.md` before the run. Run 3 scored P2 but its CSV kept only uid, base type, labels and p_edited, so the P2 pooled IoU and F1 have no CI and no paired difference (10 PENDING values in RESULTS).
+
+**Scoring code, recorded before the run** (pre-registration wording corrected by Dhanush: "same scoring code as P3/P3b", not "same code tree"):
+- P3 and P3b (runs 4 and 5, main `f686288`) were scored with `src` tree `31e00a5ba88bc946be4e769796a7ddb55bdf8f2b` and `configs` `f5559a6e50812154c951cf1ef5f491d840c4a5ae` (their block provenance on Drive).
+- This PR's tree: `src` `ad31de7b4d5f0cb9806604a7fbea8bf64dc602cd` (this PR changes nothing under `src/` or `configs/`), `configs` `f5559a6…` (unchanged).
+- `git diff 31e00a5 ad31de7` (src): only `eviground/eval/phasec.py`, 50 insertions and 12 deletions, all in the throughput bookkeeping of `run_block` (#118: images per second counts only this session's images). Zero diff lines in the TruFor scoring path: `baselines/trufor.py` (adapter), `baselines/upstream.py` (pins, weights), `baselines/wholeimage.py` (preprocessing, passes), `baselines/budget.py` (size filter), `eval/tiled.py` (pixel metric, threshold 0.5), `eval/runner.py` (`p2_summary`), `eval/testsets.py`, `data/` (decoding), `eval/rescore.py` (the counts writer `p2_rows`).
+- So only the counts writer path and the P2-only notebook path differ. (Run 3's P2 used `src` `7738ddd…`, an older tree; that is the two-tree note this rerun removes.)
+
+**Notebook 24b** (changed only through `tools/notebooks/make_nb24b.py`):
+- P2 only: TruFor scores the P2 images within the run 4 pixel limit (`trufor_pixel_limit.json`, reused, measured on the L4) and writes one row per edited image through `rescore.p2_rows` (integer tp, fp, fn, tn, pixels, gt_pixels, held-out-editor counts, label), the columns of our own `rescore_counts_s42_p2.csv`, to `t1c_p2_trufor_counts.csv` in a new block `block_t1c_trufor_p2_counts.json`. The block asserts that the rows' summed counts give its pooled ratios exactly.
+- The size filter is applied to P2 and its skips are printed and saved as n / N (expected 0).
+- The stop rule is printed and saved (`stop_rule` in `t1c_trufor_p2_counts.json`): |IoU − 0.31662559647909677| ≤ 0.005, else STOP.
+- P3 and P3b blocks are loaded read only (not rerun); `t1c_trufor.json`, `t1c_trufor_paired.json` and run 3's `block_t1c_trufor_p2.json` are never written. The P3/P3b pairing cell runs only in the dry run.
+- Caps: 1.5 CU counted from 78.77, the 11.4 CU session cap; estimate 1.2 CU by rate (run 3's P2 block 15.96 min + 0.4 setup).
+- Dry run: builds the P3 and P3b stand-in blocks with the same code (including the stop-after-one-image resume), keeps them, scores P2 (4 rows, 4 kept, 0 skipped), reads the counts CSV back and checks it pools exactly to the block, and checks the stop rule and that no earlier result file is written.
+
+**Test** in `tests/test_baselines.py`: TruFor P2 records from `wholeimage.diagnosis_pass` go through `rescore.p2_rows`; each count is an integer equal to the image's mask record, and the rows read back from a CSV give `runner.p2_summary`'s pooled IoU, F1 and the other ratios exactly (a non-degenerate case with TP, FP and FN).
+
+**Updated tests** in `tests/test_notebook_gpu_metadata.py`: 24b's caps are now the addendum's (`TRANCHE_BALANCE_START = 78.77`, `TRANCHE_CAP = 1.5`, `NOTEBOOK_CAP = 1.5`; were 99.14, 21.1 and 3.5 for runs 4 and 5). New checks: P2 rows through `rescore.p2_rows`, only P2 images within the pixel limit scored, the new result and block names, the stop-rule constants, P3 / P3b kept with no `block(...)` call in the real session, and the pairing cell only in the dry run.
+
+- Checks before the push: ruff clean; pytest 843 passed (842 + 1 new); `repo_audit --history` ok (663 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest (24b runs the P2-only path); `make_nb24b.py --check` and `make_nb20.py --check` identical.
+
 ## Generator for notebook 24b rebuilt; `nbgen` takes notebook metadata — 2026-12-15
 
 **Why:** Dhanush approved (15 Dec) a TruFor P2 rerun (Tranche 1 addendum, cap 1.5 CU). Notebook 24b had no generator, so by the generator rule it is rebuilt first, byte for byte, before any cell changes (the per-image counts come in the next PR).

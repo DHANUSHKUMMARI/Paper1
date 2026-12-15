@@ -3,6 +3,14 @@
 **Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
 **9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
 **Tranche 1 closed (14 Dec 2026):** 99.14 → 78.86 = **20.28 CU by balance**, of the 21.1 CU cap (0.82 unused). Later runs are not counted in it.
+
+**Tranche 1 addendum: TruFor P2 rerun with per-image pixel counts (approved by Dhanush, 15 Dec 2026; recorded before the run).**
+- **What:** notebook 24b scores P2 only (TruFor, released weights, zero-shot), on an **L4**, and saves integer TP / FP / FN / TN per edited image (`t1c_p2_trufor_counts.csv`, block `block_t1c_trufor_p2_counts.json`). P3 and P3b are not rerun.
+- **Cap:** **1.5 CU by balance**, counted from **78.77** (the balance when it was approved), checked before the block and inside it; plus the per-session cap of 11.4 CU. Estimate 1.2 CU by rate: run 3's P2 block took 15.96 min for 2,434 images (0.73 CU at 2.74 CU/h), plus 0.4 setup.
+- **Replaces run 3 for the P2 rows only**, with the **same scoring code as P3/P3b** (the `src` tree `31e00a5` of runs 4 and 5), not the same code tree: the scoring path (adapter, preprocessing, pixel metric, threshold, size filter, configs) is unchanged and only the counts writer and the P2-only notebook path differ. The diff is recorded in `docs/TESTING.md` before the run; if the scoring path differed, there would be no run.
+- **Size filter:** the run 4 pixel limit (5,898,240 pixels, L4) is applied to P2 too; skips are reported as n / N (expected 0).
+- **Pre-registered stop rule:** if the pooled edited IoU differs from run 3's **0.31662559647909677** by more than **0.005**, stop and report before any reporting change.
+
 T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
 cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not

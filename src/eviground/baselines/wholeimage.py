@@ -178,11 +178,14 @@ def _drop_cut_tail(path: Path) -> None:
 
 
 def _restore_hists(rec: dict[str, Any]) -> dict[str, Any]:
-    mask = rec.get("mask")
-    if mask:
-        for k in HISTS:
-            if k in mask:
-                mask[k] = np.asarray(mask[k], dtype=np.int64)
+    # P3 / P3b records keep their counts under "mask"; P2 diagnosis records under "heads" (24b P2
+    # rerun, Codex on #125)
+    heads = [h for h in (rec.get("heads") or {}).values() if isinstance(h, dict)]
+    for c in [rec.get("mask"), *heads]:
+        if c:
+            for k in HISTS:
+                if k in c:
+                    c[k] = np.asarray(c[k], dtype=np.int64)
     return rec
 
 
@@ -285,3 +288,71 @@ def score_logged(
         "seconds": round(time.time() - t, 1),
     }
     return list(log.records), stats
+
+
+def _is_edited(item: Item) -> bool:
+    return item.mask is not None and bool(item.mask.any())
+
+
+def _diagnosis_record(item: Item, res: Mapping[str, Any]) -> dict[str, Any]:
+    """One P2 record, as :func:`diagnosis_pass` makes it, tagged with its kind for the log."""
+    h, w = item.image.shape[:2]
+    pm = res.get("prob_map")
+    if pm is not None and pm.shape != (h, w):
+        raise ValueError(f"{item.uid}: map {pm.shape} for image {(h, w)}")
+    heads = {"model": {**res, "tiles": None}}
+    if _is_edited(item):
+        return {"kind": "edited", **runner._edited_record(item, heads, ceilings=False, sweep=False)}
+    return {"kind": "real", **runner._real_record(item, heads)}
+
+
+def _split_kinds(records: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {"edited": [], "real": []}
+    for r in records:
+        out[r["kind"]].append({k: v for k, v in r.items() if k != "kind"})
+    return out
+
+
+def diagnosis_logged(
+    predict: ImagePredictor,
+    items: Iterable[Item],
+    log: ImageLog,
+    *,
+    should_stop: Callable[[], bool],
+    oom_errors: tuple[type[BaseException], ...] = (),
+    on_oom: Callable[[], None] = lambda: None,
+) -> dict[str, Any]:
+    """:func:`diagnosis_pass` with every finished image written to ``log`` (the P2 rerun of
+    notebook 24b, Codex on #125, Dhanush 15 Dec 2026): the same images, the same record helpers;
+    images already in the log are not scored again. ``should_stop()`` is checked before each image
+    and stops the pass cleanly with :class:`phasec.StopAtCap` (the finished images stay in the log),
+    as :func:`score_logged` does for P3 and P3b. Out-of-memory images are logged as skipped."""
+    from eviground.eval.phasec import StopAtCap
+
+    n, t = 0, time.time()
+    for item in items:
+        if not (_is_edited(item) or item.meta.get("label") == "real") or item.uid in log.done:
+            continue
+        if should_stop():
+            raise StopAtCap(
+                f"P2: stopped before the cap after {n} images this session; "
+                f"{len(log.records)} scored in all, kept in {log.path.name}"
+            )
+        try:
+            res = dict(predict(item.image))
+        except oom_errors:
+            on_oom()
+            h, w = item.image.shape[:2]
+            log.add_oom({"uid": item.uid, "h": int(h), "w": int(w), "pixels": int(h * w)})
+            continue
+        log.add(_diagnosis_record(item, res))
+        n += 1
+    out: dict[str, Any] = dict(_split_kinds(log.records))
+    out["stats"] = {
+        "images": len(log.records),
+        "images_this_session": n,
+        "tiles": None,
+        "protocol": PROTOCOL,
+        "seconds": round(time.time() - t, 1),
+    }
+    return out

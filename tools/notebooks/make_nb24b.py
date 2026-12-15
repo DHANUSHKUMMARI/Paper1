@@ -20,6 +20,16 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance
 
 C00 = r"""# 24b · Tranche 1, T1-c: TruFor (released weights, zero-shot) on P2, P3 and P3b, one L4 session
 
+**P2 rerun with per-image pixel counts (Tranche 1 addendum, Dhanush, 15 Dec 2026). This version of the notebook runs only this.** Run 3 scored P2 but saved no per-image pixel counts, so the P2 pooled IoU and F1 have no CI and no paired difference. This session:
+1. scores **P2 only**, with the same scoring code as P3 and P3b (`src` tree `31e00a5`; the diff is recorded in `docs/TESTING.md` before the run), and writes one row per edited image with integer **TP / FP / FN / TN**, pixels and mask pixels (`rescore.p2_rows`, the columns of our own `rescore_counts_s42_p2.csv`) to `t1c_p2_trufor_counts.csv`, in a new block `block_t1c_trufor_p2_counts.json`; run 3's P2 files are never overwritten;
+2. applies the pixel limit (`trufor_pixel_limit.json`, measured on the L4 by run 4) to P2 too and reports the size skips as n / N (expected 0);
+3. checks the **pre-registered stop rule**: if the pooled edited IoU differs from run 3's 0.31662559647909677 by more than 0.005, it prints STOP, and nothing is reported until Claude and Dhanush have looked at it;
+4. loads the P3 and P3b blocks of runs 4 and 5 read-only (not rerun), and does not rewrite `t1c_trufor.json` or `t1c_trufor_paired.json`.
+
+**Cap:** 1.5 CU by balance for this addendum (counted from 78.77, the balance when it was approved), and the session cap. Estimate 1.4 CU: the P2 block 1.0 (run 3's P2 block took 15.96 min = 0.73 CU at the L4 rate) plus 0.4 setup; the block starts only if CU used + 1.0 stays within the cap. **Inside the block** the deadline of P3 and P3b (run 4) is checked before each image: the block stops cleanly before the cap, every finished image is kept in `t1c_p2_trufor_images.jsonl`, and the next session resumes from it. A stopped P2 block is **incomplete**: no block file, no CSV, no stop-rule verdict, and its values stay PENDING until it finishes (Codex on #125, Dhanush, 15 Dec 2026). **Results** (send to Claude): `t1c_trufor_p2_counts.json`, `block_t1c_trufor_p2_counts.json`, `t1c_p2_trufor_counts.csv`, `compute_t1c_trufor_p2_counts.json`, and the balance Colab shows after the run.
+
+The rest of this cell describes the earlier T1-c sessions (runs 3 to 5), whose P3 and P3b results stand.
+
 **L4. Run it only after Dhanush's go-ahead.** Tranche 1 was approved on 8 Dec 2026 with a cap of 17.6 CU, raised to **21.1 CU** on 9 Dec 2026 for this rerun. This is its own session, so TruFor's dependencies stay apart from the detection environment.
 
 **Rerun of P3 and P3b (Dhanush, 9 Dec 2026).** Run 3 scored P2 (it stands; its block file is kept and not rerun) and stopped on P3 and P3b with CUDA out-of-memory: TruFor runs the whole image at full resolution and its authors never resize, so some images do not fit on an L4. Resizing would destroy TruFor's noise traces, so this rerun:
@@ -106,19 +116,22 @@ from eviground.env import get_paths, session_info
 from eviground.eval import phasec, rescore, runner, testsets
 from eviground.utils import session
 
-STEP = 'Tranche 1, T1-c: TruFor on P2, P3 and P3b'
-TRANCHE = 'T1-c'
+STEP = 'Tranche 1 addendum, T1-c: TruFor P2 rerun with per-image pixel counts'
+TRANCHE = 'T1-c (addendum, 15 Dec 2026)'
 LABEL = 'released weights, zero-shot'
 BASELINES = ['trufor']
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
-TRANCHE_BALANCE_START = 99.14  # the balance when Tranche 1 was approved (8 Dec 2026); the same on every resume
-TRANCHE_CAP = 21.1             # Dhanush, 9 Dec 2026: Tranche 1 cap, raised from 17.6 for this rerun
+# Tranche 1 closed at 78.86 (14 Dec 2026). This addendum (Dhanush, 15 Dec 2026) has its own cap, counted from the
+# balance when it was approved; the same on every resume
+TRANCHE_BALANCE_START = 78.77
+TRANCHE_CAP = 1.5
 SESSION_CAP = 11.4             # Dhanush, 8 Dec 2026: per-session cap
-NOTEBOOK_CAP = 3.5             # Dhanush, 9 Dec 2026: this rerun's session cap
+NOTEBOOK_CAP = 1.5             # Dhanush, 15 Dec 2026: the addendum cap
 RATE = 2.74                    # CU per hour on an L4, measured (planning rate)
-# P3 not measured (run 3 stopped after 3.35 min); P3b: run 3 ran 49.55 min before its OOM = 2.26 CU by rate
-EST = {'t1c_trufor_p3': 0.8, 't1c_trufor_p3b': 2.3}
-SETUP_CU = 0.4                 # pip, two tars staged, the model, the calibration
+# run 3's P2 block: 15.96 min for 2,434 images = 0.73 CU at RATE; 1.0 so the block starts only if setup used
+# at most 0.5 CU (Dhanush, 15 Dec 2026); inside it, the deadline below is checked before each image
+EST = {'t1c_trufor_p2_counts': 1.0}
+SETUP_CU = 0.4                 # pip, one tar staged, the model (the pixel limit is reused, not measured)
 RESERVE_CU = 0.15              # kept for the paired cell and the records: a block stops before CAP - RESERVE_CU
 CALIBRATION = {'lo': 256, 'hi': 16384, 'step': 64}   # square sides tried on a blank image (binary search)
 EST_CU = round(sum(EST.values()) + SETUP_CU, 2)
@@ -132,7 +145,8 @@ if DRY:   # fake world, fake upstream repository, CPU
     shutil.rmtree(_dry, ignore_errors=True)
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
     CU_BALANCE_START = TRANCHE_BALANCE_START
-    EST = {'t1c_trufor_p2': 0.0, **dict.fromkeys(EST, 0.0)}   # the dry run builds the P2 block first
+    # the dry run first builds stand-ins for the P3 and P3b blocks of runs 4 and 5, with the same code
+    EST = {'t1c_trufor_p3': 0.0, 't1c_trufor_p3b': 0.0, **dict.fromkeys(EST, 0.0)}
     EST_CU = 0.0
     CALIBRATION = {'lo': 32, 'hi': 512, 'step': 4}   # the fake TruFor runs out of memory above 20,000 pixels
 paths.ensure()
@@ -144,10 +158,19 @@ BASELINE_DIR = paths.runs / 'baselines'
 OUT = paths.runs / 'phase_c'
 LOCAL = paths.local_data / 't1c'
 UPSTREAM_DIR = (LOCAL / 'upstream') if DRY else Path('/content/upstream')
-RESULT = OUT / 't1c_trufor.json'
-COMPUTE_NAME = 'compute_t1c_trufor.json'
-TARS = (['p2'] if DRY else []) + ['p3_brgen', 'p3b']   # P2 stands from run 3; the dry run builds its block first
-P2_BLOCK = OUT / 'block_t1c_trufor_p2.json'   # run 3's P2 result: kept, read only, never rerun here
+RESULT = OUT / 't1c_trufor_p2_counts.json'          # t1c_trufor.json (runs 3 to 5) is not rewritten
+COMPUTE_NAME = 'compute_t1c_trufor_p2_counts.json'
+TARS = ['p2'] + (['p3_brgen', 'p3b'] if DRY else [])   # P3 and P3b stand from runs 4 and 5; the dry run builds them first
+P2_BLOCK = OUT / 'block_t1c_trufor_p2.json'   # run 3's P2 result: read only, the reference of the stop rule
+P2_NAME = 't1c_trufor_p2_counts'              # this rerun's block (a new file; run 3's is never overwritten)
+P2_CSV = 't1c_p2_trufor_counts.csv'
+P2_LOG = 't1c_p2_trufor_images.jsonl'         # this rerun's per-image log: a stopped block resumes from it
+KEPT = {'t1c_trufor_p3': OUT / 'block_t1c_trufor_p3.json', 't1c_trufor_p3b': OUT / 'block_t1c_trufor_p3b.json'}
+# the pre-registered stop rule (Dhanush, 15 Dec 2026): |pooled edited IoU - run 3's| > 0.005 -> stop and report
+RUN3_P2_IOU = 0.31662559647909677
+STOP_TOLERANCE = 0.005
+if DRY:   # the fake TruFor marks exactly the edited region, so the dry run's stop rule passes
+    RUN3_P2_IOU = 1.0
 LIMIT_FILE = OUT / 'trufor_pixel_limit.json'
 PAIRED = OUT / 't1c_trufor_paired.json'
 OURS = {'p3_rows': OUT / 'rescore_counts_s42_p3.csv', 'p3_block': OUT / 'block_s42_p3.json',      # notebook 17e / 17
@@ -205,7 +228,8 @@ CAP = min(NOTEBOOK_CAP, SESSION_CAP, TRANCHE_LEFT)
 assert CAP <= CU_BALANCE_START, 'the cap is above the balance'
 print(f'caps: notebook {NOTEBOOK_CAP} | session {SESSION_CAP} | tranche {TRANCHE_CAP} - spent '
       f'({TRANCHE_BALANCE_START} - {CU_BALANCE_START}) = {TRANCHE_LEFT} | this session: {CAP} CU')
-NEEDED = {'baseline weights folder': BASELINE_DIR, 'P2 block (run 3)': P2_BLOCK,
+NEEDED = {'baseline weights folder': BASELINE_DIR, 'P2 block (run 3, the stop-rule reference)': P2_BLOCK,
+          'pixel limit (run 4, L4)': LIMIT_FILE, **{f'{k} block (kept)': f for k, f in KEPT.items()},
           **{f'tar {t}': testcache.paths(CACHE, t)[0] for t in TARS}}
 PREFLIGHT = session.preflight(
     {'notebook': '24b TruFor (T1-c)', 'gpu': GPU, 'baselines': BASELINES, 'label': LABEL,
@@ -215,7 +239,10 @@ PREFLIGHT = session.preflight(
     paths=NEEDED if not DRY else {k: v for k, v in NEEDED.items() if k.startswith('tar ')},
     est_cu=min(EST_CU, CAP), cu_left=CU_BALANCE_START)
 for t in TARS:
-    assert testcache.is_ready(CACHE, t), f'{t}: no verified tar on Drive (run notebook 16)'"""
+    assert testcache.is_ready(CACHE, t), f'{t}: no verified tar on Drive (run notebook 16)'
+if not DRY:   # the stop rule's reference is run 3's own block
+    _ref = json.loads(P2_BLOCK.read_text())['p2']['all']['iou_edited']
+    assert _ref == RUN3_P2_IOU, f'run 3 P2 IoU on Drive is {_ref}, expected {RUN3_P2_IOU}'"""
 
 C04 = r"""# Cell 4: the upstream code and weights (pinned, checked), then staging; nothing touches the GPU before both
 # the baselines' own code: cloned at the pinned commit on the local disk, never committed or copied to Drive;
@@ -333,7 +360,7 @@ print(f"pixel limit {PIXEL_LIMIT:,} (0.9 x {CAL['side']} x {CAL['side']}, measur
 
 # the size pre-filter: every image's (H, W) from its header, before any decoding or scoring
 SPLIT, SIZES = {}, {}
-for t in ('p3_brgen', 'p3b'):
+for t in TARS:   # P2 too (15 Dec 2026): the same limit as P3 and P3b; expected to skip none
     keep, skipped, SIZES[t] = budget.split_by_size(ROWS[t], PIXEL_LIMIT)
     SPLIT[t] = {'keep': keep, 'skipped': skipped}
     print(f'{t}: N {len(ROWS[t])} | within the limit {len(keep)} | skipped (size) {len(skipped)}')
@@ -358,19 +385,36 @@ def prov(tar, limit=False):
 
 NOTE = 'TruFor has no "generated" class: its image label is edited or real'
 
-def p2_block():
-    diag = wholeimage.diagnosis_pass(PRED, fetched(testsets.file_item_tasks(ROWS['p2'])))
-    write_rows('t1c_p2_trufor.csv', [{'uid': r['uid'], **{k: v for k, v in r.items() if k in ('base_type', 'labels', 'p_edited')}}
-                                     for r in diag['edited']])
+def pools_to(rows, ref):   # the rows' summed integer counts give the block's pooled ratios exactly (same formulas)
+    got = rescore.ratios(rescore.pooled_counts(rows))
+    return len(rows) == ref['images'] and all(got[k] == ref[k] for k in rescore.RATIOS)
+
+def p2_block(stop=None):
+    # the addendum (15 Dec 2026): the images within the pixel limit; one row per edited image with its integer
+    # TP / FP / FN / TN, pixels and mask pixels (rescore.p2_rows, as our rescore_counts_s42_p2.csv). Each finished
+    # image is kept in a per-image log and the deadline is checked before each image, as for P3 and P3b (Codex on
+    # #125): a stopped block writes no block file and no CSV, and the next session resumes from the log
+    log = wholeimage.ImageLog(OUT / P2_LOG, {'provenance': prov('p2', True)})
+    todo = [r for r in SPLIT['p2']['keep'] if str(r['uid']) not in log.done]
+    print(f'p2: {len(log.records)} images already in the log, {len(log.oom)} skipped (OOM) earlier, {len(todo)} to score')
+    diag = wholeimage.diagnosis_logged(PRED, fetched(testsets.file_item_tasks(todo)), log, should_stop=stop or STOP,
+                                       oom_errors=(torch.OutOfMemoryError,), on_oom=free_gpu)
+    cov = budget.coverage(len(ROWS['p2']), [r['uid'] for r in log.records], SPLIT['p2']['skipped'], log.oom, PIXEL_LIMIT)
+    print(f"p2: scored {cov['scored']} / {cov['total']} | skipped (size) {len(cov['skipped_size'])} | skipped (OOM) {len(cov['skipped_oom'])}")
+    rows = rescore.p2_rows(diag['edited'], 'model')
+    summary = runner.p2_summary(diag['edited'], 'model')
+    assert pools_to(rows, summary['all']), 'the P2 count rows do not pool to the block'
     real = diag['real']
     return {'baseline': 'trufor', 'label': LABEL, 'protocol': wholeimage.PROTOCOL, 'note': NOTE,
-            'p2': runner.p2_summary(diag['edited'], 'model'),
+            'coverage': cov, 'size_filter': {'total': len(ROWS['p2']), 'kept': len(SPLIT['p2']['keep']),
+                            'skipped': SPLIT['p2']['skipped'], 'pixel_limit': PIXEL_LIMIT},
+            'p2': summary, 'rows_pool_to_block': True, 'csv': write_rows(P2_CSV, rows),
             'real': {'images': len(real),
                      'called_edited': (float(np.mean([r['heads']['model']['label'] == 'edited' for r in real]))
                                        if real else None),
                      'mean_marked_share': (float(np.mean([r['heads']['model']['marked_share'] for r in real]))
                                            if real else None)},
-            'stats': diag['stats'], 'csv': 't1c_p2_trufor.csv'}
+            'stats': diag['stats']}
 
 def logged(t, stop):
     # TruFor on the images of t within the pixel limit, each finished image kept in a per-image log
@@ -421,10 +465,10 @@ def record(stop_reason=None):
                                  'tranche': TRANCHE, 'tranche_cap_cu': TRANCHE_CAP,
                                  'tranche_balance_start': TRANCHE_BALANCE_START, 'stopped': stop_reason})"""
 
-C06 = r"""# Cell 6: T1-c rerun: P2 kept from run 3; P3, then P3b (each starts only if its estimate fits under the cap, and
-# stops itself before the cap; finished images are kept in the per-image logs)
-if DRY:   # P2 as run 3 scored it, so the dry run has a block to keep; then a stop after one image, kept and resumed
-    block('t1c_trufor_p2', p2_block, prov('p2'))
+C06 = r"""# Cell 6: the addendum (15 Dec 2026): P2 scored again with per-image pixel counts; P3 and P3b kept from runs 4
+# and 5 (read only, not rerun); then the pre-registered stop rule
+if DRY:   # stand-ins for the P3 and P3b blocks of runs 4 and 5, built with the same code, so there is something to
+    # keep: P3 stops after one image, kept and resumed (as runs 4 and 5 did), then P3b
     _n = {'k': 0}
     def _stop_after_one():
         _n['k'] += 1
@@ -434,79 +478,108 @@ if DRY:   # P2 as run 3 scored it, so the dry run has a block to keep; then a st
     _kept = wholeimage.ImageLog(OUT / 't1c_p3_brgen_trufor_images.jsonl', {'provenance': prov('p3_brgen', True)})
     assert len(_kept.records) == 1, _kept.records
     LOG.pop('stopped')   # as in the next session
-P2 = json.loads(P2_BLOCK.read_text())
-assert P2['label'] == LABEL and P2['p2']['all']['images'] > 0, 'the P2 block of run 3 is not the expected one'
-RESULTS['t1c_trufor_p2'] = P2
-LOG.setdefault('blocks', {})['t1c_trufor_p2'] = {'status': 'kept from run 3', 'file': P2_BLOCK.name,
-                                                 'sha256': phasec._sha256_file(P2_BLOCK)}
+    block('t1c_trufor_p3', p3_block, prov('p3_brgen', True))
+    block('t1c_trufor_p3b', p3b_block, prov('p3b', True))
+    # P2 stops after one image (incomplete: no block file, no CSV, no verdict), then resumes in the next session
+    _n['k'] = 0
+    assert block(P2_NAME, lambda: p2_block(_stop_after_one), prov('p2', True)) is None
+    assert LOG['blocks'][P2_NAME]['status'] == 'stopped', LOG
+    assert len(wholeimage.ImageLog(OUT / P2_LOG, {'provenance': prov('p2', True)}).records) == 1
+    assert not (OUT / f'block_{P2_NAME}.json').exists() and not (OUT / P2_CSV).exists()
+    LOG.pop('stopped')   # as in the next session
+    LOG['blocks'].clear()
+for k, f in KEPT.items():   # read only: their code tree is older than this notebook's, so run_block would rerun them
+    RESULTS[k] = json.loads(f.read_text())
+    assert RESULTS[k]['label'] == LABEL, f'{f.name} is not the expected block'
+    LOG.setdefault('blocks', {})[k] = {'status': 'kept from runs 4 and 5', 'file': f.name, 'sha256': phasec._sha256_file(f)}
 RESULTS['pixel_limit'] = CAL
-RESULTS['t1c_trufor_p3'] = block('t1c_trufor_p3', p3_block, prov('p3_brgen', True))
-RESULTS['t1c_trufor_p3b'] = block('t1c_trufor_p3b', p3b_block, prov('p3b', True))
-for k in ('t1c_trufor_p2', 't1c_trufor_p3', 't1c_trufor_p3b'):
-    print(k, {a: b for a, b in LOG['blocks'].get(k, {}).items() if a != 'traceback'})
-print('P2 (run 3) edited IoU (pooled)', P2['p2']['all'].get('iou_edited'))
-if RESULTS['t1c_trufor_p3']:
-    r = RESULTS['t1c_trufor_p3']
-    print(f"P3 scored {r['coverage']['scored']} / {r['coverage']['total']} | edited IoU (pooled)", r['p3']['all'].get('iou_edited'))
-if RESULTS['t1c_trufor_p3b']:
-    r = RESULTS['t1c_trufor_p3b']
-    print(f"P3b scored {r['coverage']['scored']} / {r['coverage']['total']} | acc", r['p3b']['acc'], '| macro F1', r['p3b']['macro_f1'])"""
+RESULTS[P2_NAME] = block(P2_NAME, p2_block, prov('p2', True))
+R2 = RESULTS[P2_NAME]
+if R2:
+    sf = R2['size_filter']
+    print(f"P2: scored {sf['kept']} / {sf['total']} | skipped (size) {len(sf['skipped'])}")
+    for x in sf['skipped']:
+        print(f"   skipped (size): {x['uid']}  {x['h']} x {x['w']} = {x['pixels']:,} pixels")
+    iou = R2['p2']['all']['iou_edited']
+    diff = abs(iou - RUN3_P2_IOU)
+    STOP_RULE = {'run3_iou': RUN3_P2_IOU, 'iou': iou, 'abs_diff': diff, 'tolerance': STOP_TOLERANCE,
+                 'within': diff <= STOP_TOLERANCE}
+    print(f'P2 edited IoU (pooled) {iou} | run 3 {RUN3_P2_IOU} | |diff| {diff:.6g} (tolerance {STOP_TOLERANCE})')
+    print('stop rule: within the tolerance' if STOP_RULE['within'] else
+          'STOP: the rerun differs from run 3 by more than the tolerance. Send the result files to Claude; '
+          'nothing is reported until it is looked at.')
+else:   # incomplete: no verdict; the P2 values stay PENDING until the block finishes in a later session
+    _p2log = OUT / P2_LOG
+    _done = len(wholeimage.ImageLog(_p2log, {'provenance': prov('p2', True)}).records) if _p2log.is_file() else 0
+    STOP_RULE = {'within': None, 'complete': False, 'scored': _done, 'total': len(SPLIT['p2']['keep']),
+                 'status': LOG['blocks'].get(P2_NAME, {}).get('status'),
+                 'reason': 'the P2 block did not finish: incomplete, its values stay PENDING; '
+                           'run this notebook again in a new session to resume from the per-image log'}
+    print(f"P2 block INCOMPLETE: {_done} / {STOP_RULE['total']} images scored and kept |",
+          {a: b for a, b in LOG['blocks'].get(P2_NAME, {}).items() if a != 'traceback'})
+RESULTS['stop_rule'] = STOP_RULE"""
 
-C07 = r"""# Cell 7: our model (unified, seed 42) on exactly the images TruFor scored, from our saved per-image files (CPU, no
-# rescoring), next to our full-set numbers; AUC is not paired (our histograms were not saved)
-def _csv(path):
-    with open(path, newline='') as fh:
-        return list(csv.DictReader(fh))
+C07 = r"""# Cell 7: P3 and P3b paired with our model (unified, seed 42): in this addendum session they stand from runs 4
+# and 5 (t1c_trufor_paired.json is not rewritten); the dry run still runs this path on its stand-ins. The P2
+# pairing is done by the report (notebook 20) from the counts CSV.
+if DRY:
+    # our model (unified, seed 42) on exactly the images TruFor scored, from our saved per-image files (CPU, no
+    # rescoring), next to our full-set numbers; AUC is not paired (our histograms were not saved)
+    def _csv(path):
+        with open(path, newline='') as fh:
+            return list(csv.DictReader(fh))
 
-def _trufor_records(t):   # TruFor's per-image records, from the log of the finished block
-    return wholeimage.ImageLog(OUT / f't1c_{t}_trufor_images.jsonl', {'provenance': prov(t, True)}).records
+    def _trufor_records(t):   # TruFor's per-image records, from the log of the finished block
+        return wholeimage.ImageLog(OUT / f't1c_{t}_trufor_images.jsonl', {'provenance': prov(t, True)}).records
 
-if DRY:   # stand-ins for our files, made from the fake TruFor's own records, so this path runs
-    _r3, _r3b = _trufor_records('p3_brgen'), _trufor_records('p3b')
-    with open(OURS['p3_rows'], 'w', newline='') as fh:
-        w = csv.DictWriter(fh, fieldnames=['uid', 'label_pred', 'tp', 'fp', 'fn', 'tn'])
-        w.writeheader()
-        w.writerows({'uid': r['uid'], 'label_pred': r['label_pred'], **{k: r['mask'][k] for k in ('tp', 'fp', 'fn', 'tn')}} for r in _r3)
-    OURS['p3_block'].write_text(json.dumps({'p3': phasec.p3_summary(_r3)}, default=phasec._json_default))
-    write_rows(OURS['p3b_rows'].name, _r3b)
-    OURS['p3b_block'].write_text(json.dumps({'p3b': phasec.p3b_summary(_r3b)}, default=phasec._json_default))
+    if DRY:   # stand-ins for our files, made from the fake TruFor's own records, so this path runs
+        _r3, _r3b = _trufor_records('p3_brgen'), _trufor_records('p3b')
+        with open(OURS['p3_rows'], 'w', newline='') as fh:
+            w = csv.DictWriter(fh, fieldnames=['uid', 'label_pred', 'tp', 'fp', 'fn', 'tn'])
+            w.writeheader()
+            w.writerows({'uid': r['uid'], 'label_pred': r['label_pred'], **{k: r['mask'][k] for k in ('tp', 'fp', 'fn', 'tn')}} for r in _r3)
+        OURS['p3_block'].write_text(json.dumps({'p3': phasec.p3_summary(_r3)}, default=phasec._json_default))
+        write_rows(OURS['p3b_rows'].name, _r3b)
+        OURS['p3b_block'].write_text(json.dumps({'p3b': phasec.p3b_summary(_r3b)}, default=phasec._json_default))
 
-PAIR = {'label': LABEL, 'ours': 'unified model, seed 42 (Phase C)', 'auc': paired.AUC_LABEL,
-        'files': {k: ({'file': f.name, 'sha256': phasec._sha256_file(f)} if f.is_file() else 'missing') for k, f in OURS.items()}}
-def _pending(why):
-    return {'status': 'PENDING', 'reason': why}
-r3, r3b = RESULTS.get('t1c_trufor_p3'), RESULTS.get('t1c_trufor_p3b')
-if not r3:
-    PAIR['p3'] = _pending('TruFor P3 not finished')
-elif not (OURS['p3_rows'].is_file() and OURS['p3_block'].is_file()):
-    PAIR['p3'] = _pending('our P3 files missing')
-else:
-    PAIR['p3'] = paired.p3(_trufor_records('p3_brgen'), _csv(OURS['p3_rows']), trufor_auc=r3['p3']['all'].get('auc_pixel'),
-                           our_full=json.loads(OURS['p3_block'].read_text())['p3']['all'])
-if not r3b:
-    PAIR['p3b'] = _pending('TruFor P3b not finished')
-elif not (OURS['p3b_rows'].is_file() and OURS['p3b_block'].is_file()):
-    PAIR['p3b'] = _pending('our P3b files missing')
-else:
-    PAIR['p3b'] = paired.p3b(_trufor_records('p3b'), _csv(OURS['p3b_rows']), SIZES['p3b'],
-                             our_full=json.loads(OURS['p3b_block'].read_text())['p3b'],
-                             trufor_auc=r3b['p3b']['tampered_pixels'].get('auc_pixel'))
-PAIRED.write_text(json.dumps(PAIR, indent=1, default=phasec._json_default))
-RESULTS['paired'] = {'file': PAIRED.name, 'sha256': phasec._sha256_file(PAIRED)}
-OURS_COL, OURS_FULL = '| ours', '| ours, full set'
-for t in ('p3', 'p3b'):
-    x = PAIR[t]
-    if x.get('status') == 'PENDING':
-        print(t, 'paired: PENDING,', x['reason'])
-        continue
-    tru, ours = x['trufor'], x['ours']
-    if t == 'p3':
-        print(f"P3 on {x['subset_images']} images | edited IoU: TruFor", tru['all'].get('iou_edited'), OURS_COL,
-              ours.get('all', ours).get('iou_edited', ours.get('status')), OURS_FULL, x['ours_full_set'].get('iou_edited'))
+    PAIR = {'label': LABEL, 'ours': 'unified model, seed 42 (Phase C)', 'auc': paired.AUC_LABEL,
+            'files': {k: ({'file': f.name, 'sha256': phasec._sha256_file(f)} if f.is_file() else 'missing') for k, f in OURS.items()}}
+    def _pending(why):
+        return {'status': 'PENDING', 'reason': why}
+    r3, r3b = RESULTS.get('t1c_trufor_p3'), RESULTS.get('t1c_trufor_p3b')
+    if not r3:
+        PAIR['p3'] = _pending('TruFor P3 not finished')
+    elif not (OURS['p3_rows'].is_file() and OURS['p3_block'].is_file()):
+        PAIR['p3'] = _pending('our P3 files missing')
     else:
-        print(f"P3b on {x['subset_images']} images | acc: TruFor", tru['image']['acc'], OURS_COL, ours.get('image', {}).get('acc'),
-              '| tampered-pixel IoU: TruFor', tru['tampered_pixels'].get('iou_edited'), OURS_COL,
-              ours.get('tampered_pixels', {}).get('iou_edited', ours.get('tampered_pixels', {}).get('status')))"""
+        PAIR['p3'] = paired.p3(_trufor_records('p3_brgen'), _csv(OURS['p3_rows']), trufor_auc=r3['p3']['all'].get('auc_pixel'),
+                               our_full=json.loads(OURS['p3_block'].read_text())['p3']['all'])
+    if not r3b:
+        PAIR['p3b'] = _pending('TruFor P3b not finished')
+    elif not (OURS['p3b_rows'].is_file() and OURS['p3b_block'].is_file()):
+        PAIR['p3b'] = _pending('our P3b files missing')
+    else:
+        PAIR['p3b'] = paired.p3b(_trufor_records('p3b'), _csv(OURS['p3b_rows']), SIZES['p3b'],
+                                 our_full=json.loads(OURS['p3b_block'].read_text())['p3b'],
+                                 trufor_auc=r3b['p3b']['tampered_pixels'].get('auc_pixel'))
+    PAIRED.write_text(json.dumps(PAIR, indent=1, default=phasec._json_default))
+    RESULTS['paired'] = {'file': PAIRED.name, 'sha256': phasec._sha256_file(PAIRED)}
+    OURS_COL, OURS_FULL = '| ours', '| ours, full set'
+    for t in ('p3', 'p3b'):
+        x = PAIR[t]
+        if x.get('status') == 'PENDING':
+            print(t, 'paired: PENDING,', x['reason'])
+            continue
+        tru, ours = x['trufor'], x['ours']
+        if t == 'p3':
+            print(f"P3 on {x['subset_images']} images | edited IoU: TruFor", tru['all'].get('iou_edited'), OURS_COL,
+                  ours.get('all', ours).get('iou_edited', ours.get('status')), OURS_FULL, x['ours_full_set'].get('iou_edited'))
+        else:
+            print(f"P3b on {x['subset_images']} images | acc: TruFor", tru['image']['acc'], OURS_COL, ours.get('image', {}).get('acc'),
+                  '| tampered-pixel IoU: TruFor', tru['tampered_pixels'].get('iou_edited'), OURS_COL,
+                  ours.get('tampered_pixels', {}).get('iou_edited', ours.get('tampered_pixels', {}).get('status')))
+else:
+    print('P3 / P3b paired: kept from runs 4 and 5 (t1c_trufor_paired.json, not rewritten)')"""
 
 C08 = r"""# Cell 8: the result file, the compute record (balance), then release the runtime
 COMPUTE = record()
@@ -514,12 +587,22 @@ if DRY:
     assert ATTEMPTS == dict.fromkeys(TARS, 2), ATTEMPTS   # one simulated mount drop each, then staged
     assert CAL['side'] == 140 and PIXEL_LIMIT == 17640, CAL   # the fake TruFor's 20,000-pixel budget, x 0.9
     for k in ('t1c_trufor_p3', 't1c_trufor_p3b'):
-        assert LOG['blocks'][k]['status'] == 'done', LOG
+        assert LOG['blocks'][k]['status'] == 'kept from runs 4 and 5', LOG
         assert (OUT / f'block_{k}.json').is_file()
         assert RESULTS[k]['label'] == LABEL
-    p2 = RESULTS['t1c_trufor_p2']
+    # the addendum's P2 block: done, the size filter skipped none, the counts CSV pools to the block exactly
+    assert LOG['blocks'][P2_NAME]['status'] == 'done', LOG
+    p2 = RESULTS[P2_NAME]
     assert p2['p2']['all']['images'] == 3 and abs(p2['p2']['all']['iou_edited'] - 1.0) < 1e-12, p2
-    assert LOG['blocks']['t1c_trufor_p2']['status'] == 'kept from run 3'
+    assert (p2['size_filter']['total'], p2['size_filter']['kept'], p2['size_filter']['skipped']) == (4, 4, []), p2
+    assert (p2['coverage']['total'], p2['coverage']['scored'], p2['coverage']['skipped_oom']) == (4, 4, []), p2
+    assert p2['stats']['images'] == 4 and p2['stats']['images_this_session'] == 3, p2   # 1 kept from the stop
+    assert p2['csv'] == P2_CSV and p2['rows_pool_to_block'] is True, p2
+    _rows = _csv(OUT / P2_CSV)
+    assert set(rescore.COUNTS) <= set(_rows[0]) and all(str(int(r[k])) == r[k] for r in _rows for k in rescore.COUNTS), _rows
+    assert pools_to(_rows, p2['p2']['all']), _rows   # read back from the CSV
+    assert RESULTS['stop_rule']['within'] is True, RESULTS['stop_rule']
+    assert not (OUT / 't1c_trufor.json').exists() and not (OUT / 'block_t1c_trufor_p2.json').exists()   # never written
     c3 = RESULTS['t1c_trufor_p3']['coverage']
     assert (c3['total'], c3['scored']) == (4, 2), c3
     assert [x['h'] for x in c3['skipped_size']] == [160] and [x['h'] for x in c3['skipped_oom']] == [97], c3

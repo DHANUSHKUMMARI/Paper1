@@ -27,6 +27,10 @@ are read from the result files the notebooks write to Drive.
 - New: P2 F1 0.0015196908676375772, P3 unseen F1 0.014992673293390116. The 2 × SD values were computed in Python, not by hand.
 
 - Checks before the push (docs only): ruff clean; pytest 848 passed; `repo_audit --history` ok (688 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
+- Second push (Codex P2 on COMPUTE_PLAN, and Dhanush's wording of the rule, 15 Dec):
+  - the rule now reads: plain 95% CI excludes 0 AND Holm-adjusted p < 0.05 AND |diff| > 2 × the 3-seed SD; the plain CI, raw p and Holm p are shown side by side from the same bootstrap distribution;
+  - the COMPUTE_PLAN title and status sentence record only decided items (Tranche 2 approved at 11.4 CU from 77.93; Tranche 3 not approved; C4 not run).
+  - Checks before the push: ruff clean; pytest 848 passed; `repo_audit --history` ok (688 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
 
 ## Notebook 20 run after #126: TruFor P2 values filled — 2026-12-15
 

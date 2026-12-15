@@ -324,11 +324,13 @@ same images; checkpoint, tar and probe hashes are recorded in the block.
 
 Each difference has a paired bootstrap 95% percentile CI (10,000 resamples, seed 42; section 2).
 Its two-sided p comes from the same resamples: p = min(1, 2 × min(share of resampled differences
-≤ 0, share ≥ 0)). Holm runs over the five p (raw and adjusted both reported).
+≤ 0, share ≥ 0)). Holm runs over the five p. The table shows, side by side for each comparison, the
+plain (unadjusted) 95% CI, the raw p and the Holm-adjusted p, all from the same bootstrap
+distribution of differences.
 
-**Pre-registered decision rule.** A difference is **"real"** only if (a) its paired 95% CI excludes 0
-and its Holm-adjusted p < 0.05, **and** (b) |difference| > 2 × the full model's 3-seed SD for that
-protocol and metric. Otherwise it is reported as **"no detectable difference"**. The SDs (sample SD,
+**Pre-registered decision rule.** A difference is **"real"** only if all three hold: (a) its plain
+paired 95% CI excludes 0, **and** (b) its Holm-adjusted p < 0.05, **and** (c) |difference| > 2 × the
+full model's 3-seed SD for that protocol and metric (Dhanush, 15 Dec 2026). Otherwise it is reported as **"no detectable difference"**. The SDs (sample SD,
 n − 1, seeds 42 / 123 / 2026, from the Phase C blocks), fixed now:
 
 | Protocol, metric | Seeds 42 / 123 / 2026 | SD | 2 × SD |

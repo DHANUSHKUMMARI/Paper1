@@ -1,4 +1,4 @@
-# Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; pending approval)
+# Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; Tranches 1 and 2 approved, Tranche 3 not approved)
 
 **Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
 **9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
@@ -14,7 +14,7 @@
 - **Pre-registered stop rule:** if the pooled edited IoU differs from run 3's **0.31662559647909677** by more than **0.005**, stop and report before any reporting change.
 
 T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
-cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
+cap, both checked before every block. Tranche 2 is approved (15 Dec 2026, cap 11.4 CU by balance from 77.93); Tranche 3 is not approved (decided after Tranche 2's results). C4 (P7 metrics on Claims-Edit) is not run (ANALYSIS_PLAN amendment of 15 Dec 2026). **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not
 measurements; every run is entered in `EXPERIMENT_LOG.md` by balance.
 

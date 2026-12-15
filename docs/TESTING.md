@@ -5,6 +5,29 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## ANALYSIS_PLAN amendment: Tranche 2 (ablation 2, semantic-only), C4 not run, baseline efficiency — 2026-12-15
+
+**Why:** Dhanush approved Tranche 2 (cap 11.4 CU, 15 Dec) on condition that the ablation, its pairing and its decision rule are fixed before any code. The spec's "ablation 5" is the LLM-variant comparison (RESEARCH_SPEC section 10), so Tranche 2 is spec ablation 2 (Dhanush, Option A).
+
+**Changes (docs only):**
+- `docs/ANALYSIS_PLAN.md`, amendment of 15 Dec 2026:
+  - the exact semantic-only model (what is removed, kept, wired and trained);
+  - scoring paired with the full model's seed 42 on P1, P2 and P3;
+  - the 5-comparison Holm family;
+  - the bootstrap p used for Holm;
+  - the decision rule (CI excludes 0 and Holm-adjusted p < 0.05, and |diff| > 2 × the 3-seed SD), with the SDs fixed;
+  - the `f2d0e1c` provenance of the seed-42 checkpoint and the bit-identity test;
+  - C4 not run (21 planning drops + 3 not visible);
+  - the baseline efficiency inputs: GFLOPs per image for every model.
+- `docs/COMPUTE_PLAN.md`: the Tranche 2 approval and cap, counted from 77.93.
+
+**SDs, checked read-only from Drive:**
+- `block_s{42,123,2026}_p2.json` (`3ee41c03…`, `5f0ed4ae…`, `8ddd6754…`) and `_p3.json` (`ded49986…`, `b72adb04…`, `829b4d8e…`), sample SD (n − 1).
+- P2 IoU 0.0017545710324183134 and P3 unseen IoU 0.014338679786046618 equal the Phase C `seeds` table (`phase_c_test.csv`, `9b1b9e15…`) exactly. P1 raw mean accuracy SD 0.004699999999999982 is that table's value.
+- New: P2 F1 0.0015196908676375772, P3 unseen F1 0.014992673293390116. The 2 × SD values were computed in Python, not by hand.
+
+- Checks before the push (docs only): ruff clean; pytest 848 passed; `repo_audit --history` ok (688 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
+
 ## Notebook 20 run after #126: TruFor P2 values filled — 2026-12-15
 
 **Run:** notebook 20 on main `983e224`, CPU runtime; wall 1.2313 h (`compute_report.json`); **0.10 CU by balance** (78.03 → 77.93, Dhanush); 0.099 by rate. Cell 5 (every bootstrap CI, 10,000 resamples) took most of the wall time, as in earlier runs.

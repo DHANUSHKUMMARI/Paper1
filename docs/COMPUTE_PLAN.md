@@ -4,6 +4,8 @@
 **9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
 **Tranche 1 closed (14 Dec 2026):** 99.14 → 78.86 = **20.28 CU by balance**, of the 21.1 CU cap (0.82 unused). Later runs are not counted in it.
 
+**Tranche 2 approved (Dhanush, 15 Dec 2026): ablation 2 (semantic-only), cap 11.4 CU by balance, counted from 77.93.** Defined, scored and decided as in the `docs/ANALYSIS_PLAN.md` amendment of 15 Dec 2026 (written before any code or run). Estimate 10.3 CU by rate (training 8.4, P1 + P2 + P3 blocks 1.9). Checked before each block and inside it (the 24b deadline). Tranche 3 (trace-only) is decided after Tranche 2's results.
+
 **Tranche 1 addendum: TruFor P2 rerun with per-image pixel counts (approved by Dhanush, 15 Dec 2026; recorded before the run).**
 - **What:** notebook 24b scores P2 only (TruFor, released weights, zero-shot), on an **L4**, and saves integer TP / FP / FN / TN per edited image (`t1c_p2_trufor_counts.csv`, block `block_t1c_trufor_p2_counts.json`). P3 and P3b are not rerun.
 - **Cap:** **1.5 CU by balance**, counted from **78.77** (the balance when it was approved), checked before the block and inside it; plus the per-session cap of 11.4 CU. Estimate 1.4 CU by rate: the P2 block 1.0 (run 3's P2 block took 15.96 min for 2,434 images, 0.73 CU at 2.74 CU/h), so the block starts only if setup used at most 0.5 CU, plus 0.4 setup. Inside the block the deadline of P3 and P3b (run 4) is checked before each image: it stops cleanly before the cap, keeps every finished image and resumes in a later session (still within this cap). A stopped P2 block is reported as incomplete and its values stay PENDING until it finishes (Dhanush, 15 Dec 2026, on Codex's finding on #125).

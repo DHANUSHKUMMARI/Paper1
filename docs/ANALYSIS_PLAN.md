@@ -274,3 +274,95 @@ zero-shot") on P2, P3 and P3b. This states how they are reported (Dhanush, 14 De
   cannot be told apart), one row per block. Rows from resumed runs are listed in the caption (TruFor
   P3b). Parameters, FLOPs and peak memory of the baselines were not measured in Tranche 1: PENDING.
 - **Not gated:** the rows are reported only; no checkpoint, gate or claim threshold changes.
+
+### 15 Dec 2026 — Tranche 2: ablation 2 (semantic-only), C4 not run, baseline efficiency; written before any Tranche 2 code or run
+
+Approved by Dhanush on 15 Dec 2026 (Tranche 2 cap 11.4 CU; `docs/COMPUTE_PLAN.md`). No rule, gate,
+threshold, resampling unit or reported number of the main run changes.
+
+**Naming.** The spec's ablations (RESEARCH_SPEC section 10) keep their numbers. Ablation 5 is the
+LLM-variant comparison (grounded LLM vs LLM shown the image vs no verifier vs fixed template). It is
+reported from the notebook 18 / 18b outputs with exactly the analysis of section 3 (paired bootstrap,
+Holm within its table), with nothing added. Tranche 2 is **ablation 2, semantic-only**. Trace-only
+(Tranche 3) needs its own approval and, if run, is a separate Holm family.
+
+**Ablation 2, semantic-only, seed 42, defined exactly** (switch `model.branches: semantic_only`;
+config `configs/ablation_semantic_only.yaml` = `base.yaml` + that switch; the default `fused` is the
+full model):
+- **Removed:** the trace branch (`TraceBranch`, the EfficientNet-B0 on the trace view), the fusion
+  (`BiFusion`: the cross blocks and the gate) and the decoder's two trace lateral inputs (`lat8`,
+  `lat4`). The trace view is not used.
+- **Kept, unchanged:** the views' RGB path, the semantic branch (frozen CLIP ViT-L/14, LoRA on layers
+  20–23, projection to d = 512), the class head (class token + attention pooling α), the losses
+  (BCE + Dice, L_att at 0.1, label smoothing 0.05) and the threshold 0.5.
+- **Wiring:** the class head takes the semantic class token and the semantic patch tokens in place of
+  the fused ones (Z = the semantic patch tokens). The mask decoder's top layer takes Z alone (input
+  channels d instead of 2d); it is upsampled to the stride-8 and then the stride-4 size of the input
+  as in the full model, with `fuse8` and `fuse4` applied to the upsampled map alone (no lateral add).
+  There is no gate: evidence G1 (branch reliance) is "not applicable".
+- **Trained:** the LoRA weights, the projection, the class head and the decoder, from scratch where
+  the full model's were; the full model's data, crops, schedule and optimiser (`base.yaml`: unified
+  profile, 20 epochs, 24,000 crops per epoch, batch 32, AdamW, lr 1e-4, LoRA lr 5e-5, weight decay
+  0.05, 1 warm-up epoch then cosine), seed 42.
+- **Code provenance:** the full model's seed-42 checkpoint was trained on commit `f2d0e1c` (notebook
+  06). The ablation is trained on today's code. Since `f2d0e1c` the full model's forward pass was
+  refactored (trace pooling); `tests/test_models.py::test_trace_pooling_refactor_matches_f2d0e1c`
+  shows outputs and gradients bit-identical to the `f2d0e1c` forward on CPU at 256, 320 and 512 (the
+  latter two take the pooling path), and the training-path changes since then are off by default
+  (context-crop share 0) or refactors (amendment of 8 Dec 2026). The default `fused` model must stay
+  bit-identical under the new switch (a test in the code PR).
+
+**Scoring.** P1, P2 and P3 with the same blocks and scoring code as the full unified model (notebook
+17: `runner.p1_pass` P1 subset, `runner.diagnosis_pass` P2, `phasec.score` P3; tiling, threshold 0.5),
+per-image rows and per-image TP / FP / FN / TN saved. Paired with the **full model's seed 42** on the
+same images; checkpoint, tar and probe hashes are recorded in the block.
+
+**Family (Holm, 5 comparisons):** full − semantic-only on
+1. P1 mean accuracy over generators (raw), the image as unit, stratified by generator × label;
+2. P2 pooled edited IoU and 3. P2 pooled F1, all 2,434 images, the image as unit;
+4. P3 pooled edited IoU and 5. P3 pooled F1, the unseen methods, the BR-Gen source image as unit.
+
+Each difference has a paired bootstrap 95% percentile CI (10,000 resamples, seed 42; section 2).
+Its two-sided p comes from the same resamples: p = min(1, 2 × min(share of resampled differences
+≤ 0, share ≥ 0)). Holm runs over the five p (raw and adjusted both reported).
+
+**Pre-registered decision rule.** A difference is **"real"** only if (a) its paired 95% CI excludes 0
+and its Holm-adjusted p < 0.05, **and** (b) |difference| > 2 × the full model's 3-seed SD for that
+protocol and metric. Otherwise it is reported as **"no detectable difference"**. The SDs (sample SD,
+n − 1, seeds 42 / 123 / 2026, from the Phase C blocks), fixed now:
+
+| Protocol, metric | Seeds 42 / 123 / 2026 | SD | 2 × SD |
+|---|---|---|---|
+| P1 mean accuracy (raw) | Phase C `seeds` table (`phase_c_test.csv`, `9b1b9e15…`) | 0.004699999999999982 | 0.009399999999999964 |
+| P2 pooled IoU (all) | 0.5203727047553287 / 0.5213776175841603 / 0.5179634312409493 | 0.0017545710324183134 | 0.0035091420648366268 |
+| P2 pooled F1 (all) | 0.684533079458397 / 0.6854019824638553 / 0.6824452033307672 | 0.0015196908676375772 | 0.0030393817352751544 |
+| P3 pooled IoU (unseen) | 0.39637805810788507 / 0.3944064952187082 / 0.3706157167961387 | 0.014338679786046618 | 0.028677359572093237 |
+| P3 pooled F1 (unseen) | 0.5677231259920881 / 0.5656980178607771 / 0.5408017903989394 | 0.014992673293390116 | 0.02998534658678023 |
+
+P2 and P3 values are `p2.all` and `p3.unseen_methods` of `block_s{42,123,2026}_p{2,3}.json`
+(SHA-256 `3ee41c03…`, `5f0ed4ae…`, `8ddd6754…`; `ded49986…`, `b72adb04…`, `829b4d8e…`); the two IoU
+SDs equal the Phase C `seeds` table's. The ablation is a single seed, so its own training variance is
+not measured; the 2 × SD clause stands in for it and the caption says so.
+
+**Compute rule.** Cap 11.4 CU by balance from 77.93, checked before each block and, inside a block,
+by the deadline of notebook 24b (stop before the cap, keep finished work, resume in a later session
+within the same cap). A block that has not finished is reported as incomplete and its rows stay
+PENDING.
+
+**C4 (P7 metrics on Claims-Edit): not run.** "Not run: generation failed the pre-registered drop rule
+(24/150 = 0.16 > 0.10)." Of the 24 drops, 21 come from planning (no instance of the edit categories
+with 2–40% area in the photo, CP8 plan `6db4e9d1…`), before any generation; so a retry under the
+same rule fails with certainty (21/150 = 0.14 > 0.10), and a passing retry would need another photo
+selection. No retry (Dhanush, 15 Dec 2026).
+
+**Baseline efficiency (section 5).** Parameters and FLOPs of NPR, AIDE and TruFor are counted on the
+CPU from the architectures at the pinned upstream commits, with no weights, with the counter of our
+own model (`torch.utils.flop_counter.FlopCounterMode`, 2 FLOPs per multiply-add; it counts matrix
+products and convolutions, not elementwise operations, norms, activations or resampling; anything a
+model runs outside its `forward`, such as AIDE's DCT patch selection, is listed as not counted).
+- **GFLOPs per image is the primary column, for every model.** Ours: GFLOPs per 256 × 256 tile ×
+  the mean number of tiles per image on P1 (stated with the tile count). NPR: at the P1 mean image
+  size (it ran on whole images), with 224 × 224 as a reference row. AIDE: one image = 5 views of 256 ×
+  256. TruFor: 512 × 512 (its training crop) and 1024 × 1024. Every input size is stated.
+- **Per tile** (ours) or per stated input stays as a secondary column.
+- **Peak memory** of the baselines: "not measured (needs GPU)".

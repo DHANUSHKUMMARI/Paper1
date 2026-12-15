@@ -7,9 +7,15 @@
 - Localization: an FPN-lite decoder. Z and T~ (16 x 16) are fused, then up-sampled and fused with
   the stride-8 and stride-4 trace maps; 1-channel logits at 1/4 resolution are up-sampled
   bilinearly to the input size.
+- Semantic-only (spec ablation 2; ANALYSIS_PLAN amendment of 15 Dec 2026): ``c8 = c4 = None``.
+  ``top`` reads Z alone (d channels), with no lateral inputs; the map is upsampled to the stride-8
+  and then the stride-4 size of the input (``ceil(H / s)``, the sizes of the trace maps in the full
+  model) and passed through ``fuse8`` and ``fuse4`` alone.
 """
 
 from __future__ import annotations
+
+import math
 
 import torch
 import torch.nn.functional as F
@@ -52,11 +58,17 @@ def _conv(cin: int, cout: int) -> nn.Sequential:
 class MaskDecoder(nn.Module):
     """FPN-lite: (Z, T~) at the token grid -> + s8 -> + s4 -> logits -> input size."""
 
-    def __init__(self, d: int, c8: int, c4: int, width: int = 128) -> None:
+    def __init__(self, d: int, c8: int | None, c4: int | None, width: int = 128) -> None:
         super().__init__()
-        self.top = _conv(2 * d, width)
-        self.lat8 = nn.Conv2d(c8, width, 1)
-        self.lat4 = nn.Conv2d(c4, width, 1)
+        self.lateral = c8 is not None and c4 is not None
+        if not self.lateral and (c8 is not None or c4 is not None):
+            raise ValueError("give both trace channel counts (fused) or neither (semantic-only)")
+        if self.lateral:  # the full model, in its original order
+            self.top = _conv(2 * d, width)
+            self.lat8 = nn.Conv2d(c8, width, 1)
+            self.lat4 = nn.Conv2d(c4, width, 1)
+        else:
+            self.top = _conv(d, width)
         self.fuse8 = _conv(width, width)
         self.fuse4 = _conv(width, width)
         self.out = nn.Conv2d(width, 1, 1)
@@ -64,15 +76,41 @@ class MaskDecoder(nn.Module):
     def forward(
         self,
         z: torch.Tensor,
-        t: torch.Tensor,
-        s8: torch.Tensor,
-        s4: torch.Tensor,
+        t: torch.Tensor | None,
+        s8: torch.Tensor | None,
+        s4: torch.Tensor | None,
         size: tuple[int, int],
     ) -> torch.Tensor:
-        """``z``, ``t``: (B, d, g, g) grids; ``s8``/``s4``: trace maps; returns (B, 1, H, W)."""
+        """``z``, ``t``: (B, d, g, g) grids; ``s8``/``s4``: trace maps; returns (B, 1, H, W).
+        Semantic-only: ``t``, ``s8`` and ``s4`` are None."""
+        if not self.lateral:
+            return self._forward_semantic_only(z, t, s8, s4, size)
         x = self.top(torch.cat([z, t], dim=1))
         x = F.interpolate(x, size=s8.shape[-2:], mode="bilinear", align_corners=False)
         x = self.fuse8(x + self.lat8(s8))
         x = F.interpolate(x, size=s4.shape[-2:], mode="bilinear", align_corners=False)
         x = self.fuse4(x + self.lat4(s4))
         return F.interpolate(self.out(x), size=size, mode="bilinear", align_corners=False)
+
+    def _forward_semantic_only(
+        self,
+        z: torch.Tensor,
+        t: torch.Tensor | None,
+        s8: torch.Tensor | None,
+        s4: torch.Tensor | None,
+        size: tuple[int, int],
+    ) -> torch.Tensor:
+        if t is not None or s8 is not None or s4 is not None:
+            raise ValueError("the semantic-only decoder takes Z alone")
+        x = self.top(z)
+        x = F.interpolate(x, size=stride_size(size, 8), mode="bilinear", align_corners=False)
+        x = self.fuse8(x)
+        x = F.interpolate(x, size=stride_size(size, 4), mode="bilinear", align_corners=False)
+        x = self.fuse4(x)
+        return F.interpolate(self.out(x), size=size, mode="bilinear", align_corners=False)
+
+
+def stride_size(size: tuple[int, int], stride: int) -> tuple[int, int]:
+    """The map size at ``stride`` of an input of ``size``: ``ceil(H / stride)``, as the trace
+    branch's stride-8 and stride-4 maps (stride-2 convolutions with "same" padding)."""
+    return math.ceil(size[0] / stride), math.ceil(size[1] / stride)

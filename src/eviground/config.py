@@ -7,8 +7,9 @@ come from :mod:`eviground.env`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from omegaconf import DictConfig, OmegaConf
 
@@ -60,3 +61,47 @@ def save_config(cfg: DictConfig, path: Path) -> None:
     """Write the fully resolved config (one per run folder)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     OmegaConf.save(cfg, path, resolve=True)
+
+
+_ABSENT = "<absent>"
+
+
+def flat_diff(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
+    """The keys whose values differ between two configs (``DictConfig`` or mappings), as dotted
+    paths -> (value in ``a``, value in ``b``); a key missing on one side shows ``<absent>``."""
+
+    def flat(x: Any) -> dict[str, Any]:
+        data = OmegaConf.to_container(x, resolve=True) if isinstance(x, DictConfig) else x
+        out: dict[str, Any] = {}
+
+        def walk(node: Any, prefix: str) -> None:
+            if isinstance(node, Mapping) and node:
+                for k, v in node.items():
+                    walk(v, f"{prefix}.{k}" if prefix else str(k))
+            else:
+                out[prefix] = node
+
+        walk(data, "")
+        return out
+
+    fa, fb = flat(a), flat(b)
+    return {
+        k: (fa.get(k, _ABSENT), fb.get(k, _ABSENT))
+        for k in sorted(set(fa) | set(fb))
+        if fa.get(k, _ABSENT) != fb.get(k, _ABSENT)
+    }
+
+
+def require_only_diff(
+    a: Any, b: Any, allowed: Mapping[str, tuple[Any, Any]]
+) -> dict[str, tuple[Any, Any]]:
+    """:func:`flat_diff` of ``a`` and ``b`` must be exactly ``allowed`` (key -> (a value, b value));
+    otherwise ``ValueError`` lists every difference (Tranche 2: the ablation's config against the
+    full model's, only ``model.branches`` may differ). Returns the diff."""
+    diff = flat_diff(a, b)
+    if diff != dict(allowed):
+        lines = "\n".join(f"  {k}: {va!r} -> {vb!r}" for k, (va, vb) in diff.items()) or "  (none)"
+        raise ValueError(
+            f"the configs differ in more (or other) keys than allowed {dict(allowed)}:\n{lines}"
+        )
+    return diff

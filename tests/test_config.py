@@ -53,3 +53,34 @@ def test_save_roundtrip(tmp_path: Path) -> None:
     save_config(cfg, tmp_path / "run" / "config.yaml")
     again = load_config(tmp_path / "run" / "config.yaml")
     assert again == cfg
+
+
+def test_flat_diff_lists_changed_and_missing_keys() -> None:
+    from omegaconf import OmegaConf
+
+    from eviground.config import flat_diff
+
+    a = OmegaConf.create({"model": {"d": 512, "trace": {"name": "b0"}}, "data": {"share": 0.3333}})
+    assert flat_diff(a, a) == {}
+    b = OmegaConf.merge(a, {"model": {"branches": "semantic_only"}})
+    assert flat_diff(a, b) == {"model.branches": ("<absent>", "semantic_only")}
+    c = OmegaConf.merge(b, {"data": {"share": 0.0}})
+    want = {"data.share": (0.3333, 0.0), "model.branches": ("<absent>", "semantic_only")}
+    assert flat_diff(a, c) == want
+    assert flat_diff({"x": [1, 2]}, {"x": [1, 3]}) == {"x": ([1, 2], [1, 3])}
+
+
+def test_require_only_diff_stops_on_anything_else() -> None:
+    from omegaconf import OmegaConf
+
+    from eviground.config import require_only_diff
+
+    full = load_config("base", ["data.context_crop_share=0.3333"])
+    abl = load_config("ablation_semantic_only")
+    allowed = {"model.branches": ("<absent>", "semantic_only")}
+    assert require_only_diff(full, abl, allowed) == allowed
+    other = OmegaConf.merge(abl, {"train": {"epochs": 19}})
+    with pytest.raises(ValueError, match="train.epochs"):
+        require_only_diff(full, other, allowed)
+    with pytest.raises(ValueError, match=r"\(none\)"):
+        require_only_diff(full, full, allowed)

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pickle
 import subprocess
 import time
 import traceback
@@ -562,6 +563,85 @@ def score(
         "seconds": round(time.time() - t, 1),
     }
     return records, stats
+
+
+def chunked_score(
+    name: str,
+    rows: Sequence[Mapping[str, Any]],
+    score_chunk: Callable[[Sequence[Mapping[str, Any]]], tuple[list[dict[str, Any]], Mapping]],
+    *,
+    part_dir: Path,
+    provenance: Mapping[str, Any],
+    chunk: int = 1000,
+    deadline: float | None = None,
+    first_margin_s: float = 600.0,
+    clock: Callable[[], float] = time.time,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Score ``rows`` in chunks of ``chunk`` images that survive a stopped session (Tranche 2,
+    notebook 26; the in-block deadline of notebook 24b, ANALYSIS_PLAN amendment of 15 Dec 2026).
+
+    ``score_chunk(rows)`` returns ``(records, stats)`` as :func:`score` or the ``runner`` passes.
+    Each finished chunk is pickled to ``part_dir/<name>/part_<k>.pkl`` with its uids and
+    ``provenance``; a later session reuses a part only when both are unchanged, so finished work
+    is kept and the rest resumes. Before a new chunk starts, if ``deadline`` is set and
+    ``clock() + margin`` passes it, :class:`StopAtCap` is raised (``run_block`` logs the block as
+    stopped and saves nothing for it); the margin is the longest chunk of this session so far
+    (``first_margin_s`` before the first). Every image is scored on its own and harmonization is
+    seeded per uid, so the records do not depend on the chunking; a chunk boundary only flushes
+    the tile batch.
+
+    Returns the records in row order and one stats dict: ``images`` (all parts), and
+    ``images_this_session``, ``seconds``, ``tiles`` and ``max_tiles`` of the parts scored now
+    (:func:`throughput` divides only those), plus ``parts`` and ``parts_reused``."""
+    folder = Path(part_dir) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    prov = json.loads(json.dumps(dict(provenance), default=_json_default))
+    records: list[dict[str, Any]] = []
+    images = this = tiles = max_tiles = reused = 0
+    seconds, longest = 0.0, None
+    n_parts = (len(rows) + chunk - 1) // chunk
+    for k in range(n_parts):
+        part = rows[k * chunk : (k + 1) * chunk]
+        uids = [str(r["uid"]) for r in part]
+        path = folder / f"part_{k:04d}.pkl"
+        if path.is_file():
+            with open(path, "rb") as fh:
+                saved = pickle.load(fh)  # noqa: S301 - written by this function, on the user's Drive
+            if saved.get("provenance") == prov and saved.get("uids") == uids:
+                records += saved["records"]
+                images += len(uids)
+                reused += 1
+                continue
+        margin = first_margin_s if longest is None else longest
+        if deadline is not None and clock() + margin >= deadline:
+            raise StopAtCap(
+                f"{name}: {k} of {n_parts} parts done; the next would pass the deadline "
+                f"(margin {margin:.0f} s). Finished parts are kept; run again to resume."
+            )
+        t = clock()
+        recs, stats = score_chunk(part)
+        took = clock() - t
+        longest = took if longest is None else max(longest, took)
+        tmp = path.with_suffix(".tmp")
+        with open(tmp, "wb") as fh:
+            pickle.dump({"provenance": prov, "uids": uids, "records": recs}, fh)
+        tmp.replace(path)
+        records += recs
+        images += len(uids)
+        this += len(uids)
+        seconds += float(stats.get("seconds", took))
+        tiles += int(stats.get("tiles", 0))
+        max_tiles = max(max_tiles, int(stats.get("max_tiles", 0)))
+    stats_out = {
+        "images": images,
+        "images_this_session": this,
+        "seconds": round(seconds, 1),
+        "tiles": tiles,
+        "max_tiles": max_tiles,
+        "parts": n_parts,
+        "parts_reused": reused,
+    }
+    return records, stats_out
 
 
 def strip_hist(records: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

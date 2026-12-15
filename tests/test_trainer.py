@@ -340,3 +340,54 @@ def test_a_resume_with_another_context_share_stops(full_run, packed, tmp_path): 
         fixed.resume(run_dir / "last.pt")
     same = Trainer(_cfg(), packed["out"], tmp_path / "s", seed=42, log=None, resume=None)
     assert same.resume(run_dir / "last.pt")  # share 0 on both sides
+
+
+def test_a_resume_with_other_branches_stops(full_run, packed, tmp_path):  # noqa: F811
+    """Tranche 2: a full-model (fused) checkpoint never resumes into the semantic-only ablation,
+    nor the reverse. A checkpoint without ``model.branches`` (all earlier runs) is fused."""
+    _tr, _out, run_dir = full_run
+    abl = Trainer(
+        _cfg(**{"model.branches": "semantic_only"}),
+        packed["out"],
+        tmp_path / "a",
+        seed=42,
+        log=None,
+        resume=None,
+    )
+    with pytest.raises(ckpt.CheckpointMismatch, match="model.branches"):
+        abl.resume(run_dir / "last.pt")
+
+
+def test_semantic_only_smoke_run_has_no_gate_and_resumes(packed, tmp_path):  # noqa: F811
+    """Tranche 2: the ablation trains, evaluates without a gate (``val_gate_mean`` empty) and
+    resumes from its own checkpoint."""
+    cfg = _cfg(**{"model.branches": "semantic_only"})
+    tr = Trainer(cfg, packed["out"], tmp_path / "abl", seed=42, log=None)
+    out = tr.fit()
+    assert out["epoch"] == 2
+    rows = _rows(tmp_path / "abl" / "metrics.csv")
+    assert rows and all(r["val_gate_mean"] == "" for r in rows)
+    saved = ckpt.load(tmp_path / "abl" / "last.pt")["model"]
+    assert not any(k.startswith(("trace.", "fusion.")) for k in saved)
+    again = Trainer(cfg, packed["out"], tmp_path / "abl", seed=42, log=None, resume=None)
+    assert again.resume(tmp_path / "abl" / "last.pt")
+
+
+def test_a_deadline_stops_after_the_step_and_saves_last(packed, tmp_path):  # noqa: F811
+    """Tranche 2 (notebook 26): a deadline already passed stops after the first optimizer step,
+    with ``last.pt`` saved there; the run then resumes from it."""
+    import time as _time
+
+    tr = Trainer(_cfg(), packed["out"], tmp_path / "d", seed=42, log=None)
+    out = tr.fit(deadline=_time.time() - 1)
+    assert out["stopped_at_deadline"] is True and out["global_step"] == 1
+    assert ckpt.load(tmp_path / "d" / "last.pt")["run"]["global_step"] == 1
+    again = Trainer(_cfg(), packed["out"], tmp_path / "d", seed=42, log=None, resume="auto")
+    assert again.state["global_step"] == 1
+    done = again.fit()
+    assert done["stopped_at_deadline"] is False and done["epoch"] == 2
+
+
+def test_no_deadline_by_default(full_run):
+    _tr, out, _run_dir = full_run
+    assert out["stopped_at_deadline"] is False

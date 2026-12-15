@@ -55,6 +55,11 @@ def _context_share(cfg: Mapping[str, Any]) -> float:
     return float((cfg.get("data") or {}).get("context_crop_share") or 0.0)
 
 
+def _branches(cfg: Mapping[str, Any]) -> str:
+    """``model.branches`` (``fused`` = the full model; ``semantic_only`` = ablation 2)."""
+    return str((cfg.get("model") or {}).get("branches") or "fused")
+
+
 class NonFiniteLoss(RuntimeError):
     """A loss term or the gradient norm is NaN or infinite: the run stops (CP3 criterion S1)."""
 
@@ -119,6 +124,8 @@ class Trainer:
         self.tc = tc
         self.say = log or (lambda _m: None)
         self.kill_at_step = kill_at_step
+        self._deadline: float | None = None  # set by fit()
+        self.stopped_at_deadline = False
         self.shard_dir, self.run_dir = Path(shard_dir), Path(run_dir)
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -232,12 +239,14 @@ class Trainer:
     def _check_run_settings(self, state: Mapping[str, Any]) -> None:
         """Profile, seed and the sampler's context-crop share (CP4 fix) must match the
         checkpoint's: a different share would rebuild a different epoch plan and resume at the
-        wrong draw. A checkpoint without the setting (CP3) counts as 0."""
+        wrong draw. A checkpoint without the setting (CP3) counts as 0. ``model.branches`` must
+        match too; a checkpoint without it is the full model (``fused``)."""
         saved_share = _context_share(state.get("config") or {})
         for key, saved, now in (
             ("profile", state.get("profile"), self.profile),
             ("seed", state.get("seed"), self.seed),
             ("data.context_crop_share", saved_share, _context_share(self.cfg)),
+            ("model.branches", _branches(state.get("config") or {}), _branches(self.cfg)),
         ):
             if saved != now:
                 raise ckpt.CheckpointMismatch(
@@ -306,9 +315,16 @@ class Trainer:
         )
         return out, loss
 
-    def fit(self, max_steps: int | None = None) -> dict[str, Any]:
-        """Train until the last epoch, early stopping or ``max_steps`` optimizer steps."""
+    def fit(self, max_steps: int | None = None, deadline: float | None = None) -> dict[str, Any]:
+        """Train until the last epoch, early stopping or ``max_steps`` optimizer steps.
+
+        ``deadline`` (a ``time.time()`` value; None = off, the default): after each optimizer
+        step past it, ``last.pt`` is saved and training returns, as at ``max_steps``; a later
+        ``resume='auto'`` continues from that step (Tranche 2, notebook 26, the in-block deadline
+        of notebook 24b). ``summary()['stopped_at_deadline']`` is then true."""
         patience = int(self.tc.get("patience", 4))
+        self._deadline = deadline
+        self.stopped_at_deadline = False
         while self.state["epoch"] < self.epochs and not self.state["stopped"]:
             ep = self.state["epoch"]
             train_means, reached_max = self._train_epoch(ep, max_steps)
@@ -441,9 +457,11 @@ class Trainer:
             self.save_step()
         if self.kill_at_step == step:
             raise KilledForTest(f"killed after step {step}")
-        if max_steps is not None and step >= max_steps:
+        at_deadline = self._deadline is not None and time.time() >= self._deadline
+        if (max_steps is not None and step >= max_steps) or at_deadline:
             self._add_time(self._t0)
             self.save_step()
+            self.stopped_at_deadline = at_deadline
             return True
         return False
 
@@ -485,7 +503,8 @@ class Trainer:
             probs.append(torch.softmax(out["logits"].float(), -1).cpu().numpy())
             preds.append((torch.sigmoid(out["mask_logits"].float()) >= thr)[:, 0].cpu().numpy())
             targets.append(b["mask"][:, 0].numpy() > 0.5)
-            gates.append(out["gate"].float().cpu().numpy()[:, 0])
+            if "gate" in out:  # the semantic-only ablation has no gate
+                gates.append(out["gate"].float().cpu().numpy()[:, 0])
             labels += b["label"].tolist()
             sources += b["source"]
             uids += b["uid"]
@@ -496,7 +515,7 @@ class Trainer:
             "labels": np.asarray(labels),
             "sources": sources,
             "uids": uids,
-            "gate": np.concatenate(gates),
+            "gate": np.concatenate(gates) if gates else None,
         }
 
     def validate(self) -> dict[str, Any]:
@@ -520,7 +539,7 @@ class Trainer:
         return {
             **sel,
             **ms,
-            "gate_mean": float(p["gate"].mean()),
+            "gate_mean": None if p["gate"] is None else float(p["gate"].mean()),
             "per_source": acc,
             "per_source_mask": report,
         }
@@ -691,6 +710,7 @@ class Trainer:
             "plateau_gain": gain,
             "still_improving_at_end": still,
             "run_dir": str(self.run_dir),
+            "stopped_at_deadline": self.stopped_at_deadline,
             "clip_revision": self.clip_revision,
             "clip_sha256": self.clip_sha256,
             **self.versions,

@@ -8,6 +8,11 @@ P(edited) >= the edit threshold, otherwise the larger of the other two; tile mas
 
 The detection-protocol model is the same network with the edited class never sampled; its P1
 score is 1 - P(real) (decision of 15 Nov 2026).
+
+``branches`` selects the full model (``"fused"``, the default) or spec ablation 2, semantic-only
+(``"semantic_only"``; ANALYSIS_PLAN amendment of 15 Dec 2026): no trace branch, no fusion and no
+gate; the class head reads the semantic class token and patch tokens (Z = the semantic patch
+tokens), and the mask decoder runs without the trace laterals. Its output has no ``"gate"``.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from eviground.models.views import ForensicViews
 
 EDITED = CLASSES.index("edited")
 REAL = CLASSES.index("real")
+BRANCHES = ("fused", "semantic_only")
 
 
 class EviGround(nn.Module):
@@ -41,18 +47,26 @@ class EviGround(nn.Module):
         fusion: Mapping[str, Any] | None = None,
         head_dropout: float = 0.1,
         edit_threshold: float = 0.5,
+        branches: str = "fused",
     ) -> None:
         super().__init__()
+        if branches not in BRANCHES:
+            raise ValueError(f"model.branches must be one of {BRANCHES}, not {branches!r}")
         semantic = dict(semantic or {})
         trace = dict(trace or {})
         fusion = dict(fusion or {})
+        self.branches = branches
         self.views = ForensicViews(clip_size=clip_size)
         self.semantic = SemanticBranch(d=d, **semantic)
-        self.trace = TraceBranch(d=d, **trace)
-        self.fusion = BiFusion(d=d, **fusion)
-        self.cls_head = ClassHead(d, dropout=head_dropout)
-        c4, c8, _ = self.trace.channels
-        self.decoder = MaskDecoder(d, c8=c8, c4=c4)
+        if branches == "fused":  # the full model: modules built in the original order
+            self.trace = TraceBranch(d=d, **trace)
+            self.fusion = BiFusion(d=d, **fusion)
+            self.cls_head = ClassHead(d, dropout=head_dropout)
+            c4, c8, _ = self.trace.channels
+            self.decoder = MaskDecoder(d, c8=c8, c4=c4)
+        else:  # ablation 2, semantic-only: no TraceBranch, no BiFusion, no decoder laterals
+            self.cls_head = ClassHead(d, dropout=head_dropout)
+            self.decoder = MaskDecoder(d, c8=None, c4=None)
         self.d = d
         self.edit_threshold = edit_threshold
 
@@ -60,7 +74,10 @@ class EviGround(nn.Module):
         """With ``probe``, the output also holds the plain frozen CLIP's features for the CLIP
         probe (``probe_cls``, ``probe_patches``) from the same pass (shared trunk)."""
         b, _, h, w = images.shape
-        v = self.views(images)
+        if self.branches == "semantic_only":  # the trace view is not used: RGB view only
+            v = {"rgb": self.views.rgb_view(images)}
+        else:
+            v = self.views(images)
         extra: dict[str, torch.Tensor] = {}
         if probe:
             tokens, cls, patches = self.semantic.joint_tokens(v["rgb"])
@@ -69,6 +86,8 @@ class EviGround(nn.Module):
         else:
             s = self.semantic(v["rgb"])  # (B, 1 + g*g, d)
         grid = int(round((s.shape[1] - 1) ** 0.5))
+        if self.branches == "semantic_only":
+            return {**self._semantic_only_heads(s, grid, b, (h, w)), **extra}
         tr = self.trace(v["trace"])
         t = _trace_tokens(tr["t16"], grid)
         f = self.fusion(s, t)
@@ -85,9 +104,24 @@ class EviGround(nn.Module):
             **extra,
         }
 
+    def _semantic_only_heads(
+        self, s: torch.Tensor, grid: int, b: int, size: tuple[int, int]
+    ) -> dict[str, torch.Tensor]:
+        """Ablation 2: Z = the semantic patch tokens; class head and lateral-free decoder."""
+        z = s[:, 1:]
+        logits, alpha = self.cls_head(s[:, 0], z)
+        z_map = z.transpose(1, 2).reshape(b, self.d, grid, grid)
+        mask_logits = self.decoder(z_map, None, None, None, size)
+        return {"logits": logits, "mask_logits": mask_logits, "alpha": alpha, "z": z}
+
+    def _require_fused(self, what: str) -> None:
+        if self.branches != "fused":
+            raise RuntimeError(f"{what} needs the trace branch and the fusion (branches='fused')")
+
     def branch_tokens(self, images: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """The two branches' tokens before fusion: semantic ``s`` (B, 1 + N, d; class token
         first) and trace ``t`` (B, N, d) on the same grid (CP5 token deletion, 24 Nov 2026)."""
+        self._require_fused("branch_tokens")
         v = self.views(images)
         s = self.semantic(v["rgb"])
         grid = int(round((s.shape[1] - 1) ** 0.5))
@@ -95,6 +129,7 @@ class EviGround(nn.Module):
 
     def logits_from_tokens(self, s: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
         """Fusion, gate and class head on given branch tokens: the class logits (B, 3)."""
+        self._require_fused("logits_from_tokens")
         f = self.fusion(s, t)
         return self.cls_head(f["s"][:, 0], f["z"])[0]
 
@@ -215,4 +250,5 @@ def build_model(cfg: Mapping[str, Any]) -> EviGround:
         },
         head_dropout=float(cfg.get("head_dropout", 0.1)),
         edit_threshold=float(cfg.get("edit_threshold", 0.5)),
+        branches=str(cfg.get("branches", "fused")),
     )

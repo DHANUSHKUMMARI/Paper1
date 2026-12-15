@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Generator for notebook 24b rebuilt; `nbgen` takes notebook metadata — 2026-12-15
+
+**Why:** Dhanush approved (15 Dec) a TruFor P2 rerun (Tranche 1 addendum, cap 1.5 CU). Notebook 24b had no generator, so by the generator rule it is rebuilt first, byte for byte, before any cell changes (the per-image counts come in the next PR).
+
+**Change:**
+- `tools/notebooks/nbgen.py`: `render(cells, metadata=None)` and `main(..., metadata=None)`. `None` keeps the default `METADATA`, so notebook 20 is unchanged.
+- `tools/notebooks/make_nb24b.py`: new, built from `notebooks/24b_trufor.ipynb` at main `c3b47b1`: 9 cells (c00 markdown, c01–c08 code) with their ids, and the notebook's metadata (`accelerator: GPU`, `colab.gpuType: L4`). No cell changed; `notebooks/24b_trufor.ipynb` is not modified.
+- `tools/notebooks/README.md`: table row for 24b.
+
+**Tests** in `tests/test_notebook_generators.py`:
+- The byte-identity test now covers `make_nb24b.py` (`--check`: identical), and `test_there_are_generators` requires both generators.
+- `render` writes the given metadata, and without it writes the default (unchanged output).
+- The committed 24b notebook asks for an L4 GPU.
+
+- Checks before the push: ruff clean; pytest 842 passed (839 + 3 new); `repo_audit --history` ok (655 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest; `make_nb24b.py --check` and `make_nb20.py --check` identical.
+
 ## Notebook 20 run after #122: FLOPs file kept — 2026-12-15
 
 Run on main `3617eb0`, CPU, by Dhanush. The balance went 78.83 → 78.77, so 0.06 CU by balance. Checked read-only from Drive.

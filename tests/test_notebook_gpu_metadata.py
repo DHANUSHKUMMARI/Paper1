@@ -280,8 +280,14 @@ def test_trufor_notebook_label_and_cap():
     # the addendum (15 Dec 2026): P2 rerun with per-image counts; P3 and P3b kept read only
     assert "'status': 'kept from runs 4 and 5'" in src
     assert "rows = rescore.p2_rows(diag['edited'], 'model')" in src
-    # only the P2 images within the pixel limit are scored
-    assert "diagnosis_pass(PRED, fetched(testsets.file_item_tasks(SPLIT['p2']['keep'])))" in src
+    # only the P2 images within the pixel limit are scored, each kept in a per-image log, with the
+    # deadline of P3 and P3b checked before each image (Codex on #125, Dhanush 15 Dec 2026)
+    assert "todo = [r for r in SPLIT['p2']['keep'] if str(r['uid']) not in log.done]" in src
+    call = "diagnosis_logged(PRED, fetched(testsets.file_item_tasks(todo)), log, "
+    assert call + "should_stop=stop or STOP," in src
+    assert "P2_LOG = 't1c_p2_trufor_images.jsonl'" in src
+    assert "EST = {'t1c_trufor_p2_counts': 1.0}" in src
+    assert "wholeimage.diagnosis_pass(" not in src
     assert "RESULT = OUT / 't1c_trufor_p2_counts.json'" in src
     assert "P2_NAME = 't1c_trufor_p2_counts'" in src
     # the pre-registered stop rule

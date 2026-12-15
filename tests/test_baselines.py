@@ -290,3 +290,85 @@ def test_trufor_p2_count_rows_pool_exactly_to_the_p2_summary(tmp_path):
     assert len(back) == ref["images"] == 4
     assert all(got[k] == ref[k] for k in rescore.RATIOS)
     assert 0 < got["iou_edited"] < 1  # a non-degenerate case: TP, FP and FN all present
+
+
+def test_trufor_p2_logged_pass_stops_keeps_and_resumes_to_the_same_result(tmp_path):
+    """The 24b P2 rerun stops at the deadline inside the block (Codex on #125, Dhanush 15 Dec
+    2026): ``diagnosis_logged`` checks ``should_stop`` before each image, keeps every finished image
+    in its log, and a later session scores only the rest. The resumed result equals one
+    uninterrupted ``diagnosis_pass`` exactly: the same records, counts and pooled P2 metrics."""
+    from eviground.eval import rescore
+    from eviground.eval.phasec import StopAtCap
+
+    rng = np.random.default_rng(2)
+    items = [Item("r1", rng.integers(0, 256, (12, 20, 3), dtype=np.uint8), meta={"label": "real"})]
+    items.append(Item("g1", items[0].image, meta={"label": "generated"}))  # skipped, as in the pass
+    for i in range(4):
+        img = rng.integers(0, 256, (12, 20, 3), dtype=np.uint8)
+        mask = np.zeros((12, 20), bool)
+        mask[2 : 6 + i, 3:11] = True
+        items.append(Item(f"e{i}", img, mask=mask, meta={"base_type": "real" if i % 2 else "ai"}))
+    ref = wholeimage.diagnosis_pass(_loc, items)
+
+    path, header = tmp_path / "t1c_p2_trufor_images.jsonl", {"provenance": {"code": "x"}}
+    calls = []
+
+    def counted(image):
+        calls.append(1)
+        return _loc(image)
+
+    checks = {"n": 0}
+
+    def stop_after_two():
+        checks["n"] += 1
+        return checks["n"] > 2
+
+    log = wholeimage.ImageLog(path, header)
+    with pytest.raises(StopAtCap, match="2 scored in all"):
+        wholeimage.diagnosis_logged(counted, items, log, should_stop=stop_after_two)
+    assert len(calls) == 2 and len(wholeimage.ImageLog(path, header).records) == 2
+
+    again = wholeimage.ImageLog(path, header)  # the next session
+    got = wholeimage.diagnosis_logged(counted, items, again, should_stop=lambda: False)
+    assert len(calls) == 5  # the 2 kept images are not scored again; the generated one never
+    assert got["stats"]["images"] == 5 and got["stats"]["images_this_session"] == 3
+    assert [r["uid"] for r in got["edited"]] == [r["uid"] for r in ref["edited"]]
+    assert [r["uid"] for r in got["real"]] == [r["uid"] for r in ref["real"]]
+    for a, b in zip(got["edited"], ref["edited"], strict=True):
+        for k in ("hist_pos", "hist_neg"):
+            h = a["heads"]["model"][k]
+            assert h.dtype == np.int64 and np.array_equal(h, b["heads"]["model"][k])
+    assert rescore.p2_rows(got["edited"], "model") == rescore.p2_rows(ref["edited"], "model")
+    s_got = runner.p2_summary(got["edited"], "model")["all"]
+    s_ref = runner.p2_summary(ref["edited"], "model")["all"]
+    assert s_got == s_ref and 0 < s_got["iou_edited"] < 1
+
+
+def test_trufor_p2_logged_pass_logs_out_of_memory_images_and_goes_on(tmp_path):
+    class OOM(RuntimeError):
+        pass
+
+    mask = np.zeros((12, 20), bool)
+    mask[2:6, 3:11] = True
+    img = np.zeros((12, 20, 3), np.uint8)
+    items = [Item("big", img, mask=mask, meta={}), Item("ok", img, mask=mask, meta={})]
+
+    seen = []
+
+    def pred(image):  # the first call runs out of memory
+        seen.append(1)
+        if len(seen) == 1:
+            raise OOM
+        return _loc(image)
+
+    freed = []
+    log = wholeimage.ImageLog(tmp_path / "p2.jsonl", {"h": 1})
+
+    def free():
+        freed.append(1)
+
+    got = wholeimage.diagnosis_logged(
+        pred, items, log, should_stop=lambda: False, oom_errors=(OOM,), on_oom=free
+    )
+    assert [r["uid"] for r in got["edited"]] == ["ok"] and freed == [1]
+    assert log.oom == [{"uid": "big", "h": 12, "w": 20, "pixels": 240}]

@@ -26,7 +26,7 @@ C00 = r"""# 24b · Tranche 1, T1-c: TruFor (released weights, zero-shot) on P2, 
 3. checks the **pre-registered stop rule**: if the pooled edited IoU differs from run 3's 0.31662559647909677 by more than 0.005, it prints STOP, and nothing is reported until Claude and Dhanush have looked at it;
 4. loads the P3 and P3b blocks of runs 4 and 5 read-only (not rerun), and does not rewrite `t1c_trufor.json` or `t1c_trufor_paired.json`.
 
-**Cap:** 1.5 CU by balance for this addendum (counted from 78.77, the balance when it was approved), and the session cap. Estimate 1.2 CU (run 3's P2 block: 15.96 min = 0.73 CU at the L4 rate, plus setup). **Results** (send to Claude): `t1c_trufor_p2_counts.json`, `block_t1c_trufor_p2_counts.json`, `t1c_p2_trufor_counts.csv`, `compute_t1c_trufor_p2_counts.json`, and the balance Colab shows after the run.
+**Cap:** 1.5 CU by balance for this addendum (counted from 78.77, the balance when it was approved), and the session cap. Estimate 1.4 CU: the P2 block 1.0 (run 3's P2 block took 15.96 min = 0.73 CU at the L4 rate) plus 0.4 setup; the block starts only if CU used + 1.0 stays within the cap. **Inside the block** the deadline of P3 and P3b (run 4) is checked before each image: the block stops cleanly before the cap, every finished image is kept in `t1c_p2_trufor_images.jsonl`, and the next session resumes from it. A stopped P2 block is **incomplete**: no block file, no CSV, no stop-rule verdict, and its values stay PENDING until it finishes (Codex on #125, Dhanush, 15 Dec 2026). **Results** (send to Claude): `t1c_trufor_p2_counts.json`, `block_t1c_trufor_p2_counts.json`, `t1c_p2_trufor_counts.csv`, `compute_t1c_trufor_p2_counts.json`, and the balance Colab shows after the run.
 
 The rest of this cell describes the earlier T1-c sessions (runs 3 to 5), whose P3 and P3b results stand.
 
@@ -128,8 +128,9 @@ TRANCHE_CAP = 1.5
 SESSION_CAP = 11.4             # Dhanush, 8 Dec 2026: per-session cap
 NOTEBOOK_CAP = 1.5             # Dhanush, 15 Dec 2026: the addendum cap
 RATE = 2.74                    # CU per hour on an L4, measured (planning rate)
-# run 3's P2 block: 15.96 min for 2,434 images = 0.73 CU at RATE
-EST = {'t1c_trufor_p2_counts': 0.8}
+# run 3's P2 block: 15.96 min for 2,434 images = 0.73 CU at RATE; 1.0 so the block starts only if setup used
+# at most 0.5 CU (Dhanush, 15 Dec 2026); inside it, the deadline below is checked before each image
+EST = {'t1c_trufor_p2_counts': 1.0}
 SETUP_CU = 0.4                 # pip, one tar staged, the model (the pixel limit is reused, not measured)
 RESERVE_CU = 0.15              # kept for the paired cell and the records: a block stops before CAP - RESERVE_CU
 CALIBRATION = {'lo': 256, 'hi': 16384, 'step': 64}   # square sides tried on a blank image (binary search)
@@ -163,6 +164,7 @@ TARS = ['p2'] + (['p3_brgen', 'p3b'] if DRY else [])   # P3 and P3b stand from r
 P2_BLOCK = OUT / 'block_t1c_trufor_p2.json'   # run 3's P2 result: read only, the reference of the stop rule
 P2_NAME = 't1c_trufor_p2_counts'              # this rerun's block (a new file; run 3's is never overwritten)
 P2_CSV = 't1c_p2_trufor_counts.csv'
+P2_LOG = 't1c_p2_trufor_images.jsonl'         # this rerun's per-image log: a stopped block resumes from it
 KEPT = {'t1c_trufor_p3': OUT / 'block_t1c_trufor_p3.json', 't1c_trufor_p3b': OUT / 'block_t1c_trufor_p3b.json'}
 # the pre-registered stop rule (Dhanush, 15 Dec 2026): |pooled edited IoU - run 3's| > 0.005 -> stop and report
 RUN3_P2_IOU = 0.31662559647909677
@@ -387,16 +389,24 @@ def pools_to(rows, ref):   # the rows' summed integer counts give the block's po
     got = rescore.ratios(rescore.pooled_counts(rows))
     return len(rows) == ref['images'] and all(got[k] == ref[k] for k in rescore.RATIOS)
 
-def p2_block():
+def p2_block(stop=None):
     # the addendum (15 Dec 2026): the images within the pixel limit; one row per edited image with its integer
-    # TP / FP / FN / TN, pixels and mask pixels (rescore.p2_rows, as our rescore_counts_s42_p2.csv)
-    diag = wholeimage.diagnosis_pass(PRED, fetched(testsets.file_item_tasks(SPLIT['p2']['keep'])))
+    # TP / FP / FN / TN, pixels and mask pixels (rescore.p2_rows, as our rescore_counts_s42_p2.csv). Each finished
+    # image is kept in a per-image log and the deadline is checked before each image, as for P3 and P3b (Codex on
+    # #125): a stopped block writes no block file and no CSV, and the next session resumes from the log
+    log = wholeimage.ImageLog(OUT / P2_LOG, {'provenance': prov('p2', True)})
+    todo = [r for r in SPLIT['p2']['keep'] if str(r['uid']) not in log.done]
+    print(f'p2: {len(log.records)} images already in the log, {len(log.oom)} skipped (OOM) earlier, {len(todo)} to score')
+    diag = wholeimage.diagnosis_logged(PRED, fetched(testsets.file_item_tasks(todo)), log, should_stop=stop or STOP,
+                                       oom_errors=(torch.OutOfMemoryError,), on_oom=free_gpu)
+    cov = budget.coverage(len(ROWS['p2']), [r['uid'] for r in log.records], SPLIT['p2']['skipped'], log.oom, PIXEL_LIMIT)
+    print(f"p2: scored {cov['scored']} / {cov['total']} | skipped (size) {len(cov['skipped_size'])} | skipped (OOM) {len(cov['skipped_oom'])}")
     rows = rescore.p2_rows(diag['edited'], 'model')
     summary = runner.p2_summary(diag['edited'], 'model')
     assert pools_to(rows, summary['all']), 'the P2 count rows do not pool to the block'
     real = diag['real']
     return {'baseline': 'trufor', 'label': LABEL, 'protocol': wholeimage.PROTOCOL, 'note': NOTE,
-            'size_filter': {'total': len(ROWS['p2']), 'kept': len(SPLIT['p2']['keep']),
+            'coverage': cov, 'size_filter': {'total': len(ROWS['p2']), 'kept': len(SPLIT['p2']['keep']),
                             'skipped': SPLIT['p2']['skipped'], 'pixel_limit': PIXEL_LIMIT},
             'p2': summary, 'rows_pool_to_block': True, 'csv': write_rows(P2_CSV, rows),
             'real': {'images': len(real),
@@ -470,6 +480,13 @@ if DRY:   # stand-ins for the P3 and P3b blocks of runs 4 and 5, built with the 
     LOG.pop('stopped')   # as in the next session
     block('t1c_trufor_p3', p3_block, prov('p3_brgen', True))
     block('t1c_trufor_p3b', p3b_block, prov('p3b', True))
+    # P2 stops after one image (incomplete: no block file, no CSV, no verdict), then resumes in the next session
+    _n['k'] = 0
+    assert block(P2_NAME, lambda: p2_block(_stop_after_one), prov('p2', True)) is None
+    assert LOG['blocks'][P2_NAME]['status'] == 'stopped', LOG
+    assert len(wholeimage.ImageLog(OUT / P2_LOG, {'provenance': prov('p2', True)}).records) == 1
+    assert not (OUT / f'block_{P2_NAME}.json').exists() and not (OUT / P2_CSV).exists()
+    LOG.pop('stopped')   # as in the next session
     LOG['blocks'].clear()
 for k, f in KEPT.items():   # read only: their code tree is older than this notebook's, so run_block would rerun them
     RESULTS[k] = json.loads(f.read_text())
@@ -491,9 +508,15 @@ if R2:
     print('stop rule: within the tolerance' if STOP_RULE['within'] else
           'STOP: the rerun differs from run 3 by more than the tolerance. Send the result files to Claude; '
           'nothing is reported until it is looked at.')
-else:
-    STOP_RULE = {'within': None, 'reason': 'the P2 block did not finish'}
-    print('P2 block not finished:', {a: b for a, b in LOG['blocks'].get(P2_NAME, {}).items() if a != 'traceback'})
+else:   # incomplete: no verdict; the P2 values stay PENDING until the block finishes in a later session
+    _p2log = OUT / P2_LOG
+    _done = len(wholeimage.ImageLog(_p2log, {'provenance': prov('p2', True)}).records) if _p2log.is_file() else 0
+    STOP_RULE = {'within': None, 'complete': False, 'scored': _done, 'total': len(SPLIT['p2']['keep']),
+                 'status': LOG['blocks'].get(P2_NAME, {}).get('status'),
+                 'reason': 'the P2 block did not finish: incomplete, its values stay PENDING; '
+                           'run this notebook again in a new session to resume from the per-image log'}
+    print(f"P2 block INCOMPLETE: {_done} / {STOP_RULE['total']} images scored and kept |",
+          {a: b for a, b in LOG['blocks'].get(P2_NAME, {}).items() if a != 'traceback'})
 RESULTS['stop_rule'] = STOP_RULE"""
 
 C07 = r"""# Cell 7: P3 and P3b paired with our model (unified, seed 42): in this addendum session they stand from runs 4
@@ -572,6 +595,8 @@ if DRY:
     p2 = RESULTS[P2_NAME]
     assert p2['p2']['all']['images'] == 3 and abs(p2['p2']['all']['iou_edited'] - 1.0) < 1e-12, p2
     assert (p2['size_filter']['total'], p2['size_filter']['kept'], p2['size_filter']['skipped']) == (4, 4, []), p2
+    assert (p2['coverage']['total'], p2['coverage']['scored'], p2['coverage']['skipped_oom']) == (4, 4, []), p2
+    assert p2['stats']['images'] == 4 and p2['stats']['images_this_session'] == 3, p2   # 1 kept from the stop
     assert p2['csv'] == P2_CSV and p2['rows_pool_to_block'] is True, p2
     _rows = _csv(OUT / P2_CSV)
     assert set(rescore.COUNTS) <= set(_rows[0]) and all(str(int(r[k])) == r[k] for r in _rows for k in rescore.COUNTS), _rows

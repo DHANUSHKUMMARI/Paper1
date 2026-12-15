@@ -326,22 +326,26 @@ def test_trufor_p2_logged_pass_stops_keeps_and_resumes_to_the_same_result(tmp_pa
     log = wholeimage.ImageLog(path, header)
     with pytest.raises(StopAtCap, match="2 scored in all"):
         wholeimage.diagnosis_logged(counted, items, log, should_stop=stop_after_two)
-    assert len(calls) == 2 and len(wholeimage.ImageLog(path, header).records) == 2
+    assert len(calls) == 2
+    assert len(wholeimage.ImageLog(path, header).records) == 2
 
     again = wholeimage.ImageLog(path, header)  # the next session
     got = wholeimage.diagnosis_logged(counted, items, again, should_stop=lambda: False)
     assert len(calls) == 5  # the 2 kept images are not scored again; the generated one never
-    assert got["stats"]["images"] == 5 and got["stats"]["images_this_session"] == 3
+    assert got["stats"]["images"] == 5
+    assert got["stats"]["images_this_session"] == 3
     assert [r["uid"] for r in got["edited"]] == [r["uid"] for r in ref["edited"]]
     assert [r["uid"] for r in got["real"]] == [r["uid"] for r in ref["real"]]
     for a, b in zip(got["edited"], ref["edited"], strict=True):
         for k in ("hist_pos", "hist_neg"):
             h = a["heads"]["model"][k]
-            assert h.dtype == np.int64 and np.array_equal(h, b["heads"]["model"][k])
+            assert h.dtype == np.int64
+            assert np.array_equal(h, b["heads"]["model"][k])
     assert rescore.p2_rows(got["edited"], "model") == rescore.p2_rows(ref["edited"], "model")
     s_got = runner.p2_summary(got["edited"], "model")["all"]
     s_ref = runner.p2_summary(ref["edited"], "model")["all"]
-    assert s_got == s_ref and 0 < s_got["iou_edited"] < 1
+    assert s_got == s_ref
+    assert 0 < s_got["iou_edited"] < 1
 
 
 def test_trufor_p2_logged_pass_logs_out_of_memory_images_and_goes_on(tmp_path):
@@ -370,5 +374,6 @@ def test_trufor_p2_logged_pass_logs_out_of_memory_images_and_goes_on(tmp_path):
     got = wholeimage.diagnosis_logged(
         pred, items, log, should_stop=lambda: False, oom_errors=(OOM,), on_oom=free
     )
-    assert [r["uid"] for r in got["edited"]] == ["ok"] and freed == [1]
+    assert [r["uid"] for r in got["edited"]] == ["ok"]
+    assert freed == [1]
     assert log.oom == [{"uid": "big", "h": 12, "w": 20, "pixels": 240}]

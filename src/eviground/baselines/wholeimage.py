@@ -290,6 +290,29 @@ def score_logged(
     return list(log.records), stats
 
 
+def _is_edited(item: Item) -> bool:
+    return item.mask is not None and bool(item.mask.any())
+
+
+def _diagnosis_record(item: Item, res: Mapping[str, Any]) -> dict[str, Any]:
+    """One P2 record, as :func:`diagnosis_pass` makes it, tagged with its kind for the log."""
+    h, w = item.image.shape[:2]
+    pm = res.get("prob_map")
+    if pm is not None and pm.shape != (h, w):
+        raise ValueError(f"{item.uid}: map {pm.shape} for image {(h, w)}")
+    heads = {"model": {**res, "tiles": None}}
+    if _is_edited(item):
+        return {"kind": "edited", **runner._edited_record(item, heads, ceilings=False, sweep=False)}
+    return {"kind": "real", **runner._real_record(item, heads)}
+
+
+def _split_kinds(records: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {"edited": [], "real": []}
+    for r in records:
+        out[r["kind"]].append({k: v for k, v in r.items() if k != "kind"})
+    return out
+
+
 def diagnosis_logged(
     predict: ImagePredictor,
     items: Iterable[Item],
@@ -306,39 +329,25 @@ def diagnosis_logged(
     as :func:`score_logged` does for P3 and P3b. Out-of-memory images are logged as skipped."""
     from eviground.eval.phasec import StopAtCap
 
-    def keep(item: Item) -> bool:
-        return (item.mask is not None and item.mask.any()) or item.meta.get("label") == "real"
-
     n, t = 0, time.time()
     for item in items:
-        if not keep(item) or item.uid in log.done:
+        if not (_is_edited(item) or item.meta.get("label") == "real") or item.uid in log.done:
             continue
         if should_stop():
             raise StopAtCap(
                 f"P2: stopped before the cap after {n} images this session; "
                 f"{len(log.records)} scored in all, kept in {log.path.name}"
             )
-        h, w = item.image.shape[:2]
         try:
             res = dict(predict(item.image))
         except oom_errors:
             on_oom()
+            h, w = item.image.shape[:2]
             log.add_oom({"uid": item.uid, "h": int(h), "w": int(w), "pixels": int(h * w)})
             continue
-        pm = res.get("prob_map")
-        if pm is not None and pm.shape != (h, w):
-            raise ValueError(f"{item.uid}: map {pm.shape} for image {(h, w)}")
-        heads = {"model": {**res, "tiles": None}}
-        if item.mask is not None and item.mask.any():
-            edited = runner._edited_record(item, heads, ceilings=False, sweep=False)
-            rec = {"kind": "edited", **edited}
-        else:
-            rec = {"kind": "real", **runner._real_record(item, heads)}
-        log.add(rec)
+        log.add(_diagnosis_record(item, res))
         n += 1
-    out: dict[str, Any] = {"edited": [], "real": []}
-    for r in log.records:
-        out[r["kind"]].append({k: v for k, v in r.items() if k != "kind"})
+    out: dict[str, Any] = dict(_split_kinds(log.records))
     out["stats"] = {
         "images": len(log.records),
         "images_this_session": n,

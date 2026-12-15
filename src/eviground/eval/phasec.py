@@ -606,7 +606,8 @@ def chunked_score(
         path = folder / f"part_{k:04d}.pkl"
         if path.is_file():
             with open(path, "rb") as fh:
-                saved = pickle.load(fh)  # noqa: S301 - written by this function, on the user's Drive
+                # the parts are written by this function, on the user's own Drive
+                saved = pickle.load(fh)  # noqa: S301
             if saved.get("provenance") == prov and saved.get("uids") == uids:
                 records += saved["records"]
                 images += len(uids)

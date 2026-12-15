@@ -66,30 +66,28 @@ def save_config(cfg: DictConfig, path: Path) -> None:
 _ABSENT = "<absent>"
 
 
+def _flatten(node: Any, prefix: str, out: dict[str, Any]) -> dict[str, Any]:
+    """Leaves of a nested mapping as dotted path -> value (an empty mapping is a leaf)."""
+    if isinstance(node, Mapping) and node:
+        for k, v in node.items():
+            _flatten(v, f"{prefix}.{k}" if prefix else str(k), out)
+    else:
+        out[prefix] = node
+    return out
+
+
+def _flat(cfg: Any) -> dict[str, Any]:
+    data = OmegaConf.to_container(cfg, resolve=True) if isinstance(cfg, DictConfig) else cfg
+    return _flatten(data, "", {})
+
+
 def flat_diff(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
     """The keys whose values differ between two configs (``DictConfig`` or mappings), as dotted
     paths -> (value in ``a``, value in ``b``); a key missing on one side shows ``<absent>``."""
-
-    def flat(x: Any) -> dict[str, Any]:
-        data = OmegaConf.to_container(x, resolve=True) if isinstance(x, DictConfig) else x
-        out: dict[str, Any] = {}
-
-        def walk(node: Any, prefix: str) -> None:
-            if isinstance(node, Mapping) and node:
-                for k, v in node.items():
-                    walk(v, f"{prefix}.{k}" if prefix else str(k))
-            else:
-                out[prefix] = node
-
-        walk(data, "")
-        return out
-
-    fa, fb = flat(a), flat(b)
-    return {
-        k: (fa.get(k, _ABSENT), fb.get(k, _ABSENT))
-        for k in sorted(set(fa) | set(fb))
-        if fa.get(k, _ABSENT) != fb.get(k, _ABSENT)
-    }
+    fa, fb = _flat(a), _flat(b)
+    keys = sorted(set(fa) | set(fb))
+    pairs = {k: (fa.get(k, _ABSENT), fb.get(k, _ABSENT)) for k in keys}
+    return {k: v for k, v in pairs.items() if v[0] != v[1]}
 
 
 def require_only_diff(

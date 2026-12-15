@@ -563,15 +563,18 @@ def test_chunked_score_stops_at_the_deadline_and_resumes(tmp_path):
         now[0] += 100.0  # each chunk takes 100 s
         return _scorer(calls)(rows)
 
+    rows = _chunk_rows(5)
     with pytest.raises(phasec.StopAtCap, match="1 of 3 parts done"):
-        phasec.chunked_score("p", _chunk_rows(5), slow, part_dir=tmp_path, provenance={"a": 1},
+        phasec.chunked_score("p", rows, slow, part_dir=tmp_path, provenance={"a": 1},
                              chunk=2, deadline=150.0, first_margin_s=10.0, clock=clock)  # fmt: skip
     assert calls == [["u0", "u1"]]
     recs, st = phasec.chunked_score("p", _chunk_rows(5), slow, part_dir=tmp_path,
                                     provenance={"a": 1}, chunk=2)  # fmt: skip
     assert calls == [["u0", "u1"], ["u2", "u3"], ["u4"]]  # the first part was reused
     assert [r["v"] for r in recs] == [0, 2, 4, 6, 8]
-    assert st["parts_reused"] == 1 and st["images"] == 5 and st["images_this_session"] == 3
+    assert st["parts_reused"] == 1
+    assert st["images"] == 5
+    assert st["images_this_session"] == 3
     assert phasec.throughput({"stats": st})["resumed"] is True
 
 

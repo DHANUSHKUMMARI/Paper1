@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 2 code: SonarCloud fixes on #130 — 2026-12-15
+
+**Why:** SonarCloud on #130 (head `e68b2d7`): 2 critical and 13 major maintainability issues, fixed without asking (standing rule); 1 minor (S7500, a set comprehension in notebook 26) left and asked.
+
+**Changes:** notebook 26 (generator): a `CONFIG_YAML` constant for the four `'config.yaml'` literals (S1192). `config.flat_diff`: the flattening moved to module-level `_flatten` / `_flat` (S3776, cognitive complexity 16 > 15); same behaviour and tests. `phasec.chunked_score`: the `noqa` comment's explanation moved to its own line (S7632). Tests: composite assertions split (S9073), one possibly-raising call per `pytest.raises` block (S5778) in `test_ablation_semantic_only.py`, `test_phasec.py`, `test_trainer.py`. The Codex P2 (pickle for resumable parts) is answered on its thread and waits for Dhanush.
+
+- Checks before the push: ruff clean; pytest 877 passed; `repo_audit --history` ok, 0 findings (474 commits, 1,379 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
 ## Tranche 2 code: semantic-only switch, training deadline, chunked scoring, notebook 26 — 2026-12-15
 
 **Why:** Tranche 2 (spec ablation 2, semantic-only, seed 42; cap 11.4 CU by balance from 77.93), defined in the ANALYSIS_PLAN amendment of 15 Dec 2026 and its correction. No GPU run; Dhanush runs notebook 26 after the merge.

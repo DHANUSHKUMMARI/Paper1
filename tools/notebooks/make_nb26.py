@@ -95,7 +95,7 @@ GPU_SETUP = phasec.gpu_setup(GPU_CHOICE, None)
 AMP_DTYPE = runner.set_amp_dtype(GPU_SETUP['dtype'])
 HARDWARE_LABEL = f'{GPU_CHOICE} {AMP_DTYPE}'   # the main run's label
 RUN = paths.runs / f'eviground_ablation_semantic_only_{PROFILE}_seed{SEED}'
-BEST, SUMMARY = 'best.pt', 'summary.json'
+BEST, SUMMARY, CONFIG_YAML = 'best.pt', 'summary.json', 'config.yaml'
 CK = paths.runs / 'checkpoints'
 QUALITY_FILE = CK / 'cp1_data_integrity.json'   # the harmonization table of P1 (notebook 17)
 CACHE = paths.runs / 'cache' / 'tests'
@@ -113,7 +113,7 @@ COMPUTE_NAME = 'compute_ablation_semantic_only.json'
 CODE_PATHS = ('src', 'configs', 'notebooks/26_ablation_semantic_only.ipynb')
 # the full model's seed 42 (ANALYSIS_PLAN correction of 15 Dec 2026): its Phase C blocks and per-image files, read only
 FULL_CKPT_PREFIX = '48df4d47ee07'
-FULL_CONFIG = paths.runs / f'eviground_ctx_unified_seed{SEED}' / 'config.yaml'   # notebook 11's saved config
+FULL_CONFIG = paths.runs / f'eviground_ctx_unified_seed{SEED}' / CONFIG_YAML   # notebook 11's saved config
 ALLOWED_DIFF = {'model.branches': ('<absent>', 'semantic_only')}   # the only difference allowed (Dhanush, 15 Dec 2026)
 FULL_BLOCKS = {k: OUT / f'block_s{SEED}_{k}.json' for k in TARS}
 FULL_ROWS = {'p1': OUT / f'p1_unified_s{SEED}_seed{SEED}.csv', 'p2': OUT / f'rescore_counts_s{SEED}_p2.csv',
@@ -290,8 +290,8 @@ if not TRAINED:
     print('NOT FINISHED: no block runs in this session. Run cell 7 (records and release), then run the notebook again '
           'in a new session (type the balance first): training resumes from last.pt.')
 # the run's own saved config, checked the same way
-if (RUN / 'config.yaml').is_file():
-    config_check(FULL_CONFIG, OmegaConf.load(RUN / 'config.yaml'), 'ablation run (saved)')
+if (RUN / CONFIG_YAML).is_file():
+    config_check(FULL_CONFIG, OmegaConf.load(RUN / CONFIG_YAML), 'ablation run (saved)')
 # training health, descriptive: CP3's checks on this run; A1 (the overfit check) was not run for this variant
 HEALTH_REPORT = None
 if TRAINED:
@@ -344,7 +344,7 @@ if TRAINED:
         'label': LABEL,
         'code': phasec.code_tree(REPO, CODE_PATHS),
         'checkpoint': testcache.sha256_file(RUN / BEST),
-        'config': testcache.sha256_file(RUN / 'config.yaml'),
+        'config': testcache.sha256_file(RUN / CONFIG_YAML),
         'full_model': FULL_PROV,
         'tars': TAR_SHA,
         'quality_table': testcache.sha256_file(QUALITY_FILE),

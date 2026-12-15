@@ -366,7 +366,8 @@ def test_semantic_only_smoke_run_has_no_gate_and_resumes(packed, tmp_path):  # n
     out = tr.fit()
     assert out["epoch"] == 2
     rows = _rows(tmp_path / "abl" / "metrics.csv")
-    assert rows and all(r["val_gate_mean"] == "" for r in rows)
+    assert rows
+    assert all(r["val_gate_mean"] == "" for r in rows)
     saved = ckpt.load(tmp_path / "abl" / "last.pt")["model"]
     assert not any(k.startswith(("trace.", "fusion.")) for k in saved)
     again = Trainer(cfg, packed["out"], tmp_path / "abl", seed=42, log=None, resume=None)
@@ -380,12 +381,14 @@ def test_a_deadline_stops_after_the_step_and_saves_last(packed, tmp_path):  # no
 
     tr = Trainer(_cfg(), packed["out"], tmp_path / "d", seed=42, log=None)
     out = tr.fit(deadline=_time.time() - 1)
-    assert out["stopped_at_deadline"] is True and out["global_step"] == 1
+    assert out["stopped_at_deadline"] is True
+    assert out["global_step"] == 1
     assert ckpt.load(tmp_path / "d" / "last.pt")["run"]["global_step"] == 1
     again = Trainer(_cfg(), packed["out"], tmp_path / "d", seed=42, log=None, resume="auto")
     assert again.state["global_step"] == 1
     done = again.fit()
-    assert done["stopped_at_deadline"] is False and done["epoch"] == 2
+    assert done["stopped_at_deadline"] is False
+    assert done["epoch"] == 2
 
 
 def test_no_deadline_by_default(full_run):

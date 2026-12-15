@@ -127,7 +127,8 @@ def test_semantic_only_has_no_trace_fusion_gate_or_laterals():
     names = [n for n, _ in m.named_parameters()] + [n for n, _ in m.named_buffers()]
     assert not any(n.startswith(("trace.", "fusion.")) for n in names)
     assert not any(n.startswith(("decoder.lat8", "decoder.lat4")) for n in names)
-    assert not hasattr(m, "trace") and not hasattr(m, "fusion")
+    assert not hasattr(m, "trace")
+    assert not hasattr(m, "fusion")
     assert m.decoder.lateral is False
     assert m.decoder.top[0].in_channels == m.d  # Z alone, d channels instead of 2d
 
@@ -156,7 +157,8 @@ def test_semantic_only_forward_shapes_and_no_gate(size):
     assert set(out) == {"logits", "mask_logits", "alpha", "z"}
     assert out["logits"].shape == (2, 3)
     assert out["mask_logits"].shape == (2, 1, size, size)
-    assert out["alpha"].shape == (2, n) and out["z"].shape == (2, n, m.d)
+    assert out["alpha"].shape == (2, n)
+    assert out["z"].shape == (2, n, m.d)
     assert torch.allclose(out["alpha"].sum(-1), torch.ones(2))
 
 
@@ -170,7 +172,8 @@ def test_semantic_only_z_is_the_semantic_patch_tokens():
     assert torch.equal(out["z"], s[:, 1:])
     with torch.no_grad():
         logits, alpha = m.cls_head(s[:, 0], s[:, 1:])
-    assert torch.equal(out["logits"], logits) and torch.equal(out["alpha"], alpha)
+    assert torch.equal(out["logits"], logits)
+    assert torch.equal(out["alpha"], alpha)
 
 
 def test_semantic_only_trains_lora_projection_heads_and_decoder():
@@ -199,16 +202,20 @@ def test_semantic_only_predict_tiled_has_no_gate():
 
 def test_semantic_only_refuses_the_token_methods_and_bad_names():
     m = _build("semantic_only")
+    image = torch.rand(1, 3, 256, 256)
+    cls, patches = torch.zeros(1, 1, m.d), torch.zeros(1, 0, m.d)
+    bad_cfg = load_config("debug", ["model.branches=trace_only"]).model
+    z = t = torch.zeros(1, m.d, 4, 4)
     with pytest.raises(RuntimeError, match="fused"):
-        m.branch_tokens(torch.rand(1, 3, 256, 256))
+        m.branch_tokens(image)
     with pytest.raises(RuntimeError, match="fused"):
-        m.logits_from_tokens(torch.zeros(1, 1, m.d), torch.zeros(1, 0, m.d))
+        m.logits_from_tokens(cls, patches)
     with pytest.raises(ValueError, match="branches"):
-        build_model(load_config("debug", ["model.branches=trace_only"]).model)
+        build_model(bad_cfg)
     with pytest.raises(ValueError):
         MaskDecoder(8, c8=4, c4=None)
     with pytest.raises(ValueError, match="Z alone"):
-        m.decoder(torch.zeros(1, m.d, 4, 4), torch.zeros(1, m.d, 4, 4), None, None, (64, 64))
+        m.decoder(z, t, None, None, (64, 64))
 
 
 # ------------------------------------------------------------------ the ablation config

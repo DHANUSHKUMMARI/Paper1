@@ -1,8 +1,10 @@
-# Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; pending approval)
+# Compute plan after Phase C — proposal, 4 Dec 2026 (revised after Dhanush's review; Tranches 1 and 2 approved, Tranche 3 not approved)
 
 **Status (8 Dec 2026):** **Tranche 1 approved by Dhanush, cap 17.6 CU**, from a tranche start balance of 99.14 CU.
 **9 Dec 2026:** Dhanush raised the Tranche 1 cap to **21.1 CU** (+3.5) for the notebook 24b P3/P3b rerun (below).
 **Tranche 1 closed (14 Dec 2026):** 99.14 → 78.86 = **20.28 CU by balance**, of the 21.1 CU cap (0.82 unused). Later runs are not counted in it.
+
+**Tranche 2 approved (Dhanush, 15 Dec 2026): ablation 2 (semantic-only), cap 11.4 CU by balance, counted from 77.93.** Defined, scored and decided as in the `docs/ANALYSIS_PLAN.md` amendment of 15 Dec 2026 (written before any code or run). Estimate 10.3 CU by rate (training 8.4, P1 + P2 + P3 blocks 1.9). Checked before each block and inside it (the 24b deadline). Tranche 3 (trace-only) is decided after Tranche 2's results.
 
 **Tranche 1 addendum: TruFor P2 rerun with per-image pixel counts (approved by Dhanush, 15 Dec 2026; recorded before the run).**
 - **What:** notebook 24b scores P2 only (TruFor, released weights, zero-shot), on an **L4**, and saves integer TP / FP / FN / TN per edited image (`t1c_p2_trufor_counts.csv`, block `block_t1c_trufor_p2_counts.json`). P3 and P3b are not rerun.
@@ -12,7 +14,7 @@
 - **Pre-registered stop rule:** if the pooled edited IoU differs from run 3's **0.31662559647909677** by more than **0.005**, stop and report before any reporting change.
 
 T1-a runs in notebook 23 (`23_detection_seeds.ipynb`), under the per-session cap of 11.4 CU and the tranche
-cap, both checked before every block. Tranches 2 and 3 are still proposals. **No GPU run starts until
+cap, both checked before every block. Tranche 2 is approved (15 Dec 2026, cap 11.4 CU by balance from 77.93); Tranche 3 is not approved (decided after Tranche 2's results). C4 (P7 metrics on Claims-Edit) is not run (ANALYSIS_PLAN amendment of 15 Dec 2026). **No GPU run starts until
 Dhanush approves a tranche cap in writing.** Each tranche is approved on its own. Estimates below are not
 measurements; every run is entered in `EXPERIMENT_LOG.md` by balance.
 
@@ -48,7 +50,7 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 ## Tranches
 
-### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.0, **cap 17.6 CU**
+### Tranche 1 — detection seeds and trimmed CP7 baselines: estimate 16.0, **cap 17.6 CU, raised to 21.1 on 9 Dec (TruFor P3/P3b)**
 
 | Session | Content | CU |
 |---|---|---|
@@ -87,11 +89,11 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 | | Estimate | Cap (+10%) |
 |---|---|---|
-| Tranche 1 | 16.0 | 17.6 |
+| Tranche 1 | 16.0 | 17.6, raised to 21.1 on 9 Dec (TruFor P3/P3b) |
 | Tranche 2 | 10.3 | 11.4 |
-| **Tranches 1 + 2** | **26.3** | **29.0** |
+| **Tranches 1 + 2** | **26.3** | **29.0** (with the original 17.6) |
 | Tranche 3 (optional) | 10.3 | 11.4 |
-| **All three** | **36.6** | **40.4** |
+| **All three** | **36.6** | **40.4** (with the original 17.6) |
 
 Order: Tranche 1, then 2, then 3 only on its own written approval.
 

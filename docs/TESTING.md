@@ -5,6 +5,19 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## ANALYSIS_PLAN correction: Tranche 2 seed-42 provenance and training config — 2026-12-15
+
+**Why:** the amendment merged in #128 said the full model's seed-42 checkpoint was trained on `f2d0e1c` (notebook 06) and set the ablation to plain `base.yaml`. Phase C scores `eviground_ctx_unified_seed42/best.pt` (notebook 11, commit `ff36b71`, context-crop share 0.3333). Dhanush chose a docs-only correction before any Tranche 2 code (15 Dec), with three checks first.
+
+**Checks (read-only; Drive files downloaded to the scratchpad, nothing committed):**
+1. **Config.** `Paper 1/runs/eviground_ctx_unified_seed42/config.yaml` (SHA-256 `f000df15971f7e00e4fe2c0847e1a651b0c7bf4f1c57719f0d1486218d7dfd7c`) vs `OmegaConf.save(load_config('base', [cache_dir=/content/hf_cache, compute.cu_per_hour=1.7, data.context_crop_share=0.3333]))` on main `5b8b46d`: `diff` empty (byte-identical). With `model.branches=semantic_only` added: one line differs, `branches: semantic_only`. Notebook 11's `OVERRIDES` are exactly those three.
+2. **Training path `ff36b71` → `5b8b46d`.** `git diff --quiet` on `src/eviground/train`, `config.py`, `configs/`, models `views`, `semantic`, `trace`, `fusion`, `heads`, data `datasets`, `sampler`, `epoch`, `transforms`, `crops`, `tiles`: unchanged. Changed: `models/eviground.py` (trace-pooling refactor `_trace_tokens`, `branch_tokens`, `logits_from_tokens`, gate mean in `predict_tiled`); `data/pack.py` (optional SHA-256 check while staging); test-set and generation modules not used in training; `pyproject.toml` (scipy dependency, pytest path, ruff ignores). `f2d0e1c` → `ff36b71`: the forward gained only the `probe=True` branch; the `probe=False` path equals `_forward_f2d0e1c` in `tests/test_models.py` line for line, so the bit-identity test covers `ff36b71`.
+3. **SDs.** The three run configs `eviground_ctx_unified_seed{42,123,2026}/config.yaml` are byte-identical (`f000df15…`, share 0.3333). The six P2 / P3 blocks (`3ee41c03…`, `5f0ed4ae…`, `8ddd6754…`, `ded49986…`, `b72adb04…`, `829b4d8e…`) all list checkpoints unified s42 `48df4d47…`, s123 `bb2cfab6…`, s2026 `179dfc69…`, src `4030c72…`, L4 bf16. Notebook 17 blob `efece1c…` (first in `774c0a4`) maps `unified_dir(seed)` to `eviground_ctx_unified_seed{seed}`. The P1 SD row reads `block_s{seed}_p1.json` → `table.unified_s{seed}.raw.mean_acc` (`reporting/phase_c_stats.seeds`). All five SDs: context-crop runs, share 0.3333. No SD changes.
+
+**Changes (docs only):** `docs/ANALYSIS_PLAN.md`: a dated correction after the amendment (seed-42 checkpoint, config = `base.yaml` + `data.context_crop_share: 0.3333` + the switch, training-path diff, SD sources); pointers "(corrected below)" on the amendment's config line and its "Trained" and "Code provenance" bullets. The rule, family, SDs, scoring and cap are unchanged.
+
+- Checks before the push (docs only): ruff clean; pytest 848 passed; `repo_audit --history` ok, 0 findings (471 commits, 1,359 history blobs: more than the earlier 691 because the clone was unshallowed to diff `ff36b71` and `f2d0e1c`); 17 nbmake dry runs rc=0, one at a time after pytest.
+
 ## ANALYSIS_PLAN amendment: Tranche 2 (ablation 2, semantic-only), C4 not run, baseline efficiency — 2026-12-15
 
 **Why:** Dhanush approved Tranche 2 (cap 11.4 CU, 15 Dec) on condition that the ablation, its pairing and its decision rule are fixed before any code. The spec's "ablation 5" is the LLM-variant comparison (RESEARCH_SPEC section 10), so Tranche 2 is spec ablation 2 (Dhanush, Option A).

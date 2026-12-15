@@ -574,7 +574,20 @@ _NONFINITE = {"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")}
 def _float_out(x: float) -> Any:
     if math.isfinite(x):
         return x  # json writes repr(x), which reads back as the same double
-    return {_TAG: "float", "v": "nan" if math.isnan(x) else ("inf" if x > 0 else "-inf")}
+    if math.isnan(x):
+        name = "nan"
+    else:
+        name = "inf" if x > 0 else "-inf"
+    return {_TAG: "float", "v": name}
+
+
+def _encode_numpy(x: np.ndarray | np.generic) -> dict[str, Any]:
+    if x.dtype.kind not in "biuf":
+        raise TypeError(f"cannot store a numpy value of dtype {x.dtype}")
+    if isinstance(x, np.generic):
+        return {_TAG: "scalar", "dtype": x.dtype.str, "v": encode_part(x.item())}
+    data = [_float_out(v) if isinstance(v, float) else v for v in x.ravel().tolist()]
+    return {_TAG: "ndarray", "dtype": x.dtype.str, "shape": list(x.shape), "data": data}
 
 
 def encode_part(x: Any) -> Any:
@@ -584,15 +597,8 @@ def encode_part(x: Any) -> Any:
     ``TypeError`` (Codex on #130: parts are JSON, not pickle, so reading one runs no code)."""
     if x is None or isinstance(x, (bool, str)):
         return x
-    if isinstance(x, np.ndarray):
-        if x.dtype.kind not in "biuf":
-            raise TypeError(f"cannot store an array of dtype {x.dtype}")
-        data = [_float_out(v) if isinstance(v, float) else v for v in x.ravel().tolist()]
-        return {_TAG: "ndarray", "dtype": x.dtype.str, "shape": list(x.shape), "data": data}
-    if isinstance(x, np.generic):
-        if x.dtype.kind not in "biuf":
-            raise TypeError(f"cannot store a numpy scalar of dtype {x.dtype}")
-        return {_TAG: "scalar", "dtype": x.dtype.str, "v": encode_part(x.item())}
+    if isinstance(x, (np.ndarray, np.generic)):
+        return _encode_numpy(x)
     if isinstance(x, int):
         return x
     if isinstance(x, float):

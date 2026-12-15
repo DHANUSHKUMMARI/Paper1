@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 2 code: SonarCloud fixes on the JSON parts — 2026-12-15
+
+**Why:** SonarCloud on `5474b64` (#130): S3776 (critical, cognitive complexity 18 > 15) on `phasec.encode_part` and S3358 (major, nested conditional) in `phasec._float_out`.
+
+**Changes:** the numpy branch of `encode_part` moved into `_encode_numpy` (arrays and scalars, the same dtype check); `_float_out` names NaN / inf / -inf with plain `if` statements. Same output for every value; the refusal message for a non-numeric numpy value now reads "numpy value" for arrays and scalars alike (no test matched the old wording).
+
+- Checks before the push: ruff clean; pytest 888 passed; `repo_audit --history` ok, 0 findings (476 commits, 1,392 history blobs); 18 nbmake dry runs rc=0, one at a time after pytest.
+
 ## Tranche 2 code: resumable parts as JSON (Codex P2), S7500 — 2026-12-15
 
 **Why:** Codex on #130 (P2): `chunked_score` read its resumable parts with `pickle.load` before the provenance and uid checks, so whoever can edit that Drive folder could run code in the Colab session. Dhanush (15 Dec): switch to JSON with explicit numpy -> Python conversion, dtypes restored on load, NaN / infinity handled explicitly, the checks kept; a resumed part must be bit-identical to a fresh score. Also SonarCloud's minor S7500 in notebook 26.

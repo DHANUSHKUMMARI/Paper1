@@ -209,16 +209,19 @@ def _counts(rng, pixels=400):
 
 
 def _p2(folder, rng, main):
+    # the 24b P2 rerun (Tranche 1 addendum, 15 Dec 2026): one count row per image (rescore.p2_rows)
     prov = {"code": CODE_24B_P2, "hardware": GPU, "label": LABEL_C}
     rows, ours = [], []
     for i in range(20):
-        lab = ("edited", "real")[i % 3 == 0]
+        c = _counts(rng)
         rows.append(
             {
-                "base_type": "real",
-                "labels": json.dumps({"model": lab}),
-                "p_edited": json.dumps({"model": 0.5}),
                 "uid": f"p2/{i}",
+                "base_type": "real",
+                "label_pred": ("edited", "real")[i % 3 == 0],
+                **c,
+                "pixels": 400,
+                "gt_pixels": c["tp"] + c["fn"],
             }
         )
         ours.append(
@@ -229,24 +232,27 @@ def _p2(folder, rng, main):
                 "label_pred": ("edited", "real")[i % 5 == 0],
             }
         )
-    sha = _csv(folder / "t1c_p2_trufor.csv", rows)
-    acc = float(np.mean([json.loads(r["labels"])["model"] == "edited" for r in rows]))
+    sha = _csv(folder / "t1c_p2_trufor_counts.csv", rows)
+    acc = float(np.mean([r["label_pred"] == "edited" for r in rows]))
+    pooled = rescore.ratios(rescore.pooled_counts(rows))
     _json(
-        folder / "block_t1c_trufor_p2.json",
+        folder / "block_t1c_trufor_p2_counts.json",
         {
             "baseline": "trufor",
             "label": LABEL_C,
+            "coverage": {"total": 20, "scored": 20, "skipped_size": [], "skipped_oom": []},
             "p2": {
                 "all": {
                     "images": 20,
                     "image_acc_edited": acc,
-                    "iou_edited": 0.3,
-                    "f1_pooled": 0.45,
+                    "iou_edited": pooled["iou_edited"],
+                    "f1_pooled": pooled["f1_pooled"],
                     "auc_pixel": 0.7,
                 }
             },
-            "stats": _stats(20),
-            "csv": "t1c_p2_trufor.csv",
+            "rows_pool_to_block": True,
+            "stats": _stats(20, this=20),
+            "csv": "t1c_p2_trufor_counts.csv",
             "csv_sha256": sha,
             "_provenance": prov,
         },
@@ -462,20 +468,62 @@ def test_paired_differences_are_ours_minus_baseline_on_the_same_images(tmp_path)
     assert p3["iou_edited_all"]["n_scored"] == 24
 
 
-def test_trufor_p2_pixel_rows_are_pending_and_its_image_accuracy_is_paired(tmp_path):
+def test_trufor_p2_has_cis_and_pairs_from_the_rerun_counts(tmp_path):
+    """The 24b P2 rerun (Tranche 1 addendum, 15 Dec 2026) saved per-image counts: TruFor's P2
+    pooled IoU and F1 get CIs and are paired with ours on the same images, as image accuracy."""
     main = _world(tmp_path)
     p2 = _run(tmp_path, main)["results"][("TruFor", "p2")]
-    for m in ("iou_edited", "f1_pooled"):
-        assert p2["metrics"][m]["value"] is not None
-        assert p2["metrics"][m]["ci"]["why"] == baselines.P2_PIXELS_PENDING
-        assert p2["paired"]["unified"][m]["why"] == baselines.P2_PIXELS_PENDING
+    assert "pending" not in p2
+    assert (p2["images"], p2["n_total"]) == (20, 20)
+    tru = list(csv.DictReader(open(tmp_path / "t1c_p2_trufor_counts.csv")))
+    ours = {r["uid"]: r for r in csv.DictReader(open(tmp_path / "rescore_counts_s42_p2.csv"))}
+    o = [ours[r["uid"]] for r in tru]
+    for m, metric in (("iou_edited", "iou"), ("f1_pooled", "f1")):
+        v = p2["metrics"][m]
+        assert v["ci"]["estimate"] == pytest.approx(v["value"], abs=1e-12)
+        assert v["ci"]["lo"] <= v["value"] <= v["ci"]["hi"]
+        d = p2["paired"]["unified"][m]
+        assert d["direction"] == "ours - baseline"
+        assert (d["n_scored"], d["n_total"]) == (20, 20)
+        idx = np.arange(20)
+        want = baselines.pixel_stat(o, metric)(idx) - baselines.pixel_stat(tru, metric)(idx)
+        assert d["estimate"] == pytest.approx(want)
     d = p2["paired"]["unified"]["image_acc_edited"]
-    ours = [
-        r["label_pred"] == "edited"
-        for r in csv.DictReader(open(tmp_path / "rescore_counts_s42_p2.csv"))
-    ]
     assert d["estimate"] == pytest.approx(
-        np.mean(ours) - p2["metrics"]["image_acc_edited"]["value"]
+        np.mean([r["label_pred"] == "edited" for r in o])
+        - p2["metrics"]["image_acc_edited"]["value"]
+    )
+
+
+def test_trufor_p2_counts_that_do_not_pool_to_the_block_are_pending(tmp_path):
+    main = _world(tmp_path)
+    path = tmp_path / "block_t1c_trufor_p2_counts.json"
+    b = json.loads(path.read_text())
+    b["p2"]["all"]["iou_edited"] += 0.01
+    path.write_text(json.dumps(b))
+    why = _run(tmp_path, main)["results"][("TruFor", "p2")]["pending"]["why"]
+    assert why == "does not recompute its block: iou_edited"
+
+
+def test_trufor_p2_pairs_are_pending_when_a_scored_image_is_not_in_our_rows(tmp_path):
+    main = _world(tmp_path)
+    fname = tmp_path / "rescore_counts_s42_p2.csv"
+    rows = list(csv.DictReader(open(fname)))
+    rows[0]["uid"] = "elsewhere"
+    main["inputs"]["rescore_counts_s42_p2.csv"]["sha256"] = _csv(fname, rows)
+    p2 = _run(tmp_path, main)["results"][("TruFor", "p2")]
+    assert not registry.is_pending(p2["metrics"]["iou_edited"]["ci"])
+    for m in baselines.P2_METRICS:
+        assert p2["paired"]["unified"][m]["why"] == "1 scored images not in our rows"
+
+
+def test_run_3s_p2_block_is_not_read(tmp_path):
+    main = _world(tmp_path)
+    (tmp_path / "block_t1c_trufor_p2_counts.json").unlink()
+    _json(tmp_path / "block_t1c_trufor_p2.json", {"label": LABEL_C})  # run 3: not the counts
+    res = _run(tmp_path, main)
+    assert res["results"][("TruFor", "p2")]["pending"]["PENDING"] == (
+        "block_t1c_trufor_p2_counts.json"
     )
 
 
@@ -589,15 +637,7 @@ def test_tables_label_every_row_and_keep_the_post_freeze_rows_labelled(tmp_path)
     main = _world(tmp_path)
     main["baselines"] = _run(tmp_path, main)
     rows = tables.baselines(main)
-    assert not tables.pending_rows(
-        [
-            r
-            for r in rows
-            if not r["metric"].startswith(
-                ("iou_edited_ci", "f1_pooled_ci", "diff_iou_edited", "diff_f1_pooled")
-            )
-        ]
-    )
+    assert not tables.pending_rows(rows)  # TruFor P2 included (the 24b rerun's counts)
     det = [r for r in rows if r["row"].startswith("ours: detection")]
     assert det
     assert all("like-for-like" in r["row"] for r in det)

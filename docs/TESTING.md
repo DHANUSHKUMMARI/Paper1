@@ -5,6 +5,20 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Reporting: TruFor P2 CIs and paired pixel differences from the 24b rerun counts — 2026-12-15
+
+**Why:** step 4 of the Tranche 1 addendum (Dhanush, 15 Dec). The 24b P2 rerun (main `67744b1`, L4, 78.77 → 78.03 = 0.74 CU by balance) finished in one session and passed the pre-registered stop rule: pooled IoU 0.31662559647909677, run 3 0.31662559647909677, |diff| 0.0 ≤ 0.005. All 44 P2 values of its block equal run 3's exactly; 2,434 / 2,434 scored, size and OOM skips 0; its CSV (`7056db23…`) is the block's `csv_sha256` and pools to its IoU, F1, pixel accuracy, FP and FN shares exactly.
+
+**Changes:**
+- `reporting/baselines.py`: TruFor's P2 block is now `block_t1c_trufor_p2_counts.json` (`P2_COUNTS_BLOCK`; run 3's `block_t1c_trufor_p2.json` is not read). `trufor_p2` reads its counts CSV (SHA-256 as the block records), requires it to recompute the block's image count, image-level edited accuracy and pooled IoU / F1, then gives each of the three a 95% bootstrap CI (image unit, 10,000 resamples, seed 42) and ours − TruFor on the same images (our `rescore_counts_s42_p2.csv`, n scored / N from the block's coverage). A scored image missing from our rows makes the pairs PENDING. `P2_PIXELS_PENDING` removed; the P2 AUC label now says "point values only".
+- Notebook 20 caption (through `tools/notebooks/make_nb20.py`): the two-tree note is replaced by the provenance note "P2 rerun with per-image pixel counts on src 367964a, the same scoring code as P3 and P3b" (P3 / P3b: runs 4 and 5, src 31e00a5); the "no CI, run 3" sentence is replaced by "TruFor P2 is paired on image-level edited accuracy and pooled IoU and F1".
+
+**Preview on the real files** (read-only copies from Drive; notebook 20 makes the reported numbers): TruFor P2, 2,434 images: IoU 0.31662559647909677 [0.2990851070859924, 0.3343501689989423], F1 0.48096527566502256 [0.4604549855169227, 0.5011430683889708], image accuracy 0.6503697617091208 [0.6314708299096138, 0.6696795398520953]. Ours (unified, seed 42) − TruFor on the same 2,434 images: IoU 0.20374710827623194 [0.1864383867651636, 0.22101235093682883], F1 0.20356780379337447 [0.18469008081665456, 0.22280724768313173], image accuracy 0.32826622843056696 [0.30895645028759244, 0.34716516023007393].
+
+**Tests** in `tests/test_reporting_baselines.py`: the fake P2 world now writes the rerun's block and count rows; new tests: P2 CIs and pairs computed from the counts (paired estimate = ours − TruFor pooled on the same images), counts that do not pool to the block → PENDING, a scored image missing from our rows → pairs PENDING, run 3's block is not read; the tables test now expects no PENDING baseline row.
+
+- Checks before the push: ruff clean; pytest 848 passed (845 − 1 replaced + 4 new); `repo_audit --history` ok (677 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest; `make_nb20.py --check` and `make_nb24b.py --check` identical.
+
 ## Notebook 24b: TruFor P2 rerun saves per-image pixel counts (Tranche 1 addendum) — 2026-12-15
 
 **Why:** Dhanush approved (15 Dec) a TruFor P2 rerun, cap 1.5 CU by balance, recorded in `docs/COMPUTE_PLAN.md` before the run. Run 3 scored P2 but its CSV kept only uid, base type, labels and p_edited, so the P2 pooled IoU and F1 have no CI and no paired difference (10 PENDING values in RESULTS).

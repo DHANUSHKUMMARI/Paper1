@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR 4: baseline FLOPs and parameters (notebook 20b, CPU) — 2026-12-15
+
+**Why:** decided on 15 Dec 2026: the efficiency table reports FLOPs per image for every model. The baselines' parameters and FLOPs were PENDING ("not measured in Tranche 1").
+
+**Changes:**
+- `reporting/efficiency.py`: `count_call(fn, model, inputs)` (the same `FlopCounterMode` counter as `count`, on any call); `per_image(gflops_per_tile, tiles, images)`; `write_baselines` (the same keep-if-unchanged rule as `write`); `NOT_COUNTED`. `count` now goes through the shared counter; its output on the debug model is byte-identical to main's (compared as sorted JSON against `git archive origin/main reporting`).
+- `tools/notebooks/make_nb20b.py` -> `notebooks/20b_baseline_flops.ipynb` (CPU): clones the pinned upstreams on the local disk, checks the weights, builds each model with its adapter's own `build()`, and counts one forward pass on the input that adapter's own `preprocess` makes from a blank image: NPR 1 x 3 x 224 x 224 and AIDE 1 x 5 x 3 x 256 x 256 (per image), TruFor 1 x 3 x 512 x 512 and 1 x 3 x 1024 x 1024 (stated inputs, not per P1 image). A model that fails is listed under `errors` and the others are still written. Writes `runs/report/efficiency_baseline_flops.json`.
+- `reporting/inputs.py`: `efficiency_baseline_flops`. `reporting/phase_c_stats.py`: passes the P1 blocks on (`p1_blocks`).
+- `reporting/tables.py`: `baseline_flops` (parameters, trainable parameters, GFLOPs and the input per baseline row, PENDING until notebook 20b's file exists); our `gflops_per_image_p1` per version = GFLOPs per tile x the P1 block's `stats.<version>.tiles` / `images` (source and SHA-256: the block); per baseline block, peak memory "not measured (needs GPU)" and the throughput rows as before (its per-block parameter and FLOPs rows are gone).
+- Notebook 20 (generator): the efficiency caption names notebook 20b, what is not counted, and the TruFor stated inputs; dry-run asserts updated.
+- CI: the notebook 20b dry run. `tools/notebooks/README.md`: its row. Tests: CPU metadata of notebooks 20 and 20b.
+
+**Tests:** a 3 x 3 conv on 1 x 3 x 8 x 8 counts 2 x 8 x 8 x 4 x 3 x 9 FLOPs; a linear layer on a batch of 5 counts 5 times a batch of 1; parameters total / trainable; `per_image` arithmetic and its refusal at 0 images; `write_baselines` keeps the file byte for byte when only the commit changes and states `NOT_COUNTED`; table rows: per-image values from a P1 block, PENDING without the block or without the FLOPs file, baseline rows from the file or PENDING. Notebook 20b dry run: fake upstream repositories and weights (`eviground.baselines.fake`) through the real `build()` paths; a TruFor input that runs out of memory is listed and skipped while the others are written; the rerun keeps the file byte for byte; a wrong weights hash is refused; notebook 20's rows read the file with nothing PENDING.
+
+- Checks before the push: ruff clean; pytest 898 passed; `repo_audit --history` ok, 0 findings (478 commits, 1,394 history blobs); 19 nbmake dry runs rc=0 (the 18 earlier ones and 20b), one at a time after pytest.
+
 ## Tranche 2 code: SonarCloud fixes on the JSON parts — 2026-12-15
 
 **Why:** SonarCloud on `5474b64` (#130): S3776 (critical, cognitive complexity 18 > 15) on `phasec.encode_part` and S3358 (major, nested conditional) in `phasec._float_out`.

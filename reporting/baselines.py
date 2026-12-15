@@ -12,8 +12,9 @@ block's provenance and recompute its pooled IoU. Otherwise PENDING, never estima
 - **Paired, ours - baseline:** the same resampled images for both (``stats.paired_bootstrap_diff``);
   descriptive, no tests, no multiplicity correction. NPR / AIDE against our unified and our
   detection model (seed 42: the only seed with P1 harmonized and P4 for both); TruFor against our
-  unified model, P2 on all images (image-level edited accuracy: P2's per-image pixel data were not
-  saved in run 3), P3 / P3b on the images TruFor scored (n scored / N shown).
+  unified model, P2 on the images TruFor scored (all of them; image-level edited accuracy, pooled
+  IoU and F1 from the per-image counts of the 24b P2 rerun, Tranche 1 addendum of 15 Dec 2026),
+  P3 / P3b on the images TruFor scored (n scored / N shown).
 - **AUC:** point values only, labelled "not paired" (``paired.AUC_LABEL``).
 - **Adapter checks** (a check, not a result): the fidelity blocks, recomputed from their CSVs.
 - **Throughput:** ``phasec.throughput`` of each block; a resumed run whose sessions cannot be told
@@ -41,12 +42,15 @@ TRUFOR = "TruFor"
 T1B_PARTS = ("p1h", "p4")
 T1C_PARTS = ("p2", "p3", "p3b")
 LOGS = {"p3": "t1c_p3_brgen_trufor_images.jsonl", "p3b": "t1c_p3b_trufor_images.jsonl"}
-P2_PIXELS_PENDING = "no per-image pixel data saved, run 3"
+# TruFor's P2 block: the 24b rerun with per-image pixel counts (Tranche 1 addendum, 15 Dec 2026;
+# the same scoring code as P3 / P3b); run 3's block_t1c_trufor_p2.json is not read
+P2_COUNTS_BLOCK = "t1c_trufor_p2_counts"
+P2_METRICS = ("image_acc_edited", "iou_edited", "f1_pooled")
 P3_PARTS = ("all", "unseen_methods")
 CSV_SHA_DIFFERS = "its SHA-256 differs from the block's csv_sha256"
 AUC_P2_LABEL = (
-    "not paired: both on all P2 images, but TruFor's P2 per-image pixel data were not "
-    "saved (run 3); no comparison is drawn"
+    "not paired: both on all P2 images; AUC is reported as point values only (ANALYSIS_PLAN "
+    "amendment of 14 Dec 2026); no comparison is drawn"
 )
 TOL = 1e-9  # a headline recomputed from the per-image rows (float sums in another order)
 CLASSES = ("real", "generated", "edited")
@@ -81,7 +85,9 @@ Stat = Callable[[np.ndarray], float | None]
 
 
 def block_name(baseline: str, part: str) -> str:
-    return f"t1c_trufor_{part}" if baseline == TRUFOR else f"t1b_{T1B[baseline]}_{part}"
+    if baseline == TRUFOR:
+        return P2_COUNTS_BLOCK if part == "p2" else f"t1c_trufor_{part}"
+    return f"t1b_{T1B[baseline]}_{part}"
 
 
 # ---- inputs --------------------------------------------------------------------------------
@@ -570,44 +576,64 @@ def adapter_check(phase_c: Path, block: Any, res: dict[str, Any]) -> Any:
 def trufor_p2(
     phase_c: Path, block: Any, ours_rows: Any, res: dict[str, Any], **boot: Any
 ) -> dict[str, Any]:
-    """P2, all images. Image-level edited accuracy: CI and paired from the CSV labels. Pooled IoU
-    and F1: the block's values; CI and paired PENDING (run 3 saved no per-image pixel data)."""
+    """P2 on the images TruFor scored, from the per-image counts of the 24b P2 rerun (Tranche 1
+    addendum, 15 Dec 2026): image-level edited accuracy, pooled IoU and F1, each with its CI (the
+    image as the unit) and ours - TruFor on the same images. The CSV must recompute the block's
+    image count, accuracy and pooled IoU / F1."""
     if registry.is_pending(block):
         return _pending_all(block)
     rows = block_csv(phase_c, block, res)
     if registry.is_pending(rows):
         return _pending_all(rows)
-    called = np.array([json.loads(r["labels"])["model"] == "edited" for r in rows])
     ref = block["p2"]["all"]
-    n = called.size
-    if n != ref["images"] or not _close(called.mean() if n else None, ref["image_acc_edited"]):
-        return _pending_all(registry.pending(block["csv"], "does not recompute its block"))
-    no_px = registry.pending(block["csv"], P2_PIXELS_PENDING)
-    base = mean_stat(called)
+    why = _p2_mismatch(rows, ref)
+    if why:
+        return _pending_all(registry.pending(block["csv"], f"does not recompute its block: {why}"))
+    n = len(rows)
+    total = (block.get("coverage") or {}).get("total", n)
+    base = _p2_stats(rows)
     out = {
         **_common(block),
         "images": n,
-        "n_total": n,
-        "metrics": {
-            "image_acc_edited": {"value": ref["image_acc_edited"], "ci": _ci(base, n, **boot)},
-            "iou_edited": {"value": ref["iou_edited"], "ci": no_px},
-            "f1_pooled": {"value": ref["f1_pooled"], "ci": no_px},
-        },
-        "paired": {"unified": {"iou_edited": no_px, "f1_pooled": no_px}},
+        "n_total": total,
+        "metrics": {m: {"value": ref[m], "ci": _ci(base[m], n, **boot)} for m in P2_METRICS},
+        "paired": {"unified": {}},
     }
+    pr = out["paired"]["unified"]
     if registry.is_pending(ours_rows):
-        out["paired"]["unified"]["image_acc_edited"] = ours_rows
+        pr.update(dict.fromkeys(P2_METRICS, ours_rows))
         return out
     by = {r["uid"]: r for r in ours_rows}
-    uids = [r["uid"] for r in rows]
-    if set(by) != set(uids) or len(by) != len(ours_rows):
-        out["paired"]["unified"]["image_acc_edited"] = registry.pending(
-            "rescore_counts_s42_p2.csv", "not the same P2 images"
-        )
+    missing = [r["uid"] for r in rows if r["uid"] not in by]
+    if missing or len(by) != len(ours_rows):
+        why = f"{len(missing)} scored images not in our rows" if missing else "duplicate uids"
+        pr.update(dict.fromkeys(P2_METRICS, registry.pending("rescore_counts_s42_p2.csv", why)))
         return out
-    ours = mean_stat([by[u]["label_pred"] == "edited" for u in uids])
-    out["paired"]["unified"]["image_acc_edited"] = _paired(ours, base, n, n, **boot)
+    ours = _p2_stats([by[r["uid"]] for r in rows])
+    pr.update({m: _paired(ours[m], base[m], n, total, **boot) for m in P2_METRICS})
     return out
+
+
+def _p2_stats(rows: Sequence[Mapping[str, Any]]) -> dict[str, Stat]:
+    return {
+        "image_acc_edited": mean_stat([r["label_pred"] == "edited" for r in rows]),
+        "iou_edited": pixel_stat(rows, "iou"),
+        "f1_pooled": pixel_stat(rows, "f1"),
+    }
+
+
+def _p2_mismatch(rows: Sequence[Mapping[str, str]], ref: Mapping[str, Any]) -> str | None:
+    """Why the P2 count rows are not the ones the block pooled, or None."""
+    if len(rows) != ref["images"] or len({r["uid"] for r in rows}) != len(rows):
+        return f"{len(rows)} rows (unique uids) for {ref['images']} images"
+    acc = float(np.mean([r["label_pred"] == "edited" for r in rows])) if rows else None
+    if not _close(acc, ref["image_acc_edited"]):
+        return "image_acc_edited"
+    got = rescore.ratios(rescore.pooled_counts(rows))
+    for k in ("iou_edited", "f1_pooled"):
+        if not _close(got[k], ref[k]):
+            return k
+    return None
 
 
 def trufor_p3(

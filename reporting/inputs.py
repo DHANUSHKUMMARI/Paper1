@@ -39,6 +39,8 @@ FILES: dict[str, str] = {
     "p3b_postfreeze": "runs/phase_c/block_p3b_postfreeze.json",
     # notebook 20 (CPU): FLOPs per 256 x 256 tile and parameter counts, from the config only
     "efficiency_flops": "runs/report/efficiency_flops.json",
+    # notebook 20b (CPU): NPR, AIDE and TruFor parameters and FLOPs on their adapters' inputs
+    "efficiency_baseline_flops": "runs/report/efficiency_baseline_flops.json",
 }
 
 

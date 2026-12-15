@@ -13,7 +13,8 @@ GENERATORS = sorted((REPO / "tools" / "notebooks").glob("make_nb*.py"))
 
 
 def test_there_are_generators():
-    assert {"make_nb20.py", "make_nb24b.py", "make_nb26.py"} <= {g.name for g in GENERATORS}
+    names = {"make_nb20.py", "make_nb20b.py", "make_nb24b.py", "make_nb26.py"}
+    assert names <= {g.name for g in GENERATORS}
 
 
 @pytest.mark.parametrize("gen", GENERATORS, ids=lambda g: g.name)

@@ -120,6 +120,15 @@ REPORTS = {
 _FLOPS = {"flops_per_tile": 2_000_000, "gflops_per_tile": 0.002, "params_total": 10,
           "params_trainable": 3}
 FLOPS = {"models": {m: dict(_FLOPS) for m in tables.EFF_MODELS}, "config": "debug (fake)"}
+BASELINE_FLOPS = {
+    "models": {
+        k: {"flops": 3_000_000, "gflops": 0.003, "inputs": "fake", "params_total": 50,
+            "params_trainable": 50, "convention": "torch FlopCounterMode, 2 FLOPs per multiply-add"}
+        for k, _label, _metric in tables.EFF_BASELINE_FLOPS
+    },
+    "not_counted": "fake",
+    "hardware_label": "cpu",
+}  # fmt: skip
 CP8 = {
     "session": {"gpu_name": T4_GPU},
     "plan_images": 129,
@@ -187,6 +196,7 @@ WORLD = {
     "t4_gate": T4,
     "p3b_postfreeze": P3B,
     "efficiency_flops": FLOPS,
+    "efficiency_baseline_flops": BASELINE_FLOPS,
 }
 
 

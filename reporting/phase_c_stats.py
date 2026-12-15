@@ -155,6 +155,7 @@ def run(phase_c: Path, **boot: Any) -> dict[str, Any]:
     out["p1"] = p1
     out["seeds"] = seeds(blocks)
     out["timings"] = blocks["timings"]  # efficiency table: params, tiles/s, images/s, peak memory
+    out["p1_blocks"] = {head: blocks[b] for head, b in P1_BLOCK.items()}  # tiles per P1 image
     out["pixel_ci"] = pixel_cis(Path(phase_c), blocks, out, **boot)
     out["p2_ci"] = _headline(out["pixel_ci"]["s42_p2"], "all")  # the C1 matrix row: seed 42
     out["p3_ci"] = _headline(out["pixel_ci"]["s42_p3"], "unseen_methods")

@@ -250,13 +250,59 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
     assert by[("unified", "tiles_per_s")]["hardware"] == "L4 bf16"
     assert by[("detection", "gflops_per_tile")]["value"] == 0.002
     assert by[("detection", "gflops_per_tile")]["source"] == inputs.FILES["efficiency_flops"]
-    for b in tables.EFF_BASELINES:  # no baselines.run() result: every baseline row is PENDING
-        rows_b = [r for r in rows if r["row"].startswith(f"{b} (")]
+    for b in tables.EFF_BASELINES:  # no baselines.run() result: every per-block row is PENDING
+        rows_b = [r for r in rows if r["row"].startswith(f"{b} (") and "per image" not in r["row"]
+                  and "stated input" not in r["row"]]  # fmt: skip
         assert rows_b
         assert all(registry.is_pending(r["value"]) for r in rows_b)
     assert registry.is_pending(by[("TruFor (P3b)", "images_per_s")]["value"])
-    none = tables.efficiency(_drive(tmp_path / "b", skip=("efficiency_flops",)), {})
+    none = tables.efficiency(
+        _drive(tmp_path / "b", skip=("efficiency_flops", "efficiency_baseline_flops")), {})
     assert all(registry.is_pending(r["value"]) for r in none)
+
+
+def _p1_block(tmp_path, name, stats):
+    p = tmp_path / f"block_{name}.json"
+    p.write_text(json.dumps({"stats": stats}))
+    return {"stats": stats, "_file": str(p), "_sha256": registry.sha256(p),
+            "_provenance": {"hardware_label": "L4 bf16"}}  # fmt: skip
+
+
+def test_our_gflops_per_p1_image_is_per_tile_times_tiles_over_images(tmp_path):
+    srcs = _drive(tmp_path)
+    st = {"raw": {"images": 4, "tiles": 9, "max_tiles": 4, "seconds": 1.0},
+          "harmonized": {"images": 4, "tiles": 4, "max_tiles": 1, "seconds": 1.0}}  # fmt: skip
+    blk = _p1_block(tmp_path, "s42_p1", st)
+    rows = tables.efficiency(srcs, {"p1_blocks": {"unified_s42": blk}})
+    by = {(r["row"], r["version"], r["metric"]): r for r in rows}
+    raw = by[("unified", "raw", "gflops_per_image_p1")]
+    assert raw["value"] == 0.002 * 9 / 4
+    assert by[("unified", "harmonized", "gflops_per_image_p1")]["value"] == 0.002
+    assert raw["sha256"] == blk["_sha256"]
+    assert raw["source"] == "block_s42_p1.json"
+    assert raw["hardware"] == "L4 bf16"
+    assert "stats.raw.tiles" in raw["key"]
+    det = by[("detection", "raw", "gflops_per_image_p1")]  # its block not loaded: PENDING
+    assert registry.is_pending(det["value"])
+    no_flops = tables.efficiency(_drive(tmp_path / "b", skip=("efficiency_flops",)),
+                                 {"p1_blocks": {"unified_s42": blk}})  # fmt: skip
+    r = next(r for r in no_flops if r["metric"] == "gflops_per_image_p1" and r["row"] == "unified")
+    assert r["value"]["PENDING"] == "efficiency_flops.json"
+
+
+def test_baseline_flops_rows_come_from_notebook_20b_or_are_pending(tmp_path):
+    rows = tables.baseline_flops(_drive(tmp_path)["efficiency_baseline_flops"])
+    by = {(r["row"], r["metric"]): r for r in rows}
+    assert len(rows) == 4 * len(tables.EFF_BASELINE_FLOPS)
+    npr = by[("NPR (per image: one 3 x 224 x 224 crop)", "gflops_per_image")]
+    assert npr["value"] == 0.003
+    assert npr["source"] == inputs.FILES["efficiency_baseline_flops"]
+    assert npr["hardware"] == "cpu"
+    assert by[("TruFor (stated input 3 x 1024 x 1024)", "gflops_at_input")]["value"] == 0.003
+    assert by[("AIDE (per image: 5 views of 3 x 256 x 256)", "params_total")]["value"] == 50
+    gone = tables.baseline_flops(
+        _drive(tmp_path / "b", skip=("efficiency_baseline_flops",))["efficiency_baseline_flops"])
+    assert all(r["value"]["PENDING"] == "efficiency_baseline_flops.json" for r in gone)
 
 
 def test_efficiency_params_come_from_the_flops_count_without_a_timings_block(tmp_path):

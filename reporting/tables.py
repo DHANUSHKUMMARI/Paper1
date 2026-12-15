@@ -576,34 +576,82 @@ EFF_TIMINGS = (("batch", "batch"), ("tiles_per_s", "tiles_per_s_batch"),
                ("peak_gpu_memory_gb", "peak_gpu_memory_gb"))  # fmt: skip
 EFF_FLOPS = ("params_total", "params_trainable", "gflops_per_tile", "flops_per_tile")
 EFF_BASELINES = ("NPR", "AIDE", "TruFor")
-EFF_BASELINE_METRICS = ("params_total", "gflops_per_tile", "images_per_s", "peak_gpu_memory_gb")
+EFF_BASELINE_METRICS = ("images_per_s", "peak_gpu_memory_gb")
+# notebook 20b (CPU): key in efficiency_baseline_flops.json -> row label, FLOPs metric name
+EFF_BASELINE_FLOPS = (
+    ("NPR", "NPR (per image: one 3 x 224 x 224 crop)", "gflops_per_image"),
+    ("AIDE", "AIDE (per image: 5 views of 3 x 256 x 256)", "gflops_per_image"),
+    ("TruFor_512", "TruFor (stated input 3 x 512 x 512)", "gflops_at_input"),
+    ("TruFor_1024", "TruFor (stated input 3 x 1024 x 1024)", "gflops_at_input"),
+)
+EFF_P1_BLOCK = {"unified": "unified_s42", "detection": "detection"}  # P1 head of each model
 
 
 def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Parameters, FLOPs per 256 x 256 tile, throughput and peak GPU memory. Our models: parameters
-    and FLOPs from notebook 20's CPU count (no GPU needed, so they never wait for Phase C);
-    throughput and peak memory from the Phase C ``timings`` block (L4). Run baselines: PENDING
-    until their Tranche 1 timings exist."""
+    """Parameters, FLOPs per 256 x 256 tile and per P1 image, throughput and peak GPU memory. Our
+    models: parameters and FLOPs per tile from notebook 20's CPU count (no GPU needed, so they never
+    wait for Phase C); FLOPs per image = FLOPs per tile x the P1 block's tiles / its images;
+    throughput and peak memory from the Phase C ``timings`` block (L4). Baselines: parameters and
+    FLOPs from notebook 20b's CPU count (:func:`baseline_flops`), throughput per block from
+    Tranche 1, peak memory not measured."""
     out: list[dict[str, Any]] = []
     block = stats.get("timings") or registry.pending("block_timings.json")
+    p1 = stats.get("p1_blocks") or {}
     for m in EFF_MODELS:
         for metric, k in EFF_TIMINGS:
             out.append(_block_row(EFF_TABLE, m, metric, block, f"{m}.{k}"))
         for k in EFF_FLOPS:
             out.append(row(EFF_TABLE, m, k, srcs["efficiency_flops"], f"models.{m}.{k}",
                            split="-"))  # fmt: skip
+        out += _per_image_rows(m, srcs["efficiency_flops"], p1.get(EFF_P1_BLOCK[m]))
+    out += baseline_flops(srcs["efficiency_baseline_flops"])
     out += baseline_efficiency(stats.get("baselines"))
     return out
 
 
-EFF_NOT_MEASURED = registry.pending("tranche1_baseline_timings", "not measured in Tranche 1")
+def _per_image_rows(m: str, flops: Mapping[str, Any], block: Any) -> list[dict[str, Any]]:
+    """Our GFLOPs per P1 image, per version: ``efficiency.per_image`` of the counted GFLOPs per tile
+    and the P1 block's ``stats.<version>.tiles`` / ``images``. Source and SHA-256 are the block's
+    (the tile count is what differs between models and versions)."""
+    from reporting import efficiency as eff
+
+    block = block or registry.pending("block_p1.json", "P1 block not loaded")
+    gpt = row(EFF_TABLE, m, "gflops_per_tile", flops, f"models.{m}.gflops_per_tile", split="-")
+    out = []
+    for v in ("raw", "harmonized"):
+        r = _block_row(EFF_TABLE, m, "gflops_per_image_p1", block, f"stats.{v}")
+        st = r["value"]
+        if registry.is_pending(gpt["value"]):
+            r["value"] = gpt["value"]
+        elif not registry.is_pending(st):
+            r["value"] = eff.per_image(gpt["value"], int(st["tiles"]), int(st["images"]))
+        r["version"] = v
+        r["key"] = f"models.{m}.gflops_per_tile x stats.{v}.tiles / stats.{v}.images"
+        out.append(r)
+    return out
+
+
+def baseline_flops(src: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """NPR, AIDE and TruFor: parameters and GFLOPs of one forward pass on the input each adapter
+    feeds it (notebook 20b, CPU, ``FlopCounterMode``); PENDING until that file exists. NPR and
+    AIDE take the same input for every image, so theirs is per image; TruFor runs on the whole
+    image, so it is given at two stated input sizes, not per P1 image."""
+    out = []
+    for key, label, metric in EFF_BASELINE_FLOPS:
+        for k, name in (("params_total", "params_total"), ("params_trainable", "params_trainable"),
+                        ("gflops", metric), ("inputs", "inputs")):  # fmt: skip
+            out.append(row(EFF_TABLE, label, name, src, f"models.{key}.{k}", split="-"))
+    return out
+
+
+EFF_NOT_MEASURED = registry.pending("peak_gpu_memory", "not measured (needs GPU)")
 NOT_COMPUTED = "not computed"
 
 
 def baseline_efficiency(bl: Any) -> list[dict[str, Any]]:
     """Per baseline block: images, seconds and images per second this session
     (``phasec.throughput``; "not measured (resumed run)" when its sessions cannot be told apart);
-    parameters, FLOPs and peak memory were not measured in Tranche 1 (PENDING)."""
+    peak memory not measured (needs GPU). Parameters and FLOPs: :func:`baseline_flops`."""
     from reporting import baselines as bmod
 
     out: list[dict[str, Any]] = []
@@ -627,8 +675,8 @@ def _baseline_eff_rows(b: str, part: str, bl: Any) -> list[dict[str, Any]]:
     for k in ("images", "seconds", "images_per_s", "resumed"):
         v = thr if registry.is_pending(thr) else thr[k]
         out.append(_baseline_row(EFF_TABLE, label, k, v, info, "-", "test"))
-    out += [_baseline_row(EFF_TABLE, label, k, EFF_NOT_MEASURED, info, "-", "test")
-            for k in EFF_BASELINE_METRICS if k != "images_per_s"]  # fmt: skip
+    out.append(_baseline_row(EFF_TABLE, label, "peak_gpu_memory_gb", EFF_NOT_MEASURED, info, "-",
+                             "test"))  # fmt: skip
     return out
 
 

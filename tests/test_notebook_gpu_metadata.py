@@ -32,6 +32,17 @@ def test_gpu_notebooks_ask_colab_for_their_gpu(name, gpu):
     assert meta["colab"]["gpuType"] == gpu
 
 
+@pytest.mark.parametrize("name", ["20_report", "20b_baseline_flops"])
+def test_cpu_notebooks_ask_for_no_gpu(name):
+    meta = json.loads((NOTEBOOKS / f"{name}.ipynb").read_text())["metadata"]
+    assert "accelerator" not in meta
+    assert "gpuType" not in meta.get("colab", {})
+
+
+def test_baseline_flops_notebook_refuses_a_gpu_runtime_outside_the_dry_run():
+    assert "assert not torch.cuda.is_available() or DRY" in _source("20b_baseline_flops")
+
+
 def _source(name):
     nb = json.loads((NOTEBOOKS / f"{name}.ipynb").read_text())
     return "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")

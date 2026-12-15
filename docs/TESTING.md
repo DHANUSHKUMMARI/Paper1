@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 run after #126: TruFor P2 values filled — 2026-12-15
+
+**Run:** notebook 20 on main `983e224`, CPU runtime; wall 1.2313 h (`compute_report.json`); **0.10 CU by balance** (78.03 → 77.93, Dhanush); 0.099 by rate. Cell 5 (every bootstrap CI, 10,000 resamples) took most of the wall time, as in earlier runs.
+
+**Checked read-only from Drive `runs/report/`:**
+- `RESULTS.md` SHA-256 `6b1f3632b47d107d2c5694784e7be99241e46468eca671c38b42763fdd16eca6`, copied to `docs/RESULTS.md`. Against the previous copy (`0b9b5776…`, 12a6dce) it differs only in: the header line (date, commit); the TruFor P2 sources, now `t1c_p2_trufor_counts.csv` (`7056db23…`) and `block_t1c_trufor_p2_counts.json` (`b183e62f…`) in the baselines and efficiency source lists, in place of run 3's `t1c_p2_trufor.csv` and `block_t1c_trufor_p2.json`; and the line "PENDING values: 10 of 116." is gone.
+- `tables/baselines.csv` (`a6dd4431…`): 116 values, 0 PENDING. The 10 formerly PENDING values (TruFor P2 IoU and F1 CIs; ours − TruFor IoU and F1 estimate and CI) and the image-accuracy rows equal the preview in the entry below to every digit. Spot check of unchanged rows: NPR P1 harmonized 0.7586499999999999 [0.75305, 0.76410125], AIDE P1 harmonized 0.60745 [0.60405, 0.61085], as on 14 Dec.
+- `tables/efficiency.csv` (`e72e93d1…`): the TruFor (P2) row now reads the rerun block: 2,434 images, 966.8 s, 2.52 images/s, not resumed (16.11 min, as verified for the run). The P3 and P3b rows still read `block_t1c_trufor_p3.json` and `block_t1c_trufor_p3b.json` (Drive keeps no downloadable older revision, so the rest was not compared value by value).
+
+- Checks before the push (docs only): ruff clean; pytest 848 passed; `repo_audit --history` ok (685 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
+
 ## Reporting: TruFor P2 CIs and paired pixel differences from the 24b rerun counts — 2026-12-15
 
 **Why:** step 4 of the Tranche 1 addendum (Dhanush, 15 Dec). The 24b P2 rerun (main `67744b1`, L4, 78.77 → 78.03 = 0.74 CU by balance) finished in one session and passed the pre-registered stop rule: pooled IoU 0.31662559647909677, run 3 0.31662559647909677, |diff| 0.0 ≤ 0.005. All 44 P2 values of its block equal run 3's exactly; 2,434 / 2,434 scored, size and OOM skips 0; its CSV (`7056db23…`) is the block's `csv_sha256` and pools to its IoU, F1, pixel accuracy, FP and FN shares exactly.

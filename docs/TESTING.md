@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 20 run after #122: FLOPs file kept — 2026-12-15
+
+Run on main `3617eb0`, CPU, by Dhanush. The balance went 78.83 → 78.77, so 0.06 CU by balance. Checked read-only from Drive.
+
+- **`runs/report/efficiency_flops.json` kept:** SHA-256 `5049193b32528e729d91d505f46ea7af47792d69e4cb52bac70436aa89530d6b`, the same as before the run and as cited in `docs/RESULTS.md`. Its Drive modified time is still 2026-12-14 17:49 UTC, and it still carries `git_commit` 12a6dce and `utc` 2026-12-14T17:49:36+00:00. This confirms the #122 fix on real data.
+- **RESULTS.md:** the Drive copy (written 2026-12-15T08:15:43+00:00, commit 3617eb0) differs from `docs/RESULTS.md` only in line 3, the header (run time and commit). All other lines, including the efficiency source row, are byte-identical.
+  - `docs/RESULTS.md` (repo, from the 12a6dce run): SHA-256 `0b9b5776d5b31627bae009cc3717dca7035f9c62b436d8a08bea7a08c33a12b7`.
+  - Drive RESULTS.md (this run): SHA-256 `7e51943b9dcdb1ba1fab5f272bad93be3a95fb62e962374bc2f03816bf3847d5`.
+  - The Drive header is newer than `docs/RESULTS.md`, with identical content; `docs/RESULTS.md` is left unchanged (Dhanush, 15 Dec).
+- Checks before the push: ruff clean; pytest 839 passed; `repo_audit --history` ok (653 history blobs); 17 nbmake dry runs rc=0, one at a time after pytest.
+
 ## `efficiency_flops.json` rewritten only when its values change — 2026-12-15
 
 **Why:** notebook 20 cell 4 calls `reporting.efficiency.write` on every run. Each call wrote a new `utc` and `git_commit`, so the file's SHA-256 in `docs/RESULTS.md` changed on every rerun even with identical values (#121: `f0f4928d…` → `5049193b…`). Logged as deferred in #121 and fixed on Dhanush's request (option A, 15 Dec).

@@ -288,7 +288,8 @@ Holm within its table), with nothing added. Tranche 2 is **ablation 2, semantic-
 
 **Ablation 2, semantic-only, seed 42, defined exactly** (switch `model.branches: semantic_only`;
 config `configs/ablation_semantic_only.yaml` = `base.yaml` + that switch; the default `fused` is the
-full model):
+full model; **the config and the two bullets "Trained" and "Code provenance" are corrected in the
+correction of 15 Dec 2026 below**):
 - **Removed:** the trace branch (`TraceBranch`, the EfficientNet-B0 on the trace view), the fusion
   (`BiFusion`: the cross blocks and the gate) and the decoder's two trace lateral inputs (`lat8`,
   `lat4`). The trace view is not used.
@@ -300,11 +301,11 @@ full model):
   channels d instead of 2d); it is upsampled to the stride-8 and then the stride-4 size of the input
   as in the full model, with `fuse8` and `fuse4` applied to the upsampled map alone (no lateral add).
   There is no gate: evidence G1 (branch reliance) is "not applicable".
-- **Trained:** the LoRA weights, the projection, the class head and the decoder, from scratch where
+- **Trained** (corrected below): the LoRA weights, the projection, the class head and the decoder, from scratch where
   the full model's were; the full model's data, crops, schedule and optimiser (`base.yaml`: unified
   profile, 20 epochs, 24,000 crops per epoch, batch 32, AdamW, lr 1e-4, LoRA lr 5e-5, weight decay
   0.05, 1 warm-up epoch then cosine), seed 42.
-- **Code provenance:** the full model's seed-42 checkpoint was trained on commit `f2d0e1c` (notebook
+- **Code provenance** (corrected below): the full model's seed-42 checkpoint was trained on commit `f2d0e1c` (notebook
   06). The ablation is trained on today's code. Since `f2d0e1c` the full model's forward pass was
   refactored (trace pooling); `tests/test_models.py::test_trace_pooling_refactor_matches_f2d0e1c`
   shows outputs and gradients bit-identical to the `f2d0e1c` forward on CPU at 256, 320 and 512 (the
@@ -371,3 +372,46 @@ model runs outside its `forward`, such as AIDE's DCT patch selection, is listed 
   256. TruFor: 512 × 512 (its training crop) and 1024 × 1024. Every input size is stated.
 - **Per tile** (ours) or per stated input stays as a secondary column.
 - **Peak memory** of the baselines: "not measured (needs GPU)".
+
+### 15 Dec 2026 — correction to the Tranche 2 amendment (seed-42 provenance, training config); written before any Tranche 2 code or run
+
+The amendment above named the wrong full-model checkpoint. Approved by Dhanush on 15 Dec 2026, before
+any Tranche 2 code or run. The decision rule, the Holm family, the SDs, the scoring, the compute rule
+and the cap are unchanged.
+
+- **The full model's seed 42** (the model that Phase C scores and that the ablation is paired with)
+  is `runs/eviground_ctx_unified_seed42/best.pt`, SHA-256 `48df4d47ee07…`: the CP4 fix run, notebook
+  11, commit `ff36b71`, `data.context_crop_share = 0.3333`, best epoch 15 of 20 (early stop). It is
+  **not** the `f2d0e1c` run of notebook 06 (that is the CP3 unified model, which Phase C does not
+  use; the detection model, `adb170e3…`, is `f2d0e1c` and is not in this family). Source: notebook
+  17's `unified_dir` (`eviground_ctx_unified_seed{seed}`, notebook blob `efece1c…` of the Phase C
+  blocks) and the blocks' `_provenance.checkpoints`.
+- **Config, corrected:** `configs/ablation_semantic_only.yaml` = `base.yaml` +
+  `data.context_crop_share: 0.3333` + `model.branches: semantic_only`. Checked against the run's own
+  record: `Paper 1/runs/eviground_ctx_unified_seed42/config.yaml` (SHA-256 `f000df15971f…`) equals,
+  byte for byte, today's `load_config('base', …)` with notebook 11's three overrides
+  (`model.semantic.cache_dir`, a path; `compute.cu_per_hour`, bookkeeping; `data.context_crop_share
+  = 0.3333`). With `model.branches = semantic_only` added, the only line that differs is
+  `branches: semantic_only`. Notebook 11 passes nothing else to the trainer (seed 42, profile
+  unified, resume).
+- **Trained, corrected:** as written above, plus the context-crop sampler at share 0.3333, as the
+  full model was trained.
+- **Code provenance, corrected:** the ablation is trained on today's code; the full model on
+  `ff36b71`. Between `ff36b71` and today's main (`5b8b46d`) nothing on the training path changed
+  (`train/`, `config.py`, `configs/`, the views, semantic, trace, fusion and head modules, and the
+  datasets, sampler, epoch, transforms, crops and tiles modules are identical), except
+  `models/eviground.py`: the trace-pooling refactor (`_trace_tokens`) and two new methods the trainer
+  does not call (`branch_tokens`, `logits_from_tokens`), plus the gate mean in `predict_tiled`.
+  `pack.py` changed only in shard staging (an optional SHA-256 check while copying). **Relation to
+  the `f2d0e1c` test:** from `f2d0e1c` to `ff36b71` the forward gained only the `probe=True` branch
+  (CLIP probe, shared trunk); with `probe=False`, as the trainer calls it, `ff36b71`'s forward is the
+  same code as `f2d0e1c`'s, line for line. The reference forward in
+  `test_trace_pooling_refactor_matches_f2d0e1c` is that code, so the test (outputs and gradients
+  bit-identical at 256, 320 and 512) covers `ff36b71`'s forward too.
+- **The 3-seed SDs:** all from the unified context-crop runs with share 0.3333. The three run configs
+  (`eviground_ctx_unified_seed{42,123,2026}/config.yaml`) are byte-identical (`f000df15971f…`, share
+  0.3333; the seed is passed to the trainer separately). The six P2 / P3 blocks list checkpoints
+  `48df4d47…` / `bb2cfab6…` / `179dfc69…` (seeds 42 / 123 / 2026), code `4030c72…`, label L4 bf16;
+  the P1 SD is the Phase C `seeds` row, `block_s{seed}_p1.json` → `table.unified_s{seed}.raw.mean_acc`
+  (`reporting/phase_c_stats.seeds`), from the same Phase C run and checkpoints (TESTING.md, the
+  Phase C seed-blocks entry). No SD changes.

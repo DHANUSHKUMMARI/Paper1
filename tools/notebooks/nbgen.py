@@ -38,19 +38,23 @@ def code(cell_id: str, src: str) -> dict[str, Any]:
             "source": _lines(src), "id": cell_id}  # fmt: skip
 
 
-def render(cells: Sequence[dict[str, Any]]) -> str:
-    nb = {"cells": list(cells), "metadata": METADATA, "nbformat": 4, "nbformat_minor": 5}
+def render(cells: Sequence[dict[str, Any]], metadata: dict[str, Any] | None = None) -> str:
+    """The notebook text; ``metadata`` replaces the default :data:`METADATA` when given (for
+    example notebook 24b, which asks Colab for an L4 GPU)."""
+    nb = {"cells": list(cells), "metadata": METADATA if metadata is None else metadata,
+          "nbformat": 4, "nbformat_minor": 5}  # fmt: skip
     return json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
 
 
-def main(target: str, cells: Sequence[dict[str, Any]], argv: Sequence[str] | None = None) -> int:
+def main(target: str, cells: Sequence[dict[str, Any]], argv: Sequence[str] | None = None,
+         metadata: dict[str, Any] | None = None) -> int:  # fmt: skip
     """Write ``target`` (a path from the repository root), or with ``--check`` exit 1 when the
-    committed file differs from what the generator writes."""
+    committed file differs from what the generator writes. ``metadata`` as in :func:`render`."""
     ap = argparse.ArgumentParser(description=f"generate {target}")
     ap.add_argument("--check", action="store_true", help="compare only; write nothing")
     args = ap.parse_args(argv)
     path = REPO / target
-    text = render(cells)
+    text = render(cells, metadata)
     if args.check:
         same = path.is_file() and path.read_text(encoding="utf-8") == text
         print(f"{target}: {'identical' if same else 'DIFFERS from its generator'}")

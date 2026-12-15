@@ -13,7 +13,7 @@ GENERATORS = sorted((REPO / "tools" / "notebooks").glob("make_nb*.py"))
 
 
 def test_there_are_generators():
-    assert [g.name for g in GENERATORS if g.name == "make_nb20.py"]
+    assert {"make_nb20.py", "make_nb24b.py"} <= {g.name for g in GENERATORS}
 
 
 @pytest.mark.parametrize("gen", GENERATORS, ids=lambda g: g.name)
@@ -32,3 +32,19 @@ def test_render_is_valid_nbformat_4_5(monkeypatch):
     assert text.endswith("}\n")
     assert nb["cells"][1] == {"cell_type": "code", "execution_count": None, "metadata": {},
                               "outputs": [], "source": ["print(1)\n"], "id": "b"}  # fmt: skip
+
+
+def test_render_writes_given_metadata_and_keeps_the_default(monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO / "tools" / "notebooks"))
+    import nbgen
+    cells = [nbgen.code("a", "print(1)\n")]
+    meta = {**nbgen.METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance": []}}
+    assert json.loads(nbgen.render(cells, meta))["metadata"] == meta
+    assert json.loads(nbgen.render(cells))["metadata"] == nbgen.METADATA
+    assert nbgen.render(cells, None) == nbgen.render(cells)
+
+
+def test_24b_generator_asks_for_an_l4():
+    nb = json.loads((REPO / "notebooks" / "24b_trufor.ipynb").read_text(encoding="utf-8"))
+    assert nb["metadata"]["accelerator"] == "GPU"
+    assert nb["metadata"]["colab"]["gpuType"] == "L4"

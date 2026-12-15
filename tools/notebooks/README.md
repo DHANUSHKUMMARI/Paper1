@@ -17,3 +17,4 @@ Never edit a generated `.ipynb` by hand.
 | Notebook | Generator | Rebuilt |
 | --- | --- | --- |
 | `notebooks/20_report.ipynb` | `make_nb20.py` | 14 Dec 2026, from the notebook at main `15295fb` |
+| `notebooks/24b_trufor.ipynb` | `make_nb24b.py` | 15 Dec 2026, from the notebook at main `c3b47b1`; sets the L4 GPU metadata (`nbgen.render(..., metadata=...)`) |

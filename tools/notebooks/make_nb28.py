@@ -220,6 +220,7 @@ print(f'staged {TAR}: {len(ROWS)} rows, tar sha256 {TAR_SHA[:12]} verified | {AT
 
 C05 = r"""# Cell 5: the blocks: one per (model, condition), each with a per-image log and a deadline checked before each image
 LOG, RESULTS, MEM_SECONDS = {}, {}, [0.0]
+MEM_DEADLINE = [None]   # one memory deadline for both models, set when the first memory block runs
 CODE = phasec.code_tree(REPO, ('src', 'configs', 'notebooks/28_baselines_p5.ipynb'))
 
 def free_gpu():
@@ -298,18 +299,27 @@ def peak_memory(name, pred):
         return {'peak_gpu_memory_gb': None, 'note': 'not measured (no GPU)'}
     free_gpu()
     torch.cuda.reset_peak_memory_stats()
-    recs, stats = wholeimage.score(pred, fetched(phasec.item_tasks(MEM_ROWS)), name, masks=False)
+    items = until(fetched(phasec.item_tasks(MEM_ROWS)), MEM_DEADLINE[0], f'mem_{name}')
+    recs, stats = wholeimage.score(pred, items, name, masks=False)
     return {'peak_gpu_memory_gb': round(torch.cuda.max_memory_allocated() / 1e9, 3), 'images': len(recs),
             'images_per_s': round(len(recs) / max(stats['seconds'], 1e-6), 2), 'stats': stats,
             'how': 'max_memory_allocated, this model alone on the GPU, batch 1, float32, clean P1 rows'}
+
+def until(items, deadline, key):
+    '''The items, checked against the deadline before each image: past it the block stops (and saves nothing).'''
+    for it in items:
+        if deadline is not None and time.time() > deadline:
+            raise phasec.StopAtCap(f'{key}: past the memory cap')
+        yield it
 
 def mem_block(name, pred):
     key = f'mem_{name}'
     t = time.time()
     p = {'code': CODE, 'upstream': UP[name], 'hardware': HARDWARE, 'tar': TAR_SHA, 'images': MEM_IMAGES}
-    deadline = time.time() + (MEM_CAP - RESERVE_CU) / RATE * 3600
+    if MEM_DEADLINE[0] is None:   # shared: both models together stay within MEM_CAP
+        MEM_DEADLINE[0] = time.time() + (MEM_CAP - RESERVE_CU) / RATE * 3600
     def fn():
-        if time.time() > deadline:
+        if time.time() > MEM_DEADLINE[0]:
             raise phasec.StopAtCap(f'{key}: past the memory cap')
         return peak_memory(name, pred)
     RESULTS[key] = phasec.run_block(key, EST[key], fn, out_dir=OUT, log=LOG, t0=T0, cu_cap=CAP, rate=RATE, provenance=p)
@@ -403,8 +413,19 @@ if DRY:
     except phasec.StopAtCap:
         pass
     assert len(wholeimage.ImageLog(LOGS / 'dry_stop.jsonl', {'provenance': prov('aide', 'jpeg_95')}).records) == 3
+    # the memory deadline is one for both models and is checked before every image
+    _past = False
+    try:
+        list(until(iter(range(3)), time.time() - 1, 'mem_dry'))
+    except phasec.StopAtCap:
+        _past = True
+    assert _past, 'a past memory deadline must stop scoring'
+    assert len(list(until(iter(range(3)), time.time() + 60, 'mem_dry'))) == 3
+    assert MEM_DEADLINE[0] is not None and RESULTS.get('mem_npr') is not None, MEM_DEADLINE
     _stopped = {}
-    assert phasec.run_block(_key, 0.0, lambda: (_ for _ in ()).throw(phasec.StopAtCap('dry')), out_dir=OUT,
+    def _stop_now():
+        raise phasec.StopAtCap('dry')
+    assert phasec.run_block(_key, 0.0, _stop_now, out_dir=OUT,
                             log=_stopped, t0=T0, cu_cap=CAP, rate=RATE, provenance=prov('aide', 'jpeg_95')) is None
     assert _stopped['blocks'][_key]['status'] == 'stopped' and not (OUT / f'block_{_key}.json').is_file()
     # a partial record: AIDE with one condition missing is reported as not complete

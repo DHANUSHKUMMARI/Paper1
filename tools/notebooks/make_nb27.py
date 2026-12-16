@@ -42,7 +42,7 @@ C00 = r"""# 27 · Ablation 4: Grad-CAM++ vs the attention-pooling map α (infere
 **Results** (send to Claude): `Paper 1/runs/ablation4/ablation4_seed42.json`, `ablation4_token_l4_seed42.csv`, `ablation4_epg_val_seed42.csv`, and `compute_ablation4.json`. Also send the balance Colab shows after the run."""
 
 C02 = r"""# Cell 2: settings (type CU_BALANCE_START and GPU_SESSION_BALANCE_START first)
-import csv, datetime, json, logging, shutil, subprocess, tempfile, time, zipfile
+import csv, datetime, hashlib, json, logging, shutil, subprocess, tempfile, time, zipfile
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
 import numpy as np, torch
@@ -262,8 +262,19 @@ def append(path, rec):
         fh.write(json.dumps(rec) + '\n'); fh.flush()
 
 CODE = phasec.code_tree(REPO, ('src', 'configs', 'notebooks/27_ablation4_alpha.ipynb'))
-HEADER = {'code': CODE, 'model': str(BEST), 'seed': SEED, 'steps': STEPS, 'random_orders': N_RANDOM,
-          'gpu': GPU or 'cpu', 'p6_cache_tar': CACHE['tar_sha256']}
+def bundles_sha256(uids):
+    '''One SHA-256 over notebook 14's saved bundle files (JSON, regions, maps) of these images, in uid order.'''
+    h = hashlib.sha256()
+    for u in sorted(uids):
+        for ext in ('.json', '.regions.json', '.npz'):
+            h.update(f'{u}{ext}:'.encode())
+            h.update(phasec._sha256_file(BUNDLES / f'{evidence._stem(u)}{ext}').encode())
+    return h.hexdigest()
+
+# a replaced checkpoint or notebook 14 bundle at the same path changes the header, so an old log is refused
+HEADER = {'code': CODE, 'model': str(BEST), 'model_sha256': phasec._sha256_file(BEST),
+          'nb14_bundles_sha256': bundles_sha256(DELETION), 'seed': SEED, 'steps': STEPS,
+          'random_orders': N_RANDOM, 'gpu': GPU or 'cpu', 'p6_cache_tar': CACHE['tar_sha256']}
 STATUS = {}
 print('per-image logs in', OUT)"""
 
@@ -292,6 +303,19 @@ for item in p6data.cached_items(todo, CACHE, LOCAL_CACHE):
     append(TOKEN_LOG, rec); TOKEN.append(rec)
 TOKEN_MIN = round((time.time() - t) / 60, 2)
 SANITY = TOKEN_VERDICT = VS_NB15 = None
+
+def stop_run(sanity):
+    '''The stop rule: save the stop record and the compute record, release the GPU runtime, then stop.'''
+    reason = 'L4 oracle AUC not below random (the stop rule)'
+    RESULT.write_text(json.dumps({'step': STEP, 'stopped': reason, 'sanity': sanity, 'session': info},
+                                 indent=1, default=str))
+    session.finish(OUT, T0, RATE, gpu=GPU or 'cpu', name='compute_ablation4.json', balance_start=CU_BALANCE_START,
+                   extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'cap_cu_notebook': CAP,
+                          'gpu_session_cap_cu': GPU_SESSION_CAP, 'stopped': reason,
+                          'gpu_session_balance_start': GPU_SESSION_BALANCE_START})
+    session.release(DRY)
+    raise RuntimeError('STOP: the L4 oracle AUC is not below the L4 random AUC; nothing is reported. Ask Dhanush.')
+
 if STATUS['token_deletion'] == 'complete':
     assert {r['uid'] for r in TOKEN} == set(DELETION), 'token deletion records are incomplete'
     SANITY = ablation4.sanity(TOKEN)
@@ -299,10 +323,16 @@ if STATUS['token_deletion'] == 'complete':
           f"(p {SANITY['wilcoxon_p']:.2g}) -> {'STOP' if SANITY['stop'] else 'ok'}")
     if DRY:   # 2-3 fake images cannot reach p < 0.01: the dry run sees the stop fire and goes on to test the rest
         assert SANITY['stop'] is True, SANITY
+        _stopped = False
+        try:
+            stop_run(SANITY)   # on a dry run release keeps the runtime
+        except RuntimeError as e:
+            _stopped = str(e).startswith('STOP')
+        assert _stopped, 'the stop rule must stop the run'
+        assert json.loads(RESULT.read_text())['stopped'].startswith('L4 oracle')
+        assert json.loads((OUT / 'compute_ablation4.json').read_text())['stopped'].startswith('L4 oracle')
     elif SANITY['stop']:
-        RESULT.write_text(json.dumps({'step': STEP, 'stopped': 'L4 oracle AUC not below random (the stop rule)',
-                                      'sanity': SANITY, 'session': info}, indent=1, default=str))
-        raise RuntimeError('STOP: the L4 oracle AUC is not below the L4 random AUC; nothing is reported. Ask Dhanush.')
+        stop_run(SANITY)
     TOKEN_VERDICT = cp5.token_deletion_verdict(TOKEN, maps=ablation4.TOKEN_MAPS)
     with open(NB15_CSV, newline='') as fh:
         VS_NB15 = ablation4.versus_nb15(TOKEN, list(csv.DictReader(fh)))
@@ -419,12 +449,13 @@ if DRY:
     assert VERDICT['epg']['images'] == len(EPG) > 0 and 'epg_alpha' in EPG[0]
     # a resumed part reuses its log; a log written for other inputs is refused
     assert len(logged(TOKEN_LOG, {**HEADER, 'part': 'token_deletion'})) == len(DELETION)
-    _refused = False
-    try:
-        logged(TOKEN_LOG, {**HEADER, 'part': 'token_deletion', 'seed': 0})
-    except AssertionError as e:
-        _refused = 'written for other inputs' in str(e)
-    assert _refused, 'a log for other inputs must be refused'
+    for _change in ({'seed': 0}, {'model_sha256': '0' * 64}, {'nb14_bundles_sha256': '0' * 64}):
+        _refused = False
+        try:
+            logged(TOKEN_LOG, {**HEADER, 'part': 'token_deletion', **_change})
+        except AssertionError as e:
+            _refused = 'written for other inputs' in str(e)
+        assert _refused, f'a log for other inputs must be refused: {_change}'
     # the stop rule: an oracle that does not beat random stops
     assert ablation4.sanity([{**r, 'token_oracle': r['token_random'] + 0.1} for r in TOKEN])['stop'] is True
 RELEASED = session.release(DRY)

@@ -5,6 +5,16 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Runs: notebooks 20b, 18c and 20 on main `9df78ce` (docs only) — 2026-12-16
+
+- Result files read from Drive (read-only). `docs/RESULTS.md` replaced by the notebook 20 output (Drive copy, 09:55 UTC).
+- 20b: `efficiency_baseline_flops.json`, errors none.
+- 18c: 20 of 20 results reproduced, 0 differences; subset checks passed; n = 1,474 (P6) and 486 (P6_mllm).
+- 20: `ablation5` table 0 PENDING; RESULTS PENDING 9 of 81 (was 27 of 79), all baseline peak GPU memory.
+- Ledger: three rows in `docs/EXPERIMENT_LOG.md`, CU 0.10 by balance for 18c and 20 together (77.93 → 77.83).
+- Open: the RESULTS claims-matrix row "Ablation 5 (CP9)" is hard-coded empty in `reporting/results_md.py`, so it still reads PENDING; left for a separate change.
+- Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (489 commits, 1,441 blobs); 20 notebook dry runs rc=0. (A first full check stalled in pytest at about 94% and hit its time limit; a verbose rerun passed, 912 in 4 min 35 s, then this full check passed.)
+
 ## PR 1b: ablation 5 statistics (notebook 18c) and the notebook 20 ablation5 table — 2026-12-16
 
 Per `docs/ANALYSIS_PLAN.md`, 15 Dec 2026 clarification (merged in #132):

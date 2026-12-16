@@ -83,6 +83,8 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 
 ### Tranche 3 — Phase F, trace-only (optional; separate approval): estimate 10.3, **cap 11.4 CU**
 
+**Not run (Dhanush, 16 Dec 2026, budget; decided before any ablation 2 result; ANALYSIS_PLAN amendment of 16 Dec 2026).**
+
 - Same as Tranche 2 for the trace-only variant.
 
 ### Totals

@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Scope to submission: dated decisions (docs only) — 2026-12-16
+
+- `docs/ANALYSIS_PLAN.md`: amendment of 16 Dec 2026, filed before any ablation 2, ablation 4 or baseline P5 result. Ablations 1, 3, 6 and ablation 2's trace-only arm (Tranche 3) not run (budget / M7 optional); ablation 2 run as planned and worded as the trace branch's contribution; ablation 4 pre-registered (inference only, CP5 sets and thresholds, descriptive, cap 1.0 CU); CP9 human study not run (section 6 marked); robustness = the pre-registered P5 of Phase C stage B, the 16 Dec robustness spec withdrawn; optional post hoc NPR / AIDE under P5 (cap 1.5 CU) and baseline peak memory (cap 0.3 CU); the 2.22 CU stays unattributed.
+- `docs/RESEARCH_SPEC.md`: ablations 1, 2 (trace-only arm), 3 and 6 marked "not run". `docs/COMPUTE_PLAN.md`: Tranche 3 marked not run.
+- `docs/CHECKPOINTS.md`: CP2 / CP3 "verified by Dhanush"; CP4 records the narrowing decision; CP8 "C4 not run"; CP9 scope.
+- Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (497 commits, 1,452 blobs); 20 notebook dry runs rc=0.
+
 ## Run: notebook 20 on main `9f39d25` (docs only) — 2026-12-16
 
 - `docs/RESULTS.md` replaced by the notebook 20 output (Drive copy, 13:45 UTC). Its only difference from the previous copy: the six Ablation 5 (CP9) rows, REPORTED, source `ablation5_seed42.json` (4f8bb799a036). PENDING values 9 of 81 (unchanged).

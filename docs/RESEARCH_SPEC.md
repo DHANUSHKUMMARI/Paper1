@@ -314,12 +314,12 @@ A claim is one entry of the report's `claims` list. **HR-E** (against the eviden
 
 **Ablations**
 
-1. Remove the frequency view (F); remove the noise view (R)
-2. Semantic branch only vs. trace branch only vs. fused
-3. With vs. without L\_att
+1. Remove the frequency view (F); remove the noise view (R) — *not run (ANALYSIS_PLAN, 16 Dec 2026)*
+2. Semantic branch only vs. trace branch only vs. fused — *trace-only arm not run (ANALYSIS_PLAN, 16 Dec 2026)*
+3. With vs. without L\_att — *not run (ANALYSIS_PLAN, 16 Dec 2026)*
 4. Grad-CAM++ vs. the model's own attention-pooling map α as the attribution source
 5. Grounded LLM vs. LLM shown the image vs. no verifier vs. fixed template without an LLM (needs no retraining)
-6. With vs. without M7 agentic tools
+6. With vs. without M7 agentic tools — *not run (ANALYSIS_PLAN, 16 Dec 2026)*
 
 **Statistics and efficiency:** mean ± std over 3 seeds; McNemar's test for accuracy and bootstrap 95% CIs for F1 against the best baseline; trainable and total parameters, FLOPs, latency per image and GPU memory against FakeShield/SIDA-scale models.
 

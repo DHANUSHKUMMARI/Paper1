@@ -32,7 +32,7 @@ def test_gpu_notebooks_ask_colab_for_their_gpu(name, gpu):
     assert meta["colab"]["gpuType"] == gpu
 
 
-@pytest.mark.parametrize("name", ["20_report", "20b_baseline_flops"])
+@pytest.mark.parametrize("name", ["18c_ablation5", "20_report", "20b_baseline_flops"])
 def test_cpu_notebooks_ask_for_no_gpu(name):
     meta = json.loads((NOTEBOOKS / f"{name}.ipynb").read_text())["metadata"]
     assert "accelerator" not in meta

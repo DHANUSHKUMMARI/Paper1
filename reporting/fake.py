@@ -7,6 +7,7 @@ import copy
 import json
 from pathlib import Path
 
+from reporting import ablation5 as a5
 from reporting import inputs, tables
 
 L4 = "NVIDIA L4"
@@ -102,6 +103,7 @@ CP6 = {
     "session": {"gpu_name": None},
     "criterion_1_final_reports": {"passes": True},
     "hr_gt": {s: {v: copy.deepcopy(HR) for v in tables.VARIANTS} for s in tables.SETS},
+    "template": {"as_run": {"reports": 6, "failing_claims": 2, "reports_with_a_failing_claim": 1}},
 }
 _FIRST = {
     "claims": 20,
@@ -181,6 +183,23 @@ READ30 = {
     "unsupported": 2,
     "passes": False,
 }
+
+
+def _ablation5() -> dict:
+    """Notebook 18c's result for a made-up 8-image P6 (one flagged mask), by its own code."""
+    rows = []
+    for i in range(8):
+        for j, v in enumerate(sorted({*a5.LEVELS["P6"], *a5.LEVELS["P6_mllm"]})):
+            rc = (i + j) % 3
+            rows.append({"uid": f"u{i}", "variant": v, "flagged": int(i == 7), "checkable": 1 + rc,
+                         "wrong": (i * j) % (2 + rc), "no_region": 0, "verdict_wrong": 0,
+                         "region_checkable": rc, "region_wrong": min(rc, (i * j) % (2 + rc)),
+                         "verdict_right": 1})  # fmt: skip
+    p6 = [f"u{i}" for i in range(8)]
+    return a5.analyse(rows, {"P6": p6, "P6_mllm": p6[:4]}, n_boot=50)
+
+
+ABLATION5 = _ablation5()
 WORLD = {
     "cp1_integrity": CP1,
     "cp4_dev": CP4,
@@ -197,6 +216,7 @@ WORLD = {
     "p3b_postfreeze": P3B,
     "efficiency_flops": FLOPS,
     "efficiency_baseline_flops": BASELINE_FLOPS,
+    "ablation5": ABLATION5,
 }
 
 

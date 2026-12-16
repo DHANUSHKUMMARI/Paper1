@@ -16,6 +16,7 @@ Never edit a generated `.ipynb` by hand.
 
 | Notebook | Generator | Rebuilt |
 | --- | --- | --- |
+| `notebooks/18c_ablation5.ipynb` | `make_nb18c.py` | new, 16 Dec 2026 (PR 1b: ablation 5 statistics, CPU); cells 1 and 3 (clone; the dry P6 world) are notebook 18b's, word for word |
 | `notebooks/20_report.ipynb` | `make_nb20.py` | 14 Dec 2026, from the notebook at main `15295fb` |
 | `notebooks/20b_baseline_flops.ipynb` | `make_nb20b.py` | new, 15 Dec 2026 (PR 4: baseline FLOPs and parameters, CPU); takes cell 1 (clone and install) from `make_nb20.py` |
 | `notebooks/24b_trufor.ipynb` | `make_nb24b.py` | 15 Dec 2026, from the notebook at main `c3b47b1`; sets the L4 GPU metadata (`nbgen.render(..., metadata=...)`) |

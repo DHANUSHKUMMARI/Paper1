@@ -179,3 +179,39 @@ def test_risk_coverage_full_coverage_is_plain_accuracy_and_ties_keep_order():
     assert tie["rows"][0]["accuracy"] == 1.0  # first of the three equally confident images
     with pytest.raises(ValueError):
         st.risk_coverage([], [])
+
+
+# ---- bootstrap p (ANALYSIS_PLAN, 15 Dec 2026: ablation 5) ---------------------------------
+
+
+def test_bootstrap_p_symmetric_draws_give_p_near_one():
+    draws = np.linspace(-1.0, 1.0, 1000)  # 500 below 0, 500 above, none equal
+    out = st.bootstrap_p(draws)
+    assert out["k"] == 1000 and out["b_defined"] == 1000
+    assert out["p"] == 1.0 and out["no_draw_crosses_0"] is False
+
+
+def test_bootstrap_p_all_positive_draws_give_the_floor():
+    out = st.bootstrap_p(np.full(10_000, 0.3))
+    assert out["k"] == 0 and out["no_draw_crosses_0"] is True
+    assert out["p"] == 1 / 10_001
+
+
+def test_bootstrap_p_ties_at_zero_count_on_both_sides():
+    # 6 draws at 0, 94 above: #<=0 = 6, #>=0 = 100, so k = 2 * 6 = 12
+    out = st.bootstrap_p(np.r_[np.zeros(6), np.full(94, 0.2)])
+    assert out["k"] == 12 and out["p"] == 13 / 101
+    # all draws at 0: k = 2 * 100 capped at B = 100, p = 1
+    assert st.bootstrap_p(np.zeros(100))["p"] == 1.0
+
+
+def test_paired_bootstrap_p_value_is_opt_in_and_keeps_the_interval():
+    rng = np.random.default_rng(7)
+    a, b = rng.random(200), rng.random(200)
+    plain = st.paired_bootstrap_diff(lambda i: a[i].mean(), lambda i: b[i].mean(), 200, n_boot=300)
+    with_p = st.paired_bootstrap_diff(
+        lambda i: a[i].mean(), lambda i: b[i].mean(), 200, n_boot=300, p_value=True
+    )
+    assert "p" not in plain
+    assert {k: with_p[k] for k in plain} == plain
+    assert with_p["b_defined"] == 300 and 0 < with_p["p"] <= 1

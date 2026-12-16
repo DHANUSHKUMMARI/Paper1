@@ -5,6 +5,16 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR 1a: ablation 5 primary metric (ANALYSIS_PLAN clarification, docs only) — 2026-12-15
+
+**Why:** the Tranche 2 amendment reports ablation 5 "with exactly the analysis of section 3" but names no metric. Dhanush (15 Dec): pin HR-GT, the metric notebook 18's header named before it ran (`feeaf6b`, 24 Nov 2026), before any ablation 5 test or code.
+
+**Changes:** `docs/ANALYSIS_PLAN.md`, a new dated amendment: HR-GT primary; Holm family of 3 (grounded final − no verifier on P6, − fixed template on P6, − LLM shown the image on P6_mllm); flagged masks excluded, n computed and stated; image as unit, pooled ratio per resample, p = (k + 1) / (B + 1); sign (negative = grounded better); descriptive rows; the 2 × SD condition does not apply; the limitation (LLM run-to-run variance not measured); written after the CP6 results, no rule changes. No code, notebook or number changes.
+
+**Checked:** the quoted header line is in `notebooks/18_cp6_reports.ipynb` at `feeaf6b` (committed 2026-11-24T17:01:19Z); notebook 18 ran on 25 Nov at `f2fd5b9` (the notebook 18 run entry below; CHECKPOINTS CP6); the 108 claims / 91 reports of the template bug are CHECKPOINTS CP6's.
+
+- Checks before the push (full check): ruff clean; pytest 898 passed; repo_audit --history 0 findings (480 commits, 1,411 blobs); 19 notebook dry runs rc=0.
+
 ## PR 4: baseline FLOPs and parameters (notebook 20b, CPU) — 2026-12-15
 
 **Why:** decided on 15 Dec 2026: the efficiency table reports FLOPs per image for every model. The baselines' parameters and FLOPs were PENDING ("not measured in Tranche 1").

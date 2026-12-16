@@ -415,3 +415,40 @@ and the cap are unchanged.
   the P1 SD is the Phase C `seeds` row, `block_s{seed}_p1.json` → `table.unified_s{seed}.raw.mean_acc`
   (`reporting/phase_c_stats.seeds`), from the same Phase C run and checkpoints (TESTING.md, the
   Phase C seed-blocks entry). No SD changes.
+
+### 15 Dec 2026 — ablation 5: the primary metric (clarification); written before any ablation 5 test
+
+Approved by Dhanush on 15 Dec 2026. **Written after the CP6 results** (notebook 18, 25 Nov 2026,
+commit `f2fd5b9`; notebook 18b, 27 Nov 2026), whose point values are already reported. It only pins
+the metric that notebook 18's header named before notebook 18 ran: "**HR-GT and verdict accuracy**
+for every variant; HR-GT is the cross-system comparison" (`notebooks/18_cp6_reports.ipynb`, first
+cell, commit `feeaf6b`, 24 Nov 2026). No rule, threshold, exclusion or resampling unit of section 2
+or 3 changes, and no ablation 5 test had been run when this was written.
+
+- **Primary metric:** HR-GT (RESEARCH_SPEC section 10: wrong checkable claims / checkable claims; the
+  verdict claim and the edited-region claims, as `verifier.hr_gt_counts` scores them).
+- **Holm family (3 comparisons):** control = the grounded final report; diff = control − variant:
+  1. no verifier (the first pass), on P6;
+  2. fixed template (`variants.template_report` with the spec rule, an E region described only if
+     `mask_conf` ≥ τ_E), on P6;
+  3. LLM shown the image (Qwen2-VL), on P6_mllm (it exists only there).
+- **Images:** the 26 flagged SID-Set masks are excluded everywhere (the rule of 24 Nov). Each
+  comparison uses every image both systems have after the exclusion; its n is computed from the data
+  and stated with the result.
+- **Statistics:** paired bootstrap (section 3), 10,000 resamples, seed 42, the image as unit (a
+  report is one image; its claims move together). The HR-GT of each resample is the pooled ratio
+  Σ wrong / Σ checkable over the resampled images (not a mean of per-image rates); images are kept
+  whatever their number of claims. Percentile 95% CI of the diff. Two-sided p from the same draws:
+  p = (k + 1) / (B + 1), with B = 10,000 and k = min(B, 2 × min(#draws ≤ 0, #draws ≥ 0)); when no
+  draw crosses 0 the table states p < 1 / 10,000. Holm over the three p. The table gives, per
+  comparison, the diff, its plain CI, the raw p and the Holm-adjusted p.
+- **Sign:** diff = grounded final − variant. Lower HR-GT is better, so a negative diff means the
+  grounded reports hallucinate less.
+- **Descriptive only (95% CIs, no tests, outside the family):** verdict accuracy; HR-GT of the verdict
+  claims and of the region claims; the template as run in Phase D (its bug stated: it broke rule (c)
+  with 108 claims in 91 of 1,500 reports); the image baseline with every box scored; and a
+  common-subset sensitivity: grounded vs no verifier and vs fixed template on the P6_mllm images.
+- **The 2 × SD condition** of the Tranche 2 decision rule does not apply here: there is one
+  deterministic LLM run (temperature 0), and the 3-seed SD measures detector variance, not the LLM's.
+  Only the CI, the raw p and the Holm p are reported.
+- **Limitation (stated with the table):** LLM run-to-run variance is not measured.

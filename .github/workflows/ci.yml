@@ -169,6 +169,16 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/26_ablation_semantic_only.ipynb
 
+      - name: Notebook 27 dry run (ablation 4, alpha; token deletion rerun, EPG, randomization, resume and the stop rule)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/27_ablation4_alpha.ipynb
+
+      - name: Notebook 28 dry run (NPR + AIDE under P5, post hoc; fake upstream repos, deadline stop, partial record)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/28_baselines_p5.ipynb
+
       - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
         env:
           EVIGROUND_DRY_RUN: "1"

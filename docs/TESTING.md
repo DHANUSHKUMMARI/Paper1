@@ -11,6 +11,8 @@ are read from the result files the notebooks write to Drive.
 - Offline check on the run's files (Drive, read-only): `p5b_npr_clean.csv` vs `t1b_p1h_npr.csv`, 2,000 real images compared, largest |P(real) difference| 2.6285648345947266e-05, within the 1e-4 tolerance.
 - The fix changes notebook 28's git hash, which is in every block's provenance, so a rerun scores the NPR blocks again (not reused).
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (519 commits, 1,511 blobs); 22 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #141, 1 major S1244): the dry-run check loops over a boolean `_shifted` instead of comparing a float shift with 0.0.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (520 commits, 1,514 blobs); 22 notebook dry runs rc=0.
 
 ## Notebooks 27 (ablation 4, α) and 28 (NPR / AIDE under P5, post hoc; peak memory) — 2026-12-16
 

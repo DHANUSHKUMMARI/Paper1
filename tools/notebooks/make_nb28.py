@@ -401,17 +401,17 @@ if DRY:
     with open(OUT / RESULTS['p5b_npr_clean']['csv'], newline='') as fh:
         _real = [r for r in csv.DictReader(fh) if r['label'] == 'real']
     _t1b = OUT / 't1b_p1h_npr.csv'
-    for _shift in (0.0, 1e-3):
+    for _shifted in (False, True):
         with open(_t1b, 'w', newline='') as fh:
             _w = csv.DictWriter(fh, fieldnames=['generator', 'head', 'label', 'label_pred', 'p_edited', 'p_real',
                                                  'tiles', 'uid', 'version'])
             _w.writeheader()
             for i, r in enumerate(_real):
                 _w.writerow({'generator': r['generator'], 'head': 'npr', 'label': 'real', 'label_pred': r['label_pred'],
-                             'p_edited': 0.0, 'p_real': p_real(r) + (_shift if i == 0 else 0.0), 'tiles': '',
+                             'p_edited': 0.0, 'p_real': p_real(r) + (1e-3 if _shifted and i == 0 else 0.0), 'tiles': '',
                              'uid': r['uid'], 'version': 'harmonized'})
         _c = t1b_check('npr')
-        assert _c['compared'] == len(_real) > 0 and _c['within'] is (_shift == 0.0), _c
+        assert _c['compared'] == len(_real) > 0 and _c['within'] is (not _shifted), _c
     _t1b.unlink()
     # a rerun reuses a finished block with the same inputs
     _again = {}

@@ -105,6 +105,7 @@ CACHE_TAR = paths.runs / 'cache' / 'p6_images.tar'
 CACHE_MAN = paths.runs / 'cache' / 'p6_images_manifest.json'
 OUT = paths.runs / 'ablation4'
 RESULT = OUT / f'ablation4_seed{SEED}.json'
+COMPUTE_NAME = 'compute_ablation4.json'
 TOKEN_LOG = OUT / f'ablation4_token_l4_seed{SEED}.jsonl'
 EPG_LOG = OUT / f'ablation4_epg_val_seed{SEED}.jsonl'
 OUT.mkdir(parents=True, exist_ok=True)
@@ -309,7 +310,7 @@ def stop_run(sanity):
     reason = 'L4 oracle AUC not below random (the stop rule)'
     RESULT.write_text(json.dumps({'step': STEP, 'stopped': reason, 'sanity': sanity, 'session': info},
                                  indent=1, default=str))
-    session.finish(OUT, T0, RATE, gpu=GPU or 'cpu', name='compute_ablation4.json', balance_start=CU_BALANCE_START,
+    session.finish(OUT, T0, RATE, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
                    extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'cap_cu_notebook': CAP,
                           'gpu_session_cap_cu': GPU_SESSION_CAP, 'stopped': reason,
                           'gpu_session_balance_start': GPU_SESSION_BALANCE_START})
@@ -330,7 +331,7 @@ if STATUS['token_deletion'] == 'complete':
             _stopped = str(e).startswith('STOP')
         assert _stopped, 'the stop rule must stop the run'
         assert json.loads(RESULT.read_text())['stopped'].startswith('L4 oracle')
-        assert json.loads((OUT / 'compute_ablation4.json').read_text())['stopped'].startswith('L4 oracle')
+        assert json.loads((OUT / COMPUTE_NAME).read_text())['stopped'].startswith('L4 oracle')
     elif SANITY['stop']:
         stop_run(SANITY)
     TOKEN_VERDICT = cp5.token_deletion_verdict(TOKEN, maps=ablation4.TOKEN_MAPS)
@@ -433,7 +434,7 @@ RESULT_DATA = {
 }
 RESULT.write_text(json.dumps(RESULT_DATA, indent=1, default=str))
 print('saved', RESULT.name, '| status', STATUS)
-COMPUTE = session.finish(OUT, T0, RATE, gpu=GPU or 'cpu', name='compute_ablation4.json', balance_start=CU_BALANCE_START,
+COMPUTE = session.finish(OUT, T0, RATE, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'cap_cu_notebook': CAP,
                                 'gpu_session_cap_cu': GPU_SESSION_CAP,
                                 'gpu_session_balance_start': GPU_SESSION_BALANCE_START})

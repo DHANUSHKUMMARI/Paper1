@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Run: notebook 20 on main `9f39d25` (docs only) — 2026-12-16
+
+- `docs/RESULTS.md` replaced by the notebook 20 output (Drive copy, 13:45 UTC). Its only difference from the previous copy: the six Ablation 5 (CP9) rows, REPORTED, source `ablation5_seed42.json` (4f8bb799a036). PENDING values 9 of 81 (unchanged).
+- Ledger: one row in `docs/EXPERIMENT_LOG.md`, 0.06 CU by balance (77.83 → 77.77).
+- Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (496 commits, 1,452 blobs); 20 notebook dry runs rc=0.
+
 ## RESULTS claims matrix: the Ablation 5 (CP9) rows read notebook 18c — 2026-12-16
 
 - `reporting/results_md.py`: the hard-coded empty C2 "Ablation 5 (CP9)" row is replaced by six rows read from the `ablation5` table: for each Holm-family comparison (no verifier and fixed template on P6, LLM shown the image on P6_mllm), the HR-GT difference (grounded final - variant) with its 95% CI, and the Holm p. `CI_ENDS` maps the table's `ci_lo` / `ci_hi` rows; the `*_estimate` rule is unchanged.

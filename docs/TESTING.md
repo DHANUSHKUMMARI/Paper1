@@ -5,6 +5,29 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Reporting: our P4, P5 and CC, published FakeShield / SIDA numbers, C4 NOT RUN — 2026-12-16
+
+- `reporting/robustness.py` (new): reads the Phase C main-run blocks `block_p4.json`, `block_p5_det.json`, `block_p5_uni.json` and `block_cc.json`. Each block must match the main run's code hash and hardware, and the P5 blocks must carry the pre-registered levels; otherwise it is PENDING. The per-image CSVs must reproduce each block exactly (P4 through `baselines.ours_p4`; P5 detection: images, accuracy and AP of all 13 conditions; P5 unified: images, edited accuracy and mean per-image F1).
+  - 95% CIs (image bootstrap, 10,000 resamples, seed 42): P4 accuracy, P5 detection accuracy, P5 edited accuracy.
+  - Point values only: AP, recalls, and the pooled pixel metrics. The main-run P5 CSV keeps per-image IoU and F1 but no TP / FP / FN, so a pooled pixel CI would need a rescore (GPU).
+  - CC: counts and share (all, edited images only, flagged masks included as a sensitivity row, per part).
+- `reporting/tables.py`: new tables `p4_ours`, `p5_robustness` and `cc` (STATS_BUILDERS). `reporting/results_md.py`: C1 matrix rows for P4 accuracy (both models, with CI); C4 "P7 metrics" now reads **NOT RUN** with the 15 Dec reason. Published sources are listed as "published (no file)".
+- `reporting/published.py` (new): SIDA-7B / 13B SID-Set detection (Table 2, p. 7) and SIDA-7B localization (Table 3, p. 7) of arXiv:2412.04292v3, as printed. Model sizes as stated: LISA-7B / 13B with LoRA; FakeShield LLaVA-v1.5-13B with LoRA plus SAM with LoRA (arXiv:2410.02761v4, section 4.1, p. 7). Neither paper prints a parameter count, and FakeShield publishes no SID-Set result.
+- Notebook 20 (generator): runs `robustness.run`, writes the four new tables with captions, and in the dry run asserts that the new tables are PENDING without blocks and that the published table is complete.
+- Tests: `tests/test_reporting_robustness.py`, 8 tests:
+  - reproduction;
+  - a changed CSV value → PENDING;
+  - other levels → PENDING;
+  - other code → PENDING, and mixed code stops;
+  - missing blocks;
+  - table rows and matrix rows (P4 REPORTED with CI, C4 NOT RUN);
+  - published rows.
+- Checks before the push (full check, on main after #138): ruff (src tests reporting tools) clean; pytest 921 passed; `repo_audit --history` 0 findings (510 commits, 1,485 blobs); 20 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #139, 13 issues, all critical/major): `reporting/published.py` builds the three SIDA-7B localization rows from one generator (S1192, no repeated literals); `results_md.render` moves the per-table source list into `_outputs_section`, and `robustness.run` moves the block check into `_checked` and the dispatch into `_result` (S3776, cognitive complexity); 9 composite asserts in `tests/test_reporting_robustness.py` split (S9073). Outputs unchanged; the robustness tests pass as before.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 921 passed; `repo_audit --history` 0 findings (510 commits, 1,485 blobs); 20 notebook dry runs rc=0.
+- Follow-up (Codex P2 on #139, approved by Dhanush): `robustness.cc` now reads `cc_regions_seed42.csv` through the same hash check as P4 and P5 and recomputes every CC count and share (all, edited images only, with flagged masks, per part) and `images_with_regions` from its rows; a missing CSV, a different hash, or any value that differs from `block_cc.json` makes the CC rows PENDING with the reason. Test fixture now writes the CSV and builds the block with `cc.cc_summary` (as notebook 17 does); new test: missing CSV, one changed `passed`, and two dropped rows are each PENDING.
+- Checks before the second follow-up push (full check): ruff (src tests reporting tools) clean; pytest 922 passed; `repo_audit --history` 0 findings (511 commits, 1,490 blobs); 20 notebook dry runs rc=0.
+
 ## Scope to submission: dated decisions (docs only) — 2026-12-16
 
 - `docs/ANALYSIS_PLAN.md`: amendment of 16 Dec 2026, filed before any ablation 2, ablation 4 or baseline P5 result. Ablations 1, 3, 6 and ablation 2's trace-only arm (Tranche 3) not run (budget / M7 optional); ablation 2 run as planned and worded as the trace branch's contribution; ablation 4 pre-registered (inference only, CP5 sets and thresholds, descriptive, cap 1.0 CU); CP9 human study not run (section 6 marked); robustness = the pre-registered P5 of Phase C stage B, the 16 Dec robustness spec withdrawn; optional post hoc NPR / AIDE under P5 (cap 1.5 CU) and baseline peak memory (cap 0.3 CU); the 2.22 CU stays unattributed.

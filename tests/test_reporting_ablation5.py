@@ -35,14 +35,17 @@ def test_family_of_three_with_holm_n_after_exclusion_and_sign():
     rows, sets = _world()
     out = a5.analyse(rows, sets, n_boot=300)
     assert [f["id"] for f in out["family"]] == ["no_verifier", "template_fixed", "image_shown"]
-    assert out["n"]["no_verifier"] == 39 and out["n"]["image_shown"] == 19  # flagged dropped
+    assert out["n"]["no_verifier"] == 39
+    assert out["n"]["image_shown"] == 19  # flagged dropped
     assert out["n"]["common_no_verifier"] == 19
     assert [f["p_holm"] for f in out["family"]] == stats.holm([f["p"] for f in out["family"]])
     shown = out["family"][2]
     # the image baseline is worse: grounded - variant < 0, every draw below 0 -> the floor
     assert shown["estimate"] == pytest.approx(shown["control_value"] - shown["variant_value"])
-    assert shown["estimate"] < 0 and shown["no_draw_crosses_0"] is True
-    assert shown["p"] == 1 / 301 and shown["p_display"] == "< 1/300"
+    assert shown["estimate"] < 0
+    assert shown["no_draw_crosses_0"] is True
+    assert shown["p"] == 1 / 301
+    assert shown["p_display"] == "< 1/300"
     assert all("p" not in d for d in out["descriptive"])
     assert {d["id"] for d in out["descriptive"]} >= {"template_as_run", "common_template_fixed"}
 
@@ -54,7 +57,8 @@ def test_each_draw_pools_counts_not_per_image_rates():
     assert stat(np.array([0, 1])) != pytest.approx(np.mean([1.0, 0.0]))
     # an image with 0 region claims stays in: it adds images, not region claims
     region = a5._ratio([_row("a", "x", 1, 2, rw=1, rc=1), _row("b", "x", 0, 1)], "region_claims")
-    assert region(np.array([0, 1])) == 1.0 and region(np.array([1, 1])) is None
+    assert region(np.array([0, 1])) == 1.0
+    assert region(np.array([1, 1])) is None
 
 
 def test_a_variant_missing_an_image_is_refused():

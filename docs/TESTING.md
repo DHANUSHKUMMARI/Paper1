@@ -15,6 +15,7 @@ Per `docs/ANALYSIS_PLAN.md`, 15 Dec 2026 clarification (merged in #132):
 - Notebook 20: `ablation5` table (PENDING until notebook 18c has run; rows read by position and checked by id / set / metric, so a reordered file turns PENDING); the caption reads every n from notebook 18c's file and the template bug and its HR-GT from `cp6_analysis`. The 18c dry output read by the table: 250 rows, 0 PENDING. The notebook 20 dry run passes.
 - CI: the notebook 18c dry run; `tests/test_notebook_generators.py` and the CPU-metadata test list 18c.
 - Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,433 blobs); 20 notebook dry runs rc=0 (18c added).
+- Review fix (SonarCloud S9073, 12 major): split the composite `assert a and b` lines in `tests/test_reporting_ablation5.py`, `test_reporting_stats.py` and `test_reporting_tables.py` into separate asserts; no behaviour change. Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,434 blobs); 20 notebook dry runs rc=0.
 
 ## EXPERIMENT_LOG: ablation 2 deferred (docs only) — 2026-12-16
 

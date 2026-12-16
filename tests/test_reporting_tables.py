@@ -390,7 +390,8 @@ def test_p2_pixel_rows_are_labelled_with_how_far_they_were_checked():
 
 def test_ablation5_table_reads_notebook_18c_by_position_with_its_checks(tmp_path):
     rows = tables.ablation5(_drive(tmp_path))
-    assert rows and not tables.pending_rows(rows)
+    assert rows
+    assert not tables.pending_rows(rows)
     v = {(r["row"], r["metric"]): r["value"] for r in rows}
     fam = fake.ABLATION5["family"]
     assert v[("no_verifier on P6 (Holm family)", "diff_hr_gt")] == fam[0]["estimate"]
@@ -418,7 +419,9 @@ def test_ablation5_caption_reads_every_number_from_the_files(tmp_path):
     assert "with 2 claims in 1 of 6 reports" in cap
     assert "P6: 0.1700 as run, 0.1700 fixed" in cap
     assert "negative diff means the grounded final report is better" in cap
-    assert "2 x SD condition does not apply" in cap and "run-to-run variance" in cap
+    assert "2 x SD condition does not apply" in cap
+    assert "run-to-run variance" in cap
     none = _drive(tmp_path / "n", skip=("ablation5", "cp6_analysis"))
     cap = tables.ablation5_caption(none["ablation5"], none["cp6_analysis"])
-    assert "n PENDING (notebook 18c not run)" in cap and "PENDING claims" in cap
+    assert "n PENDING (notebook 18c not run)" in cap
+    assert "PENDING claims" in cap

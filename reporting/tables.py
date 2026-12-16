@@ -1181,6 +1181,112 @@ def write_tex(rows: Sequence[Mapping[str, Any]], path: Path, caption: str) -> Pa
     return path
 
 
+# ----------------------------------- P4, P5 and CC of the Phase C main run (amendment 16 Dec 2026)
+P4_TABLE, P5_TABLE, CC_TABLE = "p4_ours", "p5_robustness", "cc"
+ROBUST_NOT_RUN = "robustness.run() not computed"
+P4_LABEL = {"unified": "unified model, seed 42", "detection": "detection model, seed 42"}
+P5_LABEL = {"p5_det": "detection model, GenImage part", "p5_uni": "unified model, DiffSeg30k part"}
+
+
+def _robust(stats: Mapping[str, Any], name: str) -> tuple[Any, Any]:
+    rb = stats.get("robustness")
+    if rb is None:
+        missing = registry.pending(f"block_{name}.json", ROBUST_NOT_RUN)
+        return missing, missing
+    return rb["blocks"][name], rb["results"][name]
+
+
+def _robust_version(info: Any) -> str:
+    if registry.is_pending(info):
+        return "-"
+    return f"Phase C main run, seed 42; src {info['code'][:7]}"
+
+
+def _ci_rows(table: str, label: str, metric: str, v: Mapping[str, Any], info: Any, version: str,
+             split: str, src: tuple[str, str]) -> list[dict[str, Any]]:  # fmt: skip
+    out = [_baseline_row(table, label, metric, v["value"], info, version, split)]
+    out += [_baseline_row(table, label, f"{metric}_ci_{c}", v["ci"][c], info, version, split, *src)
+            for c in ("lo", "hi")]  # fmt: skip
+    return out
+
+
+def _csv_src(rb: Mapping[str, Any], r: Mapping[str, Any]) -> tuple[str, str]:
+    rec = rb["inputs"].get(r["csv"]) or {}
+    return f"runs/phase_c/{r['csv']}", rec.get("sha256", "")
+
+
+def p4_ours(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Our models on P4 (Chameleon, 5,000 images): accuracy with its 95% CI (image bootstrap),
+    real / fake recall and AP as point values, from block_p4.json and its CSV."""
+    from reporting import robustness as rmod
+
+    info, r = _robust(stats, "p4")
+    if registry.is_pending(r):
+        return [_baseline_row(P4_TABLE, "P4", "value", r, info, "-", "test")]
+    version, src = _robust_version(info), _csv_src(stats["robustness"], r)
+    out: list[dict[str, Any]] = []
+    for head in rmod.P4_HEADS:
+        h, label = r["heads"][head], P4_LABEL[head]
+        out.append(_baseline_row(P4_TABLE, label, "images", h["images"], info, version, "test",
+                                 *src))  # fmt: skip
+        out += _ci_rows(P4_TABLE, label, "acc", h["acc"], info, version, "test", src)
+        out += [_baseline_row(P4_TABLE, label, k, h[k], info, version, "test")
+                for k in rmod.P4_POINT]  # fmt: skip
+    return out
+
+
+def p5_robustness(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """P5 as pre-registered (13 conditions; descriptive, no tests): per condition the detection
+    model's accuracy (CI) and AP on the GenImage part, and the unified model's edited accuracy (CI)
+    and pooled pixel metrics (point values: the main-run CSV keeps no TP / FP / FN) on the
+    DiffSeg30k part."""
+    from reporting import robustness as rmod
+
+    out: list[dict[str, Any]] = []
+    for name in rmod.P5:
+        info, r = _robust(stats, name)
+        if registry.is_pending(r):
+            out.append(_baseline_row(P5_TABLE, P5_LABEL[name], "value", r, info, "-", "test"))
+            continue
+        version, src = _robust_version(info), _csv_src(stats["robustness"], r)
+        for cond in rmod.CONDITIONS:
+            c, label = r["conditions"][cond], f"{P5_LABEL[name]}, {cond}"
+            out.append(_baseline_row(P5_TABLE, label, "images", c["images"], info, version,
+                                     "test", *src))  # fmt: skip
+            if name == "p5_det":
+                out += _ci_rows(P5_TABLE, label, "acc", c["acc"], info, version, "test", src)
+                points = rmod.P5_DET_POINT
+            else:
+                out += _ci_rows(P5_TABLE, label, "image_acc_edited", c["image_acc_edited"], info,
+                                version, "test", src)  # fmt: skip
+                points = rmod.P5_UNI_POINT
+            out += [_baseline_row(P5_TABLE, label, k, c[k], info, version, "test")
+                    for k in points]  # fmt: skip
+    return out
+
+
+def cc(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Counterfactual consistency of the unified model (seed 42): passed / scored regions and
+    their share, all regions (flagged SID-Set masks excluded), edited images only, with the
+    flagged masks (sensitivity) and per part; point values from block_cc.json."""
+    from reporting import robustness as rmod
+
+    info, r = _robust(stats, "cc")
+    if registry.is_pending(r):
+        return [_baseline_row(CC_TABLE, "CC", "value", r, info, "-", "test")]
+    version = _robust_version(info)
+    rule = r["rule"]
+    version += f"; delta {rule['delta']}, min token share {rule['min_token_share']}"
+    out = [_baseline_row(CC_TABLE, "images with regions", "images", r["images_with_regions"],
+                         info, version, "test")]  # fmt: skip
+    groups = [(g, r[g]) for g in rmod.CC_GROUPS]
+    groups += [(f"part {p}", v) for p, v in r["by_part"].items()]
+    for label, g in groups:
+        out += [_baseline_row(CC_TABLE, label, k, g[k], info, version, "test")
+                for k in rmod.CC_KEYS]  # fmt: skip
+    return out
+
+
 BUILDERS = {
     "data_integrity": data_integrity,
     "cp4_dev": cp4_dev,
@@ -1193,7 +1299,13 @@ BUILDERS = {
     "p3b_postfreeze": p3b_postfreeze,
 }
 # built from phase_c_stats.run() (+ baselines.run()), as phase_c_test: notebook 20 calls them
-STATS_BUILDERS = {"baselines": baselines, "adapter_checks": adapter_checks}
+STATS_BUILDERS = {
+    "baselines": baselines,
+    "adapter_checks": adapter_checks,
+    "p4_ours": p4_ours,
+    "p5_robustness": p5_robustness,
+    "cc": cc,
+}
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze
 # P3b rerun may also feed the baselines table: TruFor is compared on P3b with our 17d rows

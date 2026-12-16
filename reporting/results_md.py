@@ -21,6 +21,9 @@ A5_DIFF_RULE = (
 A5_HOLM_RULE = "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000"
 
 # (contribution, experiment, table, row, metric, pre-registered criterion)
+C4_P7 = "P7 metrics on Claims-Edit (Phase C cp8 block)"
+P4_RULE = "reported, no threshold (spec P4); image bootstrap 95% CI"
+
 MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
         "C1",
@@ -143,6 +146,10 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "token_deletion_verdict",
         "map AUC below random, one-sided Wilcoxon p < 0.01",
     ),
+    ("C1", "P4 Chameleon, unified model accuracy (Phase C)", "p4_ours",
+     "unified model, seed 42", "acc", P4_RULE),  # fmt: skip
+    ("C1", "P4 Chameleon, detection model accuracy (Phase C)", "p4_ours",
+     "detection model, seed 42", "acc", P4_RULE),  # fmt: skip
     (
         "C4",
         "CP8 Claims-Edit generation (P7 set)",
@@ -153,13 +160,20 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
     ),
     (
         "C4",
-        "P7 metrics on Claims-Edit (Phase C cp8 block)",
+        C4_P7,
         "",
         "",
         "",
         "ACC, pixel F1, HR-GT, CC; no tuning on the set",
     ),
 )
+
+# experiments decided "not run" in a dated ANALYSIS_PLAN amendment: shown as NOT RUN with the reason
+NOT_RUN: dict[str, str] = {
+    C4_P7: (
+        "not run: CP8 failed its pre-registered drop rule (ANALYSIS_PLAN amendment of 15 Dec 2026)"
+    ),
+}
 
 
 def status(value: Any) -> str:
@@ -186,6 +200,7 @@ CI_PENDING = "CI PENDING"
 # metrics whose CI ends are named rows of their own table, not ``<stem>_lo`` / ``<stem>_hi``
 CI_ENDS: dict[tuple[str, str], tuple[str, str]] = {
     ("ablation5", "diff_hr_gt"): ("ci_lo", "ci_hi"),
+    ("p4_ours", "acc"): ("acc_ci_lo", "acc_ci_hi"),
 }
 
 
@@ -213,6 +228,9 @@ def _ci(
 def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
     out = []
     for c, experiment, table, label, metric, criterion in MATRIX:
+        if experiment in NOT_RUN:
+            out.append(_not_run(c, experiment, criterion))
+            continue
         r = _find(all_rows, table, label, metric) if table else None
         value = r["value"] if r else registry.pending(experiment, "no result file yet")
         out.append(
@@ -228,6 +246,19 @@ def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str
             }
         )
     return out
+
+
+def _not_run(c: str, experiment: str, criterion: str) -> dict[str, Any]:
+    return {
+        "contribution": c,
+        "experiment": experiment,
+        "criterion": criterion,
+        "value": NOT_RUN[experiment],
+        "ci": None,
+        "status": "NOT RUN",
+        "source": "docs/ANALYSIS_PLAN.md",
+        "sha256": "",
+    }
 
 
 def _value_text(v: Any, ci: tuple[Any, Any] | str | None = None) -> str:
@@ -282,7 +313,9 @@ def render(
         for r in rows:
             by_src.setdefault((r["source"], r["sha256"]), []).append(r["key"])
         for (src, sha), keys in by_src.items():
-            lines.append(f"| `{src}` | {len(keys)} values | {sha or 'PENDING'} |")
+            if not sha:
+                sha = "published (no file)" if src.startswith("arXiv:") else "PENDING"
+            lines.append(f"| `{src}` | {len(keys)} values | {sha} |")
         pend = tables.pending_rows(rows)
         if pend:
             lines.append("")

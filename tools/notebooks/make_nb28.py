@@ -252,9 +252,23 @@ def prov(name, cond):
             'protocol': wholeimage.PROTOCOL, 'hardware': HARDWARE, 'tar': TAR_SHA,
             'p5_subset_sha256': STORED['P5']['sha256'], 'condition': cond, 'levels': perturb.LEVELS}
 
+def image_log(path, header):
+    '''The block's per-image log. A log written for other inputs (another code version) is moved to
+    LOGS/superseded, kept, and a new log is started; a log for the same inputs is resumed.'''
+    try:
+        return wholeimage.ImageLog(path, header)
+    except ValueError as e:
+        if 'written for other inputs' not in str(e):
+            raise
+        old = LOGS / 'superseded' / f'{path.stem}.{time.strftime("%Y%m%dT%H%M%S")}.jsonl'
+        old.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(old))
+        print(f'{path.name}: written for other inputs; moved to {old.relative_to(LOGS)}')
+        return wholeimage.ImageLog(path, header)
+
 def p5_block(name, pred, cond, kind, level):
     key = f'p5b_{name}_{cond}'
-    log = wholeimage.ImageLog(LOGS / f'{key}.jsonl', {'provenance': prov(name, cond)})
+    log = image_log(LOGS / f'{key}.jsonl', {'provenance': prov(name, cond)})
     recs, stats = wholeimage.score_logged(pred, fetched(phasec.item_tasks(P5_ROWS, kind=kind, level=level)), name, log,
                                           should_stop=lambda: time.time() > p5_deadline(),
                                           oom_errors=(torch.OutOfMemoryError,), on_oom=free_gpu, masks=False)
@@ -433,6 +447,13 @@ if DRY:
     except phasec.StopAtCap:
         pass
     assert len(wholeimage.ImageLog(LOGS / 'dry_stop.jsonl', {'provenance': prov('aide', 'jpeg_95')}).records) == 3
+    # a log written by another code version is moved aside (kept) and a new log starts
+    _other = {'provenance': {**prov('aide', 'jpeg_95'), 'code': 'other'}}
+    _fresh = image_log(LOGS / 'dry_stop.jsonl', _other)
+    assert _fresh.records == [] and _fresh.header['provenance']['code'] == 'other', _fresh.header
+    _kept = sorted((LOGS / 'superseded').glob('dry_stop.*.jsonl'))
+    assert len(_kept) == 1 and len(wholeimage.ImageLog(_kept[0], {'provenance': prov('aide', 'jpeg_95')}).records) == 3
+    shutil.rmtree(LOGS / 'superseded')
     # the memory deadline is one for both models and is checked before every image
     _past = False
     try:

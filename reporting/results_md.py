@@ -295,7 +295,15 @@ def render(
             f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'], m['ci'])} | "
             f"{m['criterion']} | **{m['status']}** | {src} |"
         )
-    lines += ["", "## Outputs and their sources", ""]
+    lines += _outputs_section(all_rows, outputs)
+    return "\n".join(lines)
+
+
+def _outputs_section(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str]
+) -> list[str]:
+    """The per-table source lists of RESULTS.md."""
+    lines = ["", "## Outputs and their sources", ""]
     for name, files in outputs.items():
         rows = all_rows.get(name, ())
         titles = {"t4_gate_attempt": tables.T4_TITLE, "p3b_postfreeze": tables.P3B_TITLE,
@@ -321,4 +329,4 @@ def render(
             lines.append("")
             lines.append(f"PENDING values: {len(pend)} of {len(rows)}.")
         lines.append("")
-    return "\n".join(lines)
+    return lines

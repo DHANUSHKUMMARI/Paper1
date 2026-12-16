@@ -150,13 +150,16 @@ def test_every_block_is_read_and_reproduced(tmp_path):
         assert not registry.is_pending(res["results"][name]), (name, res["results"][name])
         assert res["blocks"][name]["file"] == f"block_{name}.json"
     det = res["results"]["p5_det"]["conditions"]
-    assert list(det) == list(CONDS) and CONDS[0] == "clean" and len(CONDS) == 13
+    assert list(det) == list(CONDS)
+    assert CONDS[0] == "clean"
+    assert len(CONDS) == 13
     for c in det.values():
         assert c["acc"]["ci"]["estimate"] == pytest.approx(c["acc"]["value"], abs=1e-12)
     uni = res["results"]["p5_uni"]["conditions"]["noise_20"]
     est = uni["image_acc_edited"]["ci"]["estimate"]
     assert est == pytest.approx(uni["image_acc_edited"]["value"], abs=1e-12)
-    assert uni["iou_edited"] == 0.4 and "ci" not in str(uni["iou_edited"])
+    assert uni["iou_edited"] == 0.4
+    assert "ci" not in str(uni["iou_edited"])
     p4 = res["results"]["p4"]["heads"]["unified"]
     assert p4["images"] == 40
     assert p4["acc"]["ci"]["estimate"] == pytest.approx(p4["acc"]["value"], abs=1e-12)
@@ -170,7 +173,8 @@ def test_a_csv_that_does_not_reproduce_its_block_is_pending(tmp_path):
     rows[0]["probs"] = _probs(1.0 - json.loads(rows[0]["probs"])["real"])
     _csv(path, rows)
     r = robustness.run(tmp_path, MAIN, **BOOT)["results"]["p5_det"]
-    assert registry.is_pending(r) and "does not recompute its block (clean" in r["why"]
+    assert registry.is_pending(r)
+    assert "does not recompute its block (clean" in r["why"]
 
 
 def test_other_levels_are_pending(tmp_path):
@@ -201,7 +205,8 @@ def test_tables_and_matrix_rows(tmp_path):
     stats = {"robustness": robustness.run(tmp_path, MAIN, **BOOT)}
     built = {t: tables.STATS_BUILDERS[t](stats) for t in ("p4_ours", "p5_robustness", "cc")}
     for t, rows in built.items():
-        assert rows and not tables.pending_rows(rows), t
+        assert rows, t
+        assert not tables.pending_rows(rows), t
     p5 = built["p5_robustness"]
     assert len({r["row"] for r in p5}) == 26
     assert {r["source"] for r in p5 if r["metric"] == "acc_ci_lo"} == {
@@ -210,17 +215,21 @@ def test_tables_and_matrix_rows(tmp_path):
     assert not [r for r in p5 if r["metric"].startswith(("iou_edited_ci", "f1_pooled_ci"))]
     matrix = {m["experiment"]: m for m in results_md.matrix(built)}
     p4 = matrix["P4 Chameleon, unified model accuracy (Phase C)"]
-    assert p4["status"] == "REPORTED" and isinstance(p4["ci"], tuple)
+    assert p4["status"] == "REPORTED"
+    assert isinstance(p4["ci"], tuple)
     c4 = matrix[results_md.C4_P7]
-    assert c4["status"] == "NOT RUN" and "15 Dec 2026" in c4["value"]
+    assert c4["status"] == "NOT RUN"
+    assert "15 Dec 2026" in c4["value"]
     text = results_md.render(built, {}, "test")
-    assert "**NOT RUN**" in text and "PENDING (" not in text.split("C4 | P7")[1].split("\n")[0]
+    assert "**NOT RUN**" in text
+    assert "PENDING (" not in text.split("C4 | P7")[1].split("\n")[0]
 
 
 def test_tables_without_robustness_are_pending():
     for t in ("p4_ours", "p5_robustness", "cc"):
         rows = tables.STATS_BUILDERS[t]({})
-        assert rows and all(registry.is_pending(r["value"]) for r in rows), t
+        assert rows, t
+        assert all(registry.is_pending(r["value"]) for r in rows), t
     matrix = {m["experiment"]: m for m in results_md.matrix({})}
     assert matrix["P4 Chameleon, detection model accuracy (Phase C)"]["status"] == "PENDING"
     assert matrix[results_md.C4_P7]["status"] == "NOT RUN"
@@ -230,7 +239,8 @@ def test_published_rows_name_paper_table_and_page():
     from reporting import published
 
     rows = published.rows()
-    assert rows and all(r["source"].startswith("arXiv:") for r in rows)
+    assert rows
+    assert all(r["source"].startswith("arXiv:") for r in rows)
     assert all(", Table" in r["source"] or ", section" in r["source"] or r["source"].endswith("-")
                or "Tables" in r["source"] for r in rows)  # fmt: skip
     v = {(r["row"], r["metric"]): r["value"] for r in rows}

@@ -23,6 +23,8 @@ are read from the result files the notebooks write to Drive.
   - table rows and matrix rows (P4 REPORTED with CI, C4 NOT RUN);
   - published rows.
 - Checks before the push (full check, on main after #138): ruff (src tests reporting tools) clean; pytest 921 passed; `repo_audit --history` 0 findings (510 commits, 1,485 blobs); 20 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #139, 13 issues, all critical/major): `reporting/published.py` builds the three SIDA-7B localization rows from one generator (S1192, no repeated literals); `results_md.render` moves the per-table source list into `_outputs_section`, and `robustness.run` moves the block check into `_checked` and the dispatch into `_result` (S3776, cognitive complexity); 9 composite asserts in `tests/test_reporting_robustness.py` split (S9073). Outputs unchanged; the robustness tests pass as before.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 921 passed; `repo_audit --history` 0 findings (510 commits, 1,485 blobs); 20 notebook dry runs rc=0.
 
 ## Scope to submission: dated decisions (docs only) — 2026-12-16
 

@@ -37,9 +37,10 @@ ROWS: tuple[tuple[str, str, Any, str, str], ...] = (
         for cls, (acc, f1) in vals.items()
         for m, v in (("acc_percent", acc), ("f1_percent", f1))
     ),
-    ("SIDA-7B localization, tampered", "auc_percent", 87.3, SIDA, "Table 3, p. 7"),
-    ("SIDA-7B localization, tampered", "f1_percent", 73.9, SIDA, "Table 3, p. 7"),
-    ("SIDA-7B localization, tampered", "iou_percent", 43.8, SIDA, "Table 3, p. 7"),
+    *(
+        ("SIDA-7B localization, tampered", m, v, SIDA, "Table 3, p. 7")
+        for m, v in (("auc_percent", 87.3), ("f1_percent", 73.9), ("iou_percent", 43.8))
+    ),
     ("SIDA model size", "base_model", "LISA-7B-v1 / LISA-13B-v1, LoRA", SIDA, "section 5, p. 6"),
     ("SIDA model size", "parameter_count", "not printed", SIDA, "-"),
     ("FakeShield model size", "base_model", "LLaVA-v1.5-13B (LoRA) + SAM (LoRA)", FAKESHIELD,

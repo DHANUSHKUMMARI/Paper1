@@ -192,27 +192,36 @@ def cc(block: Mapping[str, Any]) -> dict[str, Any]:
 # ---- all -----------------------------------------------------------------------------------
 
 
+def _checked(name: str, blk: Mapping[str, Any], main: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The block, or PENDING with the reason when its provenance (or P5 levels) is wrong."""
+    if registry.is_pending(blk):
+        return blk
+    why = _provenance_problem(blk, main)
+    if not why and name in P5:
+        why = _levels_problem(blk)
+    return registry.pending(Path(blk["_file"]).name, why) if why else blk
+
+
+def _result(
+    name: str, phase_c: Path, main: Mapping[str, Any], blk: Mapping[str, Any],
+    res: dict[str, Any], **boot: Any,
+) -> Any:  # fmt: skip
+    if name == "p4":
+        return p4(phase_c, main, blk, res, **boot)
+    if name == "p5_det":
+        return p5_det(phase_c, blk, res, **boot)
+    if name == "p5_uni":
+        return p5_uni(phase_c, blk, res, **boot)
+    return cc(blk)
+
+
 def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
     """``{"blocks": {name: source or PENDING}, "results": {name: result or PENDING}, "inputs"}``."""
     res: dict[str, Any] = {"blocks": {}, "results": {}, "inputs": {}}
     blocks = registry.phase_c_blocks(phase_c, BLOCKS)
     for name in BLOCKS:
-        blk = blocks[name]
-        if not registry.is_pending(blk):
-            why = _provenance_problem(blk, main)
-            if not why and name in P5:
-                why = _levels_problem(blk)
-            if why:
-                blk = registry.pending(Path(blk["_file"]).name, why)
-        res["blocks"][name] = blk if registry.is_pending(blk) else _source(blk)
-        if registry.is_pending(blk):
-            res["results"][name] = blk
-        elif name == "p4":
-            res["results"][name] = p4(phase_c, main, blk, res, **boot)
-        elif name == "p5_det":
-            res["results"][name] = p5_det(phase_c, blk, res, **boot)
-        elif name == "p5_uni":
-            res["results"][name] = p5_uni(phase_c, blk, res, **boot)
-        else:
-            res["results"][name] = cc(blk)
+        blk = _checked(name, blocks[name], main)
+        pending = registry.is_pending(blk)
+        res["blocks"][name] = blk if pending else _source(blk)
+        res["results"][name] = blk if pending else _result(name, phase_c, main, blk, res, **boot)
     return res

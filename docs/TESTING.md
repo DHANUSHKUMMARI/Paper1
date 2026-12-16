@@ -5,6 +5,14 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## RESULTS claims matrix: the Ablation 5 (CP9) rows read notebook 18c — 2026-12-16
+
+- `reporting/results_md.py`: the hard-coded empty C2 "Ablation 5 (CP9)" row is replaced by six rows read from the `ablation5` table: for each Holm-family comparison (no verifier and fixed template on P6, LLM shown the image on P6_mllm), the HR-GT difference (grounded final - variant) with its 95% CI, and the Holm p. `CI_ENDS` maps the table's `ci_lo` / `ci_hi` rows; the `*_estimate` rule is unchanged.
+- Test (`tests/test_reporting_tables.py`): on the fake Drive the six rows carry notebook 18c's estimates, CIs and Holm p, status REPORTED, source `ablation5_seed42.json`; without the file all six read PENDING.
+- RESULTS.md on Drive changes only after notebook 20 is rerun (CPU).
+- Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (492 commits, 1,446 blobs); 20 notebook dry runs rc=0.
+- Review fix (SonarCloud S1192, 2 critical): the two repeated criterion strings are constants `A5_DIFF_RULE` / `A5_HOLM_RULE`; no behaviour change. Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (494 commits, 1,449 blobs); 20 notebook dry runs rc=0.
+
 ## Runs: notebooks 20b, 18c and 20 on main `9df78ce` (docs only) — 2026-12-16
 
 - Result files read from Drive (read-only). `docs/RESULTS.md` replaced by the notebook 20 output (Drive copy, 09:55 UTC).

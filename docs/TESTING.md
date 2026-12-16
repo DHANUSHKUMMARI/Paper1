@@ -11,6 +11,7 @@ are read from the result files the notebooks write to Drive.
 - Test (`tests/test_reporting_tables.py`): on the fake Drive the six rows carry notebook 18c's estimates, CIs and Holm p, status REPORTED, source `ablation5_seed42.json`; without the file all six read PENDING.
 - RESULTS.md on Drive changes only after notebook 20 is rerun (CPU).
 - Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (492 commits, 1,446 blobs); 20 notebook dry runs rc=0.
+- Review fix (SonarCloud S1192, 2 critical): the two repeated criterion strings are constants `A5_DIFF_RULE` / `A5_HOLM_RULE`; no behaviour change. Checks before the push (full check): ruff clean; pytest 913 passed; repo_audit --history 0 findings (494 commits, 1,449 blobs); 20 notebook dry runs rc=0.
 
 ## Runs: notebooks 20b, 18c and 20 on main `9df78ce` (docs only) — 2026-12-16
 

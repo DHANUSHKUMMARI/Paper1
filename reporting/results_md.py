@@ -13,6 +13,13 @@ from typing import Any
 
 from reporting import registry, tables
 
+# ablation 5 criteria (ANALYSIS_PLAN, 15 Dec 2026 clarification)
+A5_DIFF_RULE = (
+    "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
+    "15 Dec 2026)"
+)
+A5_HOLM_RULE = "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000"
+
 # (contribution, experiment, table, row, metric, pre-registered criterion)
 MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
     (
@@ -70,8 +77,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "no_verifier on P6 (Holm family)",
         "diff_hr_gt",
-        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
-        "15 Dec 2026)",
+        A5_DIFF_RULE,
     ),
     (
         "C2",
@@ -79,7 +85,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "no_verifier on P6 (Holm family)",
         "p_holm",
-        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+        A5_HOLM_RULE,
     ),
     (
         "C2",
@@ -87,8 +93,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "template_fixed on P6 (Holm family)",
         "diff_hr_gt",
-        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
-        "15 Dec 2026)",
+        A5_DIFF_RULE,
     ),
     (
         "C2",
@@ -96,7 +101,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "template_fixed on P6 (Holm family)",
         "p_holm",
-        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+        A5_HOLM_RULE,
     ),
     (
         "C2",
@@ -104,8 +109,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "image_shown on P6_mllm (Holm family)",
         "diff_hr_gt",
-        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
-        "15 Dec 2026)",
+        A5_DIFF_RULE,
     ),
     (
         "C2",
@@ -113,7 +117,7 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "ablation5",
         "image_shown on P6_mllm (Holm family)",
         "p_holm",
-        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+        A5_HOLM_RULE,
     ),
     (
         "C3",

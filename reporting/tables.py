@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from reporting import ablation5 as a5
 from reporting import inputs, registry
 
 T4_TITLE = "T4 gate attempt (not used for results)"
@@ -387,6 +388,114 @@ def verifier(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 # ------------------------------------------------------------------------------- CP8 (P7)
+# ------------------------------------------------------------------------- ablation 5 (P6)
+A5_FILE = "ablation5_seed42.json"
+A5_FAMILY_METRICS = (
+    ("n", "n"),
+    ("grounded_final_hr_gt", "control_value"),
+    ("variant_hr_gt", "variant_value"),
+    ("diff_hr_gt", "estimate"),
+    ("ci_lo", "lo"),
+    ("ci_hi", "hi"),
+    ("p_reported", "p_display"),
+    ("p", "p"),
+    ("p_holm", "p_holm"),
+    ("no_draw_crosses_0", "no_draw_crosses_0"),
+)
+A5_DIFF_METRICS = (("n", "n"), ("diff", "estimate"), ("ci_lo", "lo"), ("ci_hi", "hi"))
+A5_LEVEL_METRICS = (("", "estimate"), ("_ci_lo", "lo"), ("_ci_hi", "hi"))
+A5_TEMPLATES = ("template_as_run", "template_fixed")
+
+
+def _a5_checked(src: Mapping[str, Any], key: str, want: Mapping[str, str]) -> Mapping[str, Any]:
+    """``src`` when the entry at ``key`` is the one expected (same id / variant, set, metric), else
+    PENDING: rows are read by position, so a reordered file never mislabels a number."""
+    if registry.is_pending(src):
+        return src
+    got = inputs.get(src, key)
+    if registry.is_pending(got) or any(got.get(k) != v for k, v in want.items()):
+        return registry.pending(A5_FILE, f"{key} is not {dict(want)}")
+    return src
+
+
+def ablation5(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ablation 5 (ANALYSIS_PLAN, 15 Dec 2026 clarification; notebook 18c): the Holm family of 3
+    HR-GT comparisons (grounded final - variant), the descriptive paired differences and every
+    variant's level, each with its 95% CI; flagged masks excluded."""
+    t, src, out = "ablation5", srcs["ablation5"], []
+    for i, c in enumerate(a5.FAMILY):
+        key = f"family.{i}"
+        s = _a5_checked(src, key, {"id": c["id"], "set": c["set"], "metric": a5.PRIMARY})
+        out += [row(t, f"{c['id']} on {c['set']} (Holm family)", m, s, f"{key}.{k}", split="test",
+                    version=FLAGGED_EXCLUDED) for m, k in A5_FAMILY_METRICS]  # fmt: skip
+    desc = [(c, m) for c in a5.FAMILY for m in a5.SPLIT]
+    desc += [(c, m) for c in a5.EXTRA for m in (a5.PRIMARY, *a5.SPLIT)]
+    for i, (c, metric) in enumerate(desc):
+        key = f"descriptive.{i}"
+        s = _a5_checked(src, key, {"id": c["id"], "set": c["set"], "metric": metric})
+        label = f"{c['id']} on {c['set']} (descriptive)"
+        out += [
+            row(t, label, f"{m}_{metric}", s, f"{key}.{k}", split="test", version=FLAGGED_EXCLUDED)
+            for m, k in A5_DIFF_METRICS
+        ]
+    i = 0
+    for set_name, variants in a5.LEVELS.items():
+        for v in variants:
+            for metric in (a5.PRIMARY, *a5.SPLIT):
+                key = f"levels.{i}"
+                s = _a5_checked(src, key, {"variant": v, "set": set_name, "metric": metric})
+                label = f"{v} on {set_name} (level)"
+                out += [
+                    row(t, label, f"{metric}{sfx}", s, f"{key}.{k}", split="test",
+                        version=FLAGGED_EXCLUDED)
+                    for sfx, k in A5_LEVEL_METRICS
+                ]  # fmt: skip
+                i += 1
+    return out
+
+
+def _cap(value: Any) -> str:
+    if registry.is_pending(value):
+        return "PENDING"
+    return fmt_float(value) if isinstance(value, float) else f"{value:,}"
+
+
+def ablation5_caption(src: Mapping[str, Any], cp6: Mapping[str, Any]) -> str:
+    """The caption of the ablation 5 table. Every number in it is read: each n from notebook
+    18c's file, the template bug and its HR-GT from notebook 18b's (``cp6_analysis``)."""
+    n = inputs.get(src, "n")
+    if registry.is_pending(n):
+        sizes = "n PENDING (notebook 18c not run)"
+    else:
+        sizes = ", ".join(f"{k} {v:,}" for k, v in n.items())
+    bug = {k: _cap(inputs.get(cp6, f"template.as_run.{k}"))
+           for k in ("failing_claims", "reports_with_a_failing_claim", "reports")}  # fmt: skip
+    rate = {v: _cap(inputs.get(cp6, f"hr_gt.P6.{v}.hr_gt")) for v in A5_TEMPLATES}
+    return (
+        "Ablation 5 (ANALYSIS_PLAN, 15 Dec 2026 clarification; notebook 18c), seed 42 detector "
+        "evidence, one LLM run. Primary metric HR-GT; Holm family of 3: grounded final report "
+        "minus no verifier and minus the fixed template on P6, minus the LLM shown the image on "
+        "the P6_mllm subset. Flagged SID-Set masks excluded; images per comparison: " + sizes + ". "
+        "Paired bootstrap, 10,000 resamples, seed 42, the image as unit; each draw pools the "
+        "counts (sum of wrong / sum of checkable claims); p = (k + 1) / (B + 1), shown as "
+        "'< 1/10,000' when no draw crosses 0. Sign: diff = grounded final - variant; lower "
+        "HR-GT is better, so a negative diff means the grounded final report is better (verdict "
+        "accuracy: higher is better). Descriptive only, with CIs and no tests: verdict accuracy, "
+        "the verdict / region split, the as-run template, the image baseline with every boxed "
+        "claim scored, the common-subset rows (no verifier and fixed template on the P6_mllm "
+        "images) and each variant's level. Template: as run in Phase D it broke the verifier's "
+        f"rule (c) with {bug['failing_claims']} claims in {bug['reports_with_a_failing_claim']} "
+        f"of {bug['reports']} reports; the fixed template skips an E region with mask confidence "
+        "below 0.6, as the spec rule requires the LLM to. The bug inflated the template's HR-GT "
+        f"(P6: {rate['template_as_run']} as run, {rate['template_fixed']} fixed), which favoured "
+        "our method; the fixed template is the one tested. The verdict claims are the same "
+        "across the EviGround "
+        "variants (one detector verdict). The 2 x SD condition does not apply: one deterministic "
+        "LLM run at temperature 0, and the 3-seed SD measures detector variance. Limitation: LLM "
+        "run-to-run variance is not measured."
+    )
+
+
 def cp8_generation(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
     t, src = "cp8_generation", srcs["cp8_generation"]
     return [
@@ -1078,6 +1187,7 @@ BUILDERS = {
     "faithfulness": faithfulness,
     "explanations": explanations,
     "verifier": verifier,
+    "ablation5": ablation5,
     "cp8_generation": cp8_generation,
     "t4_gate_attempt": t4_gate_attempt,
     "p3b_postfreeze": p3b_postfreeze,

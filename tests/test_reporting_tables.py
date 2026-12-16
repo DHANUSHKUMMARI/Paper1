@@ -386,3 +386,42 @@ def test_p2_pixel_rows_are_labelled_with_how_far_they_were_checked():
     rows = tables._pixel_rows({"pixel_ci": {}, "inputs": {}}, "L4 bf16")
     versions = {r["row"].split()[0]: r["version"] for r in rows}
     assert versions == {"P2": "pooled-checked", "P3": "per-image-checked"}
+
+
+def test_ablation5_table_reads_notebook_18c_by_position_with_its_checks(tmp_path):
+    rows = tables.ablation5(_drive(tmp_path))
+    assert rows
+    assert not tables.pending_rows(rows)
+    v = {(r["row"], r["metric"]): r["value"] for r in rows}
+    fam = fake.ABLATION5["family"]
+    assert v[("no_verifier on P6 (Holm family)", "diff_hr_gt")] == fam[0]["estimate"]
+    assert v[("image_shown on P6_mllm (Holm family)", "p_holm")] == fam[2]["p_holm"]
+    assert v[("image_shown on P6_mllm (Holm family)", "n")] == fake.ABLATION5["n"]["image_shown"]
+    assert ("common_template_fixed on P6_mllm (descriptive)", "diff_hr_gt") in v
+    assert ("image_baseline_all_boxes on P6_mllm (level)", "region_claims_ci_hi") in v
+    assert {r["version"] for r in rows} == {tables.FLAGGED_EXCLUDED}
+    # missing file: every row PENDING with the file's name
+    missing = tables.ablation5(_drive(tmp_path / "m", skip=("ablation5",)))
+    assert all(r["value"]["PENDING"] == "ablation5_seed42.json" for r in missing)
+    # a reordered family is never mislabelled: those rows turn PENDING
+    srcs = _drive(tmp_path / "r")
+    srcs["ablation5"]["data"]["family"].reverse()
+    swapped = {(r["row"], r["metric"]): r["value"] for r in tables.ablation5(srcs)}
+    assert registry.is_pending(swapped[("no_verifier on P6 (Holm family)", "diff_hr_gt")])
+    assert not registry.is_pending(swapped[("template_fixed on P6 (Holm family)", "diff_hr_gt")])
+
+
+def test_ablation5_caption_reads_every_number_from_the_files(tmp_path):
+    srcs = _drive(tmp_path)
+    cap = tables.ablation5_caption(srcs["ablation5"], srcs["cp6_analysis"])
+    n = fake.ABLATION5["n"]
+    assert f"no_verifier {n['no_verifier']:,}, template_fixed {n['template_fixed']:,}" in cap
+    assert "with 2 claims in 1 of 6 reports" in cap
+    assert "P6: 0.1700 as run, 0.1700 fixed" in cap
+    assert "negative diff means the grounded final report is better" in cap
+    assert "2 x SD condition does not apply" in cap
+    assert "run-to-run variance" in cap
+    none = _drive(tmp_path / "n", skip=("ablation5", "cp6_analysis"))
+    cap = tables.ablation5_caption(none["ablation5"], none["cp6_analysis"])
+    assert "n PENDING (notebook 18c not run)" in cap
+    assert "PENDING claims" in cap

@@ -82,6 +82,19 @@ def bootstrap_ci(
 ) -> dict[str, Any]:
     """Percentile bootstrap interval of ``stat`` over ``n`` rows. Resamples where the statistic
     is undefined (None / NaN) are dropped and counted."""
+    return _bootstrap(stat, n, strata, clusters, n_boot, seed, alpha)[0]
+
+
+def _bootstrap(
+    stat: Stat,
+    n: int,
+    strata: Sequence[Hashable] | None,
+    clusters: Sequence[Hashable] | None,
+    n_boot: int,
+    seed: int,
+    alpha: float,
+) -> tuple[dict[str, Any], list[float]]:
+    """``bootstrap_ci``'s result together with its defined draws."""
     rng = np.random.default_rng(seed)
     point = stat(np.arange(n))
     draws, undefined = [], 0
@@ -92,13 +105,14 @@ def bootstrap_ci(
         else:
             draws.append(v)
     lo, hi = np.quantile(draws, [alpha / 2, 1 - alpha / 2]) if draws else (np.nan, np.nan)
-    return {
+    out = {
         "estimate": None if point is None else float(point),
         "lo": float(lo), "hi": float(hi), "level": 1 - alpha,
         "n": n, "n_boot": n_boot, "seed": seed, "undefined_resamples": undefined,
         "method": "percentile",
         "unit": _unit(strata, clusters),
     }  # fmt: skip
+    return out, draws
 
 
 def _unit(strata: Sequence[Hashable] | None, clusters: Sequence[Hashable] | None) -> str:
@@ -111,13 +125,42 @@ def paired_bootstrap_diff(
     stat_a: Stat,
     stat_b: Stat,
     n: int,
-    **kw: Any,
+    *,
+    p_value: bool = False,
+    strata: Sequence[Hashable] | None = None,
+    clusters: Sequence[Hashable] | None = None,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+    alpha: float = ALPHA,
 ) -> dict[str, Any]:
     """Bootstrap of ``stat_a - stat_b`` on the same resampled rows (ablations: control minus
-    variant)."""
-    out = bootstrap_ci(lambda idx: _diff(stat_a(idx), stat_b(idx)), n, **kw)
+    variant).
+
+    With ``p_value=True`` it adds a two-sided bootstrap p from the same draws (ANALYSIS_PLAN,
+    15 Dec 2026, ablation 5): ``p = (k + 1) / (B + 1)`` with ``B`` the defined draws and
+    ``k = min(B, 2 * min(#draws <= 0, #draws >= 0))``; a draw equal to 0 counts on both sides.
+    ``no_draw_crosses_0`` marks the floor ``1 / (B + 1)`` (shown as "< 1/B")."""
+    out, draws = _bootstrap(
+        lambda idx: _diff(stat_a(idx), stat_b(idx)), n, strata, clusters, n_boot, seed, alpha
+    )
     out["excludes_zero"] = bool(out["lo"] > 0 or out["hi"] < 0)
+    if p_value:
+        out.update(bootstrap_p(draws))
     return out
+
+
+def bootstrap_p(draws: Sequence[float]) -> dict[str, Any]:
+    """Two-sided bootstrap p of a difference: ``(k + 1) / (B + 1)``, ``k`` as in
+    ``paired_bootstrap_diff``."""
+    d = np.asarray(draws, dtype=float)
+    b = int(d.size)
+    if b == 0:
+        raise ValueError("no defined bootstrap draws")
+    k = min(b, 2 * min(int(np.sum(d <= 0)), int(np.sum(d >= 0))))
+    return {
+        "p": (k + 1) / (b + 1), "k": k, "b_defined": b, "no_draw_crosses_0": k == 0,
+        "p_rule": "(k+1)/(B+1), k = min(B, 2*min(#<=0, #>=0))",
+    }  # fmt: skip
 
 
 def _diff(a: float | None, b: float | None) -> float | None:

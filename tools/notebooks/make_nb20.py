@@ -25,7 +25,7 @@ C00 = r"""# 20 · Tables, figures and RESULTS (CPU runtime, 0 GPU)
 
 Outputs on Drive `Paper 1/runs/report/`: `tables/*.csv|.tex`, `figures/*.png|.pdf`, `RESULTS.md`. The notebook never commits: `RESULTS.md` goes into the repo by a docs PR.
 
-It also writes the **verifier** table (first pass vs final HR-GT, verdict vs region claims, rejections per rule from the notebook 18 log), the **risk-coverage** diagnostic (amendment of 7 Dec 2026) and the **efficiency** table (parameters, FLOPs per tile counted here on the CPU from the config and per P1 image from the P1 blocks, throughput and peak memory from the Phase C `timings` block; baseline parameters and FLOPs from notebook 20b; per baseline block, images per second this session, "not measured (resumed run)" when its sessions cannot be told apart). Every figure also writes the exact rows it plots as a CSV beside it.
+It also writes the **ablation5** table (ANALYSIS_PLAN, 15 Dec 2026 clarification: the Holm family of 3 HR-GT comparisons, the descriptive rows and each variant's level, from notebook 18c's `runs/cp6/ablation5_seed42.json`; PENDING until notebook 18c has run), the **verifier** table (first pass vs final HR-GT, verdict vs region claims, rejections per rule from the notebook 18 log), the **risk-coverage** diagnostic (amendment of 7 Dec 2026) and the **efficiency** table (parameters, FLOPs per tile counted here on the CPU from the config and per P1 image from the P1 blocks, throughput and peak memory from the Phase C `timings` block; baseline parameters and FLOPs from notebook 20b; per baseline block, images per second this session, "not measured (resumed run)" when its sessions cannot be told apart). Every figure also writes the exact rows it plots as a CSV beside it.
 
 Tranche 1 baselines (ANALYSIS_PLAN amendment of 14 Dec 2026; reporting only, no gate): the **baselines** table (NPR and AIDE on P1 harmonized and P4, TruFor on P2, P3 and P3b, released weights, each with its 95% bootstrap CI, then ours − baseline on the same images with a paired 95% CI; pixel AUCs "not paired") and the **adapter_checks** table (fidelity checks, not results). Each baseline block counts only if its per-image CSV (and TruFor's per-image log) reproduces it; otherwise PENDING.
 
@@ -163,6 +163,7 @@ CAPTIONS = {
     't4_gate_attempt': tables.T4_TITLE,
     'p3b_postfreeze': tables.P3B_TITLE + ': SID-Set validation (P3b), unified model seed 42, notebook 17d (4 Dec 2026); code hash differs from the main run.',
     'phase_c_test': 'Phase C test-set results (P1 with 95% bootstrap CI; seeds mean and std).',
+    'ablation5': tables.ablation5_caption(SRCS['ablation5'], SRCS['cp6_analysis']),
     'verifier': 'CP6 verifier effect on the same images (flagged masks excluded): first pass vs final reports, HR-GT for all, verdict and region claims, verdict accuracy; first-pass rejections per rule and per rule and region kind (notebook 18 log).',
     'detection_seeds': 'Detection model, P1 test, seeds 42 / 123 / 2026 (ANALYSIS_PLAN amendment of 8 Dec 2026): per-seed 95% bootstrap CI (image unit) and mean +/- SD over seeds (training variance; never merged with the CIs). Seed 42 is from the Phase C main run (src 4030c72, notebook 17); seeds 123 and 2026 are from Tranche 1 (src 9dad736, notebook 23). The P1 scoring path, P1 tar and CLIP probe are the same in both. Reported, not gated: CP4 remains FAIL.',
     'risk_coverage': 'Diagnostic (amendment of 7 Dec 2026): P1 test selective accuracy vs coverage, ranked by confidence max(p, 1 - p), and AURC; model and its CLIP probe on the same images. The reported operating point stays full coverage at threshold 0.5.',
@@ -206,6 +207,8 @@ if DRY:
     assert all(registry.is_pending(r['value']) for r in ALL['risk_coverage'])
     assert ALL['detection_seeds'] and all(registry.is_pending(r['value']) for r in ALL['detection_seeds'])
     assert not tables.pending_rows(ALL['verifier'])
+    assert ALL['ablation5'] and not tables.pending_rows(ALL['ablation5'])   # the fake notebook 18c file
+    assert 'PENDING' not in CAPTIONS['ablation5'] and 'images per comparison: no_verifier' in CAPTIONS['ablation5']
     eff = {(r['row'], r['metric']): r['value'] for r in ALL['efficiency']}
     assert eff[('unified', 'flops_per_tile')] == _rec['flops_per_tile'] > 0
     assert registry.is_pending(eff[('NPR (P4)', 'images_per_s')]) and registry.is_pending(eff[('NPR (P4)', 'peak_gpu_memory_gb')])

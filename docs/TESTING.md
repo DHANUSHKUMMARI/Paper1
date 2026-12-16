@@ -5,6 +5,19 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR 1b: ablation 5 statistics (notebook 18c) and the notebook 20 ablation5 table — 2026-12-16
+
+Per `docs/ANALYSIS_PLAN.md`, 15 Dec 2026 clarification (merged in #132):
+- `reporting/stats.py`: `paired_bootstrap_diff(..., p_value=True)` adds p = (k + 1) / (B + 1) (`bootstrap_p`). The default stays `p_value=False`, and its output was compared byte for byte with main's before the change (plain, clustered and stratified calls): identical. Tests: symmetric draws (p = 1.0), all positive (the floor 1 / 10,001), ties at 0 counted on both sides, the opt-in keeps the interval.
+- `src/eviground/explain/ablation5.py`: per-image `verifier.hr_gt_counts`; `pooled(per_image(...))` equals `verifier.hr_gt_summary` (tested with and without flagged masks, and for the image baseline with and without all boxes); `compare` flags a changed count and a rate off by more than 1e-12.
+- `reporting/ablation5.py`: the Holm family of 3 (HR-GT; grounded final - variant), the descriptive comparisons and the levels. Each draw pools the counts. Tested: a pooled draw differs from the mean of per-image rates; an image with 0 region claims stays in; n after excluding the flagged mask; Holm p = `stats.holm`; a variant missing an image is refused.
+- Notebook 18c (`tools/notebooks/make_nb18c.py`; cells 1 and 3 are notebook 18b's, word for word). The dry run passes: P6_mllm subset and grounded-entry checks; 20 of 20 (set, variant) results reproduce the dry `cp6_analysis` file; one changed count makes the reproduction check STOP; n asserted (P6 5 of 6, P6_mllm 4 of 4 in the dry world); the per-image CSV's SHA-256 is in the result JSON.
+- Notebook 20: `ablation5` table (PENDING until notebook 18c has run; rows read by position and checked by id / set / metric, so a reordered file turns PENDING); the caption reads every n from notebook 18c's file and the template bug and its HR-GT from `cp6_analysis`. The 18c dry output read by the table: 250 rows, 0 PENDING. The notebook 20 dry run passes.
+- CI: the notebook 18c dry run; `tests/test_notebook_generators.py` and the CPU-metadata test list 18c.
+- Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,433 blobs); 20 notebook dry runs rc=0 (18c added).
+- Review fix (SonarCloud S9073, 12 major): split the composite `assert a and b` lines in `tests/test_reporting_ablation5.py`, `test_reporting_stats.py` and `test_reporting_tables.py` into separate asserts; no behaviour change. Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,434 blobs); 20 notebook dry runs rc=0.
+- Review fix (Codex P2, Dhanush approved 16 Dec): notebook 18c cell 3 stops unless each stored subset (P6, P6_mllm) lists every uid once and its stored count and SHA-256 match its list (`subsets.intact`). The dry run injects a repeated uid with a count and hash recomputed over the repeat and asserts the check stops. Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (487 commits, 1,438 blobs); 20 notebook dry runs rc=0.
+
 ## EXPERIMENT_LOG: ablation 2 deferred (docs only) — 2026-12-16
 
 - Dhanush (16 Dec): notebook 26 is not being run for now; option A (keep the 15 Dec plan, the notebook 20 ablation 2 table stays PENDING, no ANALYSIS_PLAN change). One tracking line added to `docs/EXPERIMENT_LOG.md` (after the Tranche 1 cap), in Dhanush's words: if ablation 2 has not run before the manuscript results freeze, option B is filed.

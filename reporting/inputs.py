@@ -41,6 +41,8 @@ FILES: dict[str, str] = {
     "efficiency_flops": "runs/report/efficiency_flops.json",
     # notebook 20b (CPU): NPR, AIDE and TruFor parameters and FLOPs on their adapters' inputs
     "efficiency_baseline_flops": "runs/report/efficiency_baseline_flops.json",
+    # notebook 18c (CPU): ablation 5 statistics (ANALYSIS_PLAN, 15 Dec 2026 clarification)
+    "ablation5": "runs/cp6/ablation5_seed42.json",
 }
 
 

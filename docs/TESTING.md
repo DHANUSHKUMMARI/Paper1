@@ -16,6 +16,7 @@ Per `docs/ANALYSIS_PLAN.md`, 15 Dec 2026 clarification (merged in #132):
 - CI: the notebook 18c dry run; `tests/test_notebook_generators.py` and the CPU-metadata test list 18c.
 - Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,433 blobs); 20 notebook dry runs rc=0 (18c added).
 - Review fix (SonarCloud S9073, 12 major): split the composite `assert a and b` lines in `tests/test_reporting_ablation5.py`, `test_reporting_stats.py` and `test_reporting_tables.py` into separate asserts; no behaviour change. Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (486 commits, 1,434 blobs); 20 notebook dry runs rc=0.
+- Review fix (Codex P2, Dhanush approved 16 Dec): notebook 18c cell 3 stops unless each stored subset (P6, P6_mllm) lists every uid once and its stored count and SHA-256 match its list (`subsets.intact`). The dry run injects a repeated uid with a count and hash recomputed over the repeat and asserts the check stops. Checks before the push (full check): ruff clean; pytest 912 passed; repo_audit --history 0 findings (487 commits, 1,438 blobs); 20 notebook dry runs rc=0.
 
 ## EXPERIMENT_LOG: ablation 2 deferred (docs only) — 2026-12-16
 

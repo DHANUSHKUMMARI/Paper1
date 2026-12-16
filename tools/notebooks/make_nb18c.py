@@ -82,7 +82,7 @@ C02 = r"""# Cell 2: settings (the same inputs as notebook 18b, plus its result f
 import csv, datetime, hashlib, io, json, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
-from eviground.eval import p6cache
+from eviground.eval import p6cache, subsets
 from eviground.explain import ablation5, evidence, llm, variants, verifier
 from eviground.utils import session
 sys.path.insert(0, REPO)   # the reporting package sits at the repository root (as notebook 20)
@@ -162,6 +162,24 @@ PREFLIGHT = session.preflight(
     est_cu=EST_CU, cu_left=CU_BALANCE_START)
 STORED = json.loads(SUBSETS_FILE.read_text())
 P6, P6_MLLM = STORED['P6'], STORED['P6_mllm']
+
+
+def check_subset(name, s):   # one unit per image: no uid twice, stored count and hash match the list
+    if len(set(s['uids'])) != len(s['uids']):
+        raise AssertionError(f'STOP: {name} lists a uid more than once')
+    if not subsets.intact(s):
+        raise AssertionError(f'STOP: {name} stored count / sha256 do not match its uid list')
+
+
+for _name, _s in (('P6', P6), ('P6_mllm', P6_MLLM)):
+    check_subset(_name, _s)
+if DRY:   # a repeated uid stops the run even with a count and hash recomputed over the repeat
+    _dup = P6['uids'] + P6['uids'][:1]
+    try:
+        check_subset('P6 (injected repeat)', {**P6, 'uids': _dup, 'images': len(_dup), 'sha256': subsets.file_list_sha256(_dup)})
+        raise RuntimeError('the repeated-uid check did not fire')
+    except AssertionError as e:
+        print('dry: repeated uid caught ->', e)
 LOCAL = paths.local_data / 'p6_cache'
 LOCAL_TAR = paths.local_data / TAR_NAME
 shutil.copyfile(CACHE_TAR, LOCAL_TAR)

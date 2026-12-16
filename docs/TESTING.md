@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 28: T1-b check reads T1-b's CSV format — 2026-12-16
+
+- First L4 run (main `6ccb607`): all 13 NPR P5 blocks finished and were saved, then `t1b_check('npr')` raised `KeyError: 'probs'`: T1-b's `t1b_p1h_<model>.csv` stores P(real) in a `p_real` column, while this notebook's CSVs store a `probs` JSON. The dry run never exercised the check (no T1-b CSV in the fake world). Fix: `p_real(row)` reads either format; the dry run now writes a T1-b-format CSV (T1-b's columns) from the clean NPR block and checks that the check compares every real image, passes with no shift and fails with a 1e-3 shift on one image.
+- Offline check on the run's files (Drive, read-only): `p5b_npr_clean.csv` vs `t1b_p1h_npr.csv`, 2,000 real images compared, largest |P(real) difference| 2.6285648345947266e-05, within the 1e-4 tolerance.
+- The fix changes notebook 28's git hash, which is in every block's provenance, so a rerun scores the NPR blocks again (not reused).
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (519 commits, 1,511 blobs); 22 notebook dry runs rc=0.
+
 ## Notebooks 27 (ablation 4, α) and 28 (NPR / AIDE under P5, post hoc; peak memory) — 2026-12-16
 
 - `src/eviground/explain/ablation4.py` (new): α over the tiles, stitched and normalised once by the image maximum, as `gradcam.tiled_map`; per-tile α for randomization (each tile over its maximum, as `cp5._batch_maps`) and `randomization`, which mirrors `cp5.randomization` (same steps, same seeded generator, on a deep copy); `bundle_like` / `token_orders`, which read α as nb15 read the nb14 bundle maps (1/4, float16, `cp5.bundle_tile`, `cp5.token_scores`); `sanity`, the clarification's stop rule (nb15's validity test on the L4 values); `versus_nb15` (L4 − T4 per order). `tests/test_ablation4.py`: 6 tests (one tile = its normalised α; a weak tile keeps its scale after stitching; per-tile normalisation and an untouched model after randomization; token orders equal the bundle path; the stop rule both ways; the L4 − T4 note).

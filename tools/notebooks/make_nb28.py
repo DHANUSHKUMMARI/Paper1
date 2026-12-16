@@ -278,6 +278,10 @@ def run_p5(name, pred):
                 return False
     return True
 
+def p_real(row):
+    '''P(real) of a CSV row: T1-b's CSVs have a p_real column, this notebook's a probs JSON.'''
+    return float(row['p_real']) if 'p_real' in row else json.loads(row['probs'])['real']
+
 def t1b_check(name):
     # a check, not a result: on the clean condition, the real images must score as in T1-b's P1 harmonized block
     # (real images are not harmonized there). The largest |P(real) difference| is recorded against CHECK_TOL.
@@ -286,9 +290,9 @@ def t1b_check(name):
     if r is None or not t1b.is_file():
         return {'compared': 0, 'note': 'clean block or T1-b CSV missing'}
     with open(t1b, newline='') as fh:
-        old = {row['uid']: json.loads(row['probs'])['real'] for row in csv.DictReader(fh) if row['label'] == 'real'}
+        old = {row['uid']: p_real(row) for row in csv.DictReader(fh) if row['label'] == 'real'}
     with open(OUT / r['csv'], newline='') as fh:
-        new = {row['uid']: json.loads(row['probs'])['real'] for row in csv.DictReader(fh) if row['label'] == 'real'}
+        new = {row['uid']: p_real(row) for row in csv.DictReader(fh) if row['label'] == 'real'}
     common = sorted(set(old) & set(new))
     diff = max((abs(old[u] - new[u]) for u in common), default=None)
     return {'compared': len(common), 'real_in_p5': len(new), 'max_abs_diff_p_real': diff, 'tolerance': CHECK_TOL,
@@ -393,6 +397,22 @@ if DRY:
         assert _res['p5'][name]['clean']['acc'] >= 1.0, _res['p5'][name]['clean']   # the fake models separate them
         assert _res['peak_memory'][name]['peak_gpu_memory_gb'] is None   # CPU: not measured
         assert CHECKS[name] == {'compared': 0, 'note': 'clean block or T1-b CSV missing'}, CHECKS[name]
+    # the check reads T1-b's own CSV format (p_real column, as t1b_p1h_<model>.csv on Drive)
+    with open(OUT / RESULTS['p5b_npr_clean']['csv'], newline='') as fh:
+        _real = [r for r in csv.DictReader(fh) if r['label'] == 'real']
+    _t1b = OUT / 't1b_p1h_npr.csv'
+    for _shift in (0.0, 1e-3):
+        with open(_t1b, 'w', newline='') as fh:
+            _w = csv.DictWriter(fh, fieldnames=['generator', 'head', 'label', 'label_pred', 'p_edited', 'p_real',
+                                                 'tiles', 'uid', 'version'])
+            _w.writeheader()
+            for i, r in enumerate(_real):
+                _w.writerow({'generator': r['generator'], 'head': 'npr', 'label': 'real', 'label_pred': r['label_pred'],
+                             'p_edited': 0.0, 'p_real': p_real(r) + (_shift if i == 0 else 0.0), 'tiles': '',
+                             'uid': r['uid'], 'version': 'harmonized'})
+        _c = t1b_check('npr')
+        assert _c['compared'] == len(_real) > 0 and _c['within'] is (_shift == 0.0), _c
+    _t1b.unlink()
     # a rerun reuses a finished block with the same inputs
     _again = {}
     assert phasec.run_block('p5b_npr_clean', 0.0, lambda: {}, out_dir=OUT, log=_again, t0=T0, cu_cap=CAP, rate=RATE,

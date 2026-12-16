@@ -497,6 +497,21 @@ and the trace-only arm.
   Grad-CAM++ values; Grad-CAM++ is not recomputed. No Holm, no decision rule; CP5's FAIL and the
   decoder as primary map do not change whatever α shows.
 - **Compute cap:** 1.0 CU by balance; an estimate is written with the notebook before it runs.
+- **Clarification (16 Dec 2026, Dhanush, before notebook 27 ran): token deletion is rerun on the L4.**
+  The only per-image Grad-CAM++ values saved are notebook 15's token-deletion AUCs, and notebook 15
+  ran on a T4 (fp16); notebook 17b's T4 / L4 parity check failed, so pairing them with α on the L4
+  would mix hardware. Notebook 27 therefore reruns token deletion on the L4 (bf16) for the oracle,
+  random, decoder, Grad-CAM++ and α orders: the decoder and Grad-CAM++ maps are notebook 14's saved
+  L4 maps (not recomputed); the same 300 P6 images, deletion steps, random-order seed and AUC
+  definition as notebook 15.
+  - These L4 values are used only for ablation 4's paired CIs (α − Grad-CAM++ and α − decoder;
+    descriptive, no Holm). CP5's as-run notebook 15 (T4) numbers and its verdict stay the record
+    and are not re-judged. RESULTS shows the L4 values in the ablation 4 table with the hardware
+    label and a one-line note of the difference from notebook 15.
+  - Sanity check: the L4 oracle AUC must be below the L4 random AUC (as in notebook 15); otherwise
+    notebook 27 stops.
+  - EPG and randomization: notebooks 14 / 15 saved only summaries for the CP5 sets, so α is shown
+    beside them, descriptive, with no paired CI.
 
 **CP9 human study: not run** (time and ethics; decided 16 Dec 2026). Section 6 stays unfrozen and
 unused. HR-GT measures factual grounding against ground truth, not perceived usefulness or trust; the

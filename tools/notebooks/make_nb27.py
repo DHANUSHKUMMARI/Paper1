@@ -87,7 +87,8 @@ cfg = load_config(CONFIG, OVERRIDES)
 if not DRY:
     assert torch.cuda.is_available(), 'needs a GPU runtime (L4)'
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-AMP = lambda: runner.autocast(DEVICE)  # noqa: E731  (bf16 on the L4, as notebooks 14 / 15)
+# bf16 on the L4, as notebooks 14 / 15
+AMP = lambda: runner.autocast(DEVICE)  # noqa: E731
 CK = paths.runs / 'checkpoints'
 CP1_MANIFEST = CK / 'cp1' / 'manifest_cp1.csv.gz'
 SUBSETS_FILE = CK / 'eval_subsets.json'
@@ -412,7 +413,7 @@ if DRY:
     assert set(TOKEN_VERDICT['maps']) == {'decoder', 'gradcam', 'alpha'}
     # the same code on the same hardware reproduces notebook 15's per-image values exactly (here: the CPU stand-in)
     assert VS_NB15['images'] == len(DELETION), VS_NB15
-    assert all(VS_NB15[k]['max_abs_diff'] == 0.0 for k in ('token_oracle', 'token_random', 'token_decoder',
+    assert all(VS_NB15[k]['max_abs_diff'] <= 0.0 for k in ('token_oracle', 'token_random', 'token_decoder',
                                                             'token_gradcam')), VS_NB15
     assert [s['step'] for s in RAND] == ['heads', 'fusion', 'trace', 'semantic_lora'] and len(RAND[0]['ssim']) == N_VAL_RAND
     assert VERDICT['epg']['images'] == len(EPG) > 0 and 'epg_alpha' in EPG[0]

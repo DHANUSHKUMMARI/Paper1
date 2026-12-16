@@ -380,7 +380,7 @@ if DRY:
             b = json.loads((OUT / f'block_p5b_{name}_{c}.json').read_text())
             assert b['images'] == P5_IMAGES and b['p5']['images'] == P5_IMAGES and len(b['csv_sha256']) == 64, b
             assert b['post_hoc'] == POST_HOC and b['label'] == LABEL
-        assert _res['p5'][name]['clean']['acc'] == 1.0, _res['p5'][name]['clean']   # the fake models separate them
+        assert _res['p5'][name]['clean']['acc'] >= 1.0, _res['p5'][name]['clean']   # the fake models separate them
         assert _res['peak_memory'][name]['peak_gpu_memory_gb'] is None   # CPU: not measured
         assert CHECKS[name] == {'compared': 0, 'note': 'clean block or T1-b CSV missing'}, CHECKS[name]
     # a rerun reuses a finished block with the same inputs

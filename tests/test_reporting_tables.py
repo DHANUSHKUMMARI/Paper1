@@ -425,3 +425,22 @@ def test_ablation5_caption_reads_every_number_from_the_files(tmp_path):
     cap = tables.ablation5_caption(none["ablation5"], none["cp6_analysis"])
     assert "n PENDING (notebook 18c not run)" in cap
     assert "PENDING claims" in cap
+
+
+def test_ablation5_claims_rows_read_the_holm_family_with_cis(tmp_path):
+    built = _all(_drive(tmp_path))
+    rows = [r for r in results_md.matrix(built) if r["experiment"].startswith("Ablation 5")]
+    assert len(rows) == 6
+    fam = fake.ABLATION5["family"]
+    diffs = [r for r in rows if r["experiment"].startswith("Ablation 5 (CP9): HR-GT")]
+    assert [r["value"] for r in diffs] == [c["estimate"] for c in fam]
+    assert [r["ci"] for r in diffs] == [(c["lo"], c["hi"]) for c in fam]
+    holm = [r for r in rows if "Holm p" in r["experiment"]]
+    assert [r["value"] for r in holm] == [c["p_holm"] for c in fam]
+    assert all(r["ci"] is None for r in holm)
+    assert {r["status"] for r in rows} == {"REPORTED"}
+    assert all(r["source"].endswith(tables.A5_FILE) for r in rows)
+    # no notebook 18c output: PENDING, with a PENDING interval never printed as a number
+    missing = results_md.matrix(_all(_drive(tmp_path / "m", skip=("ablation5",))))
+    gone = [r for r in missing if r["experiment"].startswith("Ablation 5")]
+    assert {r["status"] for r in gone} == {"PENDING"}

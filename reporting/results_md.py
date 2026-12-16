@@ -64,7 +64,57 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "criterion_2_passes",
         "0 unsupported reports among the 30 read (Dhanush's read)",
     ),
-    ("C2", "Ablation 5 (CP9)", "", "", "", "paired bootstrap, Holm within the ablation table"),
+    (
+        "C2",
+        "Ablation 5 (CP9): HR-GT, grounded final − no verifier, P6",
+        "ablation5",
+        "no_verifier on P6 (Holm family)",
+        "diff_hr_gt",
+        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
+        "15 Dec 2026)",
+    ),
+    (
+        "C2",
+        "Ablation 5 (CP9): Holm p, grounded final − no verifier, P6",
+        "ablation5",
+        "no_verifier on P6 (Holm family)",
+        "p_holm",
+        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+    ),
+    (
+        "C2",
+        "Ablation 5 (CP9): HR-GT, grounded final − fixed template, P6",
+        "ablation5",
+        "template_fixed on P6 (Holm family)",
+        "diff_hr_gt",
+        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
+        "15 Dec 2026)",
+    ),
+    (
+        "C2",
+        "Ablation 5 (CP9): Holm p, grounded final − fixed template, P6",
+        "ablation5",
+        "template_fixed on P6 (Holm family)",
+        "p_holm",
+        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+    ),
+    (
+        "C2",
+        "Ablation 5 (CP9): HR-GT, grounded final − LLM shown the image, P6_mllm",
+        "ablation5",
+        "image_shown on P6_mllm (Holm family)",
+        "diff_hr_gt",
+        "paired bootstrap over images, 95% CI; negative = grounded final better (ANALYSIS_PLAN "
+        "15 Dec 2026)",
+    ),
+    (
+        "C2",
+        "Ablation 5 (CP9): Holm p, grounded final − LLM shown the image, P6_mllm",
+        "ablation5",
+        "image_shown on P6_mllm (Holm family)",
+        "p_holm",
+        "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10,000",
+    ),
     (
         "C3",
         "CP5 on validation (EPG, randomization, pixel deletion)",
@@ -129,18 +179,27 @@ def _find(
 
 CI_SUFFIX = "_estimate"
 CI_PENDING = "CI PENDING"
+# metrics whose CI ends are named rows of their own table, not ``<stem>_lo`` / ``<stem>_hi``
+CI_ENDS: dict[tuple[str, str], tuple[str, str]] = {
+    ("ablation5", "diff_hr_gt"): ("ci_lo", "ci_hi"),
+}
 
 
 def _ci(
     all_rows: Mapping[str, Sequence[Mapping[str, Any]]], table: str, label: str, metric: str
 ) -> tuple[Any, Any] | str | None:
     """For an ``*_estimate`` metric (ANALYSIS_PLAN §5: the matrix gives the value with its CI): the
-    95% CI from the table's own ``_lo`` / ``_hi`` rows, or ``CI_PENDING`` when either is missing
-    or PENDING. Never computed here. ``None`` for a metric with no CI (a verdict, a p-value)."""
-    if not metric.endswith(CI_SUFFIX):
+    95% CI from the table's own ``_lo`` / ``_hi`` rows (or its ``CI_ENDS`` rows), or ``CI_PENDING``
+    when either is missing or PENDING. Never computed here. ``None`` for a metric with no CI (a
+    verdict, a p-value)."""
+    if (table, metric) in CI_ENDS:
+        names = CI_ENDS[(table, metric)]
+    elif metric.endswith(CI_SUFFIX):
+        stem = metric[: -len(CI_SUFFIX)]
+        names = (f"{stem}_lo", f"{stem}_hi")
+    else:
         return None
-    stem = metric[: -len(CI_SUFFIX)]
-    ends = [_find(all_rows, table, label, f"{stem}_{e}") for e in ("lo", "hi")]
+    ends = [_find(all_rows, table, label, n) for n in names]
     vals = [r["value"] if r else None for r in ends]
     if any(v is None or registry.is_pending(v) for v in vals):
         return CI_PENDING

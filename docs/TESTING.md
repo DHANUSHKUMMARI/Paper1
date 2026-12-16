@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## EXPERIMENT_LOG: ablation 2 deferred (docs only) — 2026-12-16
+
+- Dhanush (16 Dec): notebook 26 is not being run for now; option A (keep the 15 Dec plan, the notebook 20 ablation 2 table stays PENDING, no ANALYSIS_PLAN change). One tracking line added to `docs/EXPERIMENT_LOG.md` (after the Tranche 1 cap), in Dhanush's words: if ablation 2 has not run before the manuscript results freeze, option B is filed.
+- No code, notebook or rule changes.
+- Checks before the push (full check): ruff clean; pytest 898 passed; repo_audit --history 0 findings (483 commits, 1,431 blobs); 19 notebook dry runs rc=0 (notebook 18c is not on main yet).
+
 ## PR 1a: ablation 5 primary metric (ANALYSIS_PLAN clarification, docs only) — 2026-12-15
 
 **Why:** the Tranche 2 amendment reports ablation 5 "with exactly the analysis of section 3" but names no metric. Dhanush (15 Dec): pin HR-GT, the metric notebook 18's header named before it ran (`feeaf6b`, 24 Nov 2026), before any ablation 5 test or code.

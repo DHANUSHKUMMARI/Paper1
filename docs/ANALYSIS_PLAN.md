@@ -514,9 +514,22 @@ the P1 test split) was never filed and is withdrawn.
 models' P5 results (3 Dec) existed. If run: the released weights as in Tranche 1, the GenImage part of
 the frozen P5 subset, the same 13 conditions and seeds (`perturb.seed_for`), accuracy and AP as for our
 detection model; descriptive only. Cap 1.5 CU by balance.
+- **Update (16 Dec 2026, Dhanush, before the notebook was written):** both models are run, on the
+  4,000 GenImage images of the frozen P5 subset (detection only), all 13 conditions: 52,000 images
+  per model. **Cap for this notebook: 4.6 CU by balance** (replaces 1.5). Estimate by rate, from the
+  T1-b speeds (`t1b_baselines.json`, 9 Dec 2026, P1 harmonized, 20,000 images per model): NPR
+  0.0074 s per image (147.1 s), so about 6.4 min and 0.29 CU; AIDE 0.095 s per image (1,905.4 s),
+  so about 82.6 min and 3.77 CU; at 2.74 CU/h, setup excluded.
+- Each (model, condition) is its own block with an in-block deadline; finished chunks of images are
+  kept, and a later session resumes from them. If AIDE reaches the cap it stops: the conditions it
+  completed are reported as **partial**, with the stop recorded; nothing is extrapolated.
 
 **Optional: baseline peak GPU memory** in the same GPU session, cap 0.3 CU; otherwise the cells read
 "not measured".
+
+**GPU session order and total cap (Dhanush, 16 Dec 2026):** ablation 4 (1.0 CU) → NPR under P5 →
+baseline peak memory (0.3) → AIDE under P5 (NPR + AIDE 4.6) → notebook 26, ablation 2 (11.4). Total
+cap **17.3 CU** by balance. A stop in an earlier notebook does not change notebook 26.
 
 **Unattributed compute.** The 2.22 CU of 28 Nov – 1 Dec stays recorded as not attributed to a run
 (`docs/EXPERIMENT_LOG.md`); it is not investigated further.

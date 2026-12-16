@@ -439,17 +439,18 @@ if DRY:
     def _stop_after_3():
         _n[0] += 1
         return _n[0] > 3
-    _log = wholeimage.ImageLog(LOGS / 'dry_stop.jsonl', {'provenance': prov('aide', 'jpeg_95')})
+    _dry_log = LOGS / 'dry_stop.jsonl'
+    _log = wholeimage.ImageLog(_dry_log, {'provenance': prov('aide', 'jpeg_95')})
     try:
         wholeimage.score_logged(PRED, fetched(phasec.item_tasks(P5_ROWS, kind='jpeg', level=95)), 'aide', _log,
                                 should_stop=_stop_after_3, masks=False)
         raise AssertionError('the deadline must stop the block')
     except phasec.StopAtCap:
         pass
-    assert len(wholeimage.ImageLog(LOGS / 'dry_stop.jsonl', {'provenance': prov('aide', 'jpeg_95')}).records) == 3
+    assert len(wholeimage.ImageLog(_dry_log, {'provenance': prov('aide', 'jpeg_95')}).records) == 3
     # a log written by another code version is moved aside (kept) and a new log starts
     _other = {'provenance': {**prov('aide', 'jpeg_95'), 'code': 'other'}}
-    _fresh = image_log(LOGS / 'dry_stop.jsonl', _other)
+    _fresh = image_log(_dry_log, _other)
     assert _fresh.records == [] and _fresh.header['provenance']['code'] == 'other', _fresh.header
     _kept = sorted((LOGS / 'superseded').glob('dry_stop.*.jsonl'))
     assert len(_kept) == 1 and len(wholeimage.ImageLog(_kept[0], {'provenance': prov('aide', 'jpeg_95')}).records) == 3

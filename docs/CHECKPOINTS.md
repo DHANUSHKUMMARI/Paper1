@@ -8,14 +8,14 @@ Claude Code: after each checkpoint, fill in its entry below. Record what was run
 |----|-----|-------|--------|-------------|
 | CP0 | 1 | Environment | **PASS** (11 Nov 2026) | DHANUSH|
 | CP1 | 2 | Data integrity and leakage | **PASS** (14 Nov 2026, run 5, DiffSeg30k mask reading; runs 1–4 below) | DHANUSH|
-| CP2 | 4 | Model build | **PASS** (15 Nov 2026, notebook 05 on an L4; script verdict, awaiting Dhanush) |DHANUSH |
-| CP3 | 5 | Training health | **PASS** (seed 42, both models; notebook 06 on an L4, 15–16 Nov 2026; script verdict, awaiting Dhanush) |DHANUSH |
-| CP4 | 6 | Generalization gate | **FAIL** (G1 and G2; RF PASS; one fix used, no second fix; 17–18 Nov 2026; awaiting Dhanush's decision on the narrowed claims) | |
+| CP2 | 4 | Model build | **PASS** (15 Nov 2026, notebook 05 on an L4; script verdict, verified by Dhanush) |DHANUSH |
+| CP3 | 5 | Training health | **PASS** (seed 42, both models; notebook 06 on an L4, 15–16 Nov 2026; script verdict, verified by Dhanush) |DHANUSH |
+| CP4 | 6 | Generalization gate | **FAIL** (G1 and G2; RF PASS; one fix used, no second fix; 17–18 Nov 2026; Dhanush's decision: the one fix stays with the unified model, G1 recorded as failed, the claims narrowed) | |
 | CP5 | 7 | Evidence faithfulness | **FAIL** (19 Nov, notebook 14; repaired token-deletion test 24 Nov, notebook 15: both maps pass deletion, decoder fails randomization SSIM 0.546, Grad-CAM++ fails EPG 1.38×; fallback: decoder primary) | |
 | CP6 | 8 | Grounded explanations | **FAIL on criterion 2** (27 Nov 2026): 7 of 30 reports read are unsupported, every one a wrong detector verdict restated faithfully; 0 claims unsupported by their evidence. Criteria 1, 3 and 4 pass | |
 | CP7 | 10 | Full benchmark | pending | |
-| CP8 | 11 | Claims-Edit case study | **FAIL on the drop rule** (28 Nov 2026): 21 of 150 photos have no instance covering 2–40% (mask rule) and 3 of 129 edits were not visible, (21 + 3)/150 = 0.16 > 0.10. 126 pairs generated; eye check and P7 metrics pending | |
-| CP9 | 14 | Ablations, statistics, human study | pending | |
+| CP8 | 11 | Claims-Edit case study | **FAIL on the drop rule** (28 Nov 2026): 21 of 150 photos have no instance covering 2–40% (mask rule) and 3 of 129 edits were not visible, (21 + 3)/150 = 0.16 > 0.10. 126 pairs generated; C4 (P7 metrics) not run (ANALYSIS_PLAN, 15 Dec 2026) | |
+| CP9 | 14 | Ablations, statistics, human study | pending (scope: ANALYSIS_PLAN 16 Dec 2026; human study and ablations 1, 3, 6 and the trace-only arm not run) | |
 | CP10 | 15 | Manuscript integrity | pending | |
 
 ## Entry template (copy once per checkpoint)

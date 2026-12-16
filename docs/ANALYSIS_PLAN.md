@@ -60,6 +60,8 @@ code hash, `phasec.CODE_PATHS`), with notebooks 20, 21, 22 (packets), 22b (analy
   - PASS / FAIL / PENDING.
 
 ## 6. Human study — PROPOSED, pending the research lead's approval and the KL University ethics question (not frozen)
+
+**Not run (16 Dec 2026, time and ethics; see the amendment of that date).** The proposal below is kept as written.
 - **Images:** 50 P6_mllm images, including at least 15 where the detector's verdict is wrong; the
   rest drawn seeded from the correct-verdict images. The uid list is frozen by SHA-256 before any
   packet is written.
@@ -452,3 +454,97 @@ or 3 changes, and no ablation 5 test had been run when this was written.
   deterministic LLM run (temperature 0), and the 3-seed SD measures detector variance, not the LLM's.
   Only the CI, the raw p and the Holm p are reported.
 - **Limitation (stated with the table):** LLM run-to-run variance is not measured.
+
+### 16 Dec 2026 — scope to submission: ablations, human study, robustness; written before any ablation 2, ablation 4 or baseline P5 result
+
+Decided by Dhanush on 16 Dec 2026 (master plan of that date). No rule, gate, threshold, resampling unit
+or reported number of any run changes. Every item below is filed before the results it concerns exist:
+notebook 26 (ablation 2) has not run, ablation 4 has no code, and NPR / AIDE were never run under P5.
+
+**Naming.** The spec's ablation numbers (RESEARCH_SPEC section 10) are kept. "Ablation 3" means with vs
+without L_att. The trace-only variant, called "Ablation 3 (trace-only)" in the 16 Dec discussion, is
+**ablation 2's trace-only arm (Tranche 3)**.
+
+**Spec ablations: what runs.**
+
+| Spec ablation | Decision | Reason |
+|---|---|---|
+| 1. Without F; without R | **Not run** | Budget: two retrainings (about 22 CU) |
+| 2. Semantic only (Tranche 2, notebook 26) | **Run**, as in the 15 Dec amendment and its correction, unchanged (seed 42, cap 11.4 CU, family of 5, the three-part rule) | It is reported as **the trace branch's contribution** (full model minus semantic-only), not as a claim about the semantic branch |
+| 2. Trace-only arm (Tranche 3) | **Not run** | Budget; decided before any ablation 2 result. The notebook 20 ablation 2 table shows this arm as "not run" |
+| 3. With vs without L_att | **Not run** | Budget: one retraining (about 11 CU) |
+| 4. Grad-CAM++ vs α | **Run** (inference only; defined below) | No training needed |
+| 5. LLM variants | Reported (notebook 18c; 15 Dec amendment) | |
+| 6. With vs without M7 tools | **Not run** | M7 is optional in the spec |
+
+The manuscript states each "not run" with its reason in the limitations. CP9's criterion "each of the 6
+ablations compared with the full model by a paired test" is recorded as not met for ablations 1, 3, 6
+and the trace-only arm.
+
+**Ablation 4: Grad-CAM++ vs the attention-pooling map α (pre-registration).**
+- **Model:** the unified final configuration, seed 42 (the CP5 model).
+- **Map:** `explain.gradcam.alpha_map` (α on the token grid), brought to image size and normalised
+  exactly as the Grad-CAM++ map is in notebooks 14 / 15.
+- **Sets, metrics and thresholds:** those of CP5, unchanged:
+  - EPG on the 200 edited validation images (ratio to the mean mask area fraction, one-sided paired
+    Wilcoxon, pass at ≥ 1.5× and p < 0.01);
+  - the randomization test on the 30 tiles (last-step SSIM < 0.5, Spearman beside it);
+  - token deletion on the 300 P6 images against random order (notebook 15's test, with its
+    validity check and the SID-Set aspect-ratio rule of 24 Nov).
+- **Comparison:** descriptive. α is shown beside the CP5 / notebook 15 values of Grad-CAM++ and the
+  decoder, each against the CP5 thresholds. Paired per-image differences with a bootstrap 95% CI
+  (10,000 resamples, seed 42, image as unit) are added only where notebooks 14 / 15 saved per-image
+  Grad-CAM++ values; Grad-CAM++ is not recomputed. No Holm, no decision rule; CP5's FAIL and the
+  decoder as primary map do not change whatever α shows.
+- **Compute cap:** 1.0 CU by balance; an estimate is written with the notebook before it runs.
+- **Clarification (16 Dec 2026, Dhanush, before notebook 27 ran): token deletion is rerun on the L4.**
+  The only per-image Grad-CAM++ values saved are notebook 15's token-deletion AUCs, and notebook 15
+  ran on a T4 (fp16); notebook 17b's T4 / L4 parity check failed, so pairing them with α on the L4
+  would mix hardware. Notebook 27 therefore reruns token deletion on the L4 (bf16) for the oracle,
+  random, decoder, Grad-CAM++ and α orders: the decoder and Grad-CAM++ maps are notebook 14's saved
+  L4 maps (not recomputed); the same 300 P6 images, deletion steps, random-order seed and AUC
+  definition as notebook 15.
+  - These L4 values are used only for ablation 4's paired CIs (α − Grad-CAM++ and α − decoder;
+    descriptive, no Holm). CP5's as-run notebook 15 (T4) numbers and its verdict stay the record
+    and are not re-judged. RESULTS shows the L4 values in the ablation 4 table with the hardware
+    label and a one-line note of the difference from notebook 15.
+  - Sanity check: the L4 oracle AUC must be below the L4 random AUC (as in notebook 15); otherwise
+    notebook 27 stops.
+  - EPG and randomization: notebooks 14 / 15 saved only summaries for the CP5 sets, so α is shown
+    beside them, descriptive, with no paired CI.
+
+**CP9 human study: not run** (time and ethics; decided 16 Dec 2026). Section 6 stays unfrozen and
+unused. HR-GT measures factual grounding against ground truth, not perceived usefulness or trust; the
+manuscript states this as a limitation and makes no claim that explanations are useful to, or trusted
+by, people.
+
+**Robustness = P5 as pre-registered.** The P5 results of Phase C stage B (3 Dec 2026; `block_p5_det.json`
+and `block_p5_uni.json`) are reported as run: the frozen half-size P5 subset (24 Nov, 4,500 images), the
+levels in `eval/perturb.py` (JPEG 95 / 75 / 50; resize 0.5 / 0.75 / 1.5; blur σ 1 / 2 / 3 px; noise
+σ 5 / 10 / 20 on 0–255) and the metrics stored in those files, nothing recomputed. Descriptive only
+(severity curves; no tests, no Holm). The robustness specification discussed on 16 Dec (other levels,
+the P1 test split) was never filed and is withdrawn.
+
+**Optional, post hoc: NPR and AIDE under P5.** Labelled **post hoc**: added 16 Dec 2026, after our
+models' P5 results (3 Dec) existed. If run: the released weights as in Tranche 1, the GenImage part of
+the frozen P5 subset, the same 13 conditions and seeds (`perturb.seed_for`), accuracy and AP as for our
+detection model; descriptive only. Cap 1.5 CU by balance.
+- **Update (16 Dec 2026, Dhanush, before the notebook was written):** both models are run, on the
+  4,000 GenImage images of the frozen P5 subset (detection only), all 13 conditions: 52,000 images
+  per model. **Cap for this notebook: 4.6 CU by balance** (replaces 1.5). Estimate by rate, from the
+  T1-b speeds (`t1b_baselines.json`, 9 Dec 2026, P1 harmonized, 20,000 images per model): NPR
+  0.0074 s per image (147.1 s), so about 6.4 min and 0.29 CU; AIDE 0.095 s per image (1,905.4 s),
+  so about 82.6 min and 3.77 CU; at 2.74 CU/h, setup excluded.
+- Each (model, condition) is its own block with an in-block deadline; finished chunks of images are
+  kept, and a later session resumes from them. If AIDE reaches the cap it stops: the conditions it
+  completed are reported as **partial**, with the stop recorded; nothing is extrapolated.
+
+**Optional: baseline peak GPU memory** in the same GPU session, cap 0.3 CU; otherwise the cells read
+"not measured".
+
+**GPU session order and total cap (Dhanush, 16 Dec 2026):** ablation 4 (1.0 CU) → NPR under P5 →
+baseline peak memory (0.3) → AIDE under P5 (NPR + AIDE 4.6) → notebook 26, ablation 2 (11.4). Total
+cap **17.3 CU** by balance. A stop in an earlier notebook does not change notebook 26.
+
+**Unattributed compute.** The 2.22 CU of 28 Nov – 1 Dec stays recorded as not attributed to a run
+(`docs/EXPERIMENT_LOG.md`); it is not investigated further.

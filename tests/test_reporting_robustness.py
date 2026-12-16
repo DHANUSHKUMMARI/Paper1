@@ -115,19 +115,43 @@ def _p5_uni(folder, rng):
     )
 
 
-def _cc_group(regions, passed):
-    return {"regions": regions, "scored": regions, "passed": passed, "cc": passed / regions}
+def _cc_regions():
+    """Region records as notebook 17 writes them: 2 parts, edited and real labels, one image
+    with a flagged mask, unscored regions (no tokens) and a part-less row."""
+    recs = []
+    for n in range(60):
+        part = ("brgen", "real", None)[n % 3]
+        scored = n % 7 != 0
+        recs.append({
+            "uid": f"u{n // 2}", "region": f"E{n % 2}", "part": part,
+            "label": "real" if part == "real" else "edited", "flagged_mask": n in (4, 5),
+            "scored": scored, "passed": (n % 4 == 0) if scored else None,
+            "drop": 0.3 if scored else None, "random_drop": 0.1 if scored else None,
+        })  # fmt: skip
+    return recs
 
 
-def _cc(folder, code=CODE_MAIN):
+def _cc(folder, code=CODE_MAIN, recs=None, block_recs=None):
+    from eviground.explain import cc as ccmod
+
+    recs = _cc_regions() if recs is None else recs
+    block_recs = recs if block_recs is None else block_recs
+    keep = [r for r in block_recs if not r["flagged_mask"]]
+    parts = sorted({r["part"] for r in block_recs}, key=str)
+    with open(folder / "cc_regions_seed42.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=sorted(recs[0]))
+        w.writeheader()
+        w.writerows(recs)
     _json(
         folder / "block_cc.json",
         {
-            "all": _cc_group(100, 11),
-            "edited_images_only": _cc_group(90, 10),
-            "all_incl_flagged": _cc_group(104, 12),
-            "by_part": {"brgen": _cc_group(40, 3), "real": _cc_group(10, 2)},
-            "images_with_regions": 50,
+            "all": ccmod.cc_summary(keep),
+            "edited_images_only": ccmod.cc_summary([r for r in keep if r["label"] == "edited"]),
+            "all_incl_flagged": ccmod.cc_summary(block_recs),
+            "by_part": {
+                p: ccmod.cc_summary([r for r in keep if r["part"] == p]) for p in parts
+            },
+            "images_with_regions": len({r["uid"] for r in block_recs}),
             "rule": {"delta": 0.2, "min_token_share": 0.25, "n_random": 10},
             "csv": "cc_regions_seed42.csv",
             "_provenance": {**PROV, "code": code},
@@ -163,7 +187,34 @@ def test_every_block_is_read_and_reproduced(tmp_path):
     p4 = res["results"]["p4"]["heads"]["unified"]
     assert p4["images"] == 40
     assert p4["acc"]["ci"]["estimate"] == pytest.approx(p4["acc"]["value"], abs=1e-12)
-    assert res["results"]["cc"]["all"]["passed"] == 11
+    from eviground.explain import cc as ccmod
+
+    recs = _cc_regions()
+    keep = [r for r in recs if not r["flagged_mask"]]
+    got = res["results"]["cc"]
+    want = ccmod.cc_summary(keep)
+    for k in robustness.CC_KEYS:
+        assert got["all"][k] == want[k], k
+    assert set(got["by_part"]) == {"brgen", "real", "null"}
+    assert got["all_incl_flagged"]["regions"] == 60
+
+
+def test_cc_is_pending_when_its_csv_is_missing_or_differs(tmp_path):
+    _world(tmp_path)
+    (tmp_path / "cc_regions_seed42.csv").unlink()
+    r = robustness.run(tmp_path, MAIN, **BOOT)["results"]["cc"]
+    assert registry.is_pending(r)
+    recs = _cc_regions()
+    changed = [dict(x) for x in recs]
+    changed[1]["passed"] = not changed[1]["passed"]
+    _cc(tmp_path, recs=changed, block_recs=recs)
+    r = robustness.run(tmp_path, MAIN, **BOOT)["results"]["cc"]
+    assert registry.is_pending(r)
+    assert robustness.CC_DIFFERS in r["why"]
+    _cc(tmp_path, recs=recs[:-2], block_recs=recs)
+    r = robustness.run(tmp_path, MAIN, **BOOT)["results"]["cc"]
+    assert registry.is_pending(r)
+    assert robustness.CC_DIFFERS in r["why"]
 
 
 def test_a_csv_that_does_not_reproduce_its_block_is_pending(tmp_path):

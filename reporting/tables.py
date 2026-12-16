@@ -1268,7 +1268,8 @@ def p5_robustness(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
 def cc(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Counterfactual consistency of the unified model (seed 42): passed / scored regions and
     their share, all regions (flagged SID-Set masks excluded), edited images only, with the
-    flagged masks (sensitivity) and per part; point values from block_cc.json."""
+    flagged masks (sensitivity) and per part; values recomputed from cc_regions_seed42.csv
+    (hash checked)."""
     from reporting import robustness as rmod
 
     info, r = _robust(stats, "cc")

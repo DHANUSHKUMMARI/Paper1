@@ -179,12 +179,73 @@ def p5_uni(phase_c: Path, block: Mapping[str, Any], res: dict[str, Any], **boot:
 # ---- CC ------------------------------------------------------------------------------------
 
 
-def cc(block: Mapping[str, Any]) -> dict[str, Any]:
+CC_DIFFERS = "the CC CSV does not reproduce block_cc.json"
+
+
+def _cc_counts(rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    """``cc.cc_summary``'s counts from CSV rows (booleans written as True / False)."""
+    scored = [r for r in rows if r["scored"] == "True"]
+    passed = sum(r["passed"] == "True" for r in scored)
+    return {
+        "regions": len(rows),
+        "scored": len(scored),
+        "passed": passed,
+        "cc": passed / len(scored) if scored else None,
+    }
+
+
+def _cc_mismatch(want: Mapping[str, Any], got: Mapping[str, Any]) -> str | None:
+    for k in CC_KEYS:
+        a, b = want.get(k), got[k]
+        same = a == b if a is None or b is None else abs(float(a) - float(b)) <= 1e-12
+        if not same:
+            return f"{k}: block {a}, CSV {b}"
+    return None
+
+
+def _cc_groups(rows: Sequence[Mapping[str, str]]) -> dict[str, Any]:
+    keep = [r for r in rows if r["flagged_mask"] != "True"]
+    parts = sorted({r["part"] or "null" for r in rows})
+    return {
+        "all": _cc_counts(keep),
+        "edited_images_only": _cc_counts([r for r in keep if r["label"] == "edited"]),
+        "all_incl_flagged": _cc_counts(rows),
+        "by_part": {p: _cc_counts([r for r in keep if (r["part"] or "null") == p]) for p in parts},
+        "images_with_regions": len({r["uid"] for r in rows}),
+    }
+
+
+def _cc_problem(block: Mapping[str, Any], got: Mapping[str, Any]) -> str | None:
+    """The first value the CSV does not reproduce, or None."""
+    if set(got["by_part"]) != set(block["by_part"]):
+        return f"parts: block {sorted(block['by_part'])}, CSV {sorted(got['by_part'])}"
+    n_block, n_csv = block["images_with_regions"], got["images_with_regions"]
+    if n_block != n_csv:
+        return f"images_with_regions: block {n_block}, CSV {n_csv}"
+    checks = [(g, block[g], got[g]) for g in CC_GROUPS]
+    parts = sorted(got["by_part"])
+    checks += [(f"by_part.{p}", block["by_part"][p], got["by_part"][p]) for p in parts]
+    for name, want, have in checks:
+        bad = _cc_mismatch(want, have)
+        if bad:
+            return f"{name} {bad}"
+    return None
+
+
+def cc(phase_c: Path, block: Mapping[str, Any], res: dict[str, Any]) -> Any:
     """CC counts and share: all scored regions (the pre-registered rule, flagged SID-Set masks
-    excluded), edited images only, the flagged masks included (sensitivity) and per part."""
-    out = {g: {k: block[g][k] for k in CC_KEYS} for g in CC_GROUPS}
-    out["by_part"] = {p: {k: v[k] for k in CC_KEYS} for p, v in sorted(block["by_part"].items())}
-    out["images_with_regions"] = block["images_with_regions"]
+    excluded), edited images only, the flagged masks included (sensitivity) and per part. Every
+    value is recomputed from the per-region CSV (hash checked); any difference makes it PENDING."""
+    rows = _rows(phase_c, block, res)
+    if registry.is_pending(rows):
+        return rows
+    got = _cc_groups(rows)
+    why = _cc_problem(block, got)
+    if why:
+        return registry.pending(block["csv"], f"{CC_DIFFERS} ({why})")
+    out = {g: got[g] for g in CC_GROUPS}
+    out["by_part"] = got["by_part"]
+    out["images_with_regions"] = got["images_with_regions"]
     out["rule"] = dict(block["rule"])
     return out
 
@@ -212,7 +273,7 @@ def _result(
         return p5_det(phase_c, blk, res, **boot)
     if name == "p5_uni":
         return p5_uni(phase_c, blk, res, **boot)
-    return cc(blk)
+    return cc(phase_c, blk, res)
 
 
 def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:

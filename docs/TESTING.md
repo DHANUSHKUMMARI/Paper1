@@ -10,6 +10,8 @@ are read from the result files the notebooks write to Drive.
 - Rerun of notebook 28 on main `37d35c9` (after #141): all 13 NPR P5 blocks failed in 0.01 min each with `ValueError: p5b_npr_<cond>.jsonl: written for other inputs; move it away to start over`. The first run's per-image logs carry the previous notebook hash in their header, and `wholeimage.ImageLog` refuses to append to a log of other inputs. Nothing was saved for those blocks (a failed block saves nothing), so they run again.
 - Fix: `image_log(path, header)` moves a log written for other inputs to `p5b_logs/superseded/<key>.<UTC time>.jsonl` (kept, for the run-1 vs rerun comparison) and starts a new log; a log for the same inputs still resumes. The dry run checks that a log with another `code` value is moved aside with its 3 records kept and a new empty log is started.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (523 commits, 1,517 blobs); 22 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #142, 1 critical S1192): the dry run's log path `dry_stop.jsonl` is named once (`_dry_log`).
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (525 commits, 1,520 blobs); 22 notebook dry runs rc=0.
 
 ## Notebook 28: T1-b check reads T1-b's CSV format — 2026-12-16
 

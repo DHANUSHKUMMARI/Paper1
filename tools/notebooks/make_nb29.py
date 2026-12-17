@@ -255,7 +255,11 @@ else:
     else:
         COCO_DIR.mkdir(parents=True, exist_ok=True)
         for _name, _spec in cm.COCO2014.items():
-            subprocess.run(['wget', '-q', '-c', '-O', str(COCO_DIR / _name), _spec['url']], check=True)
+            _r = subprocess.run(['wget', '-q', '-c', '-O', str(COCO_DIR / _name), _spec['url']])
+            if _r.returncode != 0:   # Dhanush, 17 Dec 2026: https first; no silent fallback to http
+                raise RuntimeError(f"STOP: the https download of {_name} failed (wget exit {_r.returncode}). "
+                                   'Tell Claude: the URLs go back to http (official URL; checksum verified).')
+        print('COCO 2014 downloaded over https')
         ZIPS = {n: {'path': COCO_DIR / n, 'prefix': s['prefix'], 'count': s['count']} for n, s in cm.COCO2014.items() if 'prefix' in s}
         ANN = COCO_DIR / 'annotations_trainval2014.zip'
         FETCH, LIMIT = fl.oembed_fetch, fl.RateLimit(fl.MIN_INTERVAL_S)

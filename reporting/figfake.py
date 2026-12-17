@@ -242,79 +242,90 @@ COCO_LICENCES = [
 ]
 
 
+def _smooth_photo(rng: np.random.Generator) -> np.ndarray:
+    b = rng.integers(0, 255, (16, 21, 3)).astype(np.uint8)
+    return np.kron(b, np.ones((16, 16, 1), np.uint8))[:240, :320]
+
+
+def _diffseg_version(img: np.ndarray, size: int, rng: np.random.Generator) -> dict[str, Any]:
+    """The paper's centre crop and resize, then one edited box."""
+    from PIL import Image
+
+    from reporting import cocomatch as cm
+
+    sq = np.asarray(Image.fromarray(cm.centre_square(img)).resize((size, size), Image.BICUBIC))
+    out, edit = sq.copy(), np.zeros((size, size), bool)
+    edit[60:140, 70:180] = True
+    out[edit] = rng.integers(0, 255, (int(edit.sum()), 3))
+    return {"image": out, "edited": edit}
+
+
+def _coco_zip(path: Any, split: str, part: list) -> dict[str, Any]:
+    """One fake COCO image zip; returns its caption-file content."""
+    import io
+    import zipfile
+
+    from PIL import Image
+
+    images = []
+    with zipfile.ZipFile(path, "w") as z:
+        for cid, img, lic in part:
+            name = f"COCO_{split}_{cid:012d}.jpg"
+            buf = io.BytesIO()
+            Image.fromarray(img).save(buf, "JPEG", quality=95)
+            z.writestr(f"{split}/{name}", buf.getvalue())
+            url = f"https://farm1.staticflickr.com/1/{cid}_ab12cd_z.jpg"
+            images.append({"id": cid, "file_name": name, "license": lic, "flickr_url": url})
+    return {"licenses": COCO_LICENCES, "images": images}
+
+
+def _oembed_stub(ids: list[int], gone: set[str]):
+    from reporting import figlicence as fl
+
+    by_url = {urllib_quote(fl.short_url(str(cid))): str(cid) for cid in ids}
+
+    def fetch(url: str) -> tuple[int, bytes]:
+        cid = next((c for u, c in by_url.items() if url.endswith(u)), None)
+        if cid is None or cid in gone:
+            return 404, b""
+        body = {"author_name": f"Fake Author {cid}", "web_page": f"https://flickr.com/p/{cid}"}
+        return 200, json.dumps({**body, "license": "fake"}).encode()
+
+    return fetch
+
+
 def coco_world(real_uids: list[str], folder: Any, size: int = 256) -> dict[str, Any]:
     """A tiny COCO 2014 for notebook 29's dry run: one smooth "photo" per real-base uid (plus
     distractors) in train/val zips with caption files, the DiffSeg30k version of each photo
     (paper's centre crop and resize, one edited box), and an oEmbed stub. Fixed by index: every
     4th photo has an -ND licence, every 5th is duplicated (ambiguous), every 7th is gone from
     Flickr (404)."""
-    import io
     import zipfile
     from pathlib import Path
-
-    from PIL import Image
-
-    from reporting import cocomatch as cm
 
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(11)
-
-    def photo() -> np.ndarray:
-        b = rng.integers(0, 255, (16, 21, 3)).astype(np.uint8)
-        return np.kron(b, np.ones((16, 16, 1), np.uint8))[:240, :320]
-
     entries, p2 = [], {}
     for i, uid in enumerate(real_uids):
-        img = photo()
-        sq = np.asarray(Image.fromarray(cm.centre_square(img)).resize((size, size), Image.BICUBIC))
-        out, edit = sq.copy(), np.zeros((size, size), bool)
-        edit[60:140, 70:180] = True
-        out[edit] = rng.integers(0, 255, (int(edit.sum()), 3))
-        p2[uid] = {"image": out, "edited": edit}
-        lic = 6 if i % 4 == 0 else (1, 2, 4, 5, 7, 8)[i % 6]
-        entries.append((1000 + i, img, lic))
+        img = _smooth_photo(rng)
+        p2[uid] = _diffseg_version(img, size, rng)
+        entries.append((1000 + i, img, 6 if i % 4 == 0 else (1, 2, 4, 5, 7, 8)[i % 6]))
         if i % 5 == 1:
             entries.append((5000 + i, img.copy(), 4))  # a duplicate photo: ambiguous
-    for j in range(10):
-        entries.append((9000 + j, photo(), 4))
-    gone = {str(1000 + i) for i in range(len(real_uids)) if i % 7 == 2}
+    entries += [(9000 + j, _smooth_photo(rng), 4) for j in range(10)]
     zips, caps = {}, []
-    for split in ("train2014", "val2014"):
-        part = [e for k, e in enumerate(entries) if (k % 2 == 0) == (split == "train2014")]
+    for k, split in enumerate(("train2014", "val2014")):
+        part = entries[k::2]
         path = folder / f"{split}.zip"
-        images = []
-        with zipfile.ZipFile(path, "w") as z:
-            for cid, img, lic in part:
-                name = f"COCO_{split}_{cid:012d}.jpg"
-                buf = io.BytesIO()
-                Image.fromarray(img).save(buf, "JPEG", quality=95)
-                z.writestr(f"{split}/{name}", buf.getvalue())
-                url = f"http://farm1.staticflickr.com/1/{cid}_ab12cd_z.jpg"
-                images.append({"id": cid, "file_name": name, "license": lic, "flickr_url": url})
+        caps.append(_coco_zip(path, split, part))
         zips[split] = {"path": path, "prefix": f"{split}/", "count": len(part)}
-        caps.append({"licenses": COCO_LICENCES, "images": images})
     ann = folder / "annotations_trainval2014.zip"
     with zipfile.ZipFile(ann, "w") as z:
         for split, js in zip(("train2014", "val2014"), caps, strict=True):
             z.writestr(f"annotations/captions_{split}.json", json.dumps(js))
-
-    def fetch(url: str) -> tuple[int, bytes]:
-        from reporting import figlicence as fl
-
-        for cid in [e[0] for e in entries]:
-            if url.endswith(urllib_quote(fl.short_url(str(cid)))):
-                if str(cid) in gone:
-                    return 404, b""
-                return 200, json.dumps(
-                    {
-                        "author_name": f"Fake Author {cid}",
-                        "web_page": f"https://flickr.com/p/{cid}",
-                        "license": "fake",
-                    }
-                ).encode()
-        return 404, b""
-
+    gone = {str(1000 + i) for i in range(len(real_uids)) if i % 7 == 2}
+    fetch = _oembed_stub([e[0] for e in entries], gone)
     return {"zips": zips, "annotations": ann, "p2": p2, "fetch": fetch}
 
 

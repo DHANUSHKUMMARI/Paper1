@@ -218,7 +218,8 @@ def test_walk_takes_first_cleared_real_image_and_records_visits():
 
     sel = figselect.p2_examples(rows, clear=clear)
     real = [c for c in sel["chosen"] if c["base_type"] == "real"]
-    assert len(real) == 3 and not sel["fallbacks"]
+    assert len(real) == 3
+    assert not sel["fallbacks"]
     assert [v["uid"] for v in sel["visits"]] == seen  # every visit recorded, in order
     assert all(v["rank"] in (0, 1) for v in sel["visits"])
     ai = [c for c in sel["chosen"] if c["base_type"] == "ai"]
@@ -296,11 +297,15 @@ def test_clear_order_and_oembed_statuses():
         return {"status": "ok", "author": "A. Person", "web_page": "https://flickr.com/x"}
 
     clear = fl.make_clear(matches, images, names, author)
-    assert clear("a")["ok"] and clear("a")["licence_short"] == "CC BY 2.0"
-    assert not clear("b")["ok"] and clear("b")["oembed"] == "not queried"
-    assert not clear("c")["ok"] and clear("c")["match"] == "ambiguous"
-    assert asked == ["11", "11"]  # oEmbed only for the candidate that passed (1) and (2)
-    assert "A. Person" in fl.attribution(clear("a"))
+    ra, rb, rc = clear("a"), clear("b"), clear("c")
+    assert ra["ok"]
+    assert ra["licence_short"] == "CC BY 2.0"
+    assert not rb["ok"]
+    assert rb["oembed"] == "not queried"
+    assert not rc["ok"]
+    assert rc["match"] == "ambiguous"
+    assert asked == ["11"]  # oEmbed only for the candidate that passed (1) and (2)
+    assert "A. Person" in fl.attribution(ra)
 
     def fetch(code, body=b"", exc=None):
         def f(_url):
@@ -315,7 +320,8 @@ def test_clear_order_and_oembed_statuses():
     assert fl.oembed_author("1", fetch(500))["status"] == "error"
     assert fl.oembed_author("1", fetch(200, b'{"author_name": ""}'))["status"] == "no_author"
     ok = fl.oembed_author("1", fetch(200, b'{"author_name": "B", "license": "x"}'))
-    assert ok["status"] == "ok" and ok["author"] == "B"
+    assert ok["status"] == "ok"
+    assert ok["author"] == "B"
     slept, now = [], [0.0]
     lim = fl.RateLimit(1.0, clock=lambda: now[0], sleep=slept.append)
     lim.wait()
@@ -348,7 +354,8 @@ def test_matcher_unique_ambiguous_and_too_few_unedited():
 
     img, edit = diffseg(photos[7])
     got = cm.match(img, edit, bank)
-    assert got["verdict"] == "unique" and got["coco_id"] == 7, got
+    assert got["verdict"] == "unique", got
+    assert got["coco_id"] == 7
     dup = cm.Bank(
         list(bank.ids) + [999],
         np.concatenate([bank.fine, bank.fine[6:7]]),

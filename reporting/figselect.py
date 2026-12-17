@@ -37,6 +37,64 @@ def tertiles(items: Sequence[tuple[str, float]]) -> dict[str, list[tuple[str, fl
 REAL = "real"  # DiffSeg30k base types: "real" (COCO photo) or "ai"
 
 
+def _pools(rows: Iterable[Mapping[str, Any]]) -> dict[str, list[tuple[str, float]]]:
+    by_base: dict[str, list[tuple[str, float]]] = {}
+    for r in rows:
+        x = iou(r)
+        if x is not None:
+            by_base.setdefault(r["base_type"] or "unknown", []).append((r["uid"], x))
+    return by_base
+
+
+def _walks(by_base: Mapping[str, list[tuple[str, float]]], seed: int) -> tuple[dict, dict]:
+    """One seeded permutation per (base type, tertile) over uid order, all drawn up front."""
+    rng = np.random.default_rng(seed)
+    walks: dict[tuple[str, str], list[tuple[str, float]]] = {}
+    info: dict[tuple[str, str], dict[str, Any]] = {}
+    for base in sorted(by_base):
+        groups = tertiles(by_base[base])
+        for name in TERTILES:
+            g = groups[name]
+            if not g:
+                raise AssertionError(f"STOP: base type {base!r} has no {name} tertile")
+            info[(base, name)] = {"tertile_range": (g[0][1], g[-1][1]), "tertile_n": len(g)}
+            by_uid = sorted(g)
+            walks[(base, name)] = [by_uid[int(i)] for i in rng.permutation(len(by_uid))]
+    return walks, info
+
+
+def _first_cleared(walk, name: str, clear, visits: list) -> tuple[str, float] | None:
+    for rank, (uid, x) in enumerate(walk):
+        rec = dict(clear(uid))
+        visits.append({"tertile": name, "rank": rank, **rec})
+        if rec["ok"]:
+            return uid, x
+    return None
+
+
+def _entry(pick: tuple[str, float], base: str, name: str, info: Mapping, **extra) -> dict:
+    return {
+        "uid": pick[0],
+        "base_type": base,
+        "tertile": name,
+        "iou": pick[1],
+        **info[(base, name)],
+        **extra,
+    }
+
+
+def _fallback(name: str, bases: Sequence[str], walks: Mapping, chosen: list) -> tuple[str, tuple]:
+    """The pre-declared extra AI-base draw: the next unused image of the AI-base walk."""
+    ai = [b for b in bases if b != REAL]
+    if not ai:
+        raise AssertionError(f"STOP: no AI-base images for the {name} fallback")
+    used = {x["uid"] for x in chosen if "uid" in x}
+    rest = [w for w in walks[(ai[0], name)] if w[0] not in used]
+    if not rest:
+        raise AssertionError(f"STOP: no AI-base image left for the {name} fallback")
+    return ai[0], rest[0]
+
+
 def p2_examples(
     rows: Iterable[Mapping[str, Any]],
     seed: int = SEED,
@@ -53,70 +111,26 @@ def p2_examples(
     ``clear`` None: no clearance (the first image of every walk).
 
     Returns ``{chosen, visits, fallbacks, tertiles}``; STOPs on an empty tertile."""
-    by_base: dict[str, list[tuple[str, float]]] = {}
-    for r in rows:
-        x = iou(r)
-        if x is not None:
-            by_base.setdefault(r["base_type"] or "unknown", []).append((r["uid"], x))
-    rng = np.random.default_rng(seed)
-    walks: dict[tuple[str, str], list[tuple[str, float]]] = {}
-    info: dict[tuple[str, str], dict[str, Any]] = {}
-    for base in sorted(by_base):
-        groups = tertiles(by_base[base])
-        for name in TERTILES:
-            g = groups[name]
-            if not g:
-                raise AssertionError(f"STOP: base type {base!r} has no {name} tertile")
-            info[(base, name)] = {"tertile_range": (g[0][1], g[-1][1]), "tertile_n": len(g)}
-            by_uid = sorted(g)
-            walks[(base, name)] = [by_uid[int(i)] for i in rng.permutation(len(by_uid))]
+    by_base = _pools(rows)
+    walks, info = _walks(by_base, seed)
+    bases = sorted(by_base)
     chosen: list[dict[str, Any]] = []
     visits: list[dict[str, Any]] = []
     fallbacks: list[str] = []
-    for base in sorted(by_base):
-        for name in TERTILES:
-            walk = walks[(base, name)]
-            pick = walk[0]
-            if base == REAL and clear is not None:
-                pick = None
-                for rank, (uid, x) in enumerate(walk):
-                    rec = dict(clear(uid))
-                    visits.append({"tertile": name, "rank": rank, **rec})
-                    if rec["ok"]:
-                        pick = (uid, x)
-                        break
-                if pick is None:
-                    fallbacks.append(name)
-                    chosen.append({"fallback_for": (base, name)})
-                    continue
-            chosen.append(
-                {
-                    "uid": pick[0],
-                    "base_type": base,
-                    "tertile": name,
-                    "iou": pick[1],
-                    **info[(base, name)],
-                }
-            )
+    for base, name in ((b, t) for b in bases for t in TERTILES):
+        walk = walks[(base, name)]
+        pick = walk[0]
+        if base == REAL and clear is not None:
+            pick = _first_cleared(walk, name, clear, visits)
+        if pick is None:
+            fallbacks.append(name)
+            chosen.append({"fallback_for": name})
+        else:
+            chosen.append(_entry(pick, base, name, info))
     for i, c in enumerate(chosen):
-        if "fallback_for" not in c:
-            continue
-        name = c["fallback_for"][1]
-        ai = [b for b in sorted(by_base) if b != REAL]
-        if not ai:
-            raise AssertionError(f"STOP: no AI-base images for the {name} fallback")
-        used = {x["uid"] for x in chosen if "uid" in x}
-        rest = [w for w in walks[(ai[0], name)] if w[0] not in used]
-        if not rest:
-            raise AssertionError(f"STOP: no AI-base image left for the {name} fallback")
-        chosen[i] = {
-            "uid": rest[0][0],
-            "base_type": ai[0],
-            "tertile": name,
-            "iou": rest[0][1],
-            "fallback": True,
-            **info[(ai[0], name)],
-        }
+        if "fallback_for" in c:
+            base, pick = _fallback(c["fallback_for"], bases, walks, chosen)
+            chosen[i] = _entry(pick, base, c["fallback_for"], info, fallback=True)
     if not any(o["tertile"] == "failure" for o in chosen):
         raise AssertionError("STOP: no failure example")
     members = {f"{b}/{t}": sorted(u for u, _ in w) for (b, t), w in walks.items()}

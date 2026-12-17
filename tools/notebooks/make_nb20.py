@@ -92,7 +92,7 @@ assert os.path.realpath(os.path.dirname(reporting.__file__)) == os.path.realpath
 print('repo:', REPO, '| branch:', BRANCH, '| dry run:', DRY)"""
 
 C02 = r"""# Cell 2: settings
-import datetime, json, shutil, tempfile, time
+import datetime, json, math, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
@@ -249,10 +249,10 @@ if DRY:
     assert ALL['ablation4'] and not tables.pending_rows(ALL['ablation4'])   # the fake notebook 27 file and CSV
     assert 'PENDING' not in CAPTIONS['ablation4'] and 'mean L4 - T4' in CAPTIONS['ablation4']
     p5b = {(r['row'], r['metric']): r['value'] for r in ALL['p5_baselines']}
-    assert p5b[('NPR resize_0.5', 'acc')] == 0.75 and 'not computable (RuntimeError)' in p5b[('AIDE resize_0.5', 'acc')]['why']
+    assert math.isclose(p5b[('NPR resize_0.5', 'acc')], 0.75) and 'not computable (RuntimeError)' in p5b[('AIDE resize_0.5', 'acc')]['why']
     assert P5_SIZES == {**P5_SIZES, 'images': 3, 'below': 1, 'smallest_hw': [48, 80]}, P5_SIZES
     assert 'AIDE resize_0.5: not computable (RuntimeError' in CAPTIONS['p5_baselines'] and '1 of 3 images' in CAPTIONS['p5_baselines']
-    assert eff[('AIDE (notebook 28: 200 clean P1 images, batch 1, float32)', 'peak_gpu_memory_gb')] == 3.804
+    assert math.isclose(eff[('AIDE (notebook 28: 200 clean P1 images, batch 1, float32)', 'peak_gpu_memory_gb')], 3.804)
     assert registry.is_pending(eff[('TruFor', 'peak_gpu_memory_gb')]) and 'batch 1, float32' in CAPTIONS['efficiency']
     assert ALL['published'] and not tables.pending_rows(ALL['published']) and 'published (no file)' in text
     assert ALL['baselines'] and all(registry.is_pending(r['value']) for r in ALL['adapter_checks'])

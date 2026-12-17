@@ -1384,10 +1384,13 @@ def _row(table: str, label: str, metric: str, value: Any, src: Any, version: str
          sha: str | None = None) -> dict[str, Any]:  # fmt: skip
     """One row from a registry input ``src`` (or PENDING); source / SHA-256 default to its own."""
     pend = registry.is_pending(src)
+    if sha is None:
+        sha = "" if pend else src["sha256"]
+    if source is None:
+        source = src["PENDING"] if pend else src["file"]
     return {"table": table, "row": label, "metric": metric, "value": value, "split": split,
             "version": version, "hardware": registry.PENDING_TEXT if pend else src["hardware"],
-            "source": source or (src["PENDING"] if pend else src["file"]), "key": metric,
-            "sha256": sha if sha is not None else ("" if pend else src["sha256"])}  # fmt: skip
+            "source": source, "key": metric, "sha256": sha}  # fmt: skip
 
 
 def ablation4(a4: Mapping[str, Any], src: Any) -> list[dict[str, Any]]:

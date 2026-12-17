@@ -13,6 +13,8 @@ are read from the result files the notebooks write to Drive.
 - Notebook 20 (generator): the new tables, captions and size count; dry-run asserts for each. `make_nb20.py --check` identical; dry run passed.
 - EXPERIMENT_LOG: notebook 26 ledger row (2.7962 h; 7.51 CU by balance, 71.65 → 64.14) and a dated update to the ablation 2 deferral paragraph.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (533 commits, 1,554 blobs); 22 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #145: 2 major S1244, 1 major S3358): the notebook 20 dry-run float asserts use `math.isclose`; `tables._row` without nested conditionals (behaviour unchanged, same tests).
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (534 commits, 1,558 blobs); 22 notebook dry runs rc=0.
 
 ## Ablation 2 reporting (Holm family of 5, three-part rule) — 2026-12-17
 

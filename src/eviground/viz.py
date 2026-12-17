@@ -1,6 +1,6 @@
 """Figures drawn with seaborn from saved result files (Dhanush, 17 Nov 2026: seaborn for plots).
 
-Style (17 Dec 2026): every figure uses the one shared style, ``reporting.eviground_plot_style``
+Style (17 Dec 2026): every figure uses the one shared style, ``eviground.plot_style``
 (Okabe-Ito palette, 8 pt text, embedded TrueType); seaborn's own theme is no longer set.
 
 Every figure is drawn from what a notebook already wrote to Drive (its result JSON and per-image
@@ -166,7 +166,7 @@ def _libs() -> tuple[Any, Any, Any]:
     import pandas as pd
     import seaborn as sns
 
-    from reporting.eviground_plot_style import apply_style
+    from eviground.plot_style import apply_style
 
     apply_style()
     return sns, plt, pd

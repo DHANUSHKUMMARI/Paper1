@@ -7,7 +7,7 @@ are read from the result files the notebooks write to Drive.
 
 ## Manuscript figures: notebook 29, shared plot style, tag-checked inputs (PR E1) — 2026-12-17
 
-- `reporting/eviground_plot_style.py`: the manuscript v2 style (Okabe-Ito palette, rcParams, `panel_label`, `save`), plus widths 84 / 174 mm, fixed per-model colours and a PNG preview per PDF. `eviground.viz` now uses it (one style; the seaborn theme is gone).
+- `src/eviground/plot_style.py` (moved from `reporting/` on the CI follow-up, so `eviground.viz` imports it in notebooks 08/09): the manuscript v2 style (Okabe-Ito palette, rcParams, `panel_label`, `save`), plus widths 84 / 174 mm, fixed per-model colours and a PNG preview per PDF. `eviground.viz` now uses it (one style; the seaborn theme is gone).
 - `reporting/figinputs.py` (gate): the rebuilt notebook 20 tables must render the tagged `docs/RESULTS.md` line for line; every other input's SHA-256 must be in the tag, directly or chained (ablation 5 per-image CSV; checkpoint, P2 / P6 tars and P6 subset via `block_det_p1` provenance). `reporting/figbuild.py` rebuilds the tables as notebook 20's cell 5.
 - `reporting/figselect.py`: seeded (42) image choice per IoU tertile and base type (a failure always shown); 2 edited non-flagged P6 images for the randomization grid.
 - `reporting/figrecompute.py`: P2 masks through `runner._edited_record` (CPU bf16 first; exact TP / FP / FN or STOP; L4 bf16 fallback for the differing images only, hardware checked, 0.3 CU cap); CP5's randomization cascade keeping the maps.
@@ -18,6 +18,8 @@ are read from the result files the notebooks write to Drive.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (539 commits, 1,567 blobs); 23 notebook dry runs rc=0.
 - Follow-up (SonarCloud on #148: 1 blocker S5607, 5 critical S3776 / S1192, 10 major S9073): the notebook 29 balance check no longer compares with None; the hallucination, ranking and faithfulness figures and `figfake.p1_csv` are split into per-panel helpers (same output); one legend-placement constant; composite test asserts split.
 - Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (540 commits, 1,586 blobs); 23 notebook dry runs rc=0.
+- Follow-up 2 (CI on #148: notebooks 08 / 09 failed with `No module named 'reporting'`, since `eviground.viz` imported the style from the top-level `reporting` package, which is not importable from `notebooks/`): the style moved to `src/eviground/plot_style.py` (outside `TRAIN_CODE_PATHS`). Codex P2: the L4 cap is now checked before each P2 image and each randomization forward pass (`figrecompute.cu_guard` / `guarded`, 1 new test); the CPU pass has no deadline.
+- Checks before the follow-up 2 push (full check): ruff (src tests reporting tools) clean; pytest 968 passed; `repo_audit --history` 0 findings (541 commits, 1,592 blobs); 23 notebook dry runs rc=0; notebooks 08 / 09 dry runs rc=0 from `notebooks/`.
 
 ## RESULTS.md from the notebook 20 run on `a40b340`; ledger row — 2026-12-17
 

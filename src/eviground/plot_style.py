@@ -7,7 +7,7 @@ optional preview folder for ``save``. ``eviground.viz`` draws with this style to
 style source for every figure.
 
 Usage:
-    from reporting.eviground_plot_style import apply_style, PALETTE, panel_label, save
+    from eviground.plot_style import apply_style, PALETTE, panel_label, save
     apply_style()
 Every figure: vector PDF, 8 pt minimum text after scaling, Okabe-Ito palette, marker + line
 differences so that grayscale printing stays readable, panel letters (a), (b), ...

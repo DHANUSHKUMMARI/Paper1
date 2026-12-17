@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from reporting import eviground_plot_style as style
+from eviground import plot_style as style
 from reporting import figfake as ff
 from reporting import figinputs, figrecompute, figselect, registry
 from reporting import msfigures as mf
@@ -184,3 +184,17 @@ def test_count_mismatches_is_exact():
     assert figrecompute.count_mismatches([{"uid": "u", "tp": 5, "fp": 1, "fn": 0}], saved) == {}
     got = figrecompute.count_mismatches([{"uid": "u", "tp": 5, "fp": 2, "fn": 0}], saved)
     assert got == {"u": {"fp": (2, 1)}}
+
+
+def test_cu_guard_stops_per_item():
+    from reporting import figrecompute
+
+    now = [0.0]
+    guard = figrecompute.cu_guard(10.0, 0.3, lambda: now[0])
+    seen = []
+    with pytest.raises(AssertionError, match="0.3 CU cap"):
+        for x in figrecompute.guarded(range(5), guard):
+            seen.append(x)
+            now[0] += 6.0
+    assert seen == [0, 1]
+    figrecompute.cu_guard(None, 0.3, lambda: 1e12)()  # the CPU pass never stops

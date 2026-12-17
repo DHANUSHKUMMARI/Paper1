@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -102,9 +102,11 @@ def randomization_maps(
     seed: int,
     amp: Callable[[], contextlib.AbstractContextManager] = contextlib.nullcontext,
     batch: int = 32,
+    guard: Callable[[], None] = lambda: None,
 ) -> dict[str, list[np.ndarray]]:
     """``cp5.randomization``'s cascade (same steps, order and generator seed) keeping the maps:
-    ``{map name: [trained, after step 1, ...]}``, each an array (tiles, H, W)."""
+    ``{map name: [trained, after step 1, ...]}``, each an array (tiles, H, W). ``guard`` is called
+    before each forward pass (the L4 CU cap, :func:`cu_guard`)."""
     import torch
 
     from eviground.explain import cp5, faithfulness
@@ -113,15 +115,37 @@ def randomization_maps(
         got = cp5._batch_maps(m, tiles_x, amp, batch)
         return {n: np.stack([np.asarray(t.float().cpu()) for t in got[n]]) for n in cp5.MAPS}
 
+    guard()
     out = {n: [v] for n, v in maps(model).items()}
     work = copy.deepcopy(model)
     gen = torch.Generator().manual_seed(seed)
     for _step, names in faithfulness.RANDOMIZATION:
         for n in names:
             faithfulness._randomize(getattr(work, n), only_lora=(n == "semantic"), gen=gen)
+        guard()
         for n, v in maps(work).items():
             out[n].append(v)
     return out
+
+
+def cu_guard(
+    deadline: float | None, cap_cu: float, clock: Callable[[], float]
+) -> Callable[[], None]:
+    """A check to call before each unit of work: STOP once ``clock()`` passes ``deadline`` (the
+    L4 rerun's CU cap turned into seconds). ``deadline`` None (the CPU pass) never stops."""
+
+    def guard() -> None:
+        if deadline is not None and clock() > deadline:
+            raise AssertionError(f"STOP: the L4 rerun reached its {cap_cu} CU cap")
+
+    return guard
+
+
+def guarded(items: Iterable[Any], guard: Callable[[], None]) -> Iterator[Any]:
+    """``items``, calling ``guard`` before each one is handed out."""
+    for item in items:
+        guard()
+        yield item
 
 
 def step_names() -> tuple[str, ...]:

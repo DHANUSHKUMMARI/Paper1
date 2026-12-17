@@ -2,7 +2,7 @@
 
 Each ``fig_*`` function takes loaded data (table rows rebuilt and checked against tag
 ``v1.0-results`` by ``reporting.figinputs``, or per-image files bound to it), draws one figure in
-the shared style (``reporting.eviground_plot_style``) and returns ``(figure, caption rows)``. The
+the shared style (``eviground.plot_style``) and returns ``(figure, caption rows)``. The
 caption rows (``table = "figures"``) carry every number a caption may print, with its source file
 and SHA-256, so notebook 25 can trace them (``runs/report/tables/figures.csv``).
 
@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from reporting import eviground_plot_style as style
+from eviground import plot_style as style
 from reporting import registry, stats
 
 GENERATORS = ("adm", "biggan", "glide", "midjourney", "sd14", "sd15", "vqdm", "wukong")

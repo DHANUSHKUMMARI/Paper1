@@ -89,7 +89,7 @@ import torch
 from eviground.config import load_config
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import eviground_plot_style as style
+from eviground import plot_style as style
 from reporting import fake, figbuild, figfake, figinputs, figrecompute, figselect, registry, results_md, tables
 from reporting import msfigures as mf
 from reporting import phase_c_stats as pcs
@@ -281,9 +281,9 @@ if RERUN_ON_L4:
     todo = sorted(state['mismatch'])
 else:
     todo = [c['uid'] for c in P2_CHOSEN]
-recs, arrays = figrecompute.p2_pass(PREDICT, P2_ITEMS(todo), DEVICE, AMP)
-if DEADLINE and time.time() > DEADLINE:
-    raise AssertionError(f'STOP: the L4 rerun passed its {L4_CAP_CU} CU cap')
+GUARD = figrecompute.cu_guard(DEADLINE, L4_CAP_CU, time.time)   # checked per image and per randomization step
+recs, arrays = figrecompute.p2_pass(PREDICT, figrecompute.guarded(P2_ITEMS(todo), GUARD), DEVICE, AMP)
+GUARD()
 counts = {r['uid']: r for r in rescore.p2_rows(recs, 'model')}
 assert set(counts) == set(todo), f'images not scored: {sorted(set(todo) - set(counts))}'
 if DRY:   # the made-up images have no saved counts: use these, then check a changed count is caught
@@ -320,7 +320,8 @@ for u in RAND_CHOSEN:
     h, w = a['mask'].shape
     le, tp, ri, bo = faithfulness.best_tile(a['mask'], tiling.tile_boxes(h, w))
     _tiles.append(cp5.to_tensor(a['image'], DEVICE)[:, tp:bo, le:ri])
-RAND_MAPS = figrecompute.randomization_maps(MODEL, torch.stack(_tiles), seed=SEED, amp=AMP)
+RAND_MAPS = figrecompute.randomization_maps(MODEL, torch.stack(_tiles), seed=SEED, amp=AMP, guard=GUARD)
+GUARD()
 RAND_HW = HW
 print('randomization maps:', {k: [tuple(x.shape) for x in v] for k, v in RAND_MAPS.items()}, 'on', RAND_HW)"""
 

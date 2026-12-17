@@ -1288,6 +1288,65 @@ def cc(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+# ---------------------------------------------------------------- ablation 2 (Tranche 2)
+ABL2_TABLE = "ablation2"
+ABL2_NOT_RUN = "ablation 2 not computed (notebook 20 did not run reporting.ablation2)"
+ABL2_POINTS = ("full", "ablation", "p", "p_holm", "two_sd", "verdict")
+
+
+def ablation2(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ablation 2, semantic-only (Holm family of 5, the three-part decision rule): per comparison
+    the images, both models' values, the paired difference (full - semantic-only) with its plain
+    95% CI, the raw and Holm p and 2 x the full model's 3-seed SD; PENDING as one row until all
+    five can be computed."""
+    a2 = stats.get("ablation2")
+    if a2 is None:
+        missing = registry.pending("block_ablation_semantic_only_s42_p1.json", ABL2_NOT_RUN)
+        return [_baseline_row(ABL2_TABLE, "family", "value", missing, missing, "-", "test")]
+    r = a2["result"]
+    if registry.is_pending(r):
+        return [_baseline_row(ABL2_TABLE, "family", "value", r, r, "-", "test")]
+    out: list[dict[str, Any]] = []
+    for c in r["family"]:
+        info = a2["blocks"][c["protocol"].lower()]
+        version = f"seed 42 vs full model seed 42; src {info['code'][:7]}; unit: {c['unit']}"
+        label = f"{c['protocol']} {c['metric']}"
+        out.append(_baseline_row(ABL2_TABLE, label, "images", c["n"], info, version, "test"))
+        out += [_baseline_row(ABL2_TABLE, label, k, c[k], info, version, "test")
+                for k in ABL2_POINTS[:2]]  # fmt: skip
+        out.append(_baseline_row(ABL2_TABLE, label, "diff", c["diff"]["estimate"], info, version,
+                                 "test"))  # fmt: skip
+        out += [_baseline_row(ABL2_TABLE, label, f"diff_ci_{k}", c["diff"][k], info, version,
+                              "test") for k in ("lo", "hi")]  # fmt: skip
+        out += [_baseline_row(ABL2_TABLE, label, k, c[k], info, version, "test")
+                for k in ABL2_POINTS[2:]]  # fmt: skip
+    return out
+
+
+def ablation2_caption(a2: Any) -> str:
+    """The caption: the family, the rule, the sign, single seed; n per comparison from the data."""
+    from reporting import ablation2 as amod
+
+    head = (
+        "Ablation 2, semantic-only (ANALYSIS_PLAN, Tranche 2 amendment of 15 Dec 2026 and its "
+        "correction): the full model's seed 42 vs the same configuration without the trace "
+        "branch, the fusion and the decoder's trace laterals (seed 42, notebook 26, L4 bf16), "
+        "on the same images. Paired bootstrap, 10,000 resamples, seed 42; plain 95% percentile "
+        "CI; p = min(1, 2 x min(share <= 0, share >= 0)) from the same draws; Holm over the "
+        f"family of 5. {amod.SIGN}. A difference is real only if its CI excludes 0, its Holm p "
+        "< 0.05 and |difference| > 2 x the full model's 3-seed SD (seeds 42 / 123 / 2026, "
+        "fixed in the amendment); otherwise no detectable difference. One seed: the ablation's "
+        "own training variance is not measured; the 2 x SD clause stands in for it."
+    )
+    r = None if a2 is None else a2["result"]
+    if r is None or registry.is_pending(r):
+        return head + " PENDING: " + (r["why"] if r else ABL2_NOT_RUN) + "."
+    ns = "; ".join(
+        f"{c['protocol']} {c['metric']} n = {c['n']:,} ({c['unit']})" for c in r["family"]
+    )
+    return f"{head} Images per comparison: {ns}."
+
+
 BUILDERS = {
     "data_integrity": data_integrity,
     "cp4_dev": cp4_dev,
@@ -1306,6 +1365,7 @@ STATS_BUILDERS = {
     "p4_ours": p4_ours,
     "p5_robustness": p5_robustness,
     "cc": cc,
+    "ablation2": ablation2,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

@@ -140,13 +140,32 @@ def paired_bootstrap_diff(
     15 Dec 2026, ablation 5): ``p = (k + 1) / (B + 1)`` with ``B`` the defined draws and
     ``k = min(B, 2 * min(#draws <= 0, #draws >= 0))``; a draw equal to 0 counts on both sides.
     ``no_draw_crosses_0`` marks the floor ``1 / (B + 1)`` (shown as "< 1/B")."""
+    out, draws = paired_bootstrap_draws(
+        stat_a, stat_b, n, strata=strata, clusters=clusters, n_boot=n_boot, seed=seed, alpha=alpha
+    )
+    if p_value:
+        out.update(bootstrap_p(draws))
+    return out
+
+
+def paired_bootstrap_draws(
+    stat_a: Stat,
+    stat_b: Stat,
+    n: int,
+    *,
+    strata: Sequence[Hashable] | None = None,
+    clusters: Sequence[Hashable] | None = None,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+    alpha: float = ALPHA,
+) -> tuple[dict[str, Any], list[float]]:
+    """``paired_bootstrap_diff`` without a p, together with its defined draws (for a p rule of
+    the caller's own pre-registration, e.g. ``share_p``)."""
     out, draws = _bootstrap(
         lambda idx: _diff(stat_a(idx), stat_b(idx)), n, strata, clusters, n_boot, seed, alpha
     )
     out["excludes_zero"] = bool(out["lo"] > 0 or out["hi"] < 0)
-    if p_value:
-        out.update(bootstrap_p(draws))
-    return out
+    return out, draws
 
 
 def bootstrap_p(draws: Sequence[float]) -> dict[str, Any]:
@@ -161,6 +180,18 @@ def bootstrap_p(draws: Sequence[float]) -> dict[str, Any]:
         "p": (k + 1) / (b + 1), "k": k, "b_defined": b, "no_draw_crosses_0": k == 0,
         "p_rule": "(k+1)/(B+1), k = min(B, 2*min(#<=0, #>=0))",
     }  # fmt: skip
+
+
+def share_p(draws: Sequence[float]) -> dict[str, Any]:
+    """Two-sided bootstrap p of ablation 2 (ANALYSIS_PLAN, 15 Dec 2026, Tranche 2):
+    ``p = min(1, 2 * min(share of draws <= 0, share of draws >= 0))`` over the defined draws."""
+    d = np.asarray(draws, dtype=float)
+    b = int(d.size)
+    if b == 0:
+        raise ValueError("no defined bootstrap draws")
+    le, ge = float(np.mean(d <= 0)), float(np.mean(d >= 0))
+    return {"p": min(1.0, 2 * min(le, ge)), "share_le_0": le, "share_ge_0": ge, "b_defined": b,
+            "p_rule": "min(1, 2*min(share<=0, share>=0))"}  # fmt: skip
 
 
 def _diff(a: float | None, b: float | None) -> float | None:

@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Ablation 2 reporting (Holm family of 5, three-part rule) — 2026-12-17
+
+- `reporting/stats.py`: `paired_bootstrap_draws` returns the draws with the CI; `paired_bootstrap_diff` calls it and its output is unchanged (unit test). `share_p` = the pre-registered p, min(1, 2 x min(share <= 0, share >= 0)); unit tests for all-positive (0), symmetric (1), ties (counted on both sides) and no draws (error).
+- `reporting/ablation2.py`: notebook 26's P1 / P2 / P3 blocks paired with the full model's seed 42 (rows as the Phase C checks accepted them). PENDING as a whole if any block is missing, the hardware label, the full model's checkpoint or a test-set tar differs, the CSV's SHA-256 differs from the block's, the CSV does not recompute the block's headline (within 1e-12), or the images differ; each case has a unit test. On a fake Phase C folder: 5 comparisons in the amendment's order, n 60 / 40 / 40 / 26 / 26 (P3 unseen methods only), Holm p = `stats.holm` of the raw p, verdict = the three-part rule.
+- Notebook 20 (generator): `ablation2` table and caption (n per comparison from the data); the dry run asserts PENDING with no notebook 26 blocks. `make_nb20.py --check` identical; dry run passed.
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 941 passed; `repo_audit --history` 0 findings (529 commits, 1,533 blobs); 22 notebook dry runs rc=0.
+
 ## Tranche 2 start balance re-based to 71.65; GPU-session cap 17.6 — 2026-12-17
 
 - `make_nb26.py`: `TRANCHE_BALANCE_START` 77.93 → 71.65 (Dhanush, 17 Dec 2026, before any notebook 26 run); notebook regenerated, `--check` identical. With `CU_BALANCE_START = 71.65` cell 3 prints `caps: session 11.4 | tranche 11.4 - spent (71.65 - 71.65) = 11.4 | this session: 11.4 CU` (`phasec.session_cap(11.4, 71.65, 71.65)` = 11.4, checked); with 77.93 it would have been 5.12 CU.

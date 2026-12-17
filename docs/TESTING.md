@@ -13,6 +13,8 @@ are read from the result files the notebooks write to Drive.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 941 passed; `repo_audit --history` 0 findings (529 commits, 1,533 blobs); 22 notebook dry runs rc=0.
 - Follow-up (SonarCloud on #144: 1 critical S3776, 2 major S9073): `ablation2.run` split into `_pair` (one protocol's pairing; behaviour unchanged, same tests); composite test assertions split.
 - Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 941 passed; `repo_audit --history` 0 findings (530 commits, 1,536 blobs); 22 notebook dry runs rc=0.
+- Follow-up (Codex P2 on #144, Dhanush: add the check): the three notebook 26 blocks must name one semantic-only `_provenance.checkpoint` and one `config` (non-empty), otherwise the family is PENDING; unit tests for a differing and a missing checkpoint / config.
+- Checks before the second follow-up push (full check): ruff (src tests reporting tools) clean; pytest 943 passed; `repo_audit --history` 0 findings (531 commits, 1,539 blobs); 22 notebook dry runs rc=0.
 
 ## Tranche 2 start balance re-based to 71.65; GPU-session cap 17.6 — 2026-12-17
 

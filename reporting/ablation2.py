@@ -12,7 +12,8 @@ correction), from notebook 26's blocks and per-image CSVs, paired with the full 
   difference". A single seed: the ablation's own training variance is not measured.
 - **Inputs:** the full model's rows only as the Phase C checks accepted them
   (``baselines.ours_p1`` / ``ours_rescore``); notebook 26's blocks must carry the main run's
-  hardware label, the full model's checkpoint and tars, a CSV with the block's SHA-256, and the
+  hardware label, one semantic-only checkpoint and config across the three, the full model's
+  checkpoint and tars, a CSV with the block's SHA-256, and the
   CSV must recompute the block's headline (P1 raw mean accuracy, P2 / P3 pooled IoU). The two
   models must be on exactly the same images. Otherwise the family is PENDING, never partial.
 """
@@ -237,6 +238,17 @@ def _pair(phase_c: Path, main: Mapping[str, Any], kind: str, blk: Any, full_bloc
     return _p1_pair(full, abl) if kind == "p1" else _pixel_pair(kind, full, abl)
 
 
+def _one_model(blocks: Mapping[str, Any]) -> Any:
+    """PENDING unless the three blocks name one semantic-only checkpoint and one config."""
+    for key in ("checkpoint", "config"):
+        vals = {(b.get("_provenance") or {}).get(key) for b in blocks.values()}
+        if len(vals) != 1 or not next(iter(vals)):
+            return registry.pending(
+                f"block_{BLOCKS['p1']}.json", f"blocks from different semantic-only {key}s"
+            )
+    return None
+
+
 def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
     """``{"blocks": {kind: source or PENDING}, "result": family or PENDING, "inputs"}``."""
     res: dict[str, Any] = {"blocks": {}, "inputs": {}}
@@ -247,6 +259,8 @@ def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
         for kind, name in BLOCKS.items()
     }
     missing = [p for p in pairs.values() if registry.is_pending(p)]
+    if not missing and (mixed := _one_model(blocks)):
+        missing = [mixed]
     if missing:  # Holm needs all five: the family is never reported in part
         res["result"] = missing[0]
         return res

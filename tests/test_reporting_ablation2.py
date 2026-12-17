@@ -82,6 +82,7 @@ def _write_abl(folder, kind, rows, **override):
     fname = f"{a2.BLOCKS[kind]}_seed42.csv"
     _csv(folder / fname, rows)
     prov = {"code": {"src": "a" * 40}, "hardware_label": HW, "tars": TARS,
+            "checkpoint": "s" * 64, "config": "c" * 64,
             "full_model": {kind: {"checkpoint": CKPT, "tar": TARS[a2.TARS[kind]]}}}  # fmt: skip
     block = {"_provenance": prov, "csv": fname, "csv_sha256": registry.sha256(folder / fname),
              **_headline(kind, rows), **override}  # fmt: skip
@@ -212,3 +213,15 @@ def test_table_and_caption(world):
     assert "semantic-only" in cap
     pend = {"result": registry.pending("x"), "blocks": {}, "inputs": {}}
     assert "PENDING" in tables.ablation2_caption(pend)
+
+
+@pytest.mark.parametrize("key", ["checkpoint", "config"])
+def test_one_semantic_only_model(world, key):
+    folder, main = world
+    b = _block(folder, "p2")
+    b["_provenance"][key] = "other"
+    _put(folder, "p2", b)
+    assert key in _pending_why(folder, main)
+    del b["_provenance"][key]
+    _put(folder, "p2", b)
+    assert key in _pending_why(folder, main)

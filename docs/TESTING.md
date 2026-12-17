@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## COCO 2014 downloads back to http (notebook 29 cell 4 STOP) — 2026-12-17
+
+- Dhanush's run of notebook 29 (main `847d332`) stopped in cell 4: `wget` exit 5 (SSL verification failure) on `https://images.cocodataset.org/zips/train2014.zip`. As pre-declared (17 Dec), `reporting/cocomatch.COCO2014` goes back to the official http URLs, commented "won't fix: official URL; checksum verified" (each zip is CRC-tested, counted and SHA-256-recorded in the manifest). SonarCloud S5332 on these 3 lines is to be marked "won't fix" with that reason in SonarCloud (needs Dhanush's login).
+- Cell 4: a failed download now removes its partial file before stopping, so a rerun of cell 4 starts clean.
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 975 passed; `repo_audit --history` 0 findings (547 commits, 1,620 blobs); 23 notebook dry runs rc=0.
+
 ## Manuscript figures: notebook 29, shared plot style, tag-checked inputs (PR E1) — 2026-12-17
 
 - `src/eviground/plot_style.py` (moved from `reporting/` on the CI follow-up, so `eviground.viz` imports it in notebooks 08/09): the manuscript v2 style (Okabe-Ito palette, rcParams, `panel_label`, `save`), plus widths 84 / 174 mm, fixed per-model colours and a PNG preview per PDF. `eviground.viz` now uses it (one style; the seaborn theme is gone).

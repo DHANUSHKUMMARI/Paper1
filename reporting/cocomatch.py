@@ -41,22 +41,24 @@ MIN_CLEAN = 0.15  # share of fine cells that must be clean
 MIN_CLEAN_COARSE = 8  # clean coarse cells needed for the coarse search
 VERDICTS = ("unique", "ambiguous", "no_match", "too_few_unedited")
 
-# COCO 2014 (images.cocodataset.org, over https; notebook 29 STOPs if https fails). COCO publishes
-# no checksums: each zip is CRC-tested, its members counted and its SHA-256 recorded in the figures
+# COCO 2014 (images.cocodataset.org). Plain http: the official URLs; https failed certificate
+# verification on Colab (wget exit 5, notebook 29 run of 17 Dec 2026), so Dhanush's pre-declared
+# rule applies (SonarCloud S5332: "won't fix: official URL; checksum verified"). COCO publishes no
+# checksums: each zip is CRC-tested, its members counted and its SHA-256 recorded in the figures
 # manifest (as the val2017 download).
 COCO2014 = {
     "train2014.zip": {
-        "url": "https://images.cocodataset.org/zips/train2014.zip",
+        "url": "http://images.cocodataset.org/zips/train2014.zip",
         "prefix": "train2014/",
         "count": 82_783,
     },
     "val2014.zip": {
-        "url": "https://images.cocodataset.org/zips/val2014.zip",
+        "url": "http://images.cocodataset.org/zips/val2014.zip",
         "prefix": "val2014/",
         "count": 40_504,
     },
     "annotations_trainval2014.zip": {
-        "url": "https://images.cocodataset.org/annotations/annotations_trainval2014.zip",
+        "url": "http://images.cocodataset.org/annotations/annotations_trainval2014.zip",
         "required": ("annotations/captions_train2014.json", "annotations/captions_val2014.json"),
     },
 }

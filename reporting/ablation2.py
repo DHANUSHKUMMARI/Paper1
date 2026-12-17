@@ -215,34 +215,37 @@ def decide(family: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return family
 
 
+def _pair(phase_c: Path, main: Mapping[str, Any], kind: str, blk: Any, full_block: Any,
+          res: dict[str, Any]) -> Any:  # fmt: skip
+    """Both models' rows for ``kind`` on the same images, or PENDING (records the source)."""
+    why = None if registry.is_pending(blk) else _provenance_problem(kind, blk, main, full_block)
+    if why:
+        blk = registry.pending(Path(blk["_file"]).name, why)
+    if registry.is_pending(blk):
+        res["blocks"][kind] = blk
+        return blk
+    res["blocks"][kind] = _source(blk)
+    abl = _rows(phase_c, blk, res)
+    if not registry.is_pending(abl):
+        why = _headline_problem(kind, abl, blk)
+        abl = registry.pending(blk["csv"], why) if why else abl
+    if registry.is_pending(abl):
+        return abl
+    full = _full_rows(phase_c, main, kind)
+    if registry.is_pending(full):
+        return full
+    return _p1_pair(full, abl) if kind == "p1" else _pixel_pair(kind, full, abl)
+
+
 def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
     """``{"blocks": {kind: source or PENDING}, "result": family or PENDING, "inputs"}``."""
     res: dict[str, Any] = {"blocks": {}, "inputs": {}}
     blocks = registry.phase_c_blocks(phase_c, BLOCKS.values())
     full_blocks = registry.phase_c_blocks(phase_c, FULL_BLOCKS.values())
-    pairs: dict[str, Any] = {}
-    for kind, name in BLOCKS.items():
-        blk = blocks[name]
-        why = (
-            None
-            if registry.is_pending(blk)
-            else _provenance_problem(kind, blk, main, full_blocks[FULL_BLOCKS[kind]])
-        )
-        if why:
-            blk = registry.pending(Path(blk["_file"]).name, why)
-        res["blocks"][kind] = blk if registry.is_pending(blk) else _source(blk)
-        if registry.is_pending(blk):
-            pairs[kind] = blk
-            continue
-        abl = _rows(phase_c, blk, res)
-        if not registry.is_pending(abl):
-            why = _headline_problem(kind, abl, blk)
-            abl = registry.pending(blk["csv"], why) if why else abl
-        full = _full_rows(phase_c, main, kind)
-        if registry.is_pending(abl) or registry.is_pending(full):
-            pairs[kind] = abl if registry.is_pending(abl) else full
-            continue
-        pairs[kind] = _p1_pair(full, abl) if kind == "p1" else _pixel_pair(kind, full, abl)
+    pairs = {
+        kind: _pair(phase_c, main, kind, blocks[name], full_blocks[FULL_BLOCKS[kind]], res)
+        for kind, name in BLOCKS.items()
+    }
     missing = [p for p in pairs.values() if registry.is_pending(p)]
     if missing:  # Holm needs all five: the family is never reported in part
         res["result"] = missing[0]

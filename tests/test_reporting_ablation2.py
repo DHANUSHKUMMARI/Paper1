@@ -166,7 +166,7 @@ def test_csv_sha_mismatch(world):
     folder, main = world
     b = _block(folder, "p2")
     _put(folder, "p2", {**b, "csv_sha256": "0" * 64})
-    assert "SHA" in _pending_why(folder, main) or "sha" in _pending_why(folder, main).lower()
+    assert "sha" in _pending_why(folder, main).lower()
 
 
 def test_checkpoint_and_tar_mismatch(world):
@@ -205,8 +205,10 @@ def test_table_and_caption(world):
     folder, main = world
     a2_out = a2.run(folder, main, **BOOT)
     rows = tables.ablation2({"ablation2": a2_out})
-    assert rows and "PENDING" not in json.dumps(rows, default=str)
+    assert rows
+    assert "PENDING" not in json.dumps(rows, default=str)
     cap = tables.ablation2_caption(a2_out)
-    assert "PENDING" not in cap and "semantic-only" in cap
+    assert "PENDING" not in cap
+    assert "semantic-only" in cap
     pend = {"result": registry.pending("x"), "blocks": {}, "inputs": {}}
     assert "PENDING" in tables.ablation2_caption(pend)

@@ -11,6 +11,8 @@ are read from the result files the notebooks write to Drive.
 - `reporting/ablation2.py`: notebook 26's P1 / P2 / P3 blocks paired with the full model's seed 42 (rows as the Phase C checks accepted them). PENDING as a whole if any block is missing, the hardware label, the full model's checkpoint or a test-set tar differs, the CSV's SHA-256 differs from the block's, the CSV does not recompute the block's headline (within 1e-12), or the images differ; each case has a unit test. On a fake Phase C folder: 5 comparisons in the amendment's order, n 60 / 40 / 40 / 26 / 26 (P3 unseen methods only), Holm p = `stats.holm` of the raw p, verdict = the three-part rule.
 - Notebook 20 (generator): `ablation2` table and caption (n per comparison from the data); the dry run asserts PENDING with no notebook 26 blocks. `make_nb20.py --check` identical; dry run passed.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 941 passed; `repo_audit --history` 0 findings (529 commits, 1,533 blobs); 22 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #144: 1 critical S3776, 2 major S9073): `ablation2.run` split into `_pair` (one protocol's pairing; behaviour unchanged, same tests); composite test assertions split.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 941 passed; `repo_audit --history` 0 findings (530 commits, 1,536 blobs); 22 notebook dry runs rc=0.
 
 ## Tranche 2 start balance re-based to 71.65; GPU-session cap 17.6 — 2026-12-17
 

@@ -546,5 +546,7 @@ detection model; descriptive only. Cap 1.5 CU by balance.
 baseline peak memory (0.3) → AIDE under P5 (NPR + AIDE 4.6) → notebook 26, ablation 2 (11.4). Total
 cap **17.3 CU** by balance. A stop in an earlier notebook does not change notebook 26.
 
+**Tranche 2 start balance re-based; GPU-session cap raised (Dhanush, 17 Dec 2026; no notebook 26 result exists).** The run order changed: notebooks 27 and 28 ran before notebook 26, and their spend (77.93 → 71.65) would have been counted against Tranche 2 (cap left 11.4 − 6.28 = 5.12 CU, below the 8.4 CU training estimate). Tranche 2 is therefore counted from **71.65**; its cap is unchanged at **11.4 CU**. The GPU-session total cap (notebooks 27 + 28 + 26) is raised from 17.3 to **17.6 CU**, declared before notebook 26 runs, so that notebook 26's 0.3 CU reserve fits (spent before notebook 26: 77.77 → 71.65 = 6.12 CU). No rule, gate, metric or decision rule changes.
+
 **Unattributed compute.** The 2.22 CU of 28 Nov – 1 Dec stays recorded as not attributed to a run
 (`docs/EXPERIMENT_LOG.md`); it is not investigated further.

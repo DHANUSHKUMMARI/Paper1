@@ -20,7 +20,7 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance
 
 C00 = r"""# 26 · Tranche 2: ablation 2, semantic-only (seed 42): training, then P1, P2 and P3, on an L4
 
-**Run it only after Dhanush's go-ahead.** Tranche 2 was approved on 15 Dec 2026: **cap 11.4 CU by balance, counted from 77.93**, the same on every resume. Defined, scored and decided in `docs/ANALYSIS_PLAN.md` (amendment of 15 Dec 2026 and its correction), written before this notebook.
+**Run it only after Dhanush's go-ahead.** Tranche 2 was approved on 15 Dec 2026: **cap 11.4 CU by balance, counted from 71.65** (re-based from 77.93 on 17 Dec 2026, before any notebook 26 run, because notebooks 27 and 28 ran first), the same on every resume. Defined, scored and decided in `docs/ANALYSIS_PLAN.md` (amendment of 15 Dec 2026 and its correction), written before this notebook.
 
 **The model.** `configs/ablation_semantic_only.yaml` = `base.yaml` + `data.context_crop_share: 0.3333` + `model.branches: semantic_only`: the full model's seed-42 configuration (`runs/eviground_ctx_unified_seed42`, notebook 11) with the trace branch, the fusion (and its gate) and the decoder's trace laterals removed. Seed 42, unified profile, the full schedule. The run folder is `runs/eviground_ablation_semantic_only_unified_seed42`.
 
@@ -52,7 +52,7 @@ TRANCHE = 'Tranche 2 (15 Dec 2026)'
 LABEL = 'ablation 2, semantic-only (seed 42)'
 SEED, PROFILE = 42, 'unified'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
-TRANCHE_BALANCE_START = 77.93  # Dhanush, 15 Dec 2026: Tranche 2 is counted from this balance, on every resume
+TRANCHE_BALANCE_START = 71.65  # Dhanush, 17 Dec 2026: re-based from 77.93 (nb27/nb28 ran first); counted from this balance, on every resume
 TRANCHE_CAP = 11.4             # Dhanush, 15 Dec 2026
 SESSION_CAP = 11.4             # Dhanush, 8 Dec 2026: per-session cap
 GPU_CHOICE = 'L4'              # the full model's hardware (training and Phase C)

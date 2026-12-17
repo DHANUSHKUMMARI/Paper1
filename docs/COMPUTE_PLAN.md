@@ -80,6 +80,7 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 - Semantic-only unified variant, seed 42, full schedule (training session 8.4, setup included), then the
   P1 + P2 + P3 test blocks in the same session (1.9). One session, no extra setup: **10.3 CU**.
 - If the test blocks have to run in a second session: + 0.7 (still inside the cap).
+- **Tranche 2 start balance re-based; GPU-session cap raised (Dhanush, 17 Dec 2026; no notebook 26 result exists).** The run order changed: notebooks 27 and 28 ran before notebook 26, and their spend (77.93 → 71.65) would have been counted against Tranche 2 (cap left 11.4 − 6.28 = 5.12 CU, below the 8.4 CU training estimate). Tranche 2 is therefore counted from **71.65**; its cap is unchanged at **11.4 CU**. The GPU-session total cap (notebooks 27 + 28 + 26) is raised from 17.3 to **17.6 CU**, declared before notebook 26 runs, so that notebook 26's 0.3 CU reserve fits (spent before notebook 26: 77.77 → 71.65 = 6.12 CU). No rule, gate, metric or decision rule changes.
 
 ### Tranche 3 — Phase F, trace-only (optional; separate approval): estimate 10.3, **cap 11.4 CU**
 

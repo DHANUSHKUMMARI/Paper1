@@ -41,24 +41,26 @@ MIN_CLEAN = 0.15  # share of fine cells that must be clean
 MIN_CLEAN_COARSE = 8  # clean coarse cells needed for the coarse search
 VERDICTS = ("unique", "ambiguous", "no_match", "too_few_unedited")
 
-# COCO 2014 (images.cocodataset.org). Plain http: the official URLs; https failed certificate
-# verification on Colab (wget exit 5, notebook 29 run of 17 Dec 2026), so Dhanush's pre-declared
-# rule applies (SonarCloud S5332: "won't fix: official URL; checksum verified"). COCO publishes no
-# checksums: each zip is CRC-tested, its members counted and its SHA-256 recorded in the figures
-# manifest (as the val2017 download).
+# COCO 2014: the official zips (images.cocodataset.org is the S3 bucket of that name), fetched
+# over https by the bucket's path-style address on s3.amazonaws.com. https://images.cocodataset.org
+# failed certificate verification on Colab (wget exit 5, notebook 29 run of 17 Dec 2026): the
+# certificate does not cover that dotted host name; the path-style address has a valid one. COCO
+# publishes no checksums: each zip is CRC-tested, its members counted and its SHA-256 recorded in
+# the figures manifest (as the val2017 download).
+_COCO_S3 = "https://s3.amazonaws.com/images.cocodataset.org"
 COCO2014 = {
     "train2014.zip": {
-        "url": "http://images.cocodataset.org/zips/train2014.zip",
+        "url": f"{_COCO_S3}/zips/train2014.zip",
         "prefix": "train2014/",
         "count": 82_783,
     },
     "val2014.zip": {
-        "url": "http://images.cocodataset.org/zips/val2014.zip",
+        "url": f"{_COCO_S3}/zips/val2014.zip",
         "prefix": "val2014/",
         "count": 40_504,
     },
     "annotations_trainval2014.zip": {
-        "url": "http://images.cocodataset.org/annotations/annotations_trainval2014.zip",
+        "url": f"{_COCO_S3}/annotations/annotations_trainval2014.zip",
         "required": ("annotations/captions_train2014.json", "annotations/captions_val2014.json"),
     },
 }

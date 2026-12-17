@@ -92,12 +92,14 @@ def test_p5_baselines(root):
     assert len(rows) == 2 * 13 * 3
     assert rows[("NPR clean", "ap")] == 0.9
     gap = rows[("AIDE resize_0.5", "acc")]
-    assert registry.is_pending(gap)
-    assert gap["why"] == "not computable (RuntimeError)"
+    assert gap == tables.P5B_GAP
+    assert not tables.pending_rows(tables.p5_baselines(src))
     sizes = {"images": 3, "below": 1, "side": 64, "smallest_hw": [48, 80]}
     cap = tables.p5_baselines_caption(src, sizes)
     assert "AIDE resize_0.5: not computable (RuntimeError" in cap
-    assert "1 of 3 images have a side below 64 px (smallest 48 x 80)" in cap
+    assert "1 of 3 images has a side below 64 px (smallest 48 x 80)" in cap
+    two = tables.p5_baselines_caption(src, {**sizes, "below": 2})
+    assert "2 of 3 images have a side" in two
     assert "Image sizes PENDING" in tables.p5_baselines_caption(src, registry.pending("x"))
 
 

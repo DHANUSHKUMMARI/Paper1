@@ -249,7 +249,7 @@ if DRY:
     assert ALL['ablation4'] and not tables.pending_rows(ALL['ablation4'])   # the fake notebook 27 file and CSV
     assert 'PENDING' not in CAPTIONS['ablation4'] and 'mean L4 - T4' in CAPTIONS['ablation4']
     p5b = {(r['row'], r['metric']): r['value'] for r in ALL['p5_baselines']}
-    assert math.isclose(p5b[('NPR resize_0.5', 'acc')], 0.75) and 'not computable (RuntimeError)' in p5b[('AIDE resize_0.5', 'acc')]['why']
+    assert math.isclose(p5b[('NPR resize_0.5', 'acc')], 0.75) and p5b[('AIDE resize_0.5', 'acc')] == tables.P5B_GAP
     assert P5_SIZES == {**P5_SIZES, 'images': 3, 'below': 1, 'smallest_hw': [48, 80]}, P5_SIZES
     assert 'AIDE resize_0.5: not computable (RuntimeError' in CAPTIONS['p5_baselines'] and '1 of 3 images' in CAPTIONS['p5_baselines']
     assert math.isclose(eff[('AIDE (notebook 28: 200 clean P1 images, batch 1, float32)', 'peak_gpu_memory_gb')], 3.804)

@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## NPR / AIDE P5: a block that raised is a gap, not PENDING; notebook 20 run ledger — 2026-12-17
+
+- `reporting/tables.py`: a P5 block that raised (AIDE `resize_0.5`, RuntimeError) gives `P5B_GAP` (`--`) in its cells instead of PENDING, as decided on 17 Dec (a gap, not filled); a block not yet run stays PENDING. Caption: "1 of 4,000 images has" (singular when one) and "its cells show --". Unit test: no PENDING row in the table for the fake run; plural caption checked. Notebook 20 dry-run assert updated; `make_nb20.py --check` identical; dry run passed.
+- EXPERIMENT_LOG: ledger row for the notebook 20 run of 17 Dec (0.8982 h; 0.07 CU by balance, 64.14 → 64.07).
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (536 commits, 1,564 blobs); 22 notebook dry runs rc=0.
+
 ## Ablation 4 and NPR / AIDE P5 reporting, baseline peak memory, notebook 26 ledger — 2026-12-17
 
 - `reporting/ablation4.py`: reads notebook 27's result and token-deletion CSV; PENDING if the run is incomplete, the CSV's SHA-256 or row count differs from the result's record, or the CSV does not reproduce the verdict's mean AUC of any order within 1e-12 (unit test for each). Paired 95% CIs alpha - Grad-CAM++ and alpha - decoder (descriptive). Checked against the real `ablation4_seed42.json` on Drive (read-only): its keys match what the code reads.

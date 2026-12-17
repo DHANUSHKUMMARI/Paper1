@@ -43,6 +43,10 @@ FILES: dict[str, str] = {
     "efficiency_baseline_flops": "runs/report/efficiency_baseline_flops.json",
     # notebook 18c (CPU): ablation 5 statistics (ANALYSIS_PLAN, 15 Dec 2026 clarification)
     "ablation5": "runs/cp6/ablation5_seed42.json",
+    # notebook 27 (L4): ablation 4, alpha vs Grad-CAM++ (16 Dec 2026 pre-registration)
+    "ablation4": "runs/ablation4/ablation4_seed42.json",
+    # notebook 28 (L4): NPR and AIDE under P5 (post hoc) and their peak GPU memory
+    "p5_baselines": "runs/phase_c/p5_baselines.json",
 }
 
 

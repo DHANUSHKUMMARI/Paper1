@@ -31,6 +31,8 @@ Tranche 1 baselines (ANALYSIS_PLAN amendment of 14 Dec 2026; reporting only, no 
 
 Our P4, P5 and CC (ANALYSIS_PLAN amendment of 16 Dec 2026): the **p4_ours**, **p5_robustness** (the 13 pre-registered conditions, descriptive) and **cc** tables, read from the Phase C main-run blocks `block_p4.json`, `block_p5_det.json`, `block_p5_uni.json` and `block_cc.json` and their CSVs, which must reproduce each block exactly (else PENDING). The **published** table lists SIDA's SID-Set numbers and both models' sizes as printed in their papers (table and page; never tested). In the claims matrix, C4's P7 metrics read NOT RUN (amendment of 15 Dec 2026).
 
+Ablations and post hoc baselines (17 Dec 2026): the **ablation2** table (notebook 26's blocks paired with the full model's seed 42; Holm family of 5), the **ablation4** table (notebook 27's L4 token-deletion rerun: mean AUC per order, paired 95% CIs alpha - Grad-CAM++ and alpha - decoder, alpha's EPG / randomization; descriptive) and the **p5_baselines** table (notebook 28, post hoc: NPR and AIDE accuracy and AP per P5 condition; a condition a model could not score is a gap with its reason; when a block raised, the P5 GenImage images' sizes are counted from the P1 test-set tar's headers, read-only). The efficiency table adds NPR and AIDE peak GPU memory from notebook 28, with the difference in method stated in its caption.
+
 **Result** (send to Claude): `Paper 1/runs/report/RESULTS.md`."""
 
 C01 = r"""# Cell 1: mount Drive, get the code, install it and the reporting requirements
@@ -90,11 +92,11 @@ assert os.path.realpath(os.path.dirname(reporting.__file__)) == os.path.realpath
 print('repo:', REPO, '| branch:', BRANCH, '| dry run:', DRY)"""
 
 C02 = r"""# Cell 2: settings
-import datetime, json, shutil, tempfile, time
+import datetime, json, math, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import ablation2, baselines, efficiency, fake, figures, inputs, phase_c_stats, published, registry, results_md, robustness, tables
+from reporting import ablation2, ablation4, baselines, efficiency, fake, figures, imagesize, inputs, phase_c_stats, published, registry, results_md, robustness, tables
 
 T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['cpu'])
@@ -154,6 +156,18 @@ for name, build in tables.STATS_BUILDERS.items():
     ALL[name] = build(PHASE_C)
 ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
 ALL['published'] = published.rows()   # FakeShield / SIDA as printed in their papers (no file; never tested)
+# ablation 4 (notebook 27, L4; descriptive) and NPR / AIDE under P5 (notebook 28, post hoc)
+ABL4 = ablation4.run(ROOT, SRCS['ablation4'], n_boot=N_BOOT)
+ALL['ablation4'] = tables.ablation4(ABL4, SRCS['ablation4'])
+ALL['p5_baselines'] = tables.p5_baselines(SRCS['p5_baselines'])
+P5_SIZES = None   # a model's P5 block raised: count the P5 GenImage images' sizes (headers only, read-only)
+if not registry.is_pending(SRCS['p5_baselines']) and any(
+        b.get('status') == 'failed' for b in SRCS['p5_baselines']['data'].get('blocks', {}).values()):
+    from eviground.data import testcache
+    _sub = json.loads((paths.runs / 'checkpoints' / 'eval_subsets.json').read_text())['P5']['part_of']
+    P5_SIZES = imagesize.small_images(*testcache.paths(paths.runs / 'cache' / 'tests', 'p1_subset'),
+                                      sorted(u for u, p in _sub.items() if p == 'genimage'))
+    print('P5 GenImage image sizes:', P5_SIZES)
 RESUMED = tables.resumed_rows(PHASE_C)
 print('efficiency rows from resumed runs:', ', '.join(RESUMED) or 'none')
 tables.check_t4_isolated(ALL)          # the 1 Dec T4 gate and the P3b rerun never enter another table
@@ -174,13 +188,15 @@ CAPTIONS = {
     'verifier': 'CP6 verifier effect on the same images (flagged masks excluded): first pass vs final reports, HR-GT for all, verdict and region claims, verdict accuracy; first-pass rejections per rule and per rule and region kind (notebook 18 log).',
     'detection_seeds': 'Detection model, P1 test, seeds 42 / 123 / 2026 (ANALYSIS_PLAN amendment of 8 Dec 2026): per-seed 95% bootstrap CI (image unit) and mean +/- SD over seeds (training variance; never merged with the CIs). Seed 42 is from the Phase C main run (src 4030c72, notebook 17); seeds 123 and 2026 are from Tranche 1 (src 9dad736, notebook 23). The P1 scoring path, P1 tar and CLIP probe are the same in both. Reported, not gated: CP4 remains FAIL.',
     'risk_coverage': 'Diagnostic (amendment of 7 Dec 2026): P1 test selective accuracy vs coverage, ranked by confidence max(p, 1 - p), and AURC; model and its CLIP probe on the same images. The reported operating point stays full coverage at threshold 0.5.',
-    'efficiency': 'Efficiency: parameters, FLOPs per 256 x 256 tile (2 FLOPs per multiply-add, torch FlopCounterMode) and per P1 image (FLOPs per tile x the P1 block\'s tiles / its images, per version), throughput and peak GPU memory (Phase C timings block, L4 bf16, batch 32). Baselines (released weights, whole image, L4 fp32): parameters and FLOPs of one forward pass counted on the CPU by notebook 20b with the same counter, on the input each adapter feeds the model (NPR: one 224 x 224 crop per image; AIDE: 5 views of 256 x 256 per image; TruFor runs on the whole image, so it is given at the stated inputs 512 x 512 and 1024 x 1024, not per P1 image); not counted: ' + efficiency.NOT_COUNTED + '. Images per second over the images finished in that session and its wall time; "not measured (resumed run)" when a resumed run\'s sessions cannot be told apart; baseline peak memory not measured (needs GPU). Rows from resumed runs: ' + (', '.join(RESUMED) or 'none') + '.',
+    'efficiency': 'Efficiency: parameters, FLOPs per 256 x 256 tile (2 FLOPs per multiply-add, torch FlopCounterMode) and per P1 image (FLOPs per tile x the P1 block\'s tiles / its images, per version), throughput and peak GPU memory (Phase C timings block, L4 bf16, batch 32). Baselines (released weights, whole image, L4 fp32): parameters and FLOPs of one forward pass counted on the CPU by notebook 20b with the same counter, on the input each adapter feeds the model (NPR: one 224 x 224 crop per image; AIDE: 5 views of 256 x 256 per image; TruFor runs on the whole image, so it is given at the stated inputs 512 x 512 and 1024 x 1024, not per P1 image); not counted: ' + efficiency.NOT_COUNTED + '. Images per second over the images finished in that session and its wall time; "not measured (resumed run)" when a resumed run\'s sessions cannot be told apart; Peak GPU memory: ' + tables.EFF_MEM_HOW + '. Tranche 1 baseline blocks: peak memory not measured. Rows from resumed runs: ' + (', '.join(RESUMED) or 'none') + '.',
     'baselines': 'Tranche 1 baselines (ANALYSIS_PLAN amendment of 14 Dec 2026), reporting only, no gate. NPR and AIDE: released SD v1.4 weights, not retrained (notebook 24, src ba53c62); TruFor: released weights, zero-shot (notebook 24b; P3 and P3b from runs 4 and 5, src 31e00a5; P2 rerun with per-image pixel counts on src 367964a, the same scoring code as P3 and P3b). Each baseline value has a 95% bootstrap CI (10,000 resamples, seed 42; P1 the image stratified by generator x label, P3 the BR-Gen source image, otherwise the image). Ours - baseline uses the same images for both (n scored / N shown; TruFor scored only images within its pixel limit) and our seed 42 models, the only seed with P1 harmonized and P4 for both: the detection model rows are like-for-like (trained on GenImage SD v1.4, as the baseline weights). Paired CIs are descriptive: no multiplicity correction, no tests. TruFor P2 is paired on image-level edited accuracy and pooled IoU and F1. Our P3b rows are the post-freeze rerun (notebook 17d). Pixel AUCs are not paired and not compared. Adapter fidelity checks are in the separate table adapter_checks.',
     'adapter_checks': tables.ADAPTER_TITLE + ': NPR (reference: the README at 781ced3) and AIDE (reference: ICLR 2025, Table 4, p. 8), released weights on a 1,000-image GenImage sample; reference mean and ours over the generators compared, difference in points, tolerance 5 points, pass, and the SHA-256 of the sorted sample uids. A check of the adapters, not a result.',
     'published': 'Published numbers of the large explainable models (RESEARCH_SPEC section 10), never tested: SIDA on its own SID-Set test split (arXiv:2412.04292v3, Tables 2-3, p. 7; percentages as printed) and the model sizes as stated (no parameter count is printed in either paper). FakeShield (arXiv:2410.02761v4) publishes no SID-Set result. Our SID-Set rows (P3b) use the validation split, so this is not a same-images comparison.',
     'p4_ours': 'Our models on P4 (Chameleon, 5,000 images; Phase C main run, seed 42, L4): accuracy with its 95% bootstrap CI (image unit, 10,000 resamples, seed 42), real and fake recall and AP as point values. Baselines on the same images: the baselines table.',
     'p5_robustness': 'P5 robustness as pre-registered (ANALYSIS_PLAN amendment of 16 Dec 2026; Phase C main run, 3 Dec 2026, seed 42, L4): the frozen P5 subset (detection model: 4,000 GenImage images; unified model: 500 DiffSeg30k held-out images) under JPEG quality 95 / 75 / 50, resize 0.5 / 0.75 / 1.5, Gaussian blur sigma 1 / 2 / 3 px and Gaussian noise sigma 5 / 10 / 20 (0-255 scale), one perturbation at a time. Descriptive: no tests. Accuracy and edited accuracy with 95% bootstrap CIs (image unit); AP and the pooled pixel metrics are point values (the main-run CSV keeps no per-image TP / FP / FN, so no pixel CI).',
     'ablation2': tables.ablation2_caption(PHASE_C.get('ablation2')),
+    'ablation4': tables.ablation4_caption(ABL4),
+    'p5_baselines': tables.p5_baselines_caption(SRCS['p5_baselines'], P5_SIZES),
     'cc': 'Counterfactual consistency of the unified model (seed 42, Phase C main run): a cited region passes when blanking it lowers P(edited) by at least delta = 0.2; CC = passed / scored regions. The pre-registered row excludes the flagged SID-Set masks; the row with them is a sensitivity check. Point values and counts.',
 }
 OUTPUTS = {}
@@ -230,6 +246,14 @@ if DRY:
     assert all(registry.is_pending(r) for r in PHASE_C['robustness']['results'].values())   # no Phase C blocks in the dry run
     assert all(ALL[t] and all(registry.is_pending(r['value']) for r in ALL[t]) for t in ('p4_ours', 'p5_robustness', 'cc', 'ablation2'))
     assert registry.is_pending(PHASE_C['ablation2']['result']) and 'PENDING' in CAPTIONS['ablation2']
+    assert ALL['ablation4'] and not tables.pending_rows(ALL['ablation4'])   # the fake notebook 27 file and CSV
+    assert 'PENDING' not in CAPTIONS['ablation4'] and 'mean L4 - T4' in CAPTIONS['ablation4']
+    p5b = {(r['row'], r['metric']): r['value'] for r in ALL['p5_baselines']}
+    assert math.isclose(p5b[('NPR resize_0.5', 'acc')], 0.75) and 'not computable (RuntimeError)' in p5b[('AIDE resize_0.5', 'acc')]['why']
+    assert P5_SIZES == {**P5_SIZES, 'images': 3, 'below': 1, 'smallest_hw': [48, 80]}, P5_SIZES
+    assert 'AIDE resize_0.5: not computable (RuntimeError' in CAPTIONS['p5_baselines'] and '1 of 3 images' in CAPTIONS['p5_baselines']
+    assert math.isclose(eff[('AIDE (notebook 28: 200 clean P1 images, batch 1, float32)', 'peak_gpu_memory_gb')], 3.804)
+    assert registry.is_pending(eff[('TruFor', 'peak_gpu_memory_gb')]) and 'batch 1, float32' in CAPTIONS['efficiency']
     assert ALL['published'] and not tables.pending_rows(ALL['published']) and 'published (no file)' in text
     assert ALL['baselines'] and all(registry.is_pending(r['value']) for r in ALL['adapter_checks'])
     assert tables.ADAPTER_TITLE in text and RESUMED == []

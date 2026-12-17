@@ -719,8 +719,7 @@ def _log_mismatch(
             return f"{part}: {len(t)} images, the block has {ref['images']}"
         c = rescore.ratios(rescore.pooled_counts(t))
         if not (
-            _close(c["iou_edited"], ref["iou_edited"])
-            and _close(c["f1_pooled"], ref["f1_pooled"])
+            _close(c["iou_edited"], ref["iou_edited"]) and _close(c["f1_pooled"], ref["f1_pooled"])
         ):
             return f"{part}: its counts do not recompute the block's pooled IoU / F1"
     return None

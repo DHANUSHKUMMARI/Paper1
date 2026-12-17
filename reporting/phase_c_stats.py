@@ -254,8 +254,10 @@ def _det_hash_problem(prov: Mapping[str, Any], rp: Mapping[str, Any]) -> str | N
 
 
 CHECKED = {
-    "p2": ("pooled counts, image ids, labels per image, pixel totals (the main run saved no P2 "
-           "per-image counts, so each image's split is not checked; ANALYSIS_PLAN 7 Dec 2026)"),
+    "p2": (
+        "pooled counts, image ids, labels per image, pixel totals (the main run saved no P2 "
+        "per-image counts, so each image's split is not checked; ANALYSIS_PLAN 7 Dec 2026)"
+    ),
     "p3": "pooled counts, image ids, each image's TP/FP/FN, pixel totals",
 }
 

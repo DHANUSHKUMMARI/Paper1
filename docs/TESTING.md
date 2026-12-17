@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Ablation 4 and NPR / AIDE P5 reporting, baseline peak memory, notebook 26 ledger — 2026-12-17
+
+- `reporting/ablation4.py`: reads notebook 27's result and token-deletion CSV; PENDING if the run is incomplete, the CSV's SHA-256 or row count differs from the result's record, or the CSV does not reproduce the verdict's mean AUC of any order within 1e-12 (unit test for each). Paired 95% CIs alpha - Grad-CAM++ and alpha - decoder (descriptive). Checked against the real `ablation4_seed42.json` on Drive (read-only): its keys match what the code reads.
+- `reporting/tables.py`: `ablation4` and `p5_baselines` tables and captions; a condition a model did not score is PENDING "not computable (RuntimeError)" for a block that raised (AIDE `resize_0.5`), never filled; NPR / AIDE peak GPU memory rows in `efficiency` (TruFor: not measured) and the method difference from ours in its caption (batch 1 float32 whole image vs batch 32 tiles bf16). Checked against the real `p5_baselines.json` (read-only).
+- `reporting/imagesize.py`: the P5 GenImage images' sizes from the P1 test-set tar's headers (read-only; tar size checked against its manifest); unit tests on a fake tar.
+- Notebook 20 (generator): the new tables, captions and size count; dry-run asserts for each. `make_nb20.py --check` identical; dry run passed.
+- EXPERIMENT_LOG: notebook 26 ledger row (2.7962 h; 7.51 CU by balance, 71.65 → 64.14) and a dated update to the ablation 2 deferral paragraph.
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (533 commits, 1,554 blobs); 22 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #145: 2 major S1244, 1 major S3358): the notebook 20 dry-run float asserts use `math.isclose`; `tables._row` without nested conditionals (behaviour unchanged, same tests).
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (534 commits, 1,558 blobs); 22 notebook dry runs rc=0.
+
 ## Ablation 2 reporting (Holm family of 5, three-part rule) — 2026-12-17
 
 - `reporting/stats.py`: `paired_bootstrap_draws` returns the draws with the CI; `paired_bootstrap_diff` calls it and its output is unchanged (unit test). `share_p` = the pre-registered p, min(1, 2 x min(share <= 0, share >= 0)); unit tests for all-positive (0), symmetric (1), ties (counted on both sides) and no draws (error).

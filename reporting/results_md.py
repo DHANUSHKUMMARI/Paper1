@@ -146,10 +146,22 @@ MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
         "token_deletion_verdict",
         "map AUC below random, one-sided Wilcoxon p < 0.01",
     ),
-    ("C1", "P4 Chameleon, unified model accuracy (Phase C)", "p4_ours",
-     "unified model, seed 42", "acc", P4_RULE),  # fmt: skip
-    ("C1", "P4 Chameleon, detection model accuracy (Phase C)", "p4_ours",
-     "detection model, seed 42", "acc", P4_RULE),  # fmt: skip
+    (
+        "C1",
+        "P4 Chameleon, unified model accuracy (Phase C)",
+        "p4_ours",
+        "unified model, seed 42",
+        "acc",
+        P4_RULE,
+    ),  # fmt: skip
+    (
+        "C1",
+        "P4 Chameleon, detection model accuracy (Phase C)",
+        "p4_ours",
+        "detection model, seed 42",
+        "acc",
+        P4_RULE,
+    ),  # fmt: skip
     (
         "C4",
         "CP8 Claims-Edit generation (P7 set)",

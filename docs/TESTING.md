@@ -16,6 +16,8 @@ are read from the result files the notebooks write to Drive.
 - Manuscript: human-study and case-study figure slots removed (dated comments); `\figimage` stops the build when an image figure is missing. `docs/FIGURE_LICENCES.md`: DiffSeg30k Apache-2.0 (card), COCO-base question open; submission-bundle checklist.
 - `tests/test_figures.py`: 14 tests (style, unchanged numbers, caption values, PENDING STOP, AIDE gap not a point, Holm markers only for ablations 2 / 5, Holm-set n, 2 x 2 detection matrix, pooled CI, seeded choice, manifest good / tampered, exact counts).
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (539 commits, 1,567 blobs); 23 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #148: 1 blocker S5607, 5 critical S3776 / S1192, 10 major S9073): the notebook 29 balance check no longer compares with None; the hallucination, ranking and faithfulness figures and `figfake.p1_csv` are split into per-panel helpers (same output); one legend-placement constant; composite test asserts split.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (540 commits, 1,586 blobs); 23 notebook dry runs rc=0.
 
 ## RESULTS.md from the notebook 20 run on `a40b340`; ledger row — 2026-12-17
 

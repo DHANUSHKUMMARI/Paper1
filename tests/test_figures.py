@@ -37,11 +37,13 @@ def test_save_writes_pdf_and_preview(tmp_path):
 
     fig, _ = plt.subplots()
     png = style.save(fig, tmp_path / "f.pdf", tmp_path / "previews")
-    assert (tmp_path / "f.pdf").read_bytes()[:4] == b"%PDF" and png == tmp_path / "previews/f.png"
+    assert (tmp_path / "f.pdf").read_bytes()[:4] == b"%PDF"
+    assert png == tmp_path / "previews/f.png"
 
 
 def test_half_up_and_per_generator_unchanged():
-    assert mf.half_up(0.4725, 3) == 0.473 and mf.half_up(0.55915, 4) == 0.5592
+    assert mf.half_up(0.4725, 3) == 0.473
+    assert mf.half_up(0.55915, 4) == 0.5592
     values = mf.per_generator_values(ff.gate())
     assert mf.check_per_generator(values) == []
     values["raw"]["adm"] = 0.5601
@@ -51,8 +53,10 @@ def test_half_up_and_per_generator_unchanged():
 def test_per_generator_caption_numbers_are_the_gate_values():
     _, caps = mf.fig_per_generator(ff.gate(), "runs/x.json", "a" * 64)
     got = {c["metric"]: c["value"] for c in caps}
-    assert got["acc_raw_adm"] == 0.5592 and got["generated_called_generated_adm"] == 0.122
-    assert {c["sha256"] for c in caps} == {"a" * 64} and {c["table"] for c in caps} == {"figures"}
+    assert got["acc_raw_adm"] == 0.5592
+    assert got["generated_called_generated_adm"] == 0.122
+    assert {c["sha256"] for c in caps} == {"a" * 64}
+    assert {c["table"] for c in caps} == {"figures"}
     assert "generated_called_generated_sd14" not in got  # only the five weakest
 
 
@@ -79,8 +83,10 @@ def test_ablation_panels_and_holm_only_for_families():
     fig, caps = mf.fig_ablation(*ff.ablation_rows())
     assert len(fig.axes) == 5 + 3 + 2
     labels = [a.get_xlabel() for a in fig.axes]
-    assert all("Holm" in x for x in labels[:8]) and all("descriptive" in x for x in labels[8:])
-    assert "real" in labels[0] and "< 0.0001" in labels[0]
+    assert all("Holm" in x for x in labels[:8])
+    assert all("descriptive" in x for x in labels[8:])
+    assert "real" in labels[0]
+    assert "< 0.0001" in labels[0]
 
 
 def test_hallucination_uses_holm_sets_and_stops_on_other_n():
@@ -88,7 +94,8 @@ def test_hallucination_uses_holm_sets_and_stops_on_other_n():
     rows, parts = ff.ablation5_per_image()
     _, caps = mf.fig_hallucination(ab5, rows, "c.csv", "b" * 64, parts)
     got = {c["metric"]: c["value"] for c in caps}
-    assert got["n_P6"] == 7 and got["n_P6_mllm"] == 4  # the flagged u7 is excluded
+    assert got["n_P6"] == 7
+    assert got["n_P6_mllm"] == 4  # the flagged u7 is excluded
     bad = [r for r in ab5 if not (r["row"].startswith("no_verifier") and r["metric"] == "n")]
     bad.append(ff._r("ab5", "no_verifier on P6 (Holm family)", "n", 8))
     with pytest.raises(mf.Stop):
@@ -116,7 +123,8 @@ def test_localization_pooled_ci_and_fixed_bins():
     got = {c["metric"]: c["value"] for c in caps}
     tp, fp, fn = (sum(int(r[k]) for r in rows) for k in ("tp", "fp", "fn"))
     assert math.isclose(got["iou_all_estimate"], tp / (tp + fp + fn))
-    assert mf.share_bin(0.05) == "0.05–0.1" and mf.share_bin(1.0) == "0.4–1"
+    assert mf.share_bin(0.05) == "0.05–0.1"
+    assert mf.share_bin(1.0) == "0.4–1"
 
 
 def test_ranking_and_faithfulness_draw():
@@ -129,7 +137,8 @@ def test_ranking_and_faithfulness_draw():
     _, caps = mf.fig_ranking(models, ff.det_block(), ("b.json", "c" * 64))
     assert [c["value"] for c in caps if c["metric"].startswith("weak_")] == list(mf.GENERATORS[:5])
     fpr, tpr = mf.roc(np.array([0.9, 0.1]), np.array([True, False]))
-    assert list(fpr) == [0, 0, 1] and list(tpr) == [0, 1, 1]
+    assert list(fpr) == [0, 0, 1]
+    assert list(tpr) == [0, 1, 1]
     grid = {"decoder": [[np.zeros((4, 4))] * 2 for _ in range(5)]}
     names = ("trained", "heads", "fusion", "trace", "semantic_lora")
     fig, _ = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU bf16")
@@ -141,7 +150,9 @@ def test_ranking_and_faithfulness_draw():
 def test_selection_is_seeded_and_shows_a_failure():
     rows = ff.rescore_p2()
     a, b = figselect.p2_examples(rows), figselect.p2_examples(rows)
-    assert a == b and len(a) == 6 and [x["tertile"] for x in a[:3]] == list(figselect.TERTILES)
+    assert a == b
+    assert len(a) == 6
+    assert [x["tertile"] for x in a[:3]] == list(figselect.TERTILES)
     with pytest.raises(AssertionError, match="STOP"):
         figselect.p2_examples(rows[:2])
     labels = {"a": "edited", "b": "edited", "c": "real", "d": "edited"}

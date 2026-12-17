@@ -240,8 +240,9 @@ if RERUN_ON_L4:
     DEVICE = torch.device('cuda')
     runner.set_amp_dtype('bf16')
     HW = figrecompute.check_l4(DEVICE, 'bf16')
-    assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
-    assert L4_CAP_CU <= CU_BALANCE_START, 'the cap is above the balance'
+    _balance = float(CU_BALANCE_START) if isinstance(CU_BALANCE_START, (int, float)) else 0.0
+    assert _balance > 0, 'type the Colab balance into CU_BALANCE_START (cell 2)'
+    assert L4_CAP_CU <= _balance, 'the cap is above the balance'
     AMP = lambda: runner.autocast(DEVICE)  # noqa: E731
 else:
     DEVICE = torch.device('cpu')

@@ -157,26 +157,24 @@ def ablation5_per_image() -> tuple[list[dict[str, str]], dict[str, str]]:
     return rows, {f"u{i}": parts[i % 4] for i in range(8)}
 
 
+def _p1_row(rng: np.random.Generator, head: str, g: str, i: int) -> dict[str, str]:
+    label = "generated" if i % 2 else "real"
+    p = float(np.clip(rng.normal(0.3 if label == "generated" else 0.7, 0.2), 0, 1))
+    return {
+        "uid": f"{g}/{i}",
+        "head": head,
+        "version": "raw",
+        "generator": g,
+        "label": label,
+        "p_real": f"{p:.6f}",
+        "label_pred": "real" if p >= 0.5 else "generated",
+    }
+
+
 def p1_csv(seed: int, heads: tuple[str, ...]) -> list[dict[str, str]]:
+    """20 raw images per generator and head (alternating real / generated)."""
     rng = np.random.default_rng(seed)
-    rows = []
-    for head in heads:
-        for g in mf.GENERATORS:
-            for i in range(20):
-                label = "generated" if i % 2 else "real"
-                p = float(np.clip(rng.normal(0.3 if label == "generated" else 0.7, 0.2), 0, 1))
-                rows.append(
-                    {
-                        "uid": f"{g}/{i}",
-                        "head": head,
-                        "version": "raw",
-                        "generator": g,
-                        "label": label,
-                        "p_real": f"{p:.6f}",
-                        "label_pred": "real" if p >= 0.5 else "generated",
-                    }
-                )
-    return rows
+    return [_p1_row(rng, h, g, i) for h in heads for g in mf.GENERATORS for i in range(20)]
 
 
 def rescore_p2(n: int = 30) -> list[dict[str, str]]:

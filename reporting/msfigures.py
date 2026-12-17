@@ -127,6 +127,9 @@ class Rows:
         return cap(fig, label, r["value"], r["source"], r["sha256"])
 
 
+BELOW = "upper center"  # legend placement under an axis
+
+
 def _plt() -> Any:
     import matplotlib
 
@@ -327,7 +330,7 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
         fig.legend(
             h,
             lab,
-            loc="upper center",
+            loc=BELOW,
             bbox_to_anchor=(0.5, y),
             ncol=len(lab),
             frameon=False,
@@ -519,6 +522,61 @@ def by_source(
     return out
 
 
+def _check_holm_n(r5: Rows, n_of: Mapping[str, int]) -> None:
+    """STOP unless every bar's image count is its Holm test's n."""
+    for v, s in HALL_MAIN:
+        if v == "grounded_final":
+            continue
+        cid = {"image_baseline": "image_shown"}.get(v, v)
+        want = r5.get(f"{cid} on {s} (Holm family)", "n")
+        if int(want) != n_of[s]:
+            raise Stop(f"STOP: {v} on {s}: per-image n {n_of[s]} != Holm n {want}")
+
+
+def _split_panel(a: Any, per_image, sets, fname: str, src: tuple[str, str]) -> list:
+    """(b) verdict vs region claims per variant, with their counts as caption rows."""
+    caps, width = [], 0.38
+    for i, (v, s) in enumerate(HALL_MAIN):
+        sp = claim_split(per_image, v, sets[s])
+        for kind, off in (("verdict", -width / 2), ("region", width / 2)):
+            colour = style.PALETTE["vermillion" if kind == "verdict" else "orange"]
+            a.barh(
+                i + off,
+                sp[kind]["rate"],
+                height=width,
+                color=colour,
+                label=f"{kind} claims" if i == 0 else None,
+            )
+            caps += [
+                cap(fname, f"split_{v}_{s}_{kind}_{x}", sp[kind][x], *src)
+                for x in ("checkable", "wrong", "rate")
+            ]
+    a.set_yticks(range(len(HALL_MAIN)), [f"{VARIANT_NAMES[v]}, {s}" for v, s in HALL_MAIN])
+    a.invert_yaxis()
+    a.set_xlabel("wrong / checkable claims")
+    a.legend(frameon=False, fontsize=6.5, loc=BELOW, bbox_to_anchor=(0.5, -0.22), ncol=2)
+    a.set_title("(b) verdict vs region claims", fontsize=7.5)
+    return caps
+
+
+def _source_panel(a: Any, by_src: Mapping[str, Mapping[str, Any]], fname: str, src) -> list:
+    """(c) HR-GT per P6 part with its bootstrap CI (descriptive)."""
+    names = list(by_src)
+    est = [by_src[n]["estimate"] for n in names]
+    lo = [e - by_src[n]["lo"] for e, n in zip(est, names, strict=True)]
+    hi = [by_src[n]["hi"] - e for e, n in zip(est, names, strict=True)]
+    a.barh(range(len(names)), est, color=style.PALETTE["blue"], height=0.55)
+    a.errorbar(est, range(len(names)), xerr=[lo, hi], fmt="none", color="black", capsize=2, lw=0.8)
+    a.set_yticks(range(len(names)), [f"{n} (n = {by_src[n]['images']})" for n in names])
+    a.set_xlabel("HR-GT, grounded final (P6)")
+    a.set_title("(c) by source (descriptive)", fontsize=7.5)
+    return [
+        cap(fname, f"source_{n}_{k}", by_src[n][k], *src)
+        for n in names
+        for k in ("estimate", "lo", "hi", "images")
+    ]
+
+
 def fig_hallucination(
     ab5: Sequence[Mapping[str, Any]],
     per_image: Sequence[Mapping[str, Any]],
@@ -527,15 +585,10 @@ def fig_hallucination(
     part_of: Mapping[str, str],
 ) -> tuple:
     plt = _plt()
-    r5, fname = Rows(ab5, "ablation5"), "hallucination"
+    r5, fname, src = Rows(ab5, "ablation5"), "hallucination", (csv_source, csv_sha)
     sets = per_image_sets(per_image)
     n_of = {s: len(u) for s, u in sets.items()}
-    for v, s in HALL_MAIN:  # the bars' n must be the Holm tests' n
-        if v != "grounded_final":
-            cid = {"image_baseline": "image_shown"}.get(v, v)
-            want = r5.get(f"{cid} on {s} (Holm family)", "n")
-            if int(want) != n_of[s]:
-                raise Stop(f"STOP: {v} on {s}: per-image n {n_of[s]} != Holm n {want}")
+    _check_holm_n(r5, n_of)
     fig, axs = plt.subplots(2, 2, figsize=style.figsize("double", 110))
     ax = axs.flat
     caps = _level_bars(ax[0], r5, HALL_MAIN, fname, "main", n_of)
@@ -543,54 +596,9 @@ def fig_hallucination(
     ax[0].set_title("(a) Holm-test sets", fontsize=7.5)
     caps += _level_bars(ax[1], r5, [(v, "P6_mllm") for v in HALL_COMMON], fname, "common", n_of)
     ax[1].set_title(f"sensitivity: common {n_of['P6_mllm']:,}-image subset", fontsize=7.5)
-    width = 0.38
-    for i, (v, s) in enumerate(HALL_MAIN):  # (b) verdict vs region claims, claim counts below
-        sp = claim_split(per_image, v, sets[s])
-        for k, (kind, off) in enumerate((("verdict", -width / 2), ("region", width / 2))):
-            ax[2].barh(
-                i + off,
-                sp[kind]["rate"],
-                height=width,
-                color=style.PALETTE["vermillion" if kind == "verdict" else "orange"],
-                label=f"{kind} claims" if i == 0 else None,
-            )
-            caps += [
-                cap(fname, f"split_{v}_{s}_{kind}_{x}", sp[kind][x], csv_source, csv_sha)
-                for x in ("checkable", "wrong", "rate")
-            ]
-            del k
-    ax[2].set_yticks(range(len(HALL_MAIN)), [f"{VARIANT_NAMES[v]}, {s}" for v, s in HALL_MAIN])
-    ax[2].invert_yaxis()
-    ax[2].set_xlabel("wrong / checkable claims")
-    ax[2].legend(
-        frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2
-    )
-    ax[2].set_title("(b) verdict vs region claims", fontsize=7.5)
-    src = by_source(per_image, sets["P6"], part_of)
-    names = list(src)
-    est = [src[n]["estimate"] for n in names]
-    ax[3].barh(range(len(names)), est, color=style.PALETTE["blue"], height=0.55)
-    ax[3].errorbar(
-        est,
-        range(len(names)),
-        xerr=[
-            [e - src[n]["lo"] for e, n in zip(est, names, strict=True)],
-            [src[n]["hi"] - e for e, n in zip(est, names, strict=True)],
-        ],
-        fmt="none",
-        color="black",
-        capsize=2,
-        lw=0.8,
-    )
-    ax[3].set_yticks(range(len(names)), [f"{n} (n = {src[n]['images']})" for n in names])
-    ax[3].set_xlabel("HR-GT, grounded final (P6)")
-    ax[3].set_title("(c) by source (descriptive)", fontsize=7.5)
-    for n in names:
-        caps += [
-            cap(fname, f"source_{n}_{k}", src[n][k], csv_source, csv_sha)
-            for k in ("estimate", "lo", "hi", "images")
-        ]
-    caps += [cap(fname, f"n_{s}", n_of[s], csv_source, csv_sha) for s in n_of]
+    caps += _split_panel(ax[2], per_image, sets, fname, src)
+    caps += _source_panel(ax[3], by_source(per_image, sets["P6"], part_of), fname, src)
+    caps += [cap(fname, f"n_{s}", n_of[s], *src) for s in n_of]
     fig.tight_layout()
     return fig, caps
 
@@ -857,53 +865,25 @@ def weak_generators(det_block: Mapping[str, Any]) -> list[str]:
     return sorted(GENERATORS, key=lambda g: (pg[g]["acc"], g))[:N_WEAK]
 
 
-def fig_ranking(
-    models: Mapping[str, Sequence[Mapping[str, np.ndarray]]],
-    det_block: Mapping[str, Any],
-    block_src: tuple[str, str],
-) -> tuple:
-    """``models``: {"detection": [one dict per seed], "unified": [...]}, each dict the arrays of
-    ``phase_c_stats.p1_rows`` (generator, fake, score) on raw files."""
-    plt = _plt()
-    probe = det_block["table"]["detection_probe"]["raw"]["per_generator"]
-    weak = weak_generators(det_block)
-    fig = plt.figure(figsize=style.figsize("double", 150))
-    gs = fig.add_gridspec(4, 4, height_ratios=[1, 1, 1.1, 1.1], hspace=0.65, wspace=0.35)
-    caps, fname = [], "ranking"
-    styles = ("-", "--", ":")
-    for k, g in enumerate(GENERATORS):  # (a) ROC per generator, 3 seeds per model
-        a = fig.add_subplot(gs[k // 4, k % 4])
-        for model, seeds in models.items():
-            for si, d in enumerate(seeds):
-                sel = d["generator"] == g
-                fpr, tpr = roc(d["score"][sel], d["fake"][sel])
-                a.plot(
-                    fpr,
-                    tpr,
-                    ls=styles[si % 3],
-                    lw=0.9,
-                    color=style.MODEL_COLOURS[model],
-                    label=f"{model}" if si == 0 and k == 0 else None,
-                )
-        a.text(
-            0.97,
-            0.05,
-            f"probe AP {half_up(probe[g]['ap'], 3):.3f}",
-            ha="right",
-            fontsize=6,
-            transform=a.transAxes,
-            color=style.MODEL_COLOURS["probe"],
-        )
-        caps.append(cap(fname, f"probe_ap_{g}", probe[g]["ap"], *block_src))
-        a.set_title(GEN_NAMES[g], fontsize=7)
-        a.plot([0, 1], [0, 1], color="black", lw=0.4, ls=":")
-        if k % 4:
-            a.set_yticklabels([])
-        if k < 4:
-            a.set_xticklabels([])
-    fig.axes[0].legend(frameon=False, fontsize=6, loc="center right")
-    style.panel_label(fig.axes[0], "a", dx=-0.4)
-    b = fig.add_subplot(gs[2:, :2])  # (b) reliability, the five weak generators pooled
+def _roc_panel(a: Any, models, g: str, first: bool) -> None:
+    """ROC curves of every model and seed on one generator (line style = seed)."""
+    for model, seeds in models.items():
+        for si, d in enumerate(seeds):
+            sel = d["generator"] == g
+            fpr, tpr = roc(d["score"][sel], d["fake"][sel])
+            a.plot(
+                fpr,
+                tpr,
+                ls=("-", "--", ":")[si % 3],
+                lw=0.9,
+                color=style.MODEL_COLOURS[model],
+                label=model if si == 0 and first else None,
+            )
+    a.plot([0, 1], [0, 1], color="black", lw=0.4, ls=":")
+    a.set_title(GEN_NAMES[g], fontsize=7)
+
+
+def _reliability_panel(b: Any, models, weak: Sequence[str]) -> None:
     for model, seeds in models.items():
         d = seeds[0]
         sel = np.isin(d["generator"], weak)
@@ -919,22 +899,19 @@ def fig_ranking(
     b.axvline(0.5, color=style.PALETTE["grey"], lw=0.6, ls="--")
     b.set_xlabel("predicted P(generated), 10 fixed bins")
     b.set_ylabel("observed share generated")
-    b.set_title(
-        "weak generators: " + ", ".join(GEN_NAMES[g] for g in weak) + "\n(exploratory)",
-        fontsize=6.5,
-    )
+    title = "weak generators: " + ", ".join(GEN_NAMES[g] for g in weak) + "\n(exploratory)"
+    b.set_title(title, fontsize=6.5)
     b.legend(frameon=False, fontsize=6.5)
-    style.panel_label(b, "b", dx=-0.15, dy=1.1)
-    c = fig.add_subplot(gs[2:, 2:])  # (c) accuracy vs threshold, detection seed 42
+
+
+def _threshold_panel(c: Any, d: Mapping[str, np.ndarray], probe, weak: Sequence[str]) -> None:
     thr = np.round(np.linspace(0.05, 0.95, 19), 2)
-    d = models["detection"][0]
     for i, g in enumerate(GENERATORS):
         sel = d["generator"] == g
         acc = [float(((d["score"][sel] >= t) == d["fake"][sel]).mean()) for t in thr]
         colour = style.SERIES[i % len(style.SERIES)]
         c.plot(thr, acc, color=colour, lw=0.9, ls="-" if g in weak else "--", label=GEN_NAMES[g])
         c.scatter([0.5], [probe[g]["acc"]], marker="x", color=colour, s=14, zorder=4)
-        caps.append(cap(fname, f"probe_acc_{g}", probe[g]["acc"], *block_src))
     c.axvline(0.5, color=style.PALETTE["grey"], lw=0.6, ls="--")
     c.set_xlabel("threshold on P(generated)")
     c.set_ylabel("accuracy (detection, seed 42)")
@@ -944,10 +921,50 @@ def fig_ranking(
         ncol=4,
         title="× = CLIP probe at 0.5 (frozen accuracy)",
         title_fontsize=6,
-        loc="upper center",
+        loc=BELOW,
         bbox_to_anchor=(0.5, -0.14),
     )
+
+
+def fig_ranking(
+    models: Mapping[str, Sequence[Mapping[str, np.ndarray]]],
+    det_block: Mapping[str, Any],
+    block_src: tuple[str, str],
+) -> tuple:
+    """``models``: {"detection": [one dict per seed], "unified": [...]}, each dict the arrays of
+    ``phase_c_stats.p1_rows`` (generator, fake, score) on raw files."""
+    plt = _plt()
+    probe = det_block["table"]["detection_probe"]["raw"]["per_generator"]
+    weak = weak_generators(det_block)
+    fig = plt.figure(figsize=style.figsize("double", 150))
+    gs = fig.add_gridspec(4, 4, height_ratios=[1, 1, 1.1, 1.1], hspace=0.65, wspace=0.35)
+    fname = "ranking"
+    for k, g in enumerate(GENERATORS):  # (a) ROC per generator, 3 seeds per model
+        a = fig.add_subplot(gs[k // 4, k % 4])
+        _roc_panel(a, models, g, k == 0)
+        a.text(
+            0.97,
+            0.05,
+            f"probe AP {half_up(probe[g]['ap'], 3):.3f}",
+            ha="right",
+            fontsize=6,
+            transform=a.transAxes,
+            color=style.MODEL_COLOURS["probe"],
+        )
+        if k % 4:
+            a.set_yticklabels([])
+        if k < 4:
+            a.set_xticklabels([])
+    fig.axes[0].legend(frameon=False, fontsize=6, loc="center right")
+    style.panel_label(fig.axes[0], "a", dx=-0.4)
+    b = fig.add_subplot(gs[2:, :2])  # (b) reliability, the five weak generators pooled
+    _reliability_panel(b, models, weak)
+    style.panel_label(b, "b", dx=-0.15, dy=1.1)
+    c = fig.add_subplot(gs[2:, 2:])  # (c) accuracy vs threshold, detection seed 42
+    _threshold_panel(c, models["detection"][0], probe, weak)
     style.panel_label(c, "c", dx=-0.15, dy=1.1)
+    caps = [cap(fname, f"probe_ap_{g}", probe[g]["ap"], *block_src) for g in GENERATORS]
+    caps += [cap(fname, f"probe_acc_{g}", probe[g]["acc"], *block_src) for g in GENERATORS]
     caps += [cap(fname, f"weak_{i}", g, *block_src) for i, g in enumerate(weak)]
     return fig, caps
 
@@ -959,6 +976,72 @@ def fig_ranking(
 PARTS = ("all", "diffseg_heldout", "brgen", "sidset_tampered")
 
 
+MAP_COLOURS = {
+    "decoder": style.MODEL_COLOURS["unified"],
+    "gradcam": style.PALETTE["orange"],
+    "random": style.MODEL_COLOURS["probe"],
+}
+
+
+def _auc_panel(a: Any, rf: Rows, fname: str) -> list:
+    caps, width = [], 0.27
+    for k, m in enumerate(("decoder", "gradcam", "random")):
+        vals = [rf.get(f"P6 {p} {m}", "token_deletion_auc") for p in PARTS]
+        a.bar(np.arange(len(PARTS)) + (k - 1) * width, vals, width, color=MAP_COLOURS[m], label=m)
+        caps += [rf.cap(fname, f"auc_{p}_{m}", f"P6 {p} {m}", "token_deletion_auc") for p in PARTS]
+    verdicts = [rf.get(f"P6 {p} decoder", "token_deletion_verdict") for p in PARTS]
+    labels = [f"{p}\n{v}" for p, v in zip(PARTS, verdicts, strict=True)]
+    a.set_xticks(range(len(PARTS)), labels, fontsize=6)
+    a.set_ylabel("token-deletion AUC\n(lower = more faithful)")
+    a.legend(frameon=False, fontsize=6.5, ncol=3, loc=BELOW, bbox_to_anchor=(0.5, 1.14))
+    return caps
+
+
+def _ssim_panel(b: Any, randomization: Mapping[str, Any], fname: str, src) -> list:
+    caps = []
+    for split, ls in zip(sorted(randomization), ("-", "--", ":"), strict=False):
+        for m in ("decoder", "gradcam"):
+            steps = randomization[split][m]
+            b.plot(
+                [s["step"] for s in steps],
+                [s["ssim_mean"] for s in steps],
+                marker="o",
+                ls=ls,
+                color=MAP_COLOURS[m],
+                label=f"{m}, {split}",
+            )
+            caps += [
+                cap(fname, f"ssim_{split}_{m}_{s['step']}", s["ssim_mean"], *src) for s in steps
+            ]
+    b.axhline(0.5, color="black", lw=0.6, ls=":")
+    b.set_ylabel("mean SSIM to the trained map")
+    b.set_xlabel("cumulative randomization step")
+    b.legend(frameon=False, fontsize=6)
+    return caps
+
+
+def _grid_panel(fig: Any, cell: Any, maps: Sequence[Sequence[np.ndarray]], names, hw: str) -> None:
+    """Decoder maps: one row per image, one column per cumulative step."""
+    n_tiles = len(maps[0])
+    sub = cell.subgridspec(n_tiles, len(names), wspace=0.05)
+    for i in range(n_tiles):
+        for j, name in enumerate(names):
+            c = fig.add_subplot(sub[i, j])
+            c.imshow(maps[j][i], cmap="magma", vmin=0, vmax=1)
+            c.set_xticks([])
+            c.set_yticks([])
+            c.grid(False)
+            c.set_title(name if i == 0 else "", fontsize=6.5)
+    fig.text(
+        0.5,
+        0.02,
+        f"(c) decoder map under cascading randomization; recomputed for "
+        f"illustration on {hw}; descriptive; CP5's record unchanged",
+        ha="center",
+        fontsize=6.5,
+    )
+
+
 def fig_faithfulness(
     faith: Sequence[Mapping[str, Any]],
     cp5_token: Mapping[str, Any],
@@ -968,71 +1051,17 @@ def fig_faithfulness(
     hardware: str,
 ) -> tuple:
     plt = _plt()
-    rf, fname, caps = Rows(faith, "faithfulness"), "faithfulness", []
+    rf, fname = Rows(faith, "faithfulness"), "faithfulness"
     fig = plt.figure(figsize=style.figsize("double", 130 if grid else 62))
     gs = fig.add_gridspec(2 if grid else 1, 2, height_ratios=[1, 1.2] if grid else [1], hspace=0.5)
     a = fig.add_subplot(gs[0, 0])
-    width = 0.27
-    for k, (m, colour) in enumerate(
-        (
-            ("decoder", style.MODEL_COLOURS["unified"]),
-            ("gradcam", style.PALETTE["orange"]),
-            ("random", style.MODEL_COLOURS["probe"]),
-        )
-    ):
-        vals = [rf.get(f"P6 {p} {m}", "token_deletion_auc") for p in PARTS]
-        a.bar(np.arange(len(PARTS)) + (k - 1) * width, vals, width, color=colour, label=m)
-        caps += [rf.cap(fname, f"auc_{p}_{m}", f"P6 {p} {m}", "token_deletion_auc") for p in PARTS]
-    verdicts = [rf.get(f"P6 {p} decoder", "token_deletion_verdict") for p in PARTS]
-    a.set_xticks(
-        range(len(PARTS)), [f"{p}\n{v}" for p, v in zip(PARTS, verdicts, strict=True)], fontsize=6
-    )
-    a.set_ylabel("token-deletion AUC\n(lower = more faithful)")
-    a.legend(frameon=False, fontsize=6.5, ncol=3, loc="upper center", bbox_to_anchor=(0.5, 1.14))
+    caps = _auc_panel(a, rf, fname)
     style.panel_label(a, "a", dx=-0.22, dy=1.12)
     b = fig.add_subplot(gs[0, 1])
-    for split, ls in zip(sorted(cp5_token["randomization"]), ("-", "--", ":"), strict=False):
-        for m, colour in (
-            ("decoder", style.MODEL_COLOURS["unified"]),
-            ("gradcam", style.PALETTE["orange"]),
-        ):
-            steps = cp5_token["randomization"][split][m]
-            b.plot(
-                [s["step"] for s in steps],
-                [s["ssim_mean"] for s in steps],
-                marker="o",
-                ls=ls,
-                color=colour,
-                label=f"{m}, {split}",
-            )
-            caps += [
-                cap(fname, f"ssim_{split}_{m}_{s['step']}", s["ssim_mean"], *token_src)
-                for s in steps
-            ]
-    b.axhline(0.5, color="black", lw=0.6, ls=":")
-    b.set_ylabel("mean SSIM to the trained map")
-    b.set_xlabel("cumulative randomization step")
-    b.legend(frameon=False, fontsize=6)
+    caps += _ssim_panel(b, cp5_token["randomization"], fname, token_src)
     style.panel_label(b, "b", dx=-0.2, dy=1.12)
     if grid:
-        sub = gs[1, :].subgridspec(len(grid["decoder"][0]), len(step_names), wspace=0.05)
-        for i in range(len(grid["decoder"][0])):
-            for j, name in enumerate(step_names):
-                c = fig.add_subplot(sub[i, j])
-                c.imshow(grid["decoder"][j][i], cmap="magma", vmin=0, vmax=1)
-                c.set_xticks([])
-                c.set_yticks([])
-                c.grid(False)
-                if i == 0:
-                    c.set_title(name, fontsize=6.5)
-        fig.text(
-            0.5,
-            0.02,
-            f"(c) decoder map under cascading randomization; recomputed for "
-            f"illustration on {hardware}; descriptive; CP5's record unchanged",
-            ha="center",
-            fontsize=6.5,
-        )
+        _grid_panel(fig, gs[1, :], grid["decoder"], step_names, hardware)
     return fig, caps
 
 

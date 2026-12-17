@@ -5,6 +5,13 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## RESULTS.md from the notebook 20 run on `a40b340`; ledger row — 2026-12-17
+
+- `docs/RESULTS.md`: replaced by the Drive file of the notebook 20 run of 17 Dec on main `a40b340` (read-only copy). New against the repo copy: P4 Chameleon claim rows, C4 "not run", and the p4_ours, p5_robustness, cc, ablation2, ablation4 and p5_baselines sections. PENDING values 10 of 88 (efficiency only).
+- Checked on Drive: `p5_baselines.tex` has 0 PENDING, and the three AIDE resize_0.5 cells are `--`.
+- EXPERIMENT_LOG: ledger row (0.8512 h; 0.06 CU by balance, 64.07 → 64.01).
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 952 passed; `repo_audit --history` 0 findings (538 commits, 1,567 blobs); 22 notebook dry runs rc=0.
+
 ## NPR / AIDE P5: a block that raised is a gap, not PENDING; notebook 20 run ledger — 2026-12-17
 
 - `reporting/tables.py`: a P5 block that raised (AIDE `resize_0.5`, RuntimeError) gives `P5B_GAP` (`--`) in its cells instead of PENDING, as decided on 17 Dec (a gap, not filled); a block not yet run stays PENDING. Caption: "1 of 4,000 images has" (singular when one) and "its cells show --". Unit test: no PENDING row in the table for the fake run; plural caption checked. Notebook 20 dry-run assert updated; `make_nb20.py --check` identical; dry run passed.

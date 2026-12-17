@@ -1076,14 +1076,18 @@ def fig_examples(
     hardware: Mapping[str, str],
     attribution: str,
     csv_src: tuple[str, str],
+    per_image: Mapping[str, str] | None = None,
 ) -> tuple:
     """Six rows (image, ground truth, prediction overlay, TP / FP / FN). The dataset attribution
-    goes into the caption (a caption row), not onto the figure."""
+    and each real-base photo's attribution (``per_image``: uid -> author, licence, URL) go into the
+    caption (caption rows), not onto the figure. A row marked ``fallback`` is an extra AI-base draw
+    (no real-base image of its tertile cleared); its label and a caption row say so."""
+    per_image = per_image or {}
     plt = _plt()
     from matplotlib.colors import ListedColormap
 
     n = len(chosen)
-    fig, ax = plt.subplots(n, 4, figsize=style.figsize("double", 31 * n))
+    fig, ax = plt.subplots(n, 4, figsize=style.figsize("double", 31 * n), squeeze=False)
     diff_cmap = ListedColormap(
         ["#FFFFFF", style.PALETTE["blue"], style.PALETTE["orange"], style.PALETTE["vermillion"]]
     )
@@ -1102,9 +1106,25 @@ def fig_examples(
             alpha=0.5,
         )
         ax[i, 3].imshow(diff, cmap=diff_cmap, vmin=0, vmax=3, interpolation="nearest")
+        extra = " (extra)" if c.get("fallback") else ""
         ax[i, 0].set_ylabel(
-            f"{c['base_type']} base, {c['tertile']}\nIoU {c['iou']:.3f}", fontsize=6.5
+            f"{c['base_type']} base{extra}, {c['tertile']}\nIoU {c['iou']:.3f}", fontsize=6.5
         )
+        if c["uid"] in per_image:
+            caps.append(
+                cap("localization_examples", f"attribution_{i}", per_image[c["uid"]], *csv_src)
+            )
+        elif c.get("base_type") == "real":
+            raise AssertionError(f"STOP: real-base image {c['uid']} has no attribution")
+        if c.get("fallback"):
+            caps.append(
+                cap(
+                    "localization_examples",
+                    f"fallback_{i}",
+                    f"extra AI-base draw: no real-base {c['tertile']} image cleared",
+                    *csv_src,
+                )
+            )
         caps += [
             cap("localization_examples", f"iou_{i}", c["iou"], *csv_src),
             cap("localization_examples", f"uid_{i}", c["uid"], *csv_src),

@@ -7,6 +7,7 @@ real figure: notebook 29 reads these only when ``EVIGROUND_DRY_RUN=1``.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import numpy as np
@@ -227,3 +228,97 @@ def token() -> dict[str, Any]:
 
 def cp4_dev_rows() -> list[dict[str, Any]]:
     return [_r("cp4_dev", "P2 unified patch probe", "iou_edited", 0.2)]
+
+
+COCO_LICENCES = [
+    {"id": 1, "name": "Attribution-NonCommercial-ShareAlike License"},
+    {"id": 2, "name": "Attribution-NonCommercial License"},
+    {"id": 3, "name": "Attribution-NonCommercial-NoDerivs License"},
+    {"id": 4, "name": "Attribution License"},
+    {"id": 5, "name": "Attribution-ShareAlike License"},
+    {"id": 6, "name": "Attribution-NoDerivs License"},
+    {"id": 7, "name": "No known copyright restrictions"},
+    {"id": 8, "name": "United States Government Work"},
+]
+
+
+def coco_world(real_uids: list[str], folder: Any, size: int = 256) -> dict[str, Any]:
+    """A tiny COCO 2014 for notebook 29's dry run: one smooth "photo" per real-base uid (plus
+    distractors) in train/val zips with caption files, the DiffSeg30k version of each photo
+    (paper's centre crop and resize, one edited box), and an oEmbed stub. Fixed by index: every
+    4th photo has an -ND licence, every 5th is duplicated (ambiguous), every 7th is gone from
+    Flickr (404)."""
+    import io
+    import zipfile
+    from pathlib import Path
+
+    from PIL import Image
+
+    from reporting import cocomatch as cm
+
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(11)
+
+    def photo() -> np.ndarray:
+        b = rng.integers(0, 255, (16, 21, 3)).astype(np.uint8)
+        return np.kron(b, np.ones((16, 16, 1), np.uint8))[:240, :320]
+
+    entries, p2 = [], {}
+    for i, uid in enumerate(real_uids):
+        img = photo()
+        sq = np.asarray(Image.fromarray(cm.centre_square(img)).resize((size, size), Image.BICUBIC))
+        out, edit = sq.copy(), np.zeros((size, size), bool)
+        edit[60:140, 70:180] = True
+        out[edit] = rng.integers(0, 255, (int(edit.sum()), 3))
+        p2[uid] = {"image": out, "edited": edit}
+        lic = 6 if i % 4 == 0 else (1, 2, 4, 5, 7, 8)[i % 6]
+        entries.append((1000 + i, img, lic))
+        if i % 5 == 1:
+            entries.append((5000 + i, img.copy(), 4))  # a duplicate photo: ambiguous
+    for j in range(10):
+        entries.append((9000 + j, photo(), 4))
+    gone = {str(1000 + i) for i in range(len(real_uids)) if i % 7 == 2}
+    zips, caps = {}, []
+    for split in ("train2014", "val2014"):
+        part = [e for k, e in enumerate(entries) if (k % 2 == 0) == (split == "train2014")]
+        path = folder / f"{split}.zip"
+        images = []
+        with zipfile.ZipFile(path, "w") as z:
+            for cid, img, lic in part:
+                name = f"COCO_{split}_{cid:012d}.jpg"
+                buf = io.BytesIO()
+                Image.fromarray(img).save(buf, "JPEG", quality=95)
+                z.writestr(f"{split}/{name}", buf.getvalue())
+                url = f"http://farm1.staticflickr.com/1/{cid}_ab12cd_z.jpg"
+                images.append({"id": cid, "file_name": name, "license": lic, "flickr_url": url})
+        zips[split] = {"path": path, "prefix": f"{split}/", "count": len(part)}
+        caps.append({"licenses": COCO_LICENCES, "images": images})
+    ann = folder / "annotations_trainval2014.zip"
+    with zipfile.ZipFile(ann, "w") as z:
+        for split, js in zip(("train2014", "val2014"), caps, strict=True):
+            z.writestr(f"annotations/captions_{split}.json", json.dumps(js))
+
+    def fetch(url: str) -> tuple[int, bytes]:
+        from reporting import figlicence as fl
+
+        for cid in [e[0] for e in entries]:
+            if url.endswith(urllib_quote(fl.short_url(str(cid)))):
+                if str(cid) in gone:
+                    return 404, b""
+                return 200, json.dumps(
+                    {
+                        "author_name": f"Fake Author {cid}",
+                        "web_page": f"https://flickr.com/p/{cid}",
+                        "license": "fake",
+                    }
+                ).encode()
+        return 404, b""
+
+    return {"zips": zips, "annotations": ann, "p2": p2, "fetch": fetch}
+
+
+def urllib_quote(s: str) -> str:
+    import urllib.parse
+
+    return urllib.parse.quote(s, safe="")

@@ -15,12 +15,13 @@ TARGET = "notebooks/29_figures.ipynb"
 
 C00 = r"""# 29 · Manuscript figures (CPU runtime; L4 only for a fallback after a STOP)
 
-**CPU runtime**, about 0.1-0.2 CU (estimate, not a measurement). Plan approved by Dhanush on 17 Dec 2026 (PR E):
+**CPU runtime**, about 0.2-0.3 CU (estimate, not a measurement; cell 4's COCO download and matching is most of it). Local disk: about 25 GB free needed for COCO 2014 (deleted in cell 4). Plan approved by Dhanush on 17 Dec 2026 (PR E):
 
 - **Inputs only from tag `v1.0-results`** (`fc70eed`). Cell 3 rebuilds every notebook 20 table with the same seeded code and checks that the render equals `docs/RESULTS.md` at the tag **line for line**; every other input is a file whose SHA-256 the tag records, directly or through a file it records. Each input and its hash go into `runs/figures/figures_manifest.json`. **Any failure stops before a figure is written.**
-- **The shown images are fixed by a rule before any recompute** (`reporting/figselect.py`, seed 42): one random draw per IoU tertile and base type for P2 (a failure is always shown), two edited, non-flagged P6 images for the randomization grid. A mismatch never swaps an image.
-- **Recompute (cell 4).** The 6 P2 masks on the CPU in bf16 (the main run's autocast dtype) through the main run's code; TP / FP / FN must equal `rescore_counts_s42_p2.csv` **exactly**, else STOP. Then, and only then, set `RERUN_ON_L4 = True` on an **L4** runtime: it reruns only the differing images in bf16 (hardware checked, cap 0.3 CU). The randomization grid is CP5's cascade (same order and seed), descriptive; CP5's record is unchanged.
-- **Draw (cell 5):** vector PDFs to `Paper 1/runs/figures/`, PNG previews to `runs/figures/previews/`; every number a caption may print goes to `runs/report/tables/figures.csv` for notebook 25. The two image figures (dataset pixels) stay on Drive and are never committed.
+- **The shown images are fixed by a rule before any recompute** (`reporting/figselect.py`, seed 42): per base type and IoU tertile a seeded walk through the images for P2 (a failure is always shown), two edited, non-flagged P6 images for the randomization grid. A mismatch never swaps an image.
+- **Licence clearance of real-base images (cell 4; Dhanush, 17 Dec 2026).** DiffSeg30k publishes no COCO ids, so each real-base P2 image is matched to its COCO 2014 photo by its unedited pixels (`reporting/cocomatch.py`: thresholds fixed in code; only a unique best match with a clear margin counts). COCO 2014 (about 19 GB of zips) goes to **local Colab disk only**, is CRC-checked and counted, and is deleted at the end of the cell. In each real-base tertile the walk takes the first image with (1) a unique match, (2) a COCO licence that allows derivatives (no -ND), (3) a Flickr author from oEmbed (1 request/s; a failure is never retried). None of these reads IoU. A tertile with no such image becomes an extra AI-base draw (said in the caption). Every visited candidate, the pool sizes and the attribution of each shown photo go into the manifest and `runs/figures/p2_selection.json`; side-by-side match previews go to `previews/`. About 30-45 min of CPU in this cell (estimate).
+- **Recompute (cell 5).** The 6 P2 masks on the CPU in bf16 (the main run's autocast dtype) through the main run's code; TP / FP / FN must equal `rescore_counts_s42_p2.csv` **exactly**, else STOP. Then, and only then, set `RERUN_ON_L4 = True` on an **L4** runtime: it reruns only the differing images in bf16 (hardware checked, cap 0.3 CU). The randomization grid is CP5's cascade (same order and seed), descriptive; CP5's record is unchanged.
+- **Draw (cell 6):** vector PDFs to `Paper 1/runs/figures/`, PNG previews to `runs/figures/previews/`; every number a caption may print goes to `runs/report/tables/figures.csv` for notebook 25. The two image figures (dataset pixels) stay on Drive and are never committed.
 
 Not drawn here (inputs without a hash in the tag; Dhanush decides): the claim-flow figure and the evidence-record example (`p6_grounded_reports_seed42.jsonl`), the deletion curves (`p6_token_deletion_records_seed42.jsonl`), unified seeds 123 / 2026 in the ranking figure.
 
@@ -95,7 +96,7 @@ from reporting import msfigures as mf
 from reporting import phase_c_stats as pcs
 
 SEED = 42
-RERUN_ON_L4 = False        # set True ONLY after cell 4 stopped on a count mismatch, on an L4 runtime
+RERUN_ON_L4 = False        # set True ONLY after cell 5 stopped on a count mismatch, on an L4 runtime
 L4_CAP_CU = 0.3            # Dhanush, 17 Dec 2026
 CU_BALANCE_START = None    # REQUIRED for the L4 rerun only: the balance Colab shows now
 N_BOOT = 10_000
@@ -205,7 +206,7 @@ if not DRY:
     MAN.chained_value('p2_tar', json.loads(testcache.paths(TEST_CACHE, 'p2')[1].read_text())['tar_sha256'],
                       PROV['tars']['p2'], 'block_det_p1')
     MAN.chained_value('p6_tar', json.loads(P6_MAN.read_text())['tar_sha256'], PROV['p6_tar'], 'block_det_p1')
-    # the copied tars are checked against these manifests again when they are unpacked (cell 4)
+    # the copied tars are checked against these manifests again when they are unpacked (cells 4 and 5)
 
 # 3. the shown images, fixed by the rule before any recompute
 def read(name):
@@ -213,7 +214,6 @@ def read(name):
     assert not registry.is_pending(rows), name
     return rows
 RESCORE = read('rescore_p2_s42')
-P2_CHOSEN = figselect.p2_examples(RESCORE)
 ABL5_ROWS = registry.read_csv(ABL5_CSV)
 FLAGGED = sorted({r['uid'] for r in ABL5_ROWS if r['flagged'] in ('1', 'True', 'true')})
 if DRY:
@@ -223,15 +223,98 @@ else:
 from eviground.eval import p6data
 LABELS = {u: ('edited' if p in p6data.EDITED_PARTS else p) for u, p in PART_OF.items()}
 RAND_CHOSEN = figselect.randomization_examples(PART_OF, LABELS, FLAGGED, seed=SEED)
-print('P2 images (rule: seed 42, one per IoU tertile and base type):')
-for c in P2_CHOSEN:
-    print(f"  {c['uid']:40s} {c['base_type']:10s} {c['tertile']:8s} IoU {c['iou']:.4f} (tertile of {c['tertile_n']})")
 print('randomization images (rule: seed 42, 2 of the edited non-flagged P6 images):', RAND_CHOSEN)
 print('unified seed-42 checkpoint SHA-256:', PROV['checkpoints']['unified_s42'])
-MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'])
+MAN.write(MANIFEST, chosen={'randomization': RAND_CHOSEN}, code_commit=info['git_commit'])
 print('gate passed; manifest ->', MANIFEST)"""
 
-C04 = r"""# Cell 4: recompute the 6 P2 masks (exact counts required) and the randomization maps
+C03B = r"""# Cell 4: licence clearance of the real-base images, then the P2 draw (seed 42). No IoU is read here.
+from reporting import cocomatch as cm, figlicence as fl
+import zipfile
+SELECTION = OUT / 'p2_selection.json'   # made once; a rerun reads it back, so no image is ever swapped
+COCO_DIR = paths.local_data / 'coco2014'   # local Colab disk only, never Drive; deleted at the end of this cell
+RESCORE_SHA = MAN.inputs['rescore_p2_s42']['sha256']
+if not DRY:
+    from eviground.data import testcache
+    from eviground.eval import phasec, testsets
+    _rows = {r['uid']: r for r in testcache.stage(TEST_CACHE, 'p2', paths.local_data / 'figures')}   # tar checked
+    P2_ITEMS = lambda uids: phasec.prefetch(testsets.file_item_tasks([_rows[u] for u in uids]), workers=2, depth=8)  # noqa: E731
+if SELECTION.is_file():
+    SEL = json.loads(SELECTION.read_text())
+    assert SEL['rescore_sha256'] == RESCORE_SHA, 'p2_selection.json was made from other counts: stop and ask Dhanush'
+    print('P2 selection read back from', SELECTION, '(not redone)')
+else:
+    _members = figselect.p2_examples(RESCORE)['tertiles']   # tertile membership only (uid lists)
+    REAL_POOL = sorted({u for k, us in _members.items() if k.startswith(figselect.REAL + '/') for u in us})
+    # 1. COCO 2014: download, CRC test, count, SHA-256
+    if DRY:
+        _world = figfake.coco_world(REAL_POOL, COCO_DIR)
+        ZIPS = {k + '.zip': v for k, v in _world['zips'].items()}
+        ANN = _world['annotations']
+        FETCH, LIMIT = _world['fetch'], fl.RateLimit(0.0)
+    else:
+        COCO_DIR.mkdir(parents=True, exist_ok=True)
+        for _name, _spec in cm.COCO2014.items():
+            subprocess.run(['wget', '-q', '-c', '-O', str(COCO_DIR / _name), _spec['url']], check=True)
+        ZIPS = {n: {'path': COCO_DIR / n, 'prefix': s['prefix'], 'count': s['count']} for n, s in cm.COCO2014.items() if 'prefix' in s}
+        ANN = COCO_DIR / 'annotations_trainval2014.zip'
+        FETCH, LIMIT = fl.oembed_fetch, fl.RateLimit(fl.MIN_INTERVAL_S)
+    COCO_FILES = [cm.verify_zip(z['path'], z['prefix'], z['count']) for z in ZIPS.values()]
+    COCO_FILES.append(cm.verify_zip(ANN, required=[f'annotations/captions_{s}.json' for s in ('train2014', 'val2014')]))
+    with zipfile.ZipFile(ANN) as _z:
+        IMAGES, LIC_NAMES = cm.coco_meta([json.loads(_z.read(f'annotations/captions_{s}.json')) for s in ('train2014', 'val2014')])
+    print('COCO 2014:', [(f['name'], f['bytes']) for f in COCO_FILES], '|', len(IMAGES), 'images in the caption files')
+    # 2. thumbnails of every COCO photo, then a match for every real-base P2 image (unedited pixels only)
+    _by_name = {im['file_name']: i for i, im in IMAGES.items()}
+    _t = time.time()
+    BANK = cm.Bank.from_images(x for z in ZIPS.values() for x in cm.zip_images(z['path'], z['prefix'], _by_name))
+    assert len(BANK.ids) == sum(z['count'] for z in ZIPS.values())
+    print(f'bank: {len(BANK.ids)} COCO thumbnails in {time.time() - _t:.0f} s')
+    if DRY:
+        _arrays = _world['p2']
+    else:
+        _arrays = {it.uid: {'image': it.image, 'edited': it.mask} for it in P2_ITEMS(REAL_POOL)}
+    MATCHES = {u: cm.match(_arrays[u]['image'], _arrays[u]['edited'], BANK) for u in REAL_POOL}
+    MATCH_COUNTS = cm.counts(MATCHES)
+    print('matches over', len(REAL_POOL), 'real-base images:', MATCH_COUNTS)
+    LIC_OK = sorted(u for u in REAL_POOL if fl.licence_record(u, MATCHES, IMAGES, LIC_NAMES)['licence_ok'])
+    POOLS = figselect.pool_sizes({k: v for k, v in _members.items() if k.startswith(figselect.REAL + '/')}, LIC_OK)
+    print('real-base pools before / after the licence filter:', POOLS)
+    # 3. the seeded walk (oEmbed only for candidates it reaches)
+    CLEAR = fl.make_clear(MATCHES, IMAGES, LIC_NAMES, lambda pid: fl.oembed_author(pid, FETCH, LIMIT))
+    _sel = figselect.p2_examples(RESCORE, seed=SEED, clear=CLEAR)
+    ATTRIBUTION, SHOWN = {}, {}
+    for v in _sel['visits']:
+        if v['ok']:
+            ATTRIBUTION[v['uid']] = fl.attribution(v)
+            SHOWN[v['uid']] = {k: v[k] for k in ('coco_id', 'licence', 'licence_short', 'author', 'author_url', 'url', 'flickr_url', 'oembed_license')}
+    # 4. side-by-side previews (COCO crop | DiffSeg30k image) for checking each match by eye
+    for u, rec in SHOWN.items():
+        _f = IMAGES[rec['coco_id']]['file_name']          # COCO_<split>_<id>.jpg
+        _z = ZIPS[_f.split('_')[1] + '.zip']
+        _pair = cm.side_by_side(cm.read_image(_z['path'], _z['prefix'] + _f), _arrays[u]['image'], _arrays[u]['edited'])
+        from PIL import Image
+        Image.fromarray(_pair).save(PREVIEWS / ('match_' + u.replace('/', '_') + '.png'))
+    SEL = {'rescore_sha256': RESCORE_SHA, 'chosen': _sel['chosen'], 'fallbacks': _sel['fallbacks'],
+           'visits': [{k: v.get(k) for k in ('tertile', 'rank', 'uid', 'match', 'coco_id', 'licence_id', 'licence', 'oembed', 'ok')} for v in _sel['visits']],
+           'match_counts': MATCH_COUNTS, 'match_rule': {k: getattr(cm, k) for k in ('FINE', 'COARSE', 'TOP_K', 'MAX_MAD', 'MARGIN', 'MIN_CLEAN', 'MIN_CLEAN_COARSE')},
+           'real_pool': len(REAL_POOL), 'pools': POOLS, 'shown': SHOWN, 'attribution': ATTRIBUTION, 'coco_files': COCO_FILES}
+    SELECTION.write_text(json.dumps(SEL, indent=1, default=str))
+    del BANK, _arrays
+    shutil.rmtree(COCO_DIR, ignore_errors=True)   # the COCO images are not kept
+    assert not COCO_DIR.exists()
+P2_CHOSEN = SEL['chosen']
+print('P2 images (rule: seed 42, per base type and IoU tertile; real-base cleared by licence):')
+for c in P2_CHOSEN:
+    print(f"  {c['uid']:40s} {c['base_type']:6s} {c['tertile']:8s} IoU {c['iou']:.4f}" + ('  (extra AI-base draw)' if c.get('fallback') else ''))
+for v in SEL['visits']:
+    print(f"    visited {v['tertile']:8s} #{v['rank']}: {v['uid']} match={v['match']} coco={v['coco_id']} licence={v['licence']} oEmbed={v['oembed']} -> {'shown' if v['ok'] else 'skipped'}")
+LICENCE_CHECK = {k: SEL[k] for k in ('fallbacks', 'visits', 'match_counts', 'match_rule', 'real_pool', 'pools', 'shown', 'coco_files')}
+MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
+          licence_check=LICENCE_CHECK)
+print('selection fixed; manifest ->', MANIFEST)"""
+
+C04 = r"""# Cell 5: recompute the 6 P2 masks (exact counts required) and the randomization maps
 from eviground.eval import runner
 CONFIG = 'debug' if DRY else 'base'
 HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')
@@ -258,14 +341,10 @@ if DRY:   # a tiny random model and made-up images: the code path, not the numbe
     def _item(uid):
         m = np.zeros((300, 280), bool); m[40:160, 60:200] = True
         return Item(uid, _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), m, None, {'base_type': 'real'})
-    P2_ITEMS = lambda uids: [_item(u) for u in uids]  # noqa: E731
+    P2_ITEMS = lambda uids: [_item(u) for u in uids]  # noqa: E731   (made-up images for the recompute)
     P6_ARRAYS = {u: {'image': _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), 'mask': _item(u).mask} for u in RAND_CHOSEN}
 else:
     MODEL = runner.load_trained(cfg.model, BEST, DEVICE)
-    from eviground.data import testcache
-    from eviground.eval import phasec, testsets
-    _rows = {r['uid']: r for r in testcache.stage(TEST_CACHE, 'p2', paths.local_data / 'figures')}   # tar checked
-    P2_ITEMS = lambda uids: phasec.prefetch(testsets.file_item_tasks([_rows[u] for u in uids]), workers=2, depth=8)  # noqa: E731
     from eviground.eval import p6cache
     _local = paths.local_data / 'p6_images.tar'
     shutil.copyfile(P6_TAR, _local)
@@ -277,7 +356,7 @@ from eviground.eval import rescore
 SAVED = {r['uid']: r for r in RESCORE}
 state = json.loads(STATE.read_text()) if (RERUN_ON_L4 and STATE.is_file()) else None
 if RERUN_ON_L4:
-    assert state and state['mismatch'], 'nothing to rerun: run cell 4 on the CPU first'
+    assert state and state['mismatch'], 'nothing to rerun: run cell 5 on the CPU first'
     todo = sorted(state['mismatch'])
 else:
     todo = [c['uid'] for c in P2_CHOSEN]
@@ -309,7 +388,7 @@ for u in todo:
     print(f"  {u:40s} {HW:14s} " + ('counts equal' if u not in MISMATCH else f'DIFFERS {MISMATCH[u]}'))
 if MISMATCH:
     raise AssertionError(f'STOP: {len(MISMATCH)} image(s) differ from rescore_counts_s42_p2.csv on {HW}; '
-                         'set RERUN_ON_L4 = True on an L4 runtime and run cells 1-4 again (only these are rerun)')
+                         'set RERUN_ON_L4 = True on an L4 runtime and run cells 1-5 again (only these are rerun; the P2 selection is read back, never redone)')
 
 # randomization: CP5's cascade on the best tile of each chosen image (same steps, order and seed)
 from eviground.data import tiles as tiling
@@ -325,7 +404,7 @@ GUARD()
 RAND_HW = HW
 print('randomization maps:', {k: [tuple(x.shape) for x in v] for k, v in RAND_MAPS.items()}, 'on', RAND_HW)"""
 
-C05 = r"""# Cell 5: draw the figures (PDF + PNG preview) and write every caption number to figures.csv
+C05 = r"""# Cell 6: draw the figures (PDF + PNG preview) and write every caption number to figures.csv
 if DRY:   # the fake world's Phase C tables are PENDING: the dry run draws from made-up rows with the same names
     _o, _b = figfake.p5_rows(); _a2, _a5, _a4 = figfake.ablation_rows()
     FIG_TABLES = {'p5_robustness': _o, 'p5_baselines': _b, 'ablation2': _a2, 'ablation5': _a5, 'ablation4': _a4,
@@ -368,15 +447,16 @@ draw('faithfulness', mf.fig_faithfulness(rows('faithfulness'), _tok, src('cp5_to
                                          figrecompute.step_names(), RAND_HW))
 with np.load(MASKS, allow_pickle=False) as z:
     EX = {c['uid']: {k: z[f"{c['uid']}::{k}"] for k in ('image', 'mask', 'pred')} for c in P2_CHOSEN}
-ATTRIB = 'Images: DiffSeg30k held-out test split (attribution and licence: docs/FIGURE_LICENCES.md)'
-draw('localization_examples', mf.fig_examples(P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42')))
+ATTRIB = ('Images: DiffSeg30k held-out test split (dataset card: Apache-2.0; paper: the authors\' contributions CC BY 4.0, '
+          'third-party content under its own licence). Real-base photos: COCO 2014 / Flickr, credited per image.')
+draw('localization_examples', mf.fig_examples(P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'), per_image=SEL['attribution']))
 FIG_CSV = tables.write_csv(CAPS, TABLES / 'figures.csv')
 MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
-          hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,
+          licence_check=LICENCE_CHECK, hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,
           figures_csv={'path': str(FIG_CSV), 'sha256': figinputs.sha256_file(FIG_CSV), 'rows': len(CAPS)})
 print(f'{len(DRAWN)} figures, {len(CAPS)} caption numbers ->', FIG_CSV)"""
 
-C06 = r"""# Cell 6: the compute record
+C06 = r"""# Cell 7: the compute record
 COMPUTE = session.finish(OUT, T0, gpu='L4' if RERUN_ON_L4 else 'cpu', name='compute_figures.json',
                          extra={'git_commit': info['git_commit'], 'hardware': HW})
 if DRY:
@@ -386,6 +466,12 @@ if DRY:
     _m = json.loads(MANIFEST.read_text())
     assert _m['tag'] == figinputs.TAG and 'ablation5_per_image' in _m['inputs'] and len(_m['chosen']['p2']) == 6
     assert any(c['tertile'] == 'failure' for c in _m['chosen']['p2'])
+    _lc = _m['licence_check']
+    assert _lc['match_counts']['ambiguous'] > 0 and any(v['oembed'] == 'not_found' for v in _lc['visits'])
+    assert any(v['licence'] and 'NoDerivs' in v['licence'] and v['oembed'] == 'not queried' for v in _lc['visits'])
+    assert all('NoDerivs' not in s['licence'] for s in _lc['shown'].values())
+    assert {r['metric'] for r in CAPS if r['metric'].startswith('attribution_')}, 'no per-image attribution in the captions'
+    assert not COCO_DIR.exists() and list(PREVIEWS.glob('match_*.png'))
 RELEASED = session.release(DRY)"""
 
 CELLS = [
@@ -393,6 +479,7 @@ CELLS = [
     code("c01", C01),
     code("c02", C02),
     code("c03", C03),
+    code("c03b", C03B),
     code("c04", C04),
     code("c05", C05),
     code("c06", C06),

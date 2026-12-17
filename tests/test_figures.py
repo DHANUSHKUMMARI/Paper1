@@ -149,7 +149,7 @@ def test_ranking_and_faithfulness_draw():
 
 def test_selection_is_seeded_and_shows_a_failure():
     rows = ff.rescore_p2()
-    a, b = figselect.p2_examples(rows), figselect.p2_examples(rows)
+    a, b = figselect.p2_examples(rows)["chosen"], figselect.p2_examples(rows)["chosen"]
     assert a == b
     assert len(a) == 6
     assert [x["tertile"] for x in a[:3]] == list(figselect.TERTILES)
@@ -199,3 +199,179 @@ def test_cu_guard_stops_per_item():
     with pytest.raises(AssertionError, match="0.3 CU cap"):
         next(items)
     figrecompute.cu_guard(None, 0.3, lambda: 1e12)()  # the CPU pass never stops
+
+
+def _walk_rows():
+    rows = ff.rescore_p2()
+    assert {r["base_type"] for r in rows} == {"ai", "real"}
+    return rows
+
+
+def test_walk_takes_first_cleared_real_image_and_records_visits():
+    rows = _walk_rows()
+    plain = figselect.p2_examples(rows)
+    seen = []
+
+    def clear(uid):
+        seen.append(uid)
+        return {"uid": uid, "ok": len(seen) % 2 == 0}  # every second candidate clears
+
+    sel = figselect.p2_examples(rows, clear=clear)
+    real = [c for c in sel["chosen"] if c["base_type"] == "real"]
+    assert len(real) == 3 and not sel["fallbacks"]
+    assert [v["uid"] for v in sel["visits"]] == seen  # every visit recorded, in order
+    assert all(v["rank"] in (0, 1) for v in sel["visits"])
+    ai = [c for c in sel["chosen"] if c["base_type"] == "ai"]
+    assert ai == [c for c in plain["chosen"] if c["base_type"] == "ai"]  # AI-base never checked
+    assert not any(u in {c["uid"] for c in ai} for u in seen)
+
+
+def test_walk_is_iou_blind_inside_a_tertile():
+    rows = _walk_rows()
+    calls = []
+    sel = figselect.p2_examples(rows, clear=lambda u: calls.append(u) or {"ok": False})
+    calls_a = list(calls)
+    calls.clear()
+    # change IoU values without moving any image out of its tertile: same walk order
+    moved = []
+    for r in rows:
+        x = figselect.iou(r)
+        r2 = dict(r)
+        if x is not None and r["base_type"] == "real":
+            t = next(k for k, v in sel["tertiles"].items() if r["uid"] in v)
+            lo, hi = {"failure": (1, 2), "middle": (3, 4), "good": (5, 6)}[t.split("/")[1]]
+            r2.update(tp=lo + (hash(r["uid"]) % 2), fp=10 - lo, fn=0, gt_pixels=1)
+        moved.append(r2)
+    sel2 = figselect.p2_examples(moved, clear=lambda u: calls.append(u) or {"ok": False})
+    assert sel2["tertiles"] == sel["tertiles"]
+    assert calls == calls_a
+
+
+def test_walk_falls_back_to_an_extra_ai_draw():
+    rows = _walk_rows()
+    sel = figselect.p2_examples(rows, clear=lambda u: {"uid": u, "ok": False})
+    assert sel["fallbacks"] == list(figselect.TERTILES)
+    assert all(c["base_type"] == "ai" for c in sel["chosen"])
+    assert [c.get("fallback", False) for c in sel["chosen"]] == [False] * 3 + [True] * 3
+    assert len({c["uid"] for c in sel["chosen"]}) == 6
+    sizes = figselect.pool_sizes(sel["tertiles"], [])
+    assert all(v["after"] == 0 and v["before"] > 0 for v in sizes.values())
+
+
+def test_licence_allow_list_excludes_no_derivatives():
+    from reporting import figlicence as fl
+
+    assert fl.allows_derivatives("Attribution License")
+    assert fl.allows_derivatives("No known copyright restrictions")
+    assert not fl.allows_derivatives("Attribution-NoDerivs License")
+    assert not fl.allows_derivatives("Attribution-NonCommercial-NoDerivs License")
+    assert not fl.allows_derivatives("something else")
+    assert (
+        fl.photo_id("http://farm4.staticflickr.com/3153/2970773875_164f0c0b83_z.jpg")
+        == "2970773875"
+    )
+    assert fl.short_url("2970773875").startswith("https://flic.kr/p/")
+    assert fl.short_url("57") == "https://flic.kr/p/Z"
+    assert fl.short_url("58") == "https://flic.kr/p/21"
+
+
+def test_clear_order_and_oembed_statuses():
+    from reporting import figlicence as fl
+
+    names = {4: "Attribution License", 6: "Attribution-NoDerivs License"}
+    url = "http://farm1.staticflickr.com/1/{}_ab_z.jpg"
+    images = {
+        1: {"license": 4, "flickr_url": url.format(11)},
+        2: {"license": 6, "flickr_url": url.format(22)},
+    }
+    matches = {
+        "a": {"verdict": "unique", "coco_id": 1},
+        "b": {"verdict": "unique", "coco_id": 2},
+        "c": {"verdict": "ambiguous", "coco_id": None},
+    }
+    asked = []
+
+    def author(pid):
+        asked.append(pid)
+        return {"status": "ok", "author": "A. Person", "web_page": "https://flickr.com/x"}
+
+    clear = fl.make_clear(matches, images, names, author)
+    assert clear("a")["ok"] and clear("a")["licence_short"] == "CC BY 2.0"
+    assert not clear("b")["ok"] and clear("b")["oembed"] == "not queried"
+    assert not clear("c")["ok"] and clear("c")["match"] == "ambiguous"
+    assert asked == ["11", "11"]  # oEmbed only for the candidate that passed (1) and (2)
+    assert "A. Person" in fl.attribution(clear("a"))
+
+    def fetch(code, body=b"", exc=None):
+        def f(_url):
+            if exc:
+                raise exc
+            return code, body
+
+        return f
+
+    assert fl.oembed_author("1", fetch(404))["status"] == "not_found"
+    assert fl.oembed_author("1", fetch(0, exc=TimeoutError()))["status"] == "timeout"
+    assert fl.oembed_author("1", fetch(500))["status"] == "error"
+    assert fl.oembed_author("1", fetch(200, b'{"author_name": ""}'))["status"] == "no_author"
+    ok = fl.oembed_author("1", fetch(200, b'{"author_name": "B", "license": "x"}'))
+    assert ok["status"] == "ok" and ok["author"] == "B"
+    slept, now = [], [0.0]
+    lim = fl.RateLimit(1.0, clock=lambda: now[0], sleep=slept.append)
+    lim.wait()
+    now[0] = 0.25
+    lim.wait()
+    assert slept == [0.75]
+
+
+def test_matcher_unique_ambiguous_and_too_few_unedited():
+    from reporting import cocomatch as cm
+
+    rng = np.random.default_rng(0)
+
+    # smooth random "photos" of different shapes
+    def photo(h, w):
+        base = rng.integers(0, 255, (h // 16 + 1, w // 16 + 1, 3)).astype(np.uint8)
+        return np.kron(base, np.ones((16, 16, 1), np.uint8))[:h, :w]
+
+    photos = {i: photo(480 + 16 * (i % 3), 640) for i in range(1, 30)}
+    bank = cm.Bank.from_images(photos.items())
+    from PIL import Image
+
+    def diffseg(img, size=256):  # the paper's crop + resize (smaller here), then an edit
+        sq = cm.centre_square(img)
+        out = np.asarray(Image.fromarray(sq).resize((size, size), Image.BICUBIC)).copy()
+        edit = np.zeros((size, size), bool)
+        edit[40:120, 60:160] = True
+        out[edit] = rng.integers(0, 255, (int(edit.sum()), 3))
+        return out, edit
+
+    img, edit = diffseg(photos[7])
+    got = cm.match(img, edit, bank)
+    assert got["verdict"] == "unique" and got["coco_id"] == 7, got
+    dup = cm.Bank(
+        list(bank.ids) + [999],
+        np.concatenate([bank.fine, bank.fine[6:7]]),
+        np.concatenate([bank.coarse, bank.coarse[6:7]]),
+    )
+    assert cm.match(img, edit, dup)["verdict"] == "ambiguous"
+    other, edit2 = diffseg(photo(480, 640))
+    assert cm.match(other, edit2, bank)["verdict"] == "no_match"
+    assert cm.match(img, np.ones_like(edit), bank)["verdict"] == "too_few_unedited"
+    assert cm.counts({"x": got})["unique"] == 1
+    pair = cm.side_by_side(photos[7], img, edit)
+    assert pair.shape == (256, 520, 3)
+
+
+def test_examples_need_attribution_for_real_base():
+    img = np.zeros((8, 8, 3), np.uint8)
+    m = np.zeros((8, 8), bool)
+    m[2:5, 2:5] = True
+    arrays = {"r": {"image": img, "mask": m, "pred": m}}
+    chosen = [{"uid": "r", "base_type": "real", "tertile": "good", "iou": 1.0}]
+    with pytest.raises(AssertionError, match="no attribution"):
+        mf.fig_examples(chosen, arrays, {"r": "CPU"}, "x", ("s", "h"))
+    _, caps = mf.fig_examples(
+        chosen, arrays, {"r": "CPU"}, "x", ("s", "h"), per_image={"r": "Photo: A"}
+    )
+    assert any(c["metric"] == "attribution_0" and c["value"] == "Photo: A" for c in caps)

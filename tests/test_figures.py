@@ -191,10 +191,11 @@ def test_cu_guard_stops_per_item():
 
     now = [0.0]
     guard = figrecompute.cu_guard(10.0, 0.3, lambda: now[0])
-    seen = []
+    items = figrecompute.guarded(range(5), guard)
+    assert next(items) == 0
+    now[0] = 6.0
+    assert next(items) == 1
+    now[0] = 12.0
     with pytest.raises(AssertionError, match="0.3 CU cap"):
-        for x in figrecompute.guarded(range(5), guard):
-            seen.append(x)
-            now[0] += 6.0
-    assert seen == [0, 1]
+        next(items)
     figrecompute.cu_guard(None, 0.3, lambda: 1e12)()  # the CPU pass never stops

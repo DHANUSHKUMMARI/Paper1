@@ -20,6 +20,7 @@ are read from the result files the notebooks write to Drive.
 - Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (540 commits, 1,586 blobs); 23 notebook dry runs rc=0.
 - Follow-up 2 (CI on #148: notebooks 08 / 09 failed with `No module named 'reporting'`, since `eviground.viz` imported the style from the top-level `reporting` package, which is not importable from `notebooks/`): the style moved to `src/eviground/plot_style.py` (outside `TRAIN_CODE_PATHS`). Codex P2: the L4 cap is now checked before each P2 image and each randomization forward pass (`figrecompute.cu_guard` / `guarded`, 1 new test); the CPU pass has no deadline.
 - Checks before the follow-up 2 push (full check): ruff (src tests reporting tools) clean; pytest 968 passed; `repo_audit --history` 0 findings (541 commits, 1,592 blobs); 23 notebook dry runs rc=0; notebooks 08 / 09 dry runs rc=0 from `notebooks/`.
+- Follow-up 3 (SonarCloud major S5778 on the new guard test): the test now steps the guarded iterator with `next`, so only one call can raise. Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 968 passed; `repo_audit --history` 0 findings (542 commits, 1,600 blobs); 23 notebook dry runs rc=0.
 
 ## RESULTS.md from the notebook 20 run on `a40b340`; ledger row — 2026-12-17
 

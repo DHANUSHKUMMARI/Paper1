@@ -94,7 +94,7 @@ import datetime, json, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import baselines, efficiency, fake, figures, inputs, phase_c_stats, published, registry, results_md, robustness, tables
+from reporting import ablation2, baselines, efficiency, fake, figures, inputs, phase_c_stats, published, registry, results_md, robustness, tables
 
 T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['cpu'])
@@ -148,6 +148,8 @@ ALL['detection_seeds'] = tables.detection_seeds(PHASE_C)   # Tranche 1 seeds (am
 PHASE_C['baselines'] = baselines.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
 # our P4, P5 and CC from the Phase C main run (amendment of 16 Dec 2026: P5 as pre-registered, descriptive)
 PHASE_C['robustness'] = robustness.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
+# ablation 2, semantic-only (Tranche 2 amendment of 15 Dec 2026): Holm family of 5, paired with seed 42
+PHASE_C['ablation2'] = ablation2.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
 for name, build in tables.STATS_BUILDERS.items():
     ALL[name] = build(PHASE_C)
 ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
@@ -178,6 +180,7 @@ CAPTIONS = {
     'published': 'Published numbers of the large explainable models (RESEARCH_SPEC section 10), never tested: SIDA on its own SID-Set test split (arXiv:2412.04292v3, Tables 2-3, p. 7; percentages as printed) and the model sizes as stated (no parameter count is printed in either paper). FakeShield (arXiv:2410.02761v4) publishes no SID-Set result. Our SID-Set rows (P3b) use the validation split, so this is not a same-images comparison.',
     'p4_ours': 'Our models on P4 (Chameleon, 5,000 images; Phase C main run, seed 42, L4): accuracy with its 95% bootstrap CI (image unit, 10,000 resamples, seed 42), real and fake recall and AP as point values. Baselines on the same images: the baselines table.',
     'p5_robustness': 'P5 robustness as pre-registered (ANALYSIS_PLAN amendment of 16 Dec 2026; Phase C main run, 3 Dec 2026, seed 42, L4): the frozen P5 subset (detection model: 4,000 GenImage images; unified model: 500 DiffSeg30k held-out images) under JPEG quality 95 / 75 / 50, resize 0.5 / 0.75 / 1.5, Gaussian blur sigma 1 / 2 / 3 px and Gaussian noise sigma 5 / 10 / 20 (0-255 scale), one perturbation at a time. Descriptive: no tests. Accuracy and edited accuracy with 95% bootstrap CIs (image unit); AP and the pooled pixel metrics are point values (the main-run CSV keeps no per-image TP / FP / FN, so no pixel CI).',
+    'ablation2': tables.ablation2_caption(PHASE_C.get('ablation2')),
     'cc': 'Counterfactual consistency of the unified model (seed 42, Phase C main run): a cited region passes when blanking it lowers P(edited) by at least delta = 0.2; CC = passed / scored regions. The pre-registered row excludes the flagged SID-Set masks; the row with them is a sensitivity check. Point values and counts.',
 }
 OUTPUTS = {}
@@ -225,7 +228,8 @@ if DRY:
     assert registry.is_pending(eff[('unified', 'gflops_per_image_p1')])                 # no Phase C P1 block in the dry run
     assert all('pending' in r for r in PHASE_C['baselines']['results'].values())   # no baseline blocks in the dry run
     assert all(registry.is_pending(r) for r in PHASE_C['robustness']['results'].values())   # no Phase C blocks in the dry run
-    assert all(ALL[t] and all(registry.is_pending(r['value']) for r in ALL[t]) for t in ('p4_ours', 'p5_robustness', 'cc'))
+    assert all(ALL[t] and all(registry.is_pending(r['value']) for r in ALL[t]) for t in ('p4_ours', 'p5_robustness', 'cc', 'ablation2'))
+    assert registry.is_pending(PHASE_C['ablation2']['result']) and 'PENDING' in CAPTIONS['ablation2']
     assert ALL['published'] and not tables.pending_rows(ALL['published']) and 'published (no file)' in text
     assert ALL['baselines'] and all(registry.is_pending(r['value']) for r in ALL['adapter_checks'])
     assert tables.ADAPTER_TITLE in text and RESUMED == []

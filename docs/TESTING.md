@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Tranche 2 start balance re-based to 71.65; GPU-session cap 17.6 — 2026-12-17
+
+- `make_nb26.py`: `TRANCHE_BALANCE_START` 77.93 → 71.65 (Dhanush, 17 Dec 2026, before any notebook 26 run); notebook regenerated, `--check` identical. With `CU_BALANCE_START = 71.65` cell 3 prints `caps: session 11.4 | tranche 11.4 - spent (71.65 - 71.65) = 11.4 | this session: 11.4 CU` (`phasec.session_cap(11.4, 71.65, 71.65)` = 11.4, checked); with 77.93 it would have been 5.12 CU.
+- ANALYSIS_PLAN and COMPUTE_PLAN: dated note (re-base; Tranche 2 cap unchanged at 11.4; GPU-session total cap 17.3 → 17.6, declared before notebook 26). EXPERIMENT_LOG: ledger rows for notebook 27 (0.87 CU), notebook 28's two failed attempts (1.03 CU) and its completed run (4.22 CU).
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 930 passed; `repo_audit --history` 0 findings (527 commits, 1,526 blobs); 22 notebook dry runs rc=0 (notebook 26 included).
+
 ## Notebook 28: a per-image log of another code version is moved aside — 2026-12-16
 
 - Rerun of notebook 28 on main `37d35c9` (after #141): all 13 NPR P5 blocks failed in 0.01 min each with `ValueError: p5b_npr_<cond>.jsonl: written for other inputs; move it away to start over`. The first run's per-image logs carry the previous notebook hash in their header, and `wholeimage.ImageLog` refuses to append to a log of other inputs. Nothing was saved for those blocks (a failed block saves nothing), so they run again.

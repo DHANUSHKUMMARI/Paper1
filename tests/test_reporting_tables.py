@@ -153,9 +153,10 @@ def test_list_indexes_and_the_added_rows(tmp_path):
     assert inputs.get(srcs["cp5_token_deletion"], "randomization.validation.decoder.-1.step") == (
         "semantic_lora"
     )
-    assert inputs.get(srcs["cp5_token_deletion"], "randomization.validation.decoder.9.step")[
-        "why"
-    ] == "missing key randomization.validation.decoder.9.step"
+    assert (
+        inputs.get(srcs["cp5_token_deletion"], "randomization.validation.decoder.9.step")["why"]
+        == "missing key randomization.validation.decoder.9.step"
+    )
     built = _all(srcs)
     keys = {r["key"] for rows in built.values() for r in rows}
     assert "p1.detection.raw.per_generator.adm.acc_generated" in keys
@@ -201,8 +202,15 @@ def test_hardware_of_reads_a_block_provenance_label():
 
 @pytest.mark.parametrize(
     ("value", "text"),
-    [(2.59e-44, "2.59e-44"), (4.38e-25, "4.38e-25"), (0.3333, "0.3333"), (0.0, "0.0000"),
-     (0.00005, "0.0001"), (0.00004, "4.00e-05"), (-1e-9, "-1.00e-09")],
+    [
+        (2.59e-44, "2.59e-44"),
+        (4.38e-25, "4.38e-25"),
+        (0.3333, "0.3333"),
+        (0.0, "0.0000"),
+        (0.00005, "0.0001"),
+        (0.00004, "4.00e-05"),
+        (-1e-9, "-1.00e-09"),
+    ],
 )
 def test_small_floats_are_not_rounded_to_zero(value, text):
     assert tables.fmt_float(value) == text
@@ -232,8 +240,14 @@ def test_verifier_table_compares_first_pass_and_final_and_lists_rejections(tmp_p
 
 def _timings(tmp_path):
     block = {
-        m: {"total": 9, "trainable": 3, "batch": 32, "tiles_per_s_batch": 120.0,
-            "images_per_s_p1": 80.0, "peak_gpu_memory_gb": 2.0}  # fmt: skip
+        m: {
+            "total": 9,
+            "trainable": 3,
+            "batch": 32,
+            "tiles_per_s_batch": 120.0,
+            "images_per_s_p1": 80.0,
+            "peak_gpu_memory_gb": 2.0,
+        }  # fmt: skip
         for m in tables.EFF_MODELS
     }
     p = tmp_path / "block_timings.json"
@@ -252,12 +266,16 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
     assert by[("detection", "gflops_per_tile")]["source"] == inputs.FILES["efficiency_flops"]
     for b in tables.EFF_BASELINES:  # no baselines.run() result: every per-block row is PENDING
         rows_b = [r for r in rows if r["row"].startswith(f"{b} (") and "per image" not in r["row"]
-                  and "stated input" not in r["row"]]  # fmt: skip
+                  and "stated input" not in r["row"] and "notebook 28" not in r["row"]]  # fmt: skip
         assert rows_b
         assert all(registry.is_pending(r["value"]) for r in rows_b)
     assert registry.is_pending(by[("TruFor (P3b)", "images_per_s")]["value"])
     none = tables.efficiency(
-        _drive(tmp_path / "b", skip=("efficiency_flops", "efficiency_baseline_flops")), {})
+        _drive(
+            tmp_path / "b", skip=("efficiency_flops", "efficiency_baseline_flops", "p5_baselines")
+        ),
+        {},
+    )
     assert all(registry.is_pending(r["value"]) for r in none)
 
 
@@ -301,7 +319,8 @@ def test_baseline_flops_rows_come_from_notebook_20b_or_are_pending(tmp_path):
     assert by[("TruFor (stated input 3 x 1024 x 1024)", "gflops_at_input")]["value"] == 0.003
     assert by[("AIDE (per image: 5 views of 3 x 256 x 256)", "params_total")]["value"] == 50
     gone = tables.baseline_flops(
-        _drive(tmp_path / "b", skip=("efficiency_baseline_flops",))["efficiency_baseline_flops"])
+        _drive(tmp_path / "b", skip=("efficiency_baseline_flops",))["efficiency_baseline_flops"]
+    )
     assert all(r["value"]["PENDING"] == "efficiency_baseline_flops.json" for r in gone)
 
 

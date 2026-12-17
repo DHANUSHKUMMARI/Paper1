@@ -715,6 +715,35 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
         out += _per_image_rows(m, srcs["efficiency_flops"], p1.get(EFF_P1_BLOCK[m]))
     out += baseline_flops(srcs["efficiency_baseline_flops"])
     out += baseline_efficiency(stats.get("baselines"))
+    out += baseline_peak_memory(srcs.get("p5_baselines") or registry.pending("p5_baselines.json"))
+    return out
+
+
+EFF_MEM_HOW = (
+    "baselines (notebook 28, L4): torch.cuda.max_memory_allocated after a reset, the model alone "
+    "on the GPU, the first 200 clean P1 images, batch 1, float32, whole image; ours (Phase C "
+    "timings block, L4): reset per model, then a throughput run on a batch of 32 tiles of 256 x "
+    "256 under bf16 autocast and tiled scoring of the first 200 P1 images. Batch size and "
+    "precision differ, so the two are not like for like; TruFor's peak memory was not measured"
+)
+
+
+def baseline_peak_memory(src: Any) -> list[dict[str, Any]]:
+    """NPR and AIDE peak GPU memory from notebook 28 (method: ``EFF_MEM_HOW``); TruFor not
+    measured."""
+    out = []
+    for n, name in P5B_MODELS.items():
+        rec = (src["data"].get("peak_memory") or {}).get(n) if not registry.is_pending(src) else src
+        label = f"{name} (notebook 28: 200 clean P1 images, batch 1, float32)"
+        for m in ("peak_gpu_memory_gb", "images", "images_per_s"):
+            if registry.is_pending(rec):
+                v = rec
+            elif not rec or rec.get(m) is None:
+                v = registry.pending("p5_baselines.json", f"{name} {m} not measured")
+            else:
+                v = rec[m]
+            out.append(_row(EFF_TABLE, label, m, v, src, "-", "test"))
+    out.append(_row(EFF_TABLE, "TruFor", "peak_gpu_memory_gb", EFF_NOT_MEASURED, src, "-", "test"))
     return out
 
 
@@ -1345,6 +1374,169 @@ def ablation2_caption(a2: Any) -> str:
         f"{c['protocol']} {c['metric']} n = {c['n']:,} ({c['unit']})" for c in r["family"]
     )
     return f"{head} Images per comparison: {ns}."
+
+
+ABL4_TABLE = "ablation4"
+
+
+def _row(table: str, label: str, metric: str, value: Any, src: Any, version: str = "-",
+         split: str = "-", source: str | None = None,
+         sha: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """One row from a registry input ``src`` (or PENDING); source / SHA-256 default to its own."""
+    pend = registry.is_pending(src)
+    return {"table": table, "row": label, "metric": metric, "value": value, "split": split,
+            "version": version, "hardware": registry.PENDING_TEXT if pend else src["hardware"],
+            "source": source or (src["PENDING"] if pend else src["file"]), "key": metric,
+            "sha256": sha if sha is not None else ("" if pend else src["sha256"])}  # fmt: skip
+
+
+def ablation4(a4: Mapping[str, Any], src: Any) -> list[dict[str, Any]]:
+    """Ablation 4 (descriptive): per order the L4 mean token-deletion AUC and its verdict against
+    random, the paired differences alpha - Grad-CAM++ and alpha - decoder with their 95% CIs, and
+    alpha's EPG / randomization checks. One PENDING row until notebook 27's result reproduces."""
+    from reporting import ablation4 as amod
+
+    r = a4["result"]
+    if registry.is_pending(r):
+        return [_row(ABL4_TABLE, "token deletion", "value", r, src)]
+    csv_src, csv_sha = a4["csv"]["file"], a4["csv"]["sha256"]
+    version = f"L4 rerun ({r['hardware']}); {r['images']} P6 images"
+    out = []
+    for o in amod.ORDERS:
+        out.append(_row(ABL4_TABLE, f"token deletion: {o}", "mean_auc", r["means"][o], src,
+                        version, "test", csv_src, csv_sha))  # fmt: skip
+        if o in r["verdicts"]:
+            out.append(_row(ABL4_TABLE, f"token deletion: {o}", "verdict_vs_random",
+                            r["verdicts"][o], src, version, "test"))  # fmt: skip
+    for k, d in r["diffs"].items():
+        for m, v in (("diff", d["estimate"]), ("diff_ci_lo", d["lo"]), ("diff_ci_hi", d["hi"])):
+            out.append(_row(ABL4_TABLE, f"token deletion: {k}", m, v, src, version, "test",
+                            csv_src, csv_sha))  # fmt: skip
+    chk = r.get("alpha_cp5") or {}
+    epg, rnd = chk.get("epg") or {}, chk.get("randomization") or {}
+    for m, v in (
+        ("epg_mean", epg.get("mean_epg")),
+        ("epg_ratio_to_area", epg.get("ratio")),
+        ("epg_wilcoxon_p", epg.get("wilcoxon_p")),
+        ("epg_pass", epg.get("pass")),
+        ("ssim_last", rnd.get("ssim_last")),
+        ("randomization_pass", rnd.get("pass")),
+        ("cp5_pass", chk.get("pass")),
+    ):  # fmt: skip
+        val = registry.pending(src["file"], f"missing alpha_cp5_checks {m}") if v is None else v
+        out.append(_row(ABL4_TABLE, "alpha: CP5 checks (validation)", m, val, src, "L4", "val"))
+    return out
+
+
+def ablation4_caption(a4: Mapping[str, Any]) -> str:
+    """The caption, with the hardware label and the one-line note against notebook 15 (T4)."""
+    from reporting import ablation4 as amod
+
+    head = (
+        "Ablation 4, Grad-CAM++ vs the attention-pooling map alpha (ANALYSIS_PLAN, 16 Dec 2026 "
+        "pre-registration and clarification), unified model seed 42. Descriptive: no Holm, no "
+        "decision rule; CP5's verdicts and its as-run notebook 15 (T4) record are unchanged. Token "
+        "deletion rerun on the L4 for all five orders on notebook 15's 300 P6 images (same steps, "
+        "random-order seed and AUC); the decoder and Grad-CAM++ maps are notebook 14's saved maps. "
+        f"Paired 95% bootstrap CIs (10,000 resamples, seed 42, image as unit); {amod.SIGN}. "
+        "Verdict vs random: notebook 15's rule (mean AUC below random, one-sided paired Wilcoxon "
+        "p < 0.01, valid only if the oracle beats random). alpha's EPG (200 edited validation "
+        "images) and randomization (30 tiles) use CP5's thresholds; Grad-CAM++ and the decoder are "
+        "in the faithfulness table (summaries only, so no paired CI)."
+    )
+    r = a4["result"]
+    if registry.is_pending(r):
+        return f"{head} PENDING: {r['why']}."
+    vs = r["versus_nb15"]
+    parts = [
+        (k, v) for k, v in vs.items() if isinstance(v, dict) and v.get("mean_diff") is not None
+    ]
+    note = "; ".join(f"{k.removeprefix('token_')} {fmt_float(v['mean_diff'])}" for k, v in parts)
+    return (
+        f"{head} Hardware: {r['hardware']}. Versus notebook 15 (T4 fp16), mean L4 - T4 "
+        f"per-image AUC over {vs.get('images', 0)} images: {note or 'not available'}."
+    )
+
+
+P5B_TABLE = "p5_baselines"
+P5B_MODELS = {"npr": "NPR", "aide": "AIDE"}
+P5B_CONDITIONS = (
+    "clean",
+    "jpeg_95",
+    "jpeg_75",
+    "jpeg_50",
+    "resize_0.5",
+    "resize_0.75",
+    "resize_1.5",
+    "blur_1",
+    "blur_2",
+    "blur_3",
+    "noise_5",
+    "noise_10",
+    "noise_20",
+)  # robustness.CONDITIONS
+
+
+def _p5b_missing(d: Mapping[str, Any], fname: str, n: str, c: str) -> Any:
+    blk = (d.get("blocks") or {}).get(f"p5b_{n}_{c}") or {}
+    if blk.get("status") == "failed":
+        exc = str(blk.get("error", "")).split(":", 1)[0] or "error"
+        return registry.pending(fname, f"not computable ({exc})")
+    return registry.pending(fname, f"not computed ({blk.get('status', 'no block')})")
+
+
+def p5_baselines(src: Any) -> list[dict[str, Any]]:
+    """NPR and AIDE under P5 (post hoc, notebook 28): per model and condition the GenImage images,
+    accuracy and AP (point values, descriptive). A condition a model did not complete is PENDING
+    with its reason ("not computable" for a block that raised): a gap, never extrapolated."""
+    if registry.is_pending(src):
+        return [_row(P5B_TABLE, "NPR / AIDE", "value", src, src)]
+    d, fname = src["data"], Path(src["file"]).name
+    version = "post hoc; released weights; " + ", ".join(
+        f"{P5B_MODELS[n]} {'complete' if d['complete'].get(n) else 'partial'}" for n in P5B_MODELS
+    )
+    out = []
+    for n, name in P5B_MODELS.items():
+        got = (d.get("p5") or {}).get(n) or {}
+        for c in P5B_CONDITIONS:
+            g = got.get(c)  # notebook 28: phasec.p5_summary(...)[model][condition]["genimage"]
+            for m in ("images", "acc", "ap"):
+                v = g[m] if g else _p5b_missing(d, fname, n, c)
+                out.append(_row(P5B_TABLE, f"{name} {c}", m, v, src, version, "P5 GenImage"))
+    return out
+
+
+def p5_baselines_caption(src: Any, sizes: Any) -> str:
+    """The caption: post hoc, the conditions, partial runs and the AIDE resize-0.5 gap explained
+    with the image sizes counted from the P5 images (``sizes``: imagesize.small_images)."""
+    head = (
+        "NPR and AIDE under P5, post hoc (ANALYSIS_PLAN, 16 Dec 2026: added after our models' P5 "
+        "results existed): released weights, the 4,000 GenImage images of the frozen P5 subset, "
+        "the same 13 conditions and seeds as our detection model; accuracy (1 - P(real) >= 0.5) "
+        "and AP, point values, descriptive only (no tests)."
+    )
+    if registry.is_pending(src):
+        return f"{head} PENDING: {src['why']}."
+    d = src["data"]
+    gaps = []
+    for n, name in P5B_MODELS.items():
+        failed = [k.split("_", 2)[2] for k, b in (d.get("blocks") or {}).items()
+                  if k.startswith(f"p5b_{n}_") and b.get("status") == "failed"]  # fmt: skip
+        for c in failed:
+            exc = str(d["blocks"][f"p5b_{n}_{c}"].get("error", "")).split(":", 1)[0]
+            gaps.append(f"{name} {c}: not computable ({exc} in the model's forward pass)")
+    text = head + (" Partial: " + "; ".join(gaps) + "." if gaps else "")
+    if gaps and sizes is not None and not registry.is_pending(sizes):
+        h, w = sizes["smallest_hw"]
+        text += (
+            f" AIDE needs at least 32 px per side after scaling; {sizes['below']:,} of "
+            f"{sizes['images']:,} images have a side below {sizes['side']} px "
+            f"(smallest {h} x {w}), "
+            "so resize 0.5 cannot be scored for every image; the cell is left empty, not filled."
+        )
+    elif gaps:
+        text += f" Image sizes PENDING: {(sizes or {}).get('why', 'not counted')}."
+    return text
 
 
 BUILDERS = {

@@ -4,8 +4,14 @@ run and tests). No real number is copied here."""
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import json
+import tempfile
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 from reporting import ablation5 as a5
 from reporting import inputs, tables
@@ -119,8 +125,12 @@ REPORTS = {
     "first_pass_p6": _FIRST,
     "first_pass_p6_mllm": {**_FIRST, "gr": 0.96, "hr_e": 0.04},
 }
-_FLOPS = {"flops_per_tile": 2_000_000, "gflops_per_tile": 0.002, "params_total": 10,
-          "params_trainable": 3}
+_FLOPS = {
+    "flops_per_tile": 2_000_000,
+    "gflops_per_tile": 0.002,
+    "params_total": 10,
+    "params_trainable": 3,
+}
 FLOPS = {"models": {m: dict(_FLOPS) for m in tables.EFF_MODELS}, "config": "debug (fake)"}
 BASELINE_FLOPS = {
     "models": {
@@ -200,6 +210,63 @@ def _ablation5() -> dict:
 
 
 ABLATION5 = _ablation5()
+
+# notebook 27: 6 made-up P6 images; the CSV is written by write() beside the result file
+_A4_ORDERS = ("oracle", "random", "decoder", "gradcam", "alpha")
+_A4_RNG = np.random.default_rng(27)
+ABL4_ROWS = [{"uid": f"p6/{i}", "part": "p6", **{f"token_{o}": float(_A4_RNG.random())
+             for o in _A4_ORDERS}} for i in range(6)]  # fmt: skip
+ABL4_CSV = "ablation4_token_l4_seed42.csv"
+
+
+def _csv_bytes(rows: list[dict]) -> bytes:
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(rows[0]), lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return buf.getvalue().encode()
+
+
+def _ablation4() -> dict:
+    import hashlib
+
+    mean = {o: float(np.mean([r[f"token_{o}"] for r in ABL4_ROWS])) for o in _A4_ORDERS}
+    maps = {o: {"mean_auc": mean[o], "mean_random_auc": mean["random"], "wilcoxon_p": 0.5,
+                "verdict": "FAIL"} for o in ("decoder", "gradcam", "alpha")}  # fmt: skip
+    return {
+        "complete": True, "status": {"token_deletion": "complete"},
+        "hardware": {"gpu": "NVIDIA L4", "dtype": "bf16 autocast"},
+        "token_deletion_l4": {
+            "verdict": {"images": 6, "validity": {"mean_oracle_auc": mean["oracle"],
+                        "mean_random_auc": mean["random"], "wilcoxon_p": 0.5, "valid": False},
+                        "maps": maps},
+            "versus_notebook_15_t4": {"images": 6, "token_oracle": {"mean_diff": 0.001},
+                                      "token_gradcam": {"mean_diff": -0.002}},
+        },
+        "alpha_cp5_checks": {"epg": {"mean_epg": 0.3, "ratio": 1.2, "wilcoxon_p": 0.04,
+                                     "pass": False},
+                             "randomization": {"ssim_last": 0.4, "pass": True}, "pass": False},
+        "csv": {"token_deletion": {"file": ABL4_CSV, "rows": len(ABL4_ROWS),
+                                   "sha256": hashlib.sha256(_csv_bytes(ABL4_ROWS)).hexdigest()}},
+    }  # fmt: skip
+
+
+ABLATION4 = _ablation4()
+_P5C = tables.P5B_CONDITIONS
+P5_BASELINES = {
+    "complete": {"npr": True, "aide": False},
+    "p5": {
+        "npr": {c: {"images": 4, "acc": 0.75, "ap": 0.9} for c in _P5C},
+        "aide": {c: {"images": 4, "acc": 0.5, "ap": 0.8} for c in _P5C if c != "resize_0.5"},
+    },
+    "blocks": {"p5b_aide_resize_0.5": {"status": "failed", "error": "RuntimeError: unfold"}},
+    "peak_memory": {"npr": {"peak_gpu_memory_gb": 0.026, "images": 4, "images_per_s": 10.0},
+                    "aide": {"peak_gpu_memory_gb": 3.804, "images": 4, "images_per_s": 2.0}},
+    "hardware_label": "L4",
+}  # fmt: skip
+# the P5 GenImage images' sizes (h, w) in the fake P1 tar: one below 64 px per side
+P5_SIZES = {"g/0": (48, 80), "g/1": (128, 96), "g/2": (300, 200), "d/0": (40, 40)}
+
 WORLD = {
     "cp1_integrity": CP1,
     "cp4_dev": CP4,
@@ -217,6 +284,8 @@ WORLD = {
     "efficiency_flops": FLOPS,
     "efficiency_baseline_flops": BASELINE_FLOPS,
     "ablation5": ABLATION5,
+    "ablation4": ABLATION4,
+    "p5_baselines": P5_BASELINES,
 }
 
 
@@ -227,4 +296,24 @@ def write(root: Path, skip: tuple[str, ...] = ()) -> Path:
         p = inputs.path(root, name)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(data))
+    if "ablation4" not in skip:
+        (inputs.path(root, "ablation4").parent / ABL4_CSV).write_bytes(_csv_bytes(ABL4_ROWS))
+    _p1_tar(Path(root))
     return Path(root)
+
+
+def _p1_tar(root: Path) -> None:
+    """A P1 test-set tar and manifest (testcache layout) and eval_subsets.json with a P5 part."""
+    from eviground.data import testcache
+
+    with tempfile.TemporaryDirectory() as tmp:
+        rows = []
+        for uid, (h, w) in P5_SIZES.items():
+            f = Path(tmp) / f"{uid.replace('/', '_')}.png"
+            Image.new("RGB", (w, h)).save(f)
+            rows.append({"uid": uid, "path": str(f), "label": "real"})
+        testcache.build(rows, "p1_subset", root / "runs" / "cache" / "tests")
+    part = {u: ("genimage" if u.startswith("g/") else "diffseg_heldout") for u in P5_SIZES}
+    sub = root / "runs" / "checkpoints" / "eval_subsets.json"
+    sub.parent.mkdir(parents=True, exist_ok=True)
+    sub.write_text(json.dumps({"P5": {"part_of": part}}))

@@ -29,10 +29,24 @@ ROWS: tuple[tuple[str, str, Any, str, str], ...] = (
     *(
         (f"SIDA-{size} detection, {cls}", m, v, SIDA, "Table 2, p. 7")
         for size, vals in (
-            ("7B", {"real": (89.1, 91.0), "fully synthetic": (98.7, 98.6),
-                    "tampered": (92.7, 91.0), "overall": (93.5, 93.5)}),
-            ("13B", {"real": (89.6, 91.1), "fully synthetic": (98.5, 98.7),
-                     "tampered": (92.9, 91.2), "overall": (93.6, 93.5)}),
+            (
+                "7B",
+                {
+                    "real": (89.1, 91.0),
+                    "fully synthetic": (98.7, 98.6),
+                    "tampered": (92.7, 91.0),
+                    "overall": (93.5, 93.5),
+                },
+            ),
+            (
+                "13B",
+                {
+                    "real": (89.6, 91.1),
+                    "fully synthetic": (98.5, 98.7),
+                    "tampered": (92.9, 91.2),
+                    "overall": (93.6, 93.5),
+                },
+            ),
         )  # fmt: skip
         for cls, (acc, f1) in vals.items()
         for m, v in (("acc_percent", acc), ("f1_percent", f1))
@@ -43,8 +57,13 @@ ROWS: tuple[tuple[str, str, Any, str, str], ...] = (
     ),
     ("SIDA model size", "base_model", "LISA-7B-v1 / LISA-13B-v1, LoRA", SIDA, "section 5, p. 6"),
     ("SIDA model size", "parameter_count", "not printed", SIDA, "-"),
-    ("FakeShield model size", "base_model", "LLaVA-v1.5-13B (LoRA) + SAM (LoRA)", FAKESHIELD,
-     "section 4.1, p. 7"),  # fmt: skip
+    (
+        "FakeShield model size",
+        "base_model",
+        "LLaVA-v1.5-13B (LoRA) + SAM (LoRA)",
+        FAKESHIELD,
+        "section 4.1, p. 7",
+    ),  # fmt: skip
     ("FakeShield model size", "parameter_count", "not printed", FAKESHIELD, "-"),
     ("FakeShield SID-Set", "result", "not published", FAKESHIELD, "Tables 1-5"),
 )

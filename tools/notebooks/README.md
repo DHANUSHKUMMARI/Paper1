@@ -23,3 +23,4 @@ Never edit a generated `.ipynb` by hand.
 | `notebooks/26_ablation_semantic_only.ipynb` | `make_nb26.py` | new, 15 Dec 2026 (Tranche 2); takes cell 1 (clone and install) from `make_nb24b.py`; L4 GPU metadata |
 | `notebooks/27_ablation4_alpha.ipynb` | `make_nb27.py` | new, 16 Dec 2026 (ablation 4, inference only); cell 1 from `make_nb24b.py`; the dry world and P6 cache of notebook 15; L4 GPU metadata |
 | `notebooks/28_baselines_p5.ipynb` | `make_nb28.py` | new, 16 Dec 2026 (NPR / AIDE under P5, post hoc, and peak memory); cell 1 from `make_nb24b.py`; upstream checks and staging as notebook 24; L4 GPU metadata |
+| `notebooks/29_figures.ipynb` | `make_nb29.py` | new, 17 Dec 2026 (manuscript figures, PR E): tag-checked inputs, seeded image choice, exact-count P2 recompute (CPU bf16, L4 fallback); CPU runtime |

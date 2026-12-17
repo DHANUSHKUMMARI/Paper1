@@ -1,5 +1,8 @@
 """Figures drawn with seaborn from saved result files (Dhanush, 17 Nov 2026: seaborn for plots).
 
+Style (17 Dec 2026): every figure uses the one shared style, ``eviground.plot_style``
+(Okabe-Ito palette, 8 pt text, embedded TrueType); seaborn's own theme is no longer set.
+
 Every figure is drawn from what a notebook already wrote to Drive (its result JSON and per-image
 CSV), never from objects held in memory. So a figure can be redrawn, or restyled, on a CPU runtime
 without running a model again.
@@ -18,7 +21,6 @@ from typing import Any
 
 from eviground.eval.locdiag import SIZE_BINS, size_bin
 
-THEME = {"context": "notebook", "style": "whitegrid", "palette": "colorblind"}
 DPI = 150
 
 # training curves of the CP3 run (keys of metrics.csv), split into the two panels
@@ -164,7 +166,9 @@ def _libs() -> tuple[Any, Any, Any]:
     import pandas as pd
     import seaborn as sns
 
-    sns.set_theme(**THEME)
+    from eviground.plot_style import apply_style
+
+    apply_style()
     return sns, plt, pd
 
 
@@ -187,7 +191,6 @@ def _legend_below(sns: Any, a: Any, ncol: int = 2) -> None:
             ncol=ncol,
             title=None,
             frameon=False,
-            fontsize=9,
         )
 
 

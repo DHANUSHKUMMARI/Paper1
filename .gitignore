@@ -37,3 +37,7 @@ dist/
 *.gz
 *.tgz
 *.7z
+
+# image figures (dataset pixels) stay on Drive: never committed (PR E, 17 Dec 2026)
+paper/figs/fig_localization_examples.pdf
+paper/figs/fig_record_example.pdf

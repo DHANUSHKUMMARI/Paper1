@@ -179,6 +179,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/28_baselines_p5.ipynb
 
+      - name: Notebook 29 dry run (manuscript figures; table gate, tampered-input STOPs, exact-count recompute, 9 figures)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/29_figures.ipynb
+
       - name: Notebook 21 dry run (statistics; fake runs/phase_c with L4 blocks)
         env:
           EVIGROUND_DRY_RUN: "1"

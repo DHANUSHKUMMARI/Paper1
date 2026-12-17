@@ -14,7 +14,7 @@ GENERATORS = sorted((REPO / "tools" / "notebooks").glob("make_nb*.py"))
 
 def test_there_are_generators():
     names = {"make_nb18c.py", "make_nb20.py", "make_nb20b.py", "make_nb24b.py", "make_nb26.py",
-             "make_nb27.py", "make_nb28.py"}
+             "make_nb27.py", "make_nb28.py", "make_nb29.py"}
     assert names <= {g.name for g in GENERATORS}
 
 

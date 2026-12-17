@@ -5,6 +5,18 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Manuscript figures: notebook 29, shared plot style, tag-checked inputs (PR E1) — 2026-12-17
+
+- `reporting/eviground_plot_style.py`: the manuscript v2 style (Okabe-Ito palette, rcParams, `panel_label`, `save`), plus widths 84 / 174 mm, fixed per-model colours and a PNG preview per PDF. `eviground.viz` now uses it (one style; the seaborn theme is gone).
+- `reporting/figinputs.py` (gate): the rebuilt notebook 20 tables must render the tagged `docs/RESULTS.md` line for line; every other input's SHA-256 must be in the tag, directly or chained (ablation 5 per-image CSV; checkpoint, P2 / P6 tars and P6 subset via `block_det_p1` provenance). `reporting/figbuild.py` rebuilds the tables as notebook 20's cell 5.
+- `reporting/figselect.py`: seeded (42) image choice per IoU tertile and base type (a failure always shown); 2 edited non-flagged P6 images for the randomization grid.
+- `reporting/figrecompute.py`: P2 masks through `runner._edited_record` (CPU bf16 first; exact TP / FP / FN or STOP; L4 bf16 fallback for the differing images only, hardware checked, 0.3 CU cap); CP5's randomization cascade keeping the maps.
+- `reporting/msfigures.py`: 9 figures (detection per generator, robustness, ablation, hallucination, confusion, localization, ranking, faithfulness, localization examples) and their caption rows (`figures.csv`, traced by notebook 25: `figures` added to `integrity.TABLE_NAMES`). Per-generator numbers checked equal to the 4 Dec figure (half-up).
+- Notebook 29 (generator `make_nb29.py`): gate, recompute, draw, compute record; dry run covers a changed RESULTS line, an untagged file, a changed count, and the 9 PDFs / previews. CI step added.
+- Manuscript: human-study and case-study figure slots removed (dated comments); `\figimage` stops the build when an image figure is missing. `docs/FIGURE_LICENCES.md`: DiffSeg30k Apache-2.0 (card), COCO-base question open; submission-bundle checklist.
+- `tests/test_figures.py`: 14 tests (style, unchanged numbers, caption values, PENDING STOP, AIDE gap not a point, Holm markers only for ablations 2 / 5, Holm-set n, 2 x 2 detection matrix, pooled CI, seeded choice, manifest good / tampered, exact counts).
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 967 passed; `repo_audit --history` 0 findings (539 commits, 1,567 blobs); 23 notebook dry runs rc=0.
+
 ## RESULTS.md from the notebook 20 run on `a40b340`; ledger row — 2026-12-17
 
 - `docs/RESULTS.md`: replaced by the Drive file of the notebook 20 run of 17 Dec on main `a40b340` (read-only copy). New against the repo copy: P4 Chameleon claim rows, C4 "not run", and the p4_ours, p5_robustness, cc, ablation2, ablation4 and p5_baselines sections. PENDING values 10 of 88 (efficiency only).

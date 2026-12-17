@@ -63,6 +63,11 @@
   \fbox{\parbox{0.92\linewidth}{\centering\footnotesize\textbf{[FIGURE SLOT: #1]}\\[2pt]#2}}
   \caption{#3}\label{fig:#1}
   \end{figure}}
+% Image figures (dataset pixels: localization examples) are never committed. Copy them from Drive
+% "Paper 1/runs/figures/" (notebook 29) into figs/ before building; a missing one stops the build
+% (submission-bundle checklist: docs/FIGURE_LICENCES.md).
+\newcommand{\figimage}[2][\textwidth]{\IfFileExists{#2}{\includegraphics[width=#1]{#2}}{%
+  \PackageError{eviground}{Missing image figure #2}{Copy it from Drive Paper 1/runs/figures/ (notebook 29); image figures are not committed. See docs/FIGURE_LICENCES.md.}}}
 \newcommand{\pedit}{p_{\mathrm{edit}}}
 
 %%%% Theorem styles (template v3.1)
@@ -457,12 +462,12 @@ Verdict accuracy, image-seeing baseline & --- & 0.313 \\
 \subsection{Insurance-claim case study}
 The Claims-Edit plan keeps the largest non-crowd object of five categories whose area is 2--40\% of the image. Twenty-one of 150 photos (14\%) have no such object, which exceeds the pre-registered 10\% drop limit, so the case study is recorded as missing that criterion. Of the remaining 129 photos, 126 edited pairs were kept and 3 were dropped because the edit was not visible (mean change inside the mask below 10 on the 0--255 scale); with the 21 photos that had no suitable object, 24 of 150 (0.16) were dropped. The 126 pairs are a case study, not a benchmark. Edits are composited with a hard seam at the dilated mask border, and a detector could key on that seam; we report an 8-pixel band diagnostic next to pixel F1. The inpainting model (Kolors-Inpainting) is not a training editor, but Kolors is also the held-out editor in P2, so the case study is not independent of the held-out evidence. \PENDING{CP8 scoring, band IoU, example reports}
 
-\figslot{case-study}{A strip of four claim-photo pairs: original, edited, predicted mask, and the verified report text beside each, with accepted claims marked. Include one pair on which the detector is wrong, so the reader sees the report restate a wrong verdict.}{Insurance-claim case study. \PENDING{CP8 full run and scoring}}
+% 17 Dec 2026 (Dhanush, PR E, Option A): the case-study figure slot is removed; C4 / P7 was not run.
 
 \subsection{Human study}
 \PENDING{three-rater study (Fleiss' $\kappa$) of report usefulness and correctness; authors are not raters; consent and ethics statement to be completed once the study is designed and cleared}
 
-\figslot{human-study}{Stacked bars of rater scores per criterion for grounded reports against the image-seeing baseline, with the inter-rater agreement printed beside each criterion.}{Human ratings of the reports. \PENDING{CP9 human study}}
+% 17 Dec 2026 (Dhanush, PR E, Option A): the human-study figure slot is removed; CP9 was not run.
 
 % =====================================================================
 \section{Discussion}\label{sec:discussion}

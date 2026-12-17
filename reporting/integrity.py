@@ -45,6 +45,7 @@ TABLE_NAMES = (
     "detection_seeds",
     "baselines",
     "adapter_checks",
+    "figures",  # notebook 29: every number a figure caption may print (PR E, 17 Dec 2026)
 )
 
 

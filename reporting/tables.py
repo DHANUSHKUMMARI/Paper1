@@ -1480,18 +1480,20 @@ P5B_CONDITIONS = (
 )  # robustness.CONDITIONS
 
 
+P5B_GAP = "--"  # a block that raised: a gap (caption gives the reason), never PENDING or filled
+
+
 def _p5b_missing(d: Mapping[str, Any], fname: str, n: str, c: str) -> Any:
     blk = (d.get("blocks") or {}).get(f"p5b_{n}_{c}") or {}
     if blk.get("status") == "failed":
-        exc = str(blk.get("error", "")).split(":", 1)[0] or "error"
-        return registry.pending(fname, f"not computable ({exc})")
+        return P5B_GAP
     return registry.pending(fname, f"not computed ({blk.get('status', 'no block')})")
 
 
 def p5_baselines(src: Any) -> list[dict[str, Any]]:
     """NPR and AIDE under P5 (post hoc, notebook 28): per model and condition the GenImage images,
-    accuracy and AP (point values, descriptive). A condition a model did not complete is PENDING
-    with its reason ("not computable" for a block that raised): a gap, never extrapolated."""
+    accuracy and AP (point values, descriptive). A block that raised is a gap (``P5B_GAP``; the
+    caption gives the exception); a condition not yet run is PENDING. Never extrapolated."""
     if registry.is_pending(src):
         return [_row(P5B_TABLE, "NPR / AIDE", "value", src, src)]
     d, fname = src["data"], Path(src["file"]).name
@@ -1533,9 +1535,9 @@ def p5_baselines_caption(src: Any, sizes: Any) -> str:
         h, w = sizes["smallest_hw"]
         text += (
             f" AIDE needs at least 32 px per side after scaling; {sizes['below']:,} of "
-            f"{sizes['images']:,} images have a side below {sizes['side']} px "
-            f"(smallest {h} x {w}), "
-            "so resize 0.5 cannot be scored for every image; the cell is left empty, not filled."
+            f"{sizes['images']:,} images {'has' if sizes['below'] == 1 else 'have'} a side below "
+            f"{sizes['side']} px (smallest {h} x {w}), so resize 0.5 cannot be scored for every "
+            f"image; its cells show {P5B_GAP} (a gap, not filled)."
         )
     elif gaps:
         text += f" Image sizes PENDING: {(sizes or {}).get('why', 'not counted')}."

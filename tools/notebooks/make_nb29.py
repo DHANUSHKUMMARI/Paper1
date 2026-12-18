@@ -20,7 +20,7 @@ C00 = r"""# 29 · Manuscript figures (CPU runtime; L4 only for a fallback after 
 - **Inputs only from tag `v1.0-results`** (`fc70eed`). Cell 3 rebuilds every notebook 20 table with the same seeded code and checks that the render equals `docs/RESULTS.md` at the tag **line for line**; every other input is a file whose SHA-256 the tag records, directly or through a file it records. Each input and its hash go into `runs/figures/figures_manifest.json`. **Any failure stops before a figure is written.**
 - **The shown images are fixed by a rule before any recompute** (`reporting/figselect.py`, seed 42): per base type and IoU tertile a seeded walk through the images for P2 (a failure is always shown), two edited, non-flagged P6 images for the randomization grid. A mismatch never swaps an image.
 - **Licence clearance of real-base images (cell 4; Dhanush, 17 Dec 2026).** DiffSeg30k publishes no COCO ids, so each real-base P2 image is matched to its COCO 2014 photo by its unedited pixels (`reporting/cocomatch.py`: thresholds fixed in code; only a unique best match with a clear margin counts). COCO 2014 (about 19 GB of zips, official zips over https from the bucket's path-style address on s3.amazonaws.com) goes to **local Colab disk only**, is CRC-checked, counted and SHA-256-recorded, and is deleted at the end of the cell. In each real-base tertile the walk takes the first image with (1) a unique match, (2) a COCO licence that allows derivatives (no -ND), (3) a Flickr author from oEmbed (1 request/s; a failure is never retried). None of these reads IoU. A tertile with no such image becomes an extra AI-base draw (said in the caption). Every visited candidate, the pool sizes and the attribution of each shown photo go into the manifest and `runs/figures/p2_selection.json`; side-by-side match previews go to `previews/`. About 30-45 min of CPU in this cell (estimate).
-- **Recompute (cell 5).** The 6 P2 masks on the CPU in bf16 (the main run's autocast dtype) through the main run's code; TP / FP / FN must equal `rescore_counts_s42_p2.csv` **exactly**, else STOP. Then, and only then, set `RERUN_ON_L4 = True` on an **L4** runtime: it reruns only the differing images in bf16 (hardware checked, cap 0.3 CU). The randomization grid is CP5's cascade (same order and seed), descriptive; CP5's record is unchanged.
+- **Recompute (cell 5).** The 6 P2 masks on the CPU in bf16 (the main run's autocast dtype) through the main run's code; TP / FP / FN must equal `rescore_counts_s42_p2.csv` **exactly**, else STOP. Then, and only then, the **light L4 path** (Dhanush, 18 Dec 2026): set `RERUN_ON_L4 = True` and `CU_BALANCE_START` on an **L4** runtime and run cells 1-5. Cell 3 skips only the table rebuild: the checkpoint, the P2 / P6 tars and the counts CSV are still checked against the tag and against the CPU gate's manifest (its SHA-256 is recorded); the images come from that manifest. Cell 5 reruns the differing images in bf16 (L4 and bf16 asserted) and computes the randomization maps; **cap 0.5 CU from cell 2** at the measured 2.74 CU/h (about 11 min), checked before each image and each randomization step. Masks and maps are saved with their SHA-256 in `runs/figures/l4_recompute.json` (also when the cap stops it). An L4 count that still differs STOPs (no tolerance); the pre-declared fallback then draws the examples figure without the prediction columns (said in the caption). Then a **CPU** session runs cells 1-7: cell 5 reads the L4 outputs back (hashes checked, no recompute). The randomization grid is CP5's cascade (same order and seed), descriptive; CP5's record is unchanged.
 - **Draw (cell 6):** vector PDFs to `Paper 1/runs/figures/`, PNG previews to `runs/figures/previews/`; every number a caption may print goes to `runs/report/tables/figures.csv` for notebook 25. The two image figures (dataset pixels) stay on Drive and are never committed.
 
 Not drawn here (inputs without a hash in the tag; Dhanush decides): the claim-flow figure and the evidence-record example (`p6_grounded_reports_seed42.jsonl`), the deletion curves (`p6_token_deletion_records_seed42.jsonl`), unified seeds 123 / 2026 in the ranking figure.
@@ -97,7 +97,7 @@ from reporting import phase_c_stats as pcs
 
 SEED = 42
 RERUN_ON_L4 = False        # set True ONLY after cell 5 stopped on a count mismatch, on an L4 runtime
-L4_CAP_CU = 0.3            # Dhanush, 17 Dec 2026
+L4_CAP_CU = 0.5            # light L4 path, counted from this cell (Dhanush, 18 Dec 2026)
 CU_BALANCE_START = None    # REQUIRED for the L4 rerun only: the balance Colab shows now
 N_BOOT = 10_000
 T0 = time.time()
@@ -119,6 +119,8 @@ TABLES = paths.runs / 'report' / 'tables'
 MANIFEST = OUT / 'figures_manifest.json'
 STATE = OUT / 'recompute_state.json'      # the CPU pass's result, read by the L4 rerun
 MASKS = OUT / 'p2_masks.npz'              # dataset pixels: Drive only, never committed
+L4_FILE = OUT / 'l4_recompute.json'       # the light L4 path's record, read back by the CPU session
+L4_OUT = {'p2_masks': OUT / 'p2_masks_l4.npz', 'randomization_maps': OUT / 'randomization_maps_l4.npz'}
 for d in (OUT, PREVIEWS, TABLES):
     d.mkdir(parents=True, exist_ok=True)
 FIG_IN = paths.runs / 'figfake' if DRY else PC   # the dry run's figure inputs sit apart from its Phase C folder
@@ -168,19 +170,23 @@ if DRY:   # notebook 20's fake world, plus the figure inputs (fake.write leaves 
     _csv(FILES['rescore_p2_s42'], figfake.rescore_p2())
 
 # 1. tables: rebuilt as notebook 20 builds them; the render must equal the tagged RESULTS.md
-ALL, SRCS, PHASE_C = figbuild.build_all(ROOT, paths.runs, N_BOOT)
-if DRY:   # the dry run's "tag" is its own render, plus the figure files' hashes; a changed line must STOP
-    TEXT = results_md.render(ALL, {n: f'`tables/{n}.csv`' for n in ALL}, 'dry run, commit dry')
-    try:
-        figinputs.check_tables(ALL, TEXT.replace('| ', '|  ', 1))
-        raise RuntimeError('a changed RESULTS.md line was not caught')
-    except figinputs.Stop as e:
-        print('dry run, changed line caught:', str(e).splitlines()[0])
-    HASHED = TEXT + '\n' + ' '.join(figinputs.sha256_file(p) for p in FILES.values()) + '\n'
-else:
+if RERUN_ON_L4:   # light L4 path (Dhanush, 18 Dec 2026): only the table rebuild is skipped; every input is still checked
     TEXT = HASHED = figinputs.tagged_results(Path(REPO))
-figinputs.check_tables(ALL, TEXT)
-print(f'tables: {len(ALL)} rebuilt; the render equals {figinputs.TAG}:docs/RESULTS.md line for line')
+    print('L4 rerun: table rebuild skipped (cell 6 runs in the CPU session)')
+else:
+    ALL, SRCS, PHASE_C = figbuild.build_all(ROOT, paths.runs, N_BOOT)
+    if DRY:   # the dry run's "tag" is its own render, plus the figure files' hashes; a changed line must STOP
+        TEXT = results_md.render(ALL, {n: f'`tables/{n}.csv`' for n in ALL}, 'dry run, commit dry')
+        try:
+            figinputs.check_tables(ALL, TEXT.replace('| ', '|  ', 1))
+            raise RuntimeError('a changed RESULTS.md line was not caught')
+        except figinputs.Stop as e:
+            print('dry run, changed line caught:', str(e).splitlines()[0])
+        HASHED = TEXT + '\n' + ' '.join(figinputs.sha256_file(p) for p in FILES.values()) + '\n'
+    else:
+        TEXT = HASHED = figinputs.tagged_results(Path(REPO))
+    figinputs.check_tables(ALL, TEXT)
+    print(f'tables: {len(ALL)} rebuilt; the render equals {figinputs.TAG}:docs/RESULTS.md line for line')
 
 # 2. files: each hash recorded by the tag (directly, or inside a file the tag records)
 MAN = figinputs.Manifest(ROOT, HASHED)
@@ -225,8 +231,13 @@ LABELS = {u: ('edited' if p in p6data.EDITED_PARTS else p) for u, p in PART_OF.i
 RAND_CHOSEN = figselect.randomization_examples(PART_OF, LABELS, FLAGGED, seed=SEED)
 print('randomization images (rule: seed 42, 2 of the edited non-flagged P6 images):', RAND_CHOSEN)
 print('unified seed-42 checkpoint SHA-256:', PROV['checkpoints']['unified_s42'])
-MAN.write(MANIFEST, chosen={'randomization': RAND_CHOSEN}, code_commit=info['git_commit'])
-print('gate passed; manifest ->', MANIFEST)"""
+if RERUN_ON_L4:   # the CPU gate's manifest is kept as it is; the inputs the L4 needs must match it
+    L4_GATE = figrecompute.light_gate(MANIFEST, MAN.inputs)
+    assert L4_GATE['chosen']['randomization'] == RAND_CHOSEN, 'the randomization images differ from the CPU gate: stop and ask Dhanush'
+    print('light gate passed; CPU gate manifest SHA-256', L4_GATE['figures_manifest']['sha256'])
+else:
+    MAN.write(MANIFEST, chosen={'randomization': RAND_CHOSEN}, code_commit=info['git_commit'])
+    print('gate passed; manifest ->', MANIFEST)"""
 
 C03B = r"""# Cell 4: licence clearance of the real-base images, then the P2 draw (seed 42). No IoU is read here.
 from reporting import cocomatch as cm, figlicence as fl
@@ -239,6 +250,7 @@ if not DRY:
     from eviground.eval import phasec, testsets
     _rows = {r['uid']: r for r in testcache.stage(TEST_CACHE, 'p2', paths.local_data / 'figures')}   # tar checked
     P2_ITEMS = lambda uids: phasec.prefetch(testsets.file_item_tasks([_rows[u] for u in uids]), workers=2, depth=8)  # noqa: E731
+assert SELECTION.is_file() or not RERUN_ON_L4, 'the L4 rerun needs the CPU session\'s p2_selection.json'
 if SELECTION.is_file():
     SEL = json.loads(SELECTION.read_text())
     assert SEL['rescore_sha256'] == RESCORE_SHA, 'p2_selection.json was made from other counts: stop and ask Dhanush'
@@ -308,107 +320,171 @@ else:
     shutil.rmtree(COCO_DIR, ignore_errors=True)   # the COCO images are not kept
     assert not COCO_DIR.exists()
 P2_CHOSEN = SEL['chosen']
+if RERUN_ON_L4:   # the images come from the CPU gate's manifest (no redraw)
+    assert P2_CHOSEN == L4_GATE['chosen']['p2'], 'p2_selection.json differs from the CPU gate manifest: stop and ask Dhanush'
+    P2_CHOSEN = L4_GATE['chosen']['p2']
 print('P2 images (rule: seed 42, per base type and IoU tertile; real-base cleared by licence):')
 for c in P2_CHOSEN:
     print(f"  {c['uid']:40s} {c['base_type']:6s} {c['tertile']:8s} IoU {c['iou']:.4f}" + ('  (extra AI-base draw)' if c.get('fallback') else ''))
 for v in SEL['visits']:
     print(f"    visited {v['tertile']:8s} #{v['rank']}: {v['uid']} match={v['match']} coco={v['coco_id']} licence={v['licence']} oEmbed={v['oembed']} -> {'shown' if v['ok'] else 'skipped'}")
 LICENCE_CHECK = {k: SEL[k] for k in ('fallbacks', 'visits', 'match_counts', 'match_rule', 'real_pool', 'pools', 'shown', 'coco_files')}
-MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
-          licence_check=LICENCE_CHECK)
+if not RERUN_ON_L4:
+    MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
+              licence_check=LICENCE_CHECK)
 print('selection fixed; manifest ->', MANIFEST)"""
 
 C04 = r"""# Cell 5: recompute the 6 P2 masks (exact counts required) and the randomization maps
-from eviground.eval import runner
-CONFIG = 'debug' if DRY else 'base'
-HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')
-cfg = load_config(CONFIG, [f'model.semantic.cache_dir={HF_CACHE}'])
-if RERUN_ON_L4:
-    DEVICE = torch.device('cuda')
-    runner.set_amp_dtype('bf16')
-    HW = figrecompute.check_l4(DEVICE, 'bf16')
-    _balance = float(CU_BALANCE_START) if isinstance(CU_BALANCE_START, (int, float)) else 0.0
-    assert _balance > 0, 'type the Colab balance into CU_BALANCE_START (cell 2)'
-    assert L4_CAP_CU <= _balance, 'the cap is above the balance'
-    AMP = lambda: runner.autocast(DEVICE)  # noqa: E731
-else:
-    DEVICE = torch.device('cpu')
-    HW = figrecompute.hardware_label(DEVICE, 'bf16')
-    AMP = figrecompute.cpu_bf16
-DEADLINE = T0 + L4_CAP_CU / RATE * 3600 if RERUN_ON_L4 else None
-if DRY:   # a tiny random model and made-up images: the code path, not the numbers
-    from eviground.models.eviground import build_model
-    from eviground.eval.tiled import Item
-    torch.manual_seed(SEED)
-    MODEL = build_model(cfg.model).to(DEVICE).eval()
-    _rng = np.random.default_rng(1)
-    def _item(uid):
-        m = np.zeros((300, 280), bool); m[40:160, 60:200] = True
-        return Item(uid, _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), m, None, {'base_type': 'real'})
-    P2_ITEMS = lambda uids: [_item(u) for u in uids]  # noqa: E731   (made-up images for the recompute)
-    P6_ARRAYS = {u: {'image': _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), 'mask': _item(u).mask} for u in RAND_CHOSEN}
-else:
-    MODEL = runner.load_trained(cfg.model, BEST, DEVICE)
-    from eviground.eval import p6cache
-    _local = paths.local_data / 'p6_images.tar'
-    shutil.copyfile(P6_TAR, _local)
-    _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')   # tar and members checked
-    P6_ARRAYS = {a['uid']: a for a in p6cache.cached_arrays(RAND_CHOSEN, _cache, paths.local_data / 'p6_cache')}
-PREDICT = runner.joint_predictor(MODEL, None, DEVICE)   # the model alone, as the main run's P2
-from eviground.eval import rescore
-
+from eviground.eval import rescore, runner
 SAVED = {r['uid']: r for r in RESCORE}
-state = json.loads(STATE.read_text()) if (RERUN_ON_L4 and STATE.is_file()) else None
-if RERUN_ON_L4:
-    assert state and state['mismatch'], 'nothing to rerun: run cell 5 on the CPU first'
-    todo = sorted(state['mismatch'])
+READ_BACK = (not RERUN_ON_L4) and L4_FILE.is_file()   # the light L4 path ran: use its outputs, no recompute
+if READ_BACK:
+    L4_BACK = figrecompute.read_back(L4_FILE, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN})
+    EX_ARRAYS, RAND_MAPS, HARDWARE = L4_BACK['arrays'], L4_BACK['maps'], L4_BACK['hardware']
+    HW = RAND_HW = L4_BACK['randomization_hw']
+    NO_PRED = L4_BACK['no_pred']
+    print('L4 outputs read back, SHA-256 checked:', L4_FILE, L4_BACK['record']['sha256'])
+    print('  hardware per mask:', HARDWARE, '| maps on', RAND_HW)
+    print('  predicted masks shown:', not NO_PRED, '' if not NO_PRED else f"(pre-declared fallback; still differ: {L4_BACK['mismatch']})")
 else:
-    todo = [c['uid'] for c in P2_CHOSEN]
-GUARD = figrecompute.cu_guard(DEADLINE, L4_CAP_CU, time.time)   # checked per image and per randomization step
-recs, arrays = figrecompute.p2_pass(PREDICT, figrecompute.guarded(P2_ITEMS(todo), GUARD), DEVICE, AMP)
-GUARD()
-counts = {r['uid']: r for r in rescore.p2_rows(recs, 'model')}
-assert set(counts) == set(todo), f'images not scored: {sorted(set(todo) - set(counts))}'
-if DRY:   # the made-up images have no saved counts: use these, then check a changed count is caught
-    SAVED = {u: {**SAVED.get(u, {}), **{k: counts[u][k] for k in figrecompute.COUNT_KEYS}} for u in counts}
-    _u = todo[0]
-    assert figrecompute.count_mismatches([{**counts[_u], 'tp': int(counts[_u]['tp']) + 1}], SAVED) == {
-        _u: {'tp': (int(counts[_u]['tp']) + 1, int(counts[_u]['tp']))}}
-MISMATCH = figrecompute.count_mismatches(counts.values(), SAVED)
-HARDWARE = dict(state['hardware']) if state else {}
-HARDWARE.update({u: HW for u in counts if u not in MISMATCH})
-if MASKS.is_file() and RERUN_ON_L4:
-    with np.load(MASKS, allow_pickle=False) as z:
-        kept = {k: z[k] for k in z.files}
-else:
-    kept = {}
-for u in counts:
-    if u not in MISMATCH:
-        for k in ('image', 'mask', 'pred'):
-            kept[f'{u}::{k}'] = arrays[u][k]
-np.savez_compressed(MASKS, **kept)
-STATE.write_text(json.dumps({'mismatch': sorted(MISMATCH), 'hardware': HARDWARE, 'details': {u: {k: list(v) for k, v in d.items()} for u, d in MISMATCH.items()}}, indent=1))
-for u in todo:
-    print(f"  {u:40s} {HW:14s} " + ('counts equal' if u not in MISMATCH else f'DIFFERS {MISMATCH[u]}'))
-if MISMATCH:
-    raise AssertionError(f'STOP: {len(MISMATCH)} image(s) differ from rescore_counts_s42_p2.csv on {HW}; '
-                         'set RERUN_ON_L4 = True on an L4 runtime and run cells 1-5 again (only these are rerun; the P2 selection is read back, never redone)')
+    CONFIG = 'debug' if DRY else 'base'
+    HF_CACHE = paths.cache / 'hf' if DRY else Path('/content/hf_cache')
+    cfg = load_config(CONFIG, [f'model.semantic.cache_dir={HF_CACHE}'])
+    if RERUN_ON_L4:
+        DEVICE = torch.device('cuda')
+        runner.set_amp_dtype('bf16')
+        HW = figrecompute.check_l4(DEVICE, 'bf16')
+        _balance = float(CU_BALANCE_START) if isinstance(CU_BALANCE_START, (int, float)) else 0.0
+        assert _balance > 0, 'type the Colab balance into CU_BALANCE_START (cell 2)'
+        assert L4_CAP_CU <= _balance, 'the cap is above the balance'
+        AMP = lambda: runner.autocast(DEVICE)  # noqa: E731
+    else:
+        DEVICE = torch.device('cpu')
+        HW = figrecompute.hardware_label(DEVICE, 'bf16')
+        AMP = figrecompute.cpu_bf16
+    DEADLINE = T0 + L4_CAP_CU / RATE * 3600 if RERUN_ON_L4 else None   # from cell 2, at the measured L4 rate
+    GUARD = figrecompute.cu_guard(DEADLINE, L4_CAP_CU, time.time)   # checked per image and per randomization step
+    if DRY:   # a tiny random model and made-up images: the code path, not the numbers
+        from eviground.models.eviground import build_model
+        from eviground.eval.tiled import Item
+        torch.manual_seed(SEED)
+        MODEL = build_model(cfg.model).to(DEVICE).eval()
+        _rng = np.random.default_rng(1)
+        def _item(uid):
+            m = np.zeros((300, 280), bool); m[40:160, 60:200] = True
+            return Item(uid, _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), m, None, {'base_type': 'real'})
+        P2_ITEMS = lambda uids: [_item(u) for u in uids]  # noqa: E731   (made-up images for the recompute)
+        P6_ARRAYS = {u: {'image': _rng.integers(0, 255, (300, 280, 3), dtype=np.uint8), 'mask': _item(u).mask} for u in RAND_CHOSEN}
+    else:
+        MODEL = runner.load_trained(cfg.model, BEST, DEVICE)
+        from eviground.eval import p6cache
+        _local = paths.local_data / 'p6_images.tar'
+        shutil.copyfile(P6_TAR, _local)
+        _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')   # tar and members checked
+        P6_ARRAYS = {a['uid']: a for a in p6cache.cached_arrays(RAND_CHOSEN, _cache, paths.local_data / 'p6_cache')}
+    PREDICT = runner.joint_predictor(MODEL, None, DEVICE)   # the model alone, as the main run's P2
 
-# randomization: CP5's cascade on the best tile of each chosen image (same steps, order and seed)
-from eviground.data import tiles as tiling
-from eviground.explain import cp5, faithfulness
-_tiles = []
-for u in RAND_CHOSEN:
-    a = P6_ARRAYS[u]
-    h, w = a['mask'].shape
-    le, tp, ri, bo = faithfulness.best_tile(a['mask'], tiling.tile_boxes(h, w))
-    _tiles.append(cp5.to_tensor(a['image'], DEVICE)[:, tp:bo, le:ri])
-RAND_MAPS = figrecompute.randomization_maps(MODEL, torch.stack(_tiles), seed=SEED, amp=AMP, guard=GUARD)
-GUARD()
-RAND_HW = HW
-print('randomization maps:', {k: [tuple(x.shape) for x in v] for k, v in RAND_MAPS.items()}, 'on', RAND_HW)"""
+    # randomization: CP5's cascade on the best tile of each chosen image (same steps, order and seed)
+    from eviground.data import tiles as tiling
+    from eviground.explain import cp5, faithfulness
+    def rand_maps():
+        _tiles = []
+        for u in RAND_CHOSEN:
+            a = P6_ARRAYS[u]
+            h, w = a['mask'].shape
+            le, tp, ri, bo = faithfulness.best_tile(a['mask'], tiling.tile_boxes(h, w))
+            _tiles.append(cp5.to_tensor(a['image'], DEVICE)[:, tp:bo, le:ri])
+        out = figrecompute.randomization_maps(MODEL, torch.stack(_tiles), seed=SEED, amp=AMP, guard=GUARD)
+        GUARD()
+        return out
+
+    state = json.loads(STATE.read_text()) if (RERUN_ON_L4 and STATE.is_file()) else None
+    if RERUN_ON_L4:
+        assert state and state['mismatch'], 'nothing to rerun: run cell 5 on the CPU first'
+        todo = sorted(state['mismatch'])
+    else:
+        todo = [c['uid'] for c in P2_CHOSEN]
+    recs, arrays, RAND_MAPS, STOPPED = [], {}, None, None
+    try:
+        for _r, _a in figrecompute.p2_each(PREDICT, P2_ITEMS(todo), DEVICE, AMP, GUARD):
+            recs += _r
+            arrays.update(_a)
+        counts = {r['uid']: r for r in rescore.p2_rows(recs, 'model')}
+        assert set(counts) == set(todo), f'images not scored: {sorted(set(todo) - set(counts))}'
+        if DRY:   # the made-up images have no saved counts: use these, then check a changed count is caught
+            SAVED = {u: {**SAVED.get(u, {}), **{k: counts[u][k] for k in figrecompute.COUNT_KEYS}} for u in counts}
+            _u = todo[0]
+            assert figrecompute.count_mismatches([{**counts[_u], 'tp': int(counts[_u]['tp']) + 1}], SAVED) == {
+                _u: {'tp': (int(counts[_u]['tp']) + 1, int(counts[_u]['tp']))}}
+        MISMATCH = figrecompute.count_mismatches(counts.values(), SAVED)
+        if RERUN_ON_L4:   # the maps are computed in this session whatever the counts (Dhanush, 18 Dec 2026)
+            RAND_MAPS = rand_maps()
+    except BaseException as _e:
+        STOPPED = f'{type(_e).__name__}: {_e}'
+        raise
+    finally:
+        if RERUN_ON_L4:   # also when the cap stopped it: what was scored is kept, with its hashes
+            L4_REC = figrecompute.write_l4_record(
+                L4_FILE, L4_GATE, rescore.p2_rows(recs, 'model') if recs else [], arrays, RAND_MAPS, SAVED, todo,
+                hw=HW, cpu_hardware=state['hardware'], cpu_files={'state': STATE, 'masks': MASKS}, out=L4_OUT,
+                extra={'code_commit': info['git_commit'], 'cap_cu': L4_CAP_CU, 'balance_start': CU_BALANCE_START,
+                       'rate_cu_per_hour': RATE, 'stopped': STOPPED})
+            print('L4 record ->', L4_FILE, '| files:', {k: (v or {}).get('sha256') for k, v in L4_REC['files'].items()})
+    for u in todo:
+        print(f"  {u:40s} {HW:14s} " + ('counts equal' if u not in MISMATCH else f'DIFFERS {MISMATCH[u]}'))
+    if RERUN_ON_L4:
+        figrecompute.stop_on_mismatch(MISMATCH, HW, 'no tolerance; the pre-declared fallback applies: switch to a CPU runtime '
+                                      'and run cells 1-7 (the examples figure is drawn without the prediction columns)')
+        print('L4 rerun done: switch to a CPU runtime and run cells 1-7 (cell 5 reads these outputs back)')
+    else:
+        kept = {f'{u}::{k}': arrays[u][k] for u in counts if u not in MISMATCH for k in ('image', 'mask', 'pred')}
+        np.savez_compressed(MASKS, **kept)
+        STATE.write_text(json.dumps({'mismatch': sorted(MISMATCH), 'hardware': {u: HW for u in counts if u not in MISMATCH},
+                                     'details': {u: {k: list(v) for k, v in d.items()} for u, d in MISMATCH.items()}}, indent=1))
+        figrecompute.stop_on_mismatch(MISMATCH, HW, 'set RERUN_ON_L4 = True and CU_BALANCE_START on an L4 runtime and run cells 1-5 '
+                                      '(light L4 path; only these images are rerun; the P2 selection is read back, never redone)')
+        EX_ARRAYS, HARDWARE, NO_PRED = {u: arrays[u] for u in todo}, {u: HW for u in todo}, False
+        RAND_MAPS, RAND_HW = rand_maps(), HW
+    print('randomization maps:', {k: [tuple(x.shape) for x in v] for k, v in RAND_MAPS.items()}, 'on', HW)
+
+if DRY:   # the light L4 path's checks on the dry world (no GPU here: the same functions, a made-up L4 label)
+    _names = [n for n in figrecompute.L4_INPUTS if n in MAN.inputs]   # the dry world has no checkpoint or tars
+    _g = figrecompute.light_gate(MANIFEST, MAN.inputs, _names)
+    _m = json.loads(MANIFEST.read_text()); _m['inputs']['rescore_p2_s42']['sha256'] = '0' * 64
+    _bad = OUT / 'dry_tampered_manifest.json'; _bad.write_text(json.dumps(_m))
+    try:
+        figrecompute.light_gate(_bad, MAN.inputs, _names)
+        raise RuntimeError('a tampered input was not caught by the light gate')
+    except figinputs.Stop as e:
+        print('dry run, light gate: tampered input caught:', e)
+    try:
+        figrecompute.stop_on_mismatch({todo[0]: {'tp': (1, 2)}}, 'NVIDIA L4 bf16 (dry)', 'dry run')
+        raise RuntimeError('an L4 count mismatch was not caught')
+    except AssertionError as e:
+        print('dry run, L4 count mismatch caught:', str(e)[:60])
+    _rows = list(counts.values())
+    _out = {'p2_masks': OUT / 'dry_l4_masks.npz', 'randomization_maps': OUT / 'dry_l4_maps.npz'}
+    _kw = dict(hw='NVIDIA L4 bf16 (dry)', cpu_hardware={}, cpu_files={'state': STATE, 'masks': MASKS}, out=_out,
+               extra={'stopped': None})
+    _f = OUT / 'dry_l4_recompute.json'
+    figrecompute.write_l4_record(_f, _g, _rows, arrays, RAND_MAPS, SAVED, todo, **_kw)
+    _back = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+    assert not _back['no_pred'] and set(_back['arrays']) == set(todo)
+    _off = {**SAVED, todo[0]: {**SAVED[todo[0]], 'tp': int(SAVED[todo[0]]['tp']) + 1}}
+    figrecompute.write_l4_record(_f, _g, _rows, arrays, RAND_MAPS, _off, todo, **_kw)
+    DRY_FALLBACK = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+    assert DRY_FALLBACK['no_pred'] and 'pred' not in DRY_FALLBACK['arrays'][todo[0]]
+    with open(_out['p2_masks'], 'ab') as fh:
+        fh.write(b'x')
+    try:
+        figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+        raise RuntimeError('a changed L4 file was not caught on read-back')
+    except figinputs.Stop as e:
+        print('dry run, read-back hash mismatch caught:', str(e)[:70])
+    print('dry run, light L4 path: gate, mismatch STOP, record, read-back (and its fallback) checked')"""
 
 C05 = r"""# Cell 6: draw the figures (PDF + PNG preview) and write every caption number to figures.csv
+assert not RERUN_ON_L4, 'the L4 session stops after cell 5: switch to a CPU runtime and run cells 1-7'
 if DRY:   # the fake world's Phase C tables are PENDING: the dry run draws from made-up rows with the same names
     _o, _b = figfake.p5_rows(); _a2, _a5, _a4 = figfake.ablation_rows()
     FIG_TABLES = {'p5_robustness': _o, 'p5_baselines': _b, 'ablation2': _a2, 'ablation5': _a5, 'ablation4': _a4,
@@ -449,14 +525,15 @@ draw('ranking', mf.fig_ranking(MODELS, DET_BLOCK, src('block_det_p1')))
 _tok = json.loads(FILES['cp5_token'].read_text())
 draw('faithfulness', mf.fig_faithfulness(rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
                                          figrecompute.step_names(), RAND_HW))
-with np.load(MASKS, allow_pickle=False) as z:
-    EX = {c['uid']: {k: z[f"{c['uid']}::{k}"] for k in ('image', 'mask', 'pred')} for c in P2_CHOSEN}
+EX = {c['uid']: EX_ARRAYS[c['uid']] for c in P2_CHOSEN}
 ATTRIB = ('Images: DiffSeg30k held-out test split (dataset card: Apache-2.0; paper: the authors\' contributions CC BY 4.0, '
           'third-party content under its own licence). Real-base photos: COCO 2014 / Flickr, credited per image.')
-draw('localization_examples', mf.fig_examples(P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'), per_image=SEL['attribution']))
+draw('localization_examples', mf.fig_examples(P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'),
+                                               per_image=SEL['attribution'], no_pred=NO_PRED))
 FIG_CSV = tables.write_csv(CAPS, TABLES / 'figures.csv')
 MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
           licence_check=LICENCE_CHECK, hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,
+          l4_recompute=L4_BACK['record'] if READ_BACK else None, prediction_column=not NO_PRED,
           figures_csv={'path': str(FIG_CSV), 'sha256': figinputs.sha256_file(FIG_CSV), 'rows': len(CAPS)})
 print(f'{len(DRAWN)} figures, {len(CAPS)} caption numbers ->', FIG_CSV)"""
 
@@ -476,6 +553,7 @@ if DRY:
     assert all('NoDerivs' not in s['licence'] for s in _lc['shown'].values())
     assert {r['metric'] for r in CAPS if r['metric'].startswith('attribution_')}, 'no per-image attribution in the captions'
     assert not COCO_DIR.exists() and list(PREVIEWS.glob('match_*.png'))
+    assert not NO_PRED and _m['prediction_column'] and DRY_FALLBACK['no_pred']
 RELEASED = session.release(DRY)"""
 
 CELLS = [

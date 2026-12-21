@@ -1092,6 +1092,32 @@ def _pred_panels(row: Any, arr: Mapping[str, Any], diff_cmap: Any) -> None:
     row[3].imshow(diff, cmap=diff_cmap, vmin=0, vmax=3, interpolation="nearest")
 
 
+def _example_caps(
+    i: int,
+    c: Mapping[str, Any],
+    per_image: Mapping[str, str],
+    hw: str | None,
+    csv_src: tuple[str, str],
+) -> list[dict[str, Any]]:
+    """Caption rows of examples row ``i``: attribution (a real-base image without one STOPs), the
+    extra-draw note, IoU, uid and, when the prediction is drawn, its hardware."""
+    caps = []
+    if c["uid"] in per_image:
+        caps.append(cap("localization_examples", f"attribution_{i}", per_image[c["uid"]], *csv_src))
+    elif c.get("base_type") == "real":
+        raise AssertionError(f"STOP: real-base image {c['uid']} has no attribution")
+    if c.get("fallback"):
+        note = f"extra AI-base draw: no real-base {c['tertile']} image cleared"
+        caps.append(cap("localization_examples", f"fallback_{i}", note, *csv_src))
+    caps += [
+        cap("localization_examples", f"iou_{i}", c["iou"], *csv_src),
+        cap("localization_examples", f"uid_{i}", c["uid"], *csv_src),
+    ]
+    if hw is not None:
+        caps.append(cap("localization_examples", f"hardware_{i}", hw, *csv_src))
+    return caps
+
+
 def fig_examples(
     chosen: Sequence[Mapping[str, Any]],
     arrays: Mapping[str, Mapping[str, Any]],
@@ -1129,27 +1155,7 @@ def fig_examples(
         ax[i, 0].set_ylabel(
             f"{c['base_type']} base{extra}, {c['tertile']}\nIoU {c['iou']:.3f}", fontsize=6.5
         )
-        if c["uid"] in per_image:
-            caps.append(
-                cap("localization_examples", f"attribution_{i}", per_image[c["uid"]], *csv_src)
-            )
-        elif c.get("base_type") == "real":
-            raise AssertionError(f"STOP: real-base image {c['uid']} has no attribution")
-        if c.get("fallback"):
-            caps.append(
-                cap(
-                    "localization_examples",
-                    f"fallback_{i}",
-                    f"extra AI-base draw: no real-base {c['tertile']} image cleared",
-                    *csv_src,
-                )
-            )
-        caps += [
-            cap("localization_examples", f"iou_{i}", c["iou"], *csv_src),
-            cap("localization_examples", f"uid_{i}", c["uid"], *csv_src),
-        ]
-        if not no_pred:
-            caps.append(cap("localization_examples", f"hardware_{i}", hardware[c["uid"]], *csv_src))
+        caps += _example_caps(i, c, per_image, None if no_pred else hardware[c["uid"]], csv_src)
     if no_pred:
         caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
     titles = ("image", "ground truth", "prediction", "TP / FP / FN")[:cols]

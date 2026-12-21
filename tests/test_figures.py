@@ -428,6 +428,10 @@ def _l4_world(tmp_path):
     return man, inputs, chosen, arrays, saved, rows, maps, kw
 
 
+def _files(kw):
+    return {**kw["out"], "cpu_masks": kw["cpu_files"]["masks"]}
+
+
 def test_light_gate_passes_and_stops_on_a_changed_input(tmp_path):
     man, inputs, chosen, *_ = _l4_world(tmp_path)
     gate = figrecompute.light_gate(man, inputs)
@@ -442,15 +446,16 @@ def test_l4_record_read_back_and_fallback(tmp_path):
     man, inputs, chosen, arrays, saved, rows, maps, kw = _l4_world(tmp_path)
     gate = figrecompute.light_gate(man, inputs)
     rec_file = tmp_path / "l4.json"
+    files = _files(kw)
     figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, saved, ["a", "b"], **kw)
-    back = figrecompute.read_back(rec_file, inputs, chosen)
+    back = figrecompute.read_back(rec_file, inputs, chosen, files)
     assert not back["no_pred"]
     assert back["hardware"] == {"a": "NVIDIA L4 bf16", "b": "NVIDIA L4 bf16"}
     assert [x.tolist() for x in back["maps"]["decoder"]] == [x.tolist() for x in maps["decoder"]]
     # a count still differing on the L4: its CPU prediction is not used either (the fallback)
     off = {**saved, "a": {"tp": 5, "fp": 0, "fn": 0}}
     figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, off, ["a", "b"], **kw)
-    back = figrecompute.read_back(rec_file, inputs, chosen)
+    back = figrecompute.read_back(rec_file, inputs, chosen, files)
     assert back["no_pred"]
     assert "pred" not in back["arrays"]["a"]
     with pytest.raises(AssertionError, match="STOP: 1 image"):
@@ -461,19 +466,22 @@ def test_read_back_stops_on_changed_file_images_or_stopped_run(tmp_path):
     man, inputs, chosen, arrays, saved, rows, maps, kw = _l4_world(tmp_path)
     gate = figrecompute.light_gate(man, inputs)
     rec_file = tmp_path / "l4.json"
+    files = _files(kw)
     figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, saved, ["a", "b"], **kw)
     with pytest.raises(figinputs.Stop, match="images differ"):
-        figrecompute.read_back(rec_file, inputs, {**chosen, "randomization": ["q"]})
+        figrecompute.read_back(rec_file, inputs, {**chosen, "randomization": ["q"]}, files)
     with pytest.raises(figinputs.Stop, match="rescore_p2_s42"):
-        figrecompute.read_back(rec_file, {**inputs, "rescore_p2_s42": {"sha256": "0"}}, chosen)
+        figrecompute.read_back(
+            rec_file, {**inputs, "rescore_p2_s42": {"sha256": "0"}}, chosen, files
+        )
     with (tmp_path / "maps.npz").open("ab") as fh:
         fh.write(b"x")
     with pytest.raises(figinputs.Stop, match="SHA-256 differs"):
-        figrecompute.read_back(rec_file, inputs, chosen)
+        figrecompute.read_back(rec_file, inputs, chosen, files)
     kw["extra"] = {"stopped": "AssertionError: STOP: the L4 rerun reached its 0.5 CU cap"}
     figrecompute.write_l4_record(rec_file, gate, rows[:1], arrays, None, saved, ["a", "b"], **kw)
     with pytest.raises(figinputs.Stop, match="did not finish"):
-        figrecompute.read_back(rec_file, inputs, chosen)
+        figrecompute.read_back(rec_file, inputs, chosen, files)
 
 
 def test_p2_each_keeps_images_scored_before_the_cap(monkeypatch):

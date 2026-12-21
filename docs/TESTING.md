@@ -12,6 +12,8 @@ are read from the result files the notebooks write to Drive.
 - CPU session: cell 5 reads the L4 record back (`read_back`: same inputs and images, file hashes, a finished run). Cell 6 draws from it and records the hardware per output, the L4 record and `prediction_column` in the manifest. Pre-declared fallback: `fig_examples(no_pred=True)` draws image and ground truth only, with a caption row. L4 cap 0.5 CU from cell 2 at 2.74 CU/h (`docs/COMPUTE_PLAN.md`).
 - Dry run: light gate pass, tampered input STOP, L4 count mismatch STOP, record and read-back, the fallback, and a changed file STOP on read-back. 5 new tests.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 980 passed; `repo_audit --history` 0 findings (550 commits, 1,628 blobs); 23 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #150: 1 major S6549, 2 critical S3776, 2 minor). `read_back` now opens files only at the notebook's own paths (`L4_READ`); the paths in the L4 record are informational, and each file must carry the SHA-256 the record lists. `read_back` and `fig_examples` are split into helpers with the same output. The notebook uses `dict.fromkeys` and a dict literal.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 980 passed; `repo_audit --history` 0 findings (551 commits, 1,635 blobs); 23 notebook dry runs rc=0.
 
 ## COCO 2014 downloads over https by the S3 path-style address — 2026-12-17
 

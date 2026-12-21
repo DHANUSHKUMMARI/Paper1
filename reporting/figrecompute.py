@@ -256,63 +256,73 @@ def file_record(path: Path) -> dict[str, str] | None:
     return {"path": str(path), "sha256": sha256_file(Path(path))} if Path(path).is_file() else None
 
 
-def _check_file(rec: Mapping[str, Any] | None, label: str) -> Path | None:
+def _check_file(rec: Mapping[str, Any] | None, path: Path, label: str) -> Path | None:
+    """``path`` (the notebook's own location, never a path read from the record) must have the
+    SHA-256 the L4 record lists for it; None when the record lists no such file."""
     if rec is None:
         return None
-    p = Path(rec["path"])
+    p = Path(path)
     if not p.is_file() or sha256_file(p) != rec["sha256"]:
-        raise Stop(f"STOP: {label} ({p}) is missing or its SHA-256 differs from the L4 record")
+        raise Stop(f"STOP: {label} ({p.name}) is missing or its SHA-256 differs from the L4 record")
     return p
+
+
+def _npz(path: Path | None) -> dict[str, np.ndarray]:
+    if path is None:
+        return {}
+    with np.load(path, allow_pickle=False) as z:
+        return {k: z[k] for k in z.files}
+
+
+def _check_record(
+    rec: Mapping[str, Any],
+    current: Mapping[str, Mapping[str, Any]],
+    chosen: Mapping[str, Any],
+    names: Sequence[str],
+) -> None:
+    """A finished L4 run, on the same inputs (SHA-256) and images as now."""
+    if rec.get("stopped") or rec.get("not_scored") or not rec["files"].get("randomization_maps"):
+        raise Stop(
+            f"STOP: the L4 rerun did not finish ({rec.get('stopped') or rec.get('not_scored')}): "
+            "run it again before drawing"
+        )
+    bad = [n for n in names if rec["inputs"].get(n) != current.get(n, {}).get("sha256")]
+    if bad:
+        raise Stop(f"STOP: {', '.join(bad)} differs from the input the L4 rerun used")
+    now = json.loads(json.dumps({k: chosen[k] for k in ("p2", "randomization")}, default=str))
+    if rec["chosen"] != now:  # both as JSON (tuples are lists in the record)
+        raise Stop("STOP: the images differ from those the L4 rerun used")
 
 
 def read_back(
     l4_file: Path,
     current: Mapping[str, Mapping[str, Any]],
     chosen: Mapping[str, Any],
+    files: Mapping[str, Path],
     names: Sequence[str] = L4_INPUTS,
 ) -> dict[str, Any]:
-    """The CPU session's read-back of the L4 record: same inputs (SHA-256) and images as now, every
-    saved file unchanged (SHA-256), the run not stopped by its cap and every image scored. Returns
-    the arrays per image (``pred`` only where the counts were equal on some hardware), the maps,
-    the hardware per output and ``no_pred`` (the pre-declared fallback: any count still differs)."""
+    """The CPU session's read-back of the L4 record: same inputs (SHA-256) and images as now, the
+    run not stopped by its cap and every image scored, and each file at the notebook's own path
+    (``files``: ``cpu_masks``, ``p2_masks``, ``randomization_maps``) with the SHA-256 the record
+    lists. Returns the arrays per image (``pred`` only where the counts were equal on some
+    hardware), the maps, the hardware per output and ``no_pred`` (the pre-declared fallback)."""
     rec = json.loads(Path(l4_file).read_text())
-    if rec.get("stopped") or rec.get("not_scored") or not rec["files"].get("randomization_maps"):
-        raise Stop(
-            f"STOP: the L4 rerun did not finish ({rec.get('stopped') or rec.get('not_scored')}): "
-            "run it again before drawing"
-        )
-    for n in names:
-        if rec["inputs"].get(n) != current.get(n, {}).get("sha256"):
-            raise Stop(f"STOP: {n} differs from the input the L4 rerun used")
-    now = json.loads(json.dumps({k: chosen[k] for k in ("p2", "randomization")}, default=str))
-    if rec["chosen"] != now:  # both as JSON (tuples are lists in the record)
-        raise Stop("STOP: the images differ from those the L4 rerun used")
-    cpu = _check_file(rec.get("cpu_masks"), "the CPU pass's masks")
-    l4 = _check_file(rec["files"]["p2_masks"], "the L4 masks")
-    mp = _check_file(rec["files"]["randomization_maps"], "the L4 randomization maps")
-    pools: list[dict[str, np.ndarray]] = []
-    for f in (cpu, l4):
-        pool: dict[str, np.ndarray] = {}
-        if f is not None:
-            with np.load(f, allow_pickle=False) as z:
-                pool = {k: z[k] for k in z.files}
-        pools.append(pool)
+    _check_record(rec, current, chosen, names)
+    cpu = _npz(_check_file(rec.get("cpu_masks"), files["cpu_masks"], "the CPU pass's masks"))
+    l4 = _npz(_check_file(rec["files"]["p2_masks"], files["p2_masks"], "the L4 masks"))
+    mp = _check_file(rec["files"]["randomization_maps"], files["randomization_maps"], "the maps")
     arrays, hardware = {}, {}
     for c in rec["chosen"]["p2"]:
         u = c["uid"]
-        pool = (
-            pools[1] if u in rec["p2"] else pools[0]
-        )  # an image rerun on the L4: its L4 arrays only
+        pool = l4 if u in rec["p2"] else cpu  # an image rerun on the L4: its L4 arrays only
         if f"{u}::image" not in pool:
             raise Stop(f"STOP: {u} was not scored on the CPU or the L4")
         arrays[u] = {k: pool[f"{u}::{k}"] for k in ("image", "mask", "pred") if f"{u}::{k}" in pool}
         hardware[u] = rec["hardware"].get(u, "-")
-    with np.load(mp, allow_pickle=False) as z:
-        maps = maps_from({k: z[k] for k in z.files})
     no_pred = bool(rec["mismatch"]) or any("pred" not in a for a in arrays.values())
     return {
         "arrays": arrays,
-        "maps": maps,
+        "maps": maps_from(_npz(mp)),
         "hardware": hardware,
         "randomization_hw": rec["hardware_label"],
         "mismatch": rec["mismatch"],

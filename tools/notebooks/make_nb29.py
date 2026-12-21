@@ -121,6 +121,7 @@ STATE = OUT / 'recompute_state.json'      # the CPU pass's result, read by the L
 MASKS = OUT / 'p2_masks.npz'              # dataset pixels: Drive only, never committed
 L4_FILE = OUT / 'l4_recompute.json'       # the light L4 path's record, read back by the CPU session
 L4_OUT = {'p2_masks': OUT / 'p2_masks_l4.npz', 'randomization_maps': OUT / 'randomization_maps_l4.npz'}
+L4_READ = {**L4_OUT, 'cpu_masks': MASKS}   # read back at these paths only (hashes from the L4 record)
 for d in (OUT, PREVIEWS, TABLES):
     d.mkdir(parents=True, exist_ok=True)
 FIG_IN = paths.runs / 'figfake' if DRY else PC   # the dry run's figure inputs sit apart from its Phase C folder
@@ -339,7 +340,7 @@ from eviground.eval import rescore, runner
 SAVED = {r['uid']: r for r in RESCORE}
 READ_BACK = (not RERUN_ON_L4) and L4_FILE.is_file()   # the light L4 path ran: use its outputs, no recompute
 if READ_BACK:
-    L4_BACK = figrecompute.read_back(L4_FILE, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN})
+    L4_BACK = figrecompute.read_back(L4_FILE, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, L4_READ)
     EX_ARRAYS, RAND_MAPS, HARDWARE = L4_BACK['arrays'], L4_BACK['maps'], L4_BACK['hardware']
     HW = RAND_HW = L4_BACK['randomization_hw']
     NO_PRED = L4_BACK['no_pred']
@@ -443,7 +444,7 @@ else:
                                      'details': {u: {k: list(v) for k, v in d.items()} for u, d in MISMATCH.items()}}, indent=1))
         figrecompute.stop_on_mismatch(MISMATCH, HW, 'set RERUN_ON_L4 = True and CU_BALANCE_START on an L4 runtime and run cells 1-5 '
                                       '(light L4 path; only these images are rerun; the P2 selection is read back, never redone)')
-        EX_ARRAYS, HARDWARE, NO_PRED = {u: arrays[u] for u in todo}, {u: HW for u in todo}, False
+        EX_ARRAYS, HARDWARE, NO_PRED = {u: arrays[u] for u in todo}, dict.fromkeys(todo, HW), False
         RAND_MAPS, RAND_HW = rand_maps(), HW
     print('randomization maps:', {k: [tuple(x.shape) for x in v] for k, v in RAND_MAPS.items()}, 'on', HW)
 
@@ -464,20 +465,20 @@ if DRY:   # the light L4 path's checks on the dry world (no GPU here: the same f
         print('dry run, L4 count mismatch caught:', str(e)[:60])
     _rows = list(counts.values())
     _out = {'p2_masks': OUT / 'dry_l4_masks.npz', 'randomization_maps': OUT / 'dry_l4_maps.npz'}
-    _kw = dict(hw='NVIDIA L4 bf16 (dry)', cpu_hardware={}, cpu_files={'state': STATE, 'masks': MASKS}, out=_out,
-               extra={'stopped': None})
+    _kw = {'hw': 'NVIDIA L4 bf16 (dry)', 'cpu_hardware': {}, 'cpu_files': {'state': STATE, 'masks': MASKS}, 'out': _out,
+           'extra': {'stopped': None}}
     _f = OUT / 'dry_l4_recompute.json'
     figrecompute.write_l4_record(_f, _g, _rows, arrays, RAND_MAPS, SAVED, todo, **_kw)
-    _back = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+    _back = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, {**_out, 'cpu_masks': MASKS}, _names)
     assert not _back['no_pred'] and set(_back['arrays']) == set(todo)
     _off = {**SAVED, todo[0]: {**SAVED[todo[0]], 'tp': int(SAVED[todo[0]]['tp']) + 1}}
     figrecompute.write_l4_record(_f, _g, _rows, arrays, RAND_MAPS, _off, todo, **_kw)
-    DRY_FALLBACK = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+    DRY_FALLBACK = figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, {**_out, 'cpu_masks': MASKS}, _names)
     assert DRY_FALLBACK['no_pred'] and 'pred' not in DRY_FALLBACK['arrays'][todo[0]]
     with open(_out['p2_masks'], 'ab') as fh:
         fh.write(b'x')
     try:
-        figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, _names)
+        figrecompute.read_back(_f, MAN.inputs, {'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, {**_out, 'cpu_masks': MASKS}, _names)
         raise RuntimeError('a changed L4 file was not caught on read-back')
     except figinputs.Stop as e:
         print('dry run, read-back hash mismatch caught:', str(e)[:70])

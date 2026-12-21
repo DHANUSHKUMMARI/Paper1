@@ -13,6 +13,8 @@ are read from the result files the notebooks write to Drive.
 - Real-data preflight in Dhanush's CPU session (after cells 1-5, this branch's `msfigures.py`, nothing final written): per-generator check unchanged; all 9 figures draw (caption numbers 23, 32, 46, 79, 30, 32, 21, 28, 17).
 - The full CPU read-back sequence (all 6 differing on the CPU and the L4, then cells 3-7) was also simulated on the dry world: read-back passes, and the examples figure is drawn without the prediction columns.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 981 passed; `repo_audit --history` 0 findings (554 commits, 1,645 blobs); 23 notebook dry runs rc=0.
+- Follow-up (Codex on #151, 2 P2): cell 6 now draws to a local stage and moves the PDFs and previews to Drive only when every figure draws; the `cp4_dev` probe lookup is inside `draw`, so a missing row is reported with the other failures. Tested on the dry world with two failing figures: both listed, 7 drawn to the stage, nothing in the Drive folder, no `figures.csv`.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 981 passed; `repo_audit --history` 0 findings (555 commits, 1,646 blobs); 23 notebook dry runs rc=0.
 
 ## Notebook 29: light L4 path for the figure masks — 2026-12-18
 

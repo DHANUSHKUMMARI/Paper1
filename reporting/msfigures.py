@@ -1660,10 +1660,22 @@ def _example_caps(
     return caps
 
 
-def _unscored(hardware: Mapping[str, str], uid: str) -> bool:
+def _unscored_caps(i: int, hw: str | None, csv_src: tuple[str, str]) -> list[dict[str, Any]]:
+    """The row note of an image loaded image-only (not rescored), else nothing."""
     from reporting.figrecompute import IMAGE_ONLY
 
-    return hardware.get(uid) == IMAGE_ONLY
+    if hw != IMAGE_ONLY:
+        return []
+    return [cap("localization_examples", f"not_rescored_{i}", UNSCORED_NOTE, *csv_src)]
+
+
+def _example_labels(row: Sequence[Any], c: Mapping[str, Any], titles, first_group: bool) -> None:
+    """The IoU-third name left of the first column group; column titles on the top row."""
+    if first_group:
+        row[0].set_ylabel(THIRDS.get(c["tertile"], c["tertile"]), fontsize=FS)
+    base = BASE_NAMES.get(c["base_type"], c["base_type"])
+    for j, t in enumerate(titles):
+        row[j].set_title(f"{base} base\n{t}" if j == 0 else t, fontsize=FS)
 
 
 def _example_row(
@@ -1717,15 +1729,9 @@ def fig_examples(
         r, g = i % n_rows, i // n_rows
         row = ax[r, g * cols : (g + 1) * cols]
         _example_row(row, c, arrays[c["uid"]], None if no_pred else diff_cmap)
-        if g == 0:
-            row[0].set_ylabel(THIRDS.get(c["tertile"], c["tertile"]), fontsize=FS)
-        if r == 0:
-            base = BASE_NAMES.get(c["base_type"], c["base_type"])
-            for j, t in enumerate(titles):
-                row[j].set_title(f"{base} base\n{t}" if j == 0 else t, fontsize=FS)
+        _example_labels(row, c, titles if r == 0 else (), g == 0)
         caps += _example_caps(i, c, per_image, None if no_pred else hardware[c["uid"]], csv_src)
-        if _unscored(hardware, c["uid"]):
-            caps.append(cap("localization_examples", f"not_rescored_{i}", UNSCORED_NOTE, *csv_src))
+        caps += _unscored_caps(i, hardware.get(c["uid"]), csv_src)
     if no_pred:
         caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
     for a in ax.flat:

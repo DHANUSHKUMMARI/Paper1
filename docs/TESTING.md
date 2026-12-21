@@ -57,6 +57,7 @@ are read from the result files the notebooks write to Drive.
   
   2 new tests.
 - Checks before the second follow-up push (full check): ruff (src tests reporting tools) clean; pytest 988 passed; `repo_audit --history` 0 findings (561 commits, 1,667 blobs); 23 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #153: 1 cognitive-complexity finding in `fig_examples`): the row labels and the not-rescored note moved into `_example_labels` and `_unscored_caps`. No behaviour change. Checks: ruff clean; pytest 988 passed; nb29 dry run rc=0; all figures lint 0 (only `msfigures.py` changed).
 - Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (560 commits, 1,662 blobs); 23 notebook dry runs rc=0.
 
 ## Notebook 29 cell 6: per-generator check on exact halves; all figure STOPs reported together — 2026-12-21

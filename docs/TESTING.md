@@ -5,6 +5,39 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR F: manuscript equations E1–E11 from the 22 Dec review — 2026-12-22
+
+- **Equations rewritten from the code** (`paper/eviground_manuscript.tex`). Each has a `% source: file:function` comment, checked against the code before writing:
+  - E1 forensic views (`views.py`): SRM residual on 255 × grey, clipped to ±3 and divided by 3; standardised log-magnitude of the orthonormal 8×8 DCT-II.
+  - E2 fusion (`fusion.py`): 2 pre-norm cross-attention layers, 8 heads, both branches reading the previous layer; one scalar gate per image from the mean patch tokens.
+  - E3 heads (`heads.py`): attention pooling (new reference b51, Ilse et al. 2018; title, authors and year verified against arXiv:1802.04712, page range left out).
+  - E4 loss (`losses.py`, `configs/base.yaml`): λ_seg = 1, λ_att = 0.1, label smoothing 0.05; Dice and attention terms on edited images only.
+  - E5 verifier tolerances, with the percentage rule (1 point).
+  - E6 tile aggregation (a real–generated tie goes to real).
+  - E9 counterfactual consistency: δ = 0.2, 25% token share, 10 random sets.
+  - E7 IoU / over-marking / miss: over-marking = FP / all pixels.
+  - E8 EPG: ratio of means ≥ 1.5 and a one-sided Wilcoxon test at p < 0.01.
+  - E10/E11 GR and HR-E on first-pass claims; HR-GT pooled with the 10% box rule, a missing report counted as one wrong claim, and a no-region claim scored on an empty box.
+- **Removed:** both equation `\VC` tags and the human-study / Fleiss sentence. The statistics paragraph now says three seeds for the detection-protocol model (P1) and seed 42 for everything else.
+- **Notation and settings:** the notation table gains the gate g and α_p / M̄_p. The settings table gains the loss weights.
+- **Number tracing (notebook 25):** the grey weights, ε = 0.05 and the 25% share carry same-line `% source[...]` marks. No number is newly untraced compared with `c0ac01f` (`reporting.integrity.numbers`).
+- **New `tests/test_manuscript_constants.py` (16 tests).** They pin the stated constants to the code and the manuscript text:
+  - EPG 1.5 / 0.01, with the pass rule on ratio of means;
+  - CC 0.2 / 25% / 10;
+  - verifier 0.01 / 0.02 / 1 point, with tolerance edge cases;
+  - region confidence 0.6;
+  - HR-GT 10% box rule at exactly 10 of 100 pixels, and a missing report;
+  - loss weights in `base.yaml` equal the `eviground_loss` defaults;
+  - every `% source:` comment names an existing file and function;
+  - no `\VC` and no Fleiss in Method or Setup.
+- **Compile check (sandbox, TeX Live from Ubuntu, pdfLaTeX):**
+  - sn-jnl.cls is not in TeX Live, so the build used an `article` stub for the class macros, at a conservative 398 pt text width.
+  - Result: 0 errors, 0 undefined references, 24 pages. The pages with equations (1)–(11) were checked as images.
+  - One overfull box remains, in Table 4. It is also present in the `c0ac01f` base, and Overleaf showed that table fitting.
+  - This check found and fixed one fault: a source comment had swallowed the "An FPN decoder…" sentence.
+  - The Overleaf build with sn-jnl remains the final check.
+- Checks (full check): ruff (src tests reporting tools) clean; pytest 1004 passed; `repo_audit --history` 0 findings (563 commits, 1,672 blobs); 23 notebook dry runs rc=0.
+
 ## PR E2a: figure review of 22 Dec 2026 (seaborn, figure lint, edited-share rule, 3-seed per-generator) — 2026-12-22
 
 - **All 9 figures redrawn with seaborn**, as Dhanush asked on 22 Dec.

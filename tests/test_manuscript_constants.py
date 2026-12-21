@@ -1,0 +1,115 @@
+"""The constants the manuscript's equations state are the constants the code uses (22 Dec review,
+STEP 3), and every ``% source:`` comment in the manuscript names a file and function that exist."""
+
+from __future__ import annotations
+
+import inspect
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+
+from eviground.explain import cc, cp5, verifier
+from eviground.train import losses
+
+ROOT = Path(__file__).resolve().parents[1]
+TEX = (ROOT / "paper" / "eviground_manuscript.tex").read_text(encoding="utf-8")
+
+
+def test_epg_criterion():
+    assert (cp5.EPG_RATIO, cp5.P_MAX) == (1.5, 0.01)
+    assert r"\rho\ge1.5" in TEX and "$p<0.01$" in TEX
+
+
+def _epg_records(epg: float, n: int = 20) -> list[dict]:
+    return [{"epg_decoder": epg + 1e-3 * i, "area_fraction": 0.2 + 1e-3 * i} for i in range(n)]
+
+
+def test_epg_pass_rule_uses_ratio_of_means():
+    ok = cp5.map_verdict(_epg_records(0.31), [], "decoder")["epg"]
+    low = cp5.map_verdict(_epg_records(0.29), [], "decoder")["epg"]
+    assert ok["ratio"] > 1.5 and ok["wilcoxon_p"] < 0.01 and ok["pass"]
+    assert low["ratio"] < 1.5 and not low["pass"]
+
+
+def test_counterfactual_constants():
+    assert (cc.DELTA, cc.MIN_TOKEN_SHARE, cc.N_RANDOM) == (0.2, 0.25, 10)
+    assert r"\delta=0.2" in TEX and "25\\%" in TEX and "ten random token sets" in TEX
+
+
+def test_verifier_tolerances():
+    assert (verifier.ABS_TOL, verifier.REL_TOL, verifier.PCT_TOL) == (0.01, 0.02, 1.0)
+    assert verifier.TAU_E == 0.6 and "mask confidence at least 0.6" in TEX
+    assert r"\max\bigl(0.01,\;0.02\,|x|\bigr)" in TEX
+    assert "within 1 percentage point of $100x$" in TEX
+
+
+@pytest.mark.parametrize(
+    ("quoted", "percent", "value", "ok"),
+    [
+        (0.109, False, 0.10, True),  # absolute 0.01 dominates for small values
+        (0.111, False, 0.10, False),
+        (10.19, False, 10.0, True),  # relative 2% dominates for large values
+        (10.21, False, 10.0, False),
+        (40.9, True, 0.40, True),  # a percentage: within 1 point of 100x
+        (41.1, True, 0.40, False),
+    ],
+)
+def test_number_tolerance_edges(quoted, percent, value, ok):
+    assert verifier.number_matches(quoted, percent, [("x", value)]) is ok
+
+
+def _box_report() -> dict:
+    claim = {"claim_type": "edited_region", "text": "x", "evidence_ids": [], "box": [0, 0, 10, 10]}
+    return {"verdict": "locally_edited", "claims": [claim]}
+
+
+@pytest.mark.parametrize(("inside_px", "wrong"), [(10, 0), (9, 1)])
+def test_hr_gt_ten_percent_box_rule(inside_px, wrong):
+    assert verifier.BOX_INSIDE_MIN == 0.10 and r"|b\cap M_i|/|b|<0.1]" in TEX
+    mask = np.zeros((32, 32), dtype=bool)
+    mask[0, :inside_px] = True  # 10 of the box's 100 pixels is exactly the 10% bar
+    counts = verifier.hr_gt_counts(_box_report(), "edited", mask)
+    assert (counts["checkable"], counts["wrong"]) == (2, wrong)
+
+
+def test_hr_gt_missing_report_is_one_wrong_claim():
+    counts = verifier.hr_gt_counts(None, "edited", np.zeros((4, 4), dtype=bool))
+    assert (counts["checkable"], counts["wrong"]) == (1, 1)
+
+
+def test_loss_weights_match_config_and_manuscript():
+    cfg = yaml.safe_load((ROOT / "configs" / "base.yaml").read_text(encoding="utf-8"))["loss"]
+    assert cfg == {"lambda_seg": 1.0, "lambda_att": 0.1, "label_smoothing": 0.05}
+    defaults = inspect.signature(losses.eviground_loss).parameters
+    assert {k: defaults[k].default for k in cfg} == cfg
+    for s in (r"\varepsilon=0.05", r"\lambda_{\mathrm{seg}}=1", r"\lambda_{\mathrm{att}}=0.1"):
+        assert s in TEX
+
+
+SOURCE = re.compile(r"^% source(?:\[[^\]]*\])?: (.+)$", re.M)
+PATH_NAMES = re.compile(r"((?:src|configs)/[\w/]+\.(?:py|yaml))(?::([\w., ]+))?")
+
+
+def _defined(text: str, name: str) -> bool:
+    parts = name.split(".")
+    return all(re.search(rf"^\s*(?:def|class) {p}\b", text, re.M) for p in parts)
+
+
+def test_source_comments_name_existing_code():
+    comments = SOURCE.findall(TEX)
+    assert len(comments) >= 9
+    for line in comments:
+        found = PATH_NAMES.findall(line)
+        assert found, line
+        for path, names in found:
+            text = (ROOT / path).read_text(encoding="utf-8")
+            for name in filter(None, (n.strip() for n in names.split(","))):
+                assert _defined(text, name), f"{path}:{name}"
+
+
+def test_no_verify_tags_or_fleiss_in_method_section():
+    method = TEX[TEX.index(r"\section{Method") : TEX.index(r"\section{Results")]
+    assert r"\VC{" not in method and "Fleiss" not in method

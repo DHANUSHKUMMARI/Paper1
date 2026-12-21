@@ -1070,6 +1070,54 @@ def fig_faithfulness(
 # --------------------------------------------------------------------------------------
 
 
+NO_PRED_NOTE = (
+    "predicted masks not shown: the recomputed TP / FP / FN did not equal the saved counts on the "
+    "CPU or the L4 (pre-declared fallback); IoU from the saved counts"
+)
+
+
+def _pred_panels(row: Any, arr: Mapping[str, Any], diff_cmap: Any) -> None:
+    """The prediction overlay and the TP / FP / FN map of one examples row."""
+    from matplotlib.colors import ListedColormap
+
+    img, gt, pred = arr["image"], arr["mask"], arr["pred"]
+    diff = np.zeros(gt.shape, dtype=int)
+    diff[pred & gt], diff[pred & ~gt], diff[~pred & gt] = 1, 2, 3  # TP, FP, FN
+    row[2].imshow(img)
+    row[2].imshow(
+        np.ma.masked_where(~pred, pred),
+        cmap=ListedColormap([style.PALETTE["vermillion"]]),
+        alpha=0.5,
+    )
+    row[3].imshow(diff, cmap=diff_cmap, vmin=0, vmax=3, interpolation="nearest")
+
+
+def _example_caps(
+    i: int,
+    c: Mapping[str, Any],
+    per_image: Mapping[str, str],
+    hw: str | None,
+    csv_src: tuple[str, str],
+) -> list[dict[str, Any]]:
+    """Caption rows of examples row ``i``: attribution (a real-base image without one STOPs), the
+    extra-draw note, IoU, uid and, when the prediction is drawn, its hardware."""
+    caps = []
+    if c["uid"] in per_image:
+        caps.append(cap("localization_examples", f"attribution_{i}", per_image[c["uid"]], *csv_src))
+    elif c.get("base_type") == "real":
+        raise AssertionError(f"STOP: real-base image {c['uid']} has no attribution")
+    if c.get("fallback"):
+        note = f"extra AI-base draw: no real-base {c['tertile']} image cleared"
+        caps.append(cap("localization_examples", f"fallback_{i}", note, *csv_src))
+    caps += [
+        cap("localization_examples", f"iou_{i}", c["iou"], *csv_src),
+        cap("localization_examples", f"uid_{i}", c["uid"], *csv_src),
+    ]
+    if hw is not None:
+        caps.append(cap("localization_examples", f"hardware_{i}", hw, *csv_src))
+    return caps
+
+
 def fig_examples(
     chosen: Sequence[Mapping[str, Any]],
     arrays: Mapping[str, Mapping[str, Any]],
@@ -1077,60 +1125,41 @@ def fig_examples(
     attribution: str,
     csv_src: tuple[str, str],
     per_image: Mapping[str, str] | None = None,
+    no_pred: bool = False,
 ) -> tuple:
-    """Six rows (image, ground truth, prediction overlay, TP / FP / FN). The dataset attribution
-    and each real-base photo's attribution (``per_image``: uid -> author, licence, URL) go into the
-    caption (caption rows), not onto the figure. A row marked ``fallback`` is an extra AI-base draw
-    (no real-base image of its tertile cleared); its label and a caption row say so."""
+    """Six rows (image, ground truth, prediction overlay, TP / FP / FN). ``no_pred`` is the
+    pre-declared fallback (Dhanush, 18 Dec 2026) when a recomputed count still differs on the L4:
+    image and ground truth only, the saved IoU in the label, and a caption row. The dataset
+    attribution and each real-base photo's attribution (``per_image``: uid -> author, licence, URL)
+    go into the caption (caption rows), not onto the figure. A row marked ``fallback`` is an extra
+    AI-base draw (no real-base image of its tertile cleared); its label and a caption row say so."""
     per_image = per_image or {}
     plt = _plt()
     from matplotlib.colors import ListedColormap
 
     n = len(chosen)
-    fig, ax = plt.subplots(n, 4, figsize=style.figsize("double", 31 * n), squeeze=False)
+    cols = 2 if no_pred else 4
+    width = "single" if no_pred else "double"
+    fig, ax = plt.subplots(n, cols, figsize=style.figsize(width, 31 * n), squeeze=False)
     diff_cmap = ListedColormap(
         ["#FFFFFF", style.PALETTE["blue"], style.PALETTE["orange"], style.PALETTE["vermillion"]]
     )
     caps = []
     for i, c in enumerate(chosen):
         arr = arrays[c["uid"]]
-        img, gt, pred = arr["image"], arr["mask"], arr["pred"]
-        diff = np.zeros(gt.shape, dtype=int)
-        diff[pred & gt], diff[pred & ~gt], diff[~pred & gt] = 1, 2, 3  # TP, FP, FN
-        ax[i, 0].imshow(img)
-        ax[i, 1].imshow(gt, cmap="gray", vmin=0, vmax=1)
-        ax[i, 2].imshow(img)
-        ax[i, 2].imshow(
-            np.ma.masked_where(~pred, pred),
-            cmap=ListedColormap([style.PALETTE["vermillion"]]),
-            alpha=0.5,
-        )
-        ax[i, 3].imshow(diff, cmap=diff_cmap, vmin=0, vmax=3, interpolation="nearest")
+        ax[i, 0].imshow(arr["image"])
+        ax[i, 1].imshow(arr["mask"], cmap="gray", vmin=0, vmax=1)
+        if not no_pred:
+            _pred_panels(ax[i], arr, diff_cmap)
         extra = " (extra)" if c.get("fallback") else ""
         ax[i, 0].set_ylabel(
             f"{c['base_type']} base{extra}, {c['tertile']}\nIoU {c['iou']:.3f}", fontsize=6.5
         )
-        if c["uid"] in per_image:
-            caps.append(
-                cap("localization_examples", f"attribution_{i}", per_image[c["uid"]], *csv_src)
-            )
-        elif c.get("base_type") == "real":
-            raise AssertionError(f"STOP: real-base image {c['uid']} has no attribution")
-        if c.get("fallback"):
-            caps.append(
-                cap(
-                    "localization_examples",
-                    f"fallback_{i}",
-                    f"extra AI-base draw: no real-base {c['tertile']} image cleared",
-                    *csv_src,
-                )
-            )
-        caps += [
-            cap("localization_examples", f"iou_{i}", c["iou"], *csv_src),
-            cap("localization_examples", f"uid_{i}", c["uid"], *csv_src),
-            cap("localization_examples", f"hardware_{i}", hardware[c["uid"]], *csv_src),
-        ]
-    for j, t in enumerate(("image", "ground truth", "prediction", "TP / FP / FN")):
+        caps += _example_caps(i, c, per_image, None if no_pred else hardware[c["uid"]], csv_src)
+    if no_pred:
+        caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
+    titles = ("image", "ground truth", "prediction", "TP / FP / FN")[:cols]
+    for j, t in enumerate(titles):
         ax[0, j].set_title(t, fontsize=7)
     for a in ax.flat:
         a.set_xticks([])

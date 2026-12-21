@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 
 import numpy as np
@@ -382,3 +383,116 @@ def test_examples_need_attribution_for_real_base():
         chosen, arrays, {"r": "CPU"}, "x", ("s", "h"), per_image={"r": "Photo: A"}
     )
     assert any(c["metric"] == "attribution_0" and c["value"] == "Photo: A" for c in caps)
+
+
+def test_examples_without_prediction_columns():
+    img = np.zeros((8, 8, 3), np.uint8)
+    m = np.zeros((8, 8), bool)
+    m[2:5, 2:5] = True
+    chosen = [{"uid": "a", "base_type": "ai", "tertile": "good", "iou": 0.5}]
+    fig, caps = mf.fig_examples(
+        chosen, {"a": {"image": img, "mask": m}}, {}, "x", ("s", "h"), no_pred=True
+    )
+    assert len(fig.axes) == 2
+    metrics = {c["metric"] for c in caps}
+    assert "no_prediction" in metrics
+    assert not any(k.startswith("hardware_") for k in metrics)
+
+
+def _l4_world(tmp_path):
+    """A CPU gate manifest, saved counts and arrays for two images (the light L4 path's view)."""
+    inputs = {
+        n: {"path": "-", "sha256": n[0] * 64, "recorded_in": "t"} for n in figrecompute.L4_INPUTS
+    }
+    chosen = {"p2": [{"uid": "a", "iou": 0.5, "r": (0.0, 1.0)}, {"uid": "b", "iou": 0.7}],
+              "randomization": ["p"]}  # fmt: skip
+    man = tmp_path / "figures_manifest.json"
+    man.write_text(json.dumps({"tag": figinputs.TAG, "tag_commit": figinputs.TAG_COMMIT,
+                                         "inputs": inputs, "chosen": chosen}))  # fmt: skip
+    m = np.zeros((6, 6), bool)
+    m[1:3, 1:3] = True
+    arrays = {u: {"image": np.zeros((6, 6, 3), np.uint8), "mask": m, "pred": m} for u in "ab"}
+    saved = {u: {"tp": 4, "fp": 0, "fn": 0} for u in "ab"}
+    rows = [{"uid": u, "tp": 4, "fp": 0, "fn": 0} for u in "ab"]
+    maps = {"decoder": [np.zeros((1, 2, 2)), np.ones((1, 2, 2))]}
+    state, cpu_masks = tmp_path / "state.json", tmp_path / "cpu.npz"
+    state.write_text("{}")
+    np.savez_compressed(cpu_masks, **{"a::image": arrays["a"]["image"], "a::mask": m, "a::pred": m})
+    kw = {
+        "hw": "NVIDIA L4 bf16",
+        "cpu_hardware": {},
+        "cpu_files": {"state": state, "masks": cpu_masks},
+        "out": {"p2_masks": tmp_path / "l4.npz", "randomization_maps": tmp_path / "maps.npz"},
+        "extra": {"stopped": None},
+    }
+    return man, inputs, chosen, arrays, saved, rows, maps, kw
+
+
+def _files(kw):
+    return {**kw["out"], "cpu_masks": kw["cpu_files"]["masks"]}
+
+
+def test_light_gate_passes_and_stops_on_a_changed_input(tmp_path):
+    man, inputs, chosen, *_ = _l4_world(tmp_path)
+    gate = figrecompute.light_gate(man, inputs)
+    assert gate["figures_manifest"]["sha256"] == figinputs.sha256_file(man)
+    assert gate["chosen"] == json.loads(man.read_text())["chosen"]
+    changed = {**inputs, "p2_tar": {"sha256": "f" * 64}}
+    with pytest.raises(figinputs.Stop, match="p2_tar"):
+        figrecompute.light_gate(man, changed)
+
+
+def test_l4_record_read_back_and_fallback(tmp_path):
+    man, inputs, chosen, arrays, saved, rows, maps, kw = _l4_world(tmp_path)
+    gate = figrecompute.light_gate(man, inputs)
+    rec_file = tmp_path / "l4.json"
+    files = _files(kw)
+    figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, saved, ["a", "b"], **kw)
+    back = figrecompute.read_back(rec_file, inputs, chosen, files)
+    assert not back["no_pred"]
+    assert back["hardware"] == {"a": "NVIDIA L4 bf16", "b": "NVIDIA L4 bf16"}
+    assert [x.tolist() for x in back["maps"]["decoder"]] == [x.tolist() for x in maps["decoder"]]
+    # a count still differing on the L4: its CPU prediction is not used either (the fallback)
+    off = {**saved, "a": {"tp": 5, "fp": 0, "fn": 0}}
+    figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, off, ["a", "b"], **kw)
+    back = figrecompute.read_back(rec_file, inputs, chosen, files)
+    assert back["no_pred"]
+    assert "pred" not in back["arrays"]["a"]
+    with pytest.raises(AssertionError, match="STOP: 1 image"):
+        figrecompute.stop_on_mismatch(back["mismatch"], "NVIDIA L4 bf16", "x")
+
+
+def test_read_back_stops_on_changed_file_images_or_stopped_run(tmp_path):
+    man, inputs, chosen, arrays, saved, rows, maps, kw = _l4_world(tmp_path)
+    gate = figrecompute.light_gate(man, inputs)
+    rec_file = tmp_path / "l4.json"
+    files = _files(kw)
+    figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, saved, ["a", "b"], **kw)
+    with pytest.raises(figinputs.Stop, match="images differ"):
+        figrecompute.read_back(rec_file, inputs, {**chosen, "randomization": ["q"]}, files)
+    with pytest.raises(figinputs.Stop, match="rescore_p2_s42"):
+        figrecompute.read_back(
+            rec_file, {**inputs, "rescore_p2_s42": {"sha256": "0"}}, chosen, files
+        )
+    with (tmp_path / "maps.npz").open("ab") as fh:
+        fh.write(b"x")
+    with pytest.raises(figinputs.Stop, match="SHA-256 differs"):
+        figrecompute.read_back(rec_file, inputs, chosen, files)
+    kw["extra"] = {"stopped": "AssertionError: STOP: the L4 rerun reached its 0.5 CU cap"}
+    figrecompute.write_l4_record(rec_file, gate, rows[:1], arrays, None, saved, ["a", "b"], **kw)
+    with pytest.raises(figinputs.Stop, match="did not finish"):
+        figrecompute.read_back(rec_file, inputs, chosen, files)
+
+
+def test_p2_each_keeps_images_scored_before_the_cap(monkeypatch):
+    monkeypatch.setattr(
+        figrecompute, "p2_pass", lambda _p, items, _d, _a: ([{"uid": items[0]}], {})
+    )
+    now = [0.0]
+    guard = figrecompute.cu_guard(1.5, 0.5, lambda: now[0])
+    got = []
+    with pytest.raises(AssertionError, match="0.5 CU cap"):
+        for recs, _ in figrecompute.p2_each(None, ["a", "b", "c"], None, None, guard):
+            got += recs
+            now[0] += 1.0
+    assert got == [{"uid": "a"}, {"uid": "b"}]

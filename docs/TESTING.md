@@ -37,6 +37,10 @@ are read from the result files the notebooks write to Drive.
   - This check found and fixed one fault: a source comment had swallowed the "An FPN decoder…" sentence.
   - The Overleaf build with sn-jnl remains the final check.
 - Checks (full check): ruff (src tests reporting tools) clean; pytest 1004 passed; `repo_audit --history` 0 findings (563 commits, 1,672 blobs); 23 notebook dry runs rc=0.
+- Follow-up (#154: Codex 1 × P2, SonarCloud 7 × S9073; all confirmed):
+  - Codex: the statistics paragraph claimed three-seed mean ± SD for every P1 result and intervals on every rate, but `tab:detect` / `tab:pergen` are seed 42 and some intervals are still pending. The paragraph now says the three-seed P1 results are mean ± SD, each table and figure states its seeds, and intervals not yet computed are marked.
+  - Sonar: the composite `and` assertions in `test_manuscript_constants.py` are split into separate asserts. No test count change.
+  - Checks: ruff clean; pytest 1004 passed; nb25 dry run rc=0; same-line source marks unchanged (no newly untraced number); manuscript recompiled with 0 errors.
 
 ## PR E2a: figure review of 22 Dec 2026 (seaborn, figure lint, edited-share rule, 3-seed per-generator) — 2026-12-22
 

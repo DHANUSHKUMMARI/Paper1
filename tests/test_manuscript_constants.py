@@ -20,7 +20,8 @@ TEX = (ROOT / "paper" / "eviground_manuscript.tex").read_text(encoding="utf-8")
 
 def test_epg_criterion():
     assert (cp5.EPG_RATIO, cp5.P_MAX) == (1.5, 0.01)
-    assert r"\rho\ge1.5" in TEX and "$p<0.01$" in TEX
+    assert r"\rho\ge1.5" in TEX
+    assert "$p<0.01$" in TEX
 
 
 def _epg_records(epg: float, n: int = 20) -> list[dict]:
@@ -30,18 +31,23 @@ def _epg_records(epg: float, n: int = 20) -> list[dict]:
 def test_epg_pass_rule_uses_ratio_of_means():
     ok = cp5.map_verdict(_epg_records(0.31), [], "decoder")["epg"]
     low = cp5.map_verdict(_epg_records(0.29), [], "decoder")["epg"]
-    assert ok["ratio"] > 1.5 and ok["wilcoxon_p"] < 0.01 and ok["pass"]
-    assert low["ratio"] < 1.5 and not low["pass"]
+    assert ok["ratio"] > 1.5
+    assert ok["wilcoxon_p"] < 0.01
+    assert ok["pass"]
+    assert low["ratio"] < 1.5
+    assert not low["pass"]
 
 
 def test_counterfactual_constants():
     assert (cc.DELTA, cc.MIN_TOKEN_SHARE, cc.N_RANDOM) == (0.2, 0.25, 10)
-    assert r"\delta=0.2" in TEX and "25\\%" in TEX and "ten random token sets" in TEX
+    for s in (r"\delta=0.2", "25\\%", "ten random token sets"):
+        assert s in TEX
 
 
 def test_verifier_tolerances():
     assert (verifier.ABS_TOL, verifier.REL_TOL, verifier.PCT_TOL) == (0.01, 0.02, 1.0)
-    assert verifier.TAU_E == 0.6 and "mask confidence at least 0.6" in TEX
+    assert verifier.TAU_E == 0.6
+    assert "mask confidence at least 0.6" in TEX
     assert r"\max\bigl(0.01,\;0.02\,|x|\bigr)" in TEX
     assert "within 1 percentage point of $100x$" in TEX
 
@@ -68,7 +74,8 @@ def _box_report() -> dict:
 
 @pytest.mark.parametrize(("inside_px", "wrong"), [(10, 0), (9, 1)])
 def test_hr_gt_ten_percent_box_rule(inside_px, wrong):
-    assert verifier.BOX_INSIDE_MIN == 0.10 and r"|b\cap M_i|/|b|<0.1]" in TEX
+    assert verifier.BOX_INSIDE_MIN == 0.10
+    assert r"|b\cap M_i|/|b|<0.1]" in TEX
     mask = np.zeros((32, 32), dtype=bool)
     mask[0, :inside_px] = True  # 10 of the box's 100 pixels is exactly the 10% bar
     counts = verifier.hr_gt_counts(_box_report(), "edited", mask)
@@ -112,4 +119,5 @@ def test_source_comments_name_existing_code():
 
 def test_no_verify_tags_or_fleiss_in_method_section():
     method = TEX[TEX.index(r"\section{Method") : TEX.index(r"\section{Results")]
-    assert r"\VC{" not in method and "Fleiss" not in method
+    assert r"\VC{" not in method
+    assert "Fleiss" not in method

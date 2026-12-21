@@ -44,6 +44,14 @@ are read from the result files the notebooks write to Drive.
   - Real 22 Dec sequence: an old selection without the rule, plus an L4 record missing one newly chosen image, then cells 3-7. The selection is redone from the cached clearances, the image is loaded image-only, and all 9 figures draw with lint 0.
   - Failure path: two figure STOPs are reported together, and nothing reaches Drive.
 - Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (559 commits, 1,651 blobs); 23 notebook dry runs rc=0. (The ranking AP-text backing was added during the dry runs; `tests/test_figures.py`, ruff and the nb29 dry run passed after it.)
+- Follow-up (SonarCloud on #153: 12 new issues, Quality Gate passed). The fixes:
+  - Cognitive complexity: `figlint._tick_boxes`, `figselect._pick`, and `msfigures._bare` / `_example_row`.
+  - Legend-location constants.
+  - `\w` with `re.ASCII` in the snake_case check.
+  - Split composite test assertions, and a single raising call per `pytest.raises`.
+  
+  No behaviour change: all 9 figures still lint 0.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (560 commits, 1,662 blobs); 23 notebook dry runs rc=0.
 
 ## Notebook 29 cell 6: per-generator check on exact halves; all figure STOPs reported together — 2026-12-21
 

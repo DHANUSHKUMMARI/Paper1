@@ -93,7 +93,8 @@ def test_robustness_aide_gap_is_not_a_point():
     xs = [lab.get_text() for lab in resize.get_xticklabels()]
     aide = [ln for ln in resize.get_lines() if ln.get_color() == style.MODEL_COLOURS["AIDE"]]
     drawn = {float(x) for ln in aide for x in ln.get_xdata()}
-    assert aide and resize.get_xticks()[xs.index("0.5")] not in drawn  # the gap: no point
+    assert aide
+    assert resize.get_xticks()[xs.index("0.5")] not in drawn  # the gap: no point
     assert len(drawn) == len(xs) - 1
     assert any(t.get_text() == "n/c" for t in resize.texts)
     got = {c["metric"] for c in caps}
@@ -164,7 +165,8 @@ def test_ranking_and_faithfulness_draw():
     names = ("trained", "heads", "fusion", "trace", "semantic_lora")
     _, caps = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU bf16")
     note = {c["metric"]: str(c["value"]) for c in caps}["grid_note"]
-    assert "CPU bf16" in note and "CP5's record unchanged" in note
+    assert "CPU bf16" in note
+    assert "CP5's record unchanged" in note
 
 
 def test_selection_is_seeded_and_shows_a_failure():
@@ -562,9 +564,11 @@ def test_read_back_loads_unscored_images_without_prediction(tmp_path):
     back = figrecompute.read_back(rec_file, inputs, now, _files(kw), load=load)
     assert asked == ["c"]
     assert back["hardware"]["c"] == figrecompute.IMAGE_ONLY
-    assert back["no_pred"] and "pred" not in back["arrays"]["c"]
+    assert back["no_pred"]
+    assert "pred" not in back["arrays"]["c"]
+    files = _files(kw)
     with pytest.raises(figinputs.Stop):  # without load, other P2 images still STOP
-        figrecompute.read_back(rec_file, inputs, now, _files(kw))
+        figrecompute.read_back(rec_file, inputs, now, files)
 
 
 def test_example_records_check_mask_share_and_shape():
@@ -572,7 +576,8 @@ def test_example_records_check_mask_share_and_shape():
     m[:2, :5] = True  # share 0.1
     arrays = {"u": {"image": np.zeros((10, 10, 3), np.uint8), "mask": m}}
     rec = figrecompute.example_records([{"uid": "u", "edited_share": 0.1}], arrays)
-    assert rec[0]["edited_share"] == 0.1 and rec[0]["image_shape"] == [10, 10, 3]
+    assert rec[0]["edited_share"] == 0.1
+    assert rec[0]["image_shape"] == [10, 10, 3]
     assert len(rec[0]["image_sha256"]) == 64
     with pytest.raises(figinputs.Stop, match="not the counts"):
         figrecompute.example_records([{"uid": "u", "edited_share": 0.2}], arrays)

@@ -109,6 +109,17 @@ def _first_cleared(walk, name: str, clear, visits: list, ok: set) -> tuple[str, 
     return None
 
 
+def _pick(base: str, name: str, walk, clear, visits: list, ok: set) -> tuple[str, float] | None:
+    """Real-base with ``clear``: the first cleared eligible image (None: none cleared). Otherwise
+    the first eligible image; an AI-base tertile without one STOPs."""
+    if base == REAL and clear is not None:
+        return _first_cleared(walk, name, clear, visits, ok)
+    pick = next((w for w in walk if w[0] in ok), None)
+    if pick is None and base != REAL:
+        raise AssertionError(f"STOP: no {base}-base {name} image with a 1-90% edited share")
+    return pick
+
+
 def _entry(
     pick: tuple[str, float], base: str, name: str, info: Mapping, share: Mapping, **extra
 ) -> dict:
@@ -164,13 +175,7 @@ def p2_examples(
     visits: list[dict[str, Any]] = []
     fallbacks: list[str] = []
     for base, name in ((b, t) for b in bases for t in TERTILES):
-        walk = walks[(base, name)]
-        if base == REAL and clear is not None:
-            pick = _first_cleared(walk, name, clear, visits, ok)
-        else:
-            pick = next((w for w in walk if w[0] in ok), None)
-            if pick is None and base != REAL:
-                raise AssertionError(f"STOP: no {base}-base {name} image with a 1-90% edited share")
+        pick = _pick(base, name, walks[(base, name)], clear, visits, ok)
         if pick is None:
             fallbacks.append(name)
             chosen.append({"fallback_for": name})

@@ -17,7 +17,7 @@ import numpy as np
 from eviground import plot_style as style
 
 MIN_PT = 7.0
-SNAKE = re.compile(r"\b[A-Za-z0-9]+_[A-Za-z0-9_]+\b")
+SNAKE = re.compile(r"\b[A-Za-z0-9]+_\w+\b", re.ASCII)
 LOWER = re.compile(r"\b(ai|iou|f1|p[1-6])\b")
 LETTER = re.compile(r"^\(([a-z])\)$")
 MODEL_WORDS = (  # legend text -> the model whose fixed colour it must carry (first match)
@@ -136,6 +136,17 @@ def _tick_labels(axis: Any) -> list[Any]:
     return out
 
 
+def _tick_boxes(ax: Any, tag: str, renderer: Any) -> list[tuple[str, Any]]:
+    """Each in-view tick label of a visible axes frame, as a separate box."""
+    if not ax.axison:
+        return []
+    return [
+        (f"{tag} {n} tick {lab.get_text()!r}", lab.get_window_extent(renderer))
+        for axis, n in ((ax.xaxis, "x"), (ax.yaxis, "y"))
+        for lab in _tick_labels(axis)
+    ]
+
+
 def _layout_boxes(fig: Any, renderer: Any) -> list[tuple[str, Any]]:
     """Text blocks that must not overlap one another: per visible axes its title, axis labels,
     each axis' tick labels as one block, its texts and legend; the figure's texts and legends."""
@@ -147,19 +158,11 @@ def _layout_boxes(fig: Any, renderer: Any) -> list[tuple[str, Any]]:
             if str(text).strip():
                 out.append((f"{name} {str(text)[:30]!r}", artist.get_window_extent(renderer)))
 
-    for ax in fig.axes:
-        if not ax.get_visible():
-            continue
+    for ax in (a for a in fig.axes if a.get_visible()):
         tag = repr(ax.get_title()[:20]) if ax.get_title() else "panel"
-        for t in (ax.title, ax.xaxis.label, ax.yaxis.label, *ax.texts):
+        for t in (ax.title, ax.xaxis.label, ax.yaxis.label, *ax.texts, ax.get_legend()):
             add(tag, t)
-        add(tag, ax.get_legend())
-        if ax.axison:
-            for axis, n in ((ax.xaxis, "x"), (ax.yaxis, "y")):
-                for lab in _tick_labels(axis):
-                    out.append(
-                        (f"{tag} {n} tick {lab.get_text()!r}", lab.get_window_extent(renderer))
-                    )
+        out += _tick_boxes(ax, tag, renderer)
     for t in (*fig.texts, *fig.legends):
         add("figure", t)
     return out

@@ -228,6 +228,8 @@ TERTILES_ORDER = ("failure", "middle", "good")
 THIRDS = {"failure": "Lowest third of IoU", "middle": "Middle third", "good": "Highest third"}
 DAGGER = " †"  # the training generator (SD v1.4)
 FS = 7.3  # the smallest text size used (lint: >= 7 pt at the printed width, with a margin)
+LOWER_CENTER = "lower center"  # legend locations
+UPPER_LEFT = "upper left"
 
 
 def gen_name(g: str) -> str:
@@ -313,7 +315,7 @@ def fig_per_generator(
     a.set_xlim(0.48, 1.02)
     a.set_ylim(-0.7, len(order) + 0.7)
     a.set_xlabel("Accuracy at threshold 0.5 (mean ± SD over 3 seeds)")
-    a.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=FS)
+    a.legend(loc=LOWER_CENTER, bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=FS)
     style.panel_label(a, "a", dx=-0.30)
     tpr, tsd = mu["generated_called_generated"], sd["generated_called_generated"]
     names = sorted(weak, key=lambda g: -tpr[g])
@@ -656,7 +658,7 @@ def fig_ablation(
     ]
     fig.legend(
         handles=handles,
-        loc="lower center",
+        loc=LOWER_CENTER,
         bbox_to_anchor=(0.5, 0.955),
         ncol=2,
         frameon=False,
@@ -1125,7 +1127,7 @@ def fig_localization(
     )
     ax[0].set_ylabel("Pooled edited IoU")
     ax[0].set_ylim(0, max(max(est), probe_iou, max(ci[n]["hi"] for n in names)) * 1.45)
-    ax[0].legend(frameon=False, fontsize=FS, loc="upper left")
+    ax[0].legend(frameon=False, fontsize=FS, loc=UPPER_LEFT)
     for n in names:
         key = n.lower().replace(" ", "_")
         caps += [cap(fname, f"iou_{key}_{k}", ci[n][k], *csv_src) for k in ("estimate", "lo", "hi")]
@@ -1158,7 +1160,7 @@ def fig_localization(
     ax[1].set_ylabel("Share (pooled over images)")
     top = ax[1].get_ylim()[1]
     ax[1].set_ylim(0, top * 1.7)
-    ax[1].legend(frameon=False, fontsize=FS, loc="upper left", title=None)
+    ax[1].legend(frameon=False, fontsize=FS, loc=UPPER_LEFT, title=None)
     bins: dict[str, list] = {}
     for r in rows:
         bins.setdefault(share_bin(int(r["gt_pixels"]) / int(r["pixels"])), []).append(r)
@@ -1290,7 +1292,7 @@ def _reliability_panel(b: Any, models, weak: Sequence[str]) -> None:
     b.set_ylabel("Observed share generated")
     weak_names = ", ".join(GEN_NAMES[g] for g in weak)
     b.set_title(f"Reliability, the five weakest generators:\n{weak_names}", fontsize=7.5)
-    b.legend(frameon=False, fontsize=FS, loc="upper left")
+    b.legend(frameon=False, fontsize=FS, loc=UPPER_LEFT)
 
 
 def _threshold_panel(c: Any, d: Mapping[str, np.ndarray], probe) -> None:
@@ -1377,7 +1379,7 @@ def fig_ranking(
     ]
     fig.legend(
         handles=handles,
-        loc="lower center",
+        loc=LOWER_CENTER,
         bbox_to_anchor=(0.5, 0.92),
         ncol=5,
         frameon=False,
@@ -1497,6 +1499,16 @@ def _ssim_panel(b: Any, randomization: Mapping[str, Any], fname: str, src) -> li
     return caps
 
 
+def _bare(a: Any, spines: bool = True) -> None:
+    """An image panel: no ticks, no grid (and no frame unless ``spines``)."""
+    a.set_xticks([])
+    a.set_yticks([])
+    a.grid(False)
+    if not spines:
+        for sp in a.spines.values():
+            sp.set_visible(False)
+
+
 def _grid_panel(
     fig: Any,
     cell: Any,
@@ -1522,21 +1534,16 @@ def _grid_panel(
     for i in range(n_tiles):
         lo, hi = float(np.min(maps[0][i])), float(np.max(maps[0][i]))
         hi = hi if hi > lo else lo + 1e-6
-        im = None
-        for j in range(extra + len(names)):
-            c = fig.add_subplot(sub[i, j])
-            if j == 0 and tiles:
-                c.imshow(tiles[i][0])
-            elif j == 1 and tiles:
-                c.imshow(tiles[i][1], cmap="gray", vmin=0, vmax=1)
-            else:
-                im = c.imshow(maps[j - extra][i], cmap="magma", vmin=lo, vmax=hi)
-            c.set_xticks([])
-            c.set_yticks([])
-            c.grid(False)
+        cells = [fig.add_subplot(sub[i, j]) for j in range(extra + len(names))]
+        if tiles:
+            cells[0].imshow(tiles[i][0])
+            cells[1].imshow(tiles[i][1], cmap="gray", vmin=0, vmax=1)
+        for j, c in enumerate(cells[extra:]):
+            im = c.imshow(maps[j][i], cmap="magma", vmin=lo, vmax=hi)
+        for j, c in enumerate(cells):
+            _bare(c)
             c.set_title(titles[j] if i == 0 else "", fontsize=FS)
-            if j == 0:
-                first.append(c)
+        first.append(cells[0])
         cb = fig.colorbar(im, cax=fig.add_subplot(sub[i, -1]))
         cb.ax.tick_params(labelsize=FS)
         cb.set_label("P(edited)", fontsize=FS)
@@ -1646,6 +1653,18 @@ def _example_caps(
     return caps
 
 
+def _example_row(
+    row: Sequence[Any], c: Mapping[str, Any], arr: Mapping[str, Any], diff_cmap
+) -> None:
+    """Image and ground truth, then (``diff_cmap`` given) the prediction panels; IoU below."""
+    row[0].imshow(arr["image"])
+    row[1].imshow(arr["mask"], cmap="gray", vmin=0, vmax=1)
+    if diff_cmap is not None:
+        _pred_panels(row, arr, diff_cmap)
+    extra = " (extra AI-base draw)" if c.get("fallback") else ""
+    row[0].set_xlabel(f"IoU {c['iou']:.3f}{extra}", fontsize=FS)
+
+
 def fig_examples(
     chosen: Sequence[Mapping[str, Any]],
     arrays: Mapping[str, Mapping[str, Any]],
@@ -1684,13 +1703,7 @@ def fig_examples(
     for i, c in enumerate(chosen):
         r, g = i % n_rows, i // n_rows
         row = ax[r, g * cols : (g + 1) * cols]
-        arr = arrays[c["uid"]]
-        row[0].imshow(arr["image"])
-        row[1].imshow(arr["mask"], cmap="gray", vmin=0, vmax=1)
-        if not no_pred:
-            _pred_panels(row, arr, diff_cmap)
-        extra = " (extra AI-base draw)" if c.get("fallback") else ""
-        row[0].set_xlabel(f"IoU {c['iou']:.3f}{extra}", fontsize=FS)
+        _example_row(row, c, arrays[c["uid"]], None if no_pred else diff_cmap)
         if g == 0:
             row[0].set_ylabel(THIRDS.get(c["tertile"], c["tertile"]), fontsize=FS)
         if r == 0:
@@ -1702,11 +1715,7 @@ def fig_examples(
         caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
     for a in ax.flat:
         a.set_box_aspect(1)
-        a.set_xticks([])
-        a.set_yticks([])
-        a.grid(False)
-        for sp in a.spines.values():
-            sp.set_visible(False)
+        _bare(a, spines=False)
     caps.append(cap("localization_examples", "attribution", attribution, *csv_src))
     fig.tight_layout(h_pad=0.6, w_pad=0.3)
     return fig, caps

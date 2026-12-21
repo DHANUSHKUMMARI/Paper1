@@ -46,11 +46,15 @@ image, edit tinted) for a check by eye.
 
 ### Shown real-base photos
 
-Filled from `runs/figures/p2_selection.json` after Dhanush's run of notebook 29 (PR E2).
+Filled from `runs/figures/figures_manifest.json` (`licence_check.shown`) after Dhanush's run of
+notebook 29 on main `191a4f9` (21 Dec 2026). Real-base pools after the licence filter: 19 / 11 / 13
+(failure / middle / good); no fallback.
 
 | P2 uid | Tertile | COCO id | Licence | Flickr author | URL |
 |---|---|---|---|---|---|
-| (after the run) | | | | | |
+| diffseg30k/validation_copy/00001594.image.png | failure | 194685 | CC BY-NC-SA 2.0 | [curtm95](https://www.flickr.com/photos/curtm95/) | https://www.flickr.com/photos/curtm95/8287793659/ |
+| diffseg30k/validation_copy/00008877.image.png | middle | 47857 | CC BY-NC-SA 2.0 | [vertikar](https://www.flickr.com/photos/vertikar/) | https://www.flickr.com/photos/vertikar/9544142718/ |
+| diffseg30k/validation_copy/00004207.image.png | good | 37864 | CC BY 2.0 | [MSVG](https://www.flickr.com/photos/msvg/) | https://www.flickr.com/photos/msvg/4559376344/ |
 
 ## Submission bundle checklist
 

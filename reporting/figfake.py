@@ -173,16 +173,19 @@ def _p1_row(rng: np.random.Generator, head: str, g: str, i: int) -> dict[str, st
 
 
 def p1_csv(seed: int, heads: tuple[str, ...]) -> list[dict[str, str]]:
-    """20 raw images per generator and head (alternating real / generated)."""
+    """20 images per generator and head (alternating real / generated), in the raw files and
+    again in the harmonized files (same labels, new draws), as the real P1 CSVs hold both."""
     rng = np.random.default_rng(seed)
-    return [_p1_row(rng, h, g, i) for h in heads for g in mf.GENERATORS for i in range(20)]
+    raw = [_p1_row(rng, h, g, i) for h in heads for g in mf.GENERATORS for i in range(20)]
+    return raw + [{**_p1_row(rng, r["head"], r["generator"], i % 20), "version": "harmonized"}
+                  for i, r in enumerate(raw)]  # fmt: skip
 
 
 def rescore_p2(n: int = 30) -> list[dict[str, str]]:
     rng = np.random.default_rng(7)
     rows = []
     for i in range(n):
-        gt = int(rng.integers(100, 4000))
+        gt = int(rng.integers(700, 4000))  # 1.1-6.1% of 65,536 pixels: inside SHARE_RANGE
         tp = int(rng.integers(0, gt))
         rows.append(
             {

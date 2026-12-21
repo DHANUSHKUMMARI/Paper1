@@ -5,6 +5,61 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR E2a: figure review of 22 Dec 2026 (seaborn, figure lint, edited-share rule, 3-seed per-generator) — 2026-12-22
+
+- **All 9 figures redrawn with seaborn**, as Dhanush asked on 22 Dec.
+  - `plot_style.apply_style` sets the seaborn theme.
+  - Every interval comes from the tagged tables or per-image files; seaborn never bootstraps.
+  - Bars use `saturation=1`, so the fixed model colours are kept.
+- **Changes per figure, following the review:**
+  - **Robustness:**
+    - detection CI band; NPR and AIDE dashed;
+    - "n/c" marks the AIDE resize-0.5 gap;
+    - unified edited-image recall shown with IoU.
+  - **Ablation:** each panel shows the direction of the difference and the 3-part ablation-2 reading.
+  - **Hallucination:** four lettered panels, with n per bar.
+  - **Confusion:** heatmaps sharing one colour scale.
+  - **Localization:** over-marking is FP / all pixels.
+  - **Ranking:** distinct per-generator styles and an AP block.
+  - **Faithfulness:**
+    - the grid has image and ground-truth columns, a per-row scale and a colourbar;
+    - the decoder maps are CP5's: each sigmoid map divided by its own maximum (`cp5._norm_each`; corrected after Codex on #153), so a weak, flat randomized map shows bright everywhere. The caption says so, and one 0-1 scale is used.
+  - **Examples:** rows are the IoU thirds, column groups are the base types.
+  - **Per-generator:** the P1 test split over seeds 42 / 123 / 2026, mean ± SD (`per_generator_seeds`). It no longer uses the 4 Dec gate check.
+  - The claim-flow and record-example slots are removed from the manuscript (their inputs have no SHA-256 in the tag).
+- **`reporting/figlint.py`** runs in nb29 cell 6 before each figure is saved. Any problem STOPs that figure, and nothing reaches Drive. It checks for:
+  - snake_case or lower-case ai / iou / f1 / p1-p6;
+  - text under 7 pt at the printed 84 / 174 mm width;
+  - a numeric axis with no label;
+  - overlapping tick labels or text boxes;
+  - a model colour other than `MODEL_COLOURS`, or two identical legend entries;
+  - panel letters other than the expected ones.
+- **Edited-share rule** (`figselect.SHARE_RANGE` = 1-90%):
+  - The P2 walk skips images outside the range before any licence check, and records the skip.
+  - An older `p2_selection.json` is re-walked from its recorded clearances (`cached_clear`). The 17 Dec file is kept, with its hash. The full COCO clearance runs only if the walk reaches an image that was never cleared (`NeedsClearance`).
+- **`read_back(load=...)`:** a newly chosen image that the L4 did not score is loaded image-only from the hash-checked P2 tar (the no-prediction fallback).
+- **`example_records`** checks and records each shown image: its pixel SHA-256, its shape, and that its mask share equals the counts' `gt_pixels / pixels` to the pixel.
+- **Tests:** 6 new; 4 updated for seaborn and the 3-seed per-generator figure. `figfake.p1_csv` now writes harmonized rows too.
+- **Simulations on the dry world:**
+  - Real 22 Dec sequence: an old selection without the rule, plus an L4 record missing one newly chosen image, then cells 3-7. The selection is redone from the cached clearances, the image is loaded image-only, and all 9 figures draw with lint 0.
+  - Failure path: two figure STOPs are reported together, and nothing reaches Drive.
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (559 commits, 1,651 blobs); 23 notebook dry runs rc=0. (The ranking AP-text backing was added during the dry runs; `tests/test_figures.py`, ruff and the nb29 dry run passed after it.)
+- Follow-up (SonarCloud on #153: 12 new issues, Quality Gate passed). The fixes:
+  - Cognitive complexity: `figlint._tick_boxes`, `figselect._pick`, and `msfigures._bare` / `_example_row`.
+  - Legend-location constants.
+  - `\w` with `re.ASCII` in the snake_case check.
+  - Split composite test assertions, and a single raising call per `pytest.raises`.
+  
+  No behaviour change: all 9 figures still lint 0.
+- Follow-up (Codex on #153, 2 × P2, both confirmed):
+  - The faithfulness grid caption wrongly said "no per-map normalisation". CP5 divides each decoder map by its maximum. The caption now says so, the grid uses one fixed 0-1 scale, and the colourbar label is "Map ÷ its maximum".
+  - An image loaded image-only (not rescored) now gets its own caption row `not_rescored_{i}`, and the fallback note covers that case.
+  
+  2 new tests.
+- Checks before the second follow-up push (full check): ruff (src tests reporting tools) clean; pytest 988 passed; `repo_audit --history` 0 findings (561 commits, 1,667 blobs); 23 notebook dry runs rc=0.
+- Follow-up (SonarCloud on #153: 1 cognitive-complexity finding in `fig_examples`): the row labels and the not-rescored note moved into `_example_labels` and `_unscored_caps`. No behaviour change. Checks: ruff clean; pytest 988 passed; nb29 dry run rc=0; all figures lint 0 (only `msfigures.py` changed).
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (560 commits, 1,662 blobs); 23 notebook dry runs rc=0.
+
 ## Notebook 29 cell 6: per-generator check on exact halves; all figure STOPs reported together — 2026-12-21
 
 - Dhanush's runs on main `c683075`. L4 session (cells 1-5): all 6 P2 counts still differ on the L4 in bf16 (for example TP 149,190 vs 148,375), so the pre-declared fallback applies. `l4_recompute.json` is complete (not stopped, nothing unscored; masks and maps with SHA-256). CPU session: cells 1-5 passed, and cell 5 read the L4 record back. Cell 6 stopped at its first check: `raw biggan: 0.7088 != 0.7087`, `raw wukong: 0.9813 != 0.9812`.

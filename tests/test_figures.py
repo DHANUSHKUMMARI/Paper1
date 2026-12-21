@@ -59,14 +59,22 @@ def test_per_generator_check_accepts_exact_halves_printed_by_float_formatting():
     assert mf.check_per_generator(values) == ["raw biggan: 0.7088 != 0.7087"]
 
 
-def test_per_generator_caption_numbers_are_the_gate_values():
-    _, caps = mf.fig_per_generator(ff.gate(), "runs/x.json", "a" * 64)
+def test_per_generator_is_mean_and_sd_over_three_seeds():
+    seed_rows = {s: ff.p1_csv(s, ("detection",)) for s in mf.SEEDS}
+    _, caps = mf.fig_per_generator(seed_rows, "runs/x.csv", "a" * 64)
     got = {c["metric"]: c["value"] for c in caps}
-    assert got["acc_raw_adm"] == 0.5592
-    assert got["generated_called_generated_adm"] == 0.122
+    g = mf.GENERATORS[0]
+    per = []
+    for s in mf.SEEDS:
+        d = pcs.p1_rows(seed_rows[s], "detection", "raw")
+        per.append(float(d["correct"][d["generator"] == g].mean()))
+    assert math.isclose(got[f"raw_{g}_mean"], float(np.mean(per)), abs_tol=1e-4)
+    assert math.isclose(got[f"raw_{g}_sd"], float(np.std(per, ddof=1)), abs_tol=1e-4)
     assert {c["sha256"] for c in caps} == {"a" * 64}
     assert {c["table"] for c in caps} == {"figures"}
-    assert "generated_called_generated_sd14" not in got  # only the five weakest
+    with pytest.raises(mf.Stop):  # a seed without one generator STOPs
+        mf.fig_per_generator({**seed_rows, 42: [r for r in seed_rows[42] if r["generator"] != g]},
+                             "x", "a" * 64)  # fmt: skip
 
 
 def test_rows_stop_on_missing_or_pending():
@@ -81,11 +89,16 @@ def test_robustness_aide_gap_is_not_a_point():
     ours, base = ff.p5_rows()
     fig, caps = mf.fig_robustness(ours, base)
     resize = fig.axes[2]
-    aide = [ln for ln in resize.get_lines() if ln.get_label() == "AIDE"][0]
+    assert resize.get_xlabel() == "Resize factor"
     xs = [lab.get_text() for lab in resize.get_xticklabels()]
-    assert math.isnan(aide.get_ydata()[xs.index("0.5")])
-    assert sum(not math.isnan(y) for y in aide.get_ydata()) == len(xs) - 1
-    assert any(c["metric"] == "det_acc_resize_clean" for c in caps)
+    aide = [ln for ln in resize.get_lines() if ln.get_color() == style.MODEL_COLOURS["AIDE"]]
+    drawn = {float(x) for ln in aide for x in ln.get_xdata()}
+    assert aide
+    assert resize.get_xticks()[xs.index("0.5")] not in drawn  # the gap: no point
+    assert len(drawn) == len(xs) - 1
+    assert any(t.get_text() == "n/c" for t in resize.texts)
+    got = {c["metric"] for c in caps}
+    assert {"det_acc_resize_clean", "gap_AIDE_resize_0.5"} <= got
 
 
 def test_ablation_panels_and_holm_only_for_families():
@@ -117,8 +130,8 @@ def test_confusion_detection_is_two_by_two():
     uni += [("edited", r["label_pred"]) for r in ff.rescore_p2()]
     src = {k: ("s", "h") for k in ("det", "uni", "p3b")}
     fig, caps = mf.fig_confusion(det, uni, ff.p3b_rows(), src)
-    assert fig.axes[0].images[0].get_array().shape == (2, 2)
-    assert fig.axes[1].images[0].get_array().shape == (3, 3)
+    assert fig.axes[0].collections[0].get_array().shape == (2, 2)  # seaborn heatmap
+    assert fig.axes[1].collections[0].get_array().shape == (3, 3)
     assert sum(
         c["value"] for c in caps if c["metric"].startswith("det_") and "->" in c["metric"]
     ) == len(det)
@@ -150,10 +163,10 @@ def test_ranking_and_faithfulness_draw():
     assert list(tpr) == [0, 1, 1]
     grid = {"decoder": [[np.zeros((4, 4))] * 2 for _ in range(5)]}
     names = ("trained", "heads", "fusion", "trace", "semantic_lora")
-    fig, _ = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU bf16")
-    assert any(
-        "CPU bf16" in t.get_text() and "CP5's record unchanged" in t.get_text() for t in fig.texts
-    )
+    _, caps = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU bf16")
+    note = {c["metric"]: str(c["value"]) for c in caps}["grid_note"]
+    assert "CPU bf16" in note
+    assert "CP5's record unchanged" in note
 
 
 def test_selection_is_seeded_and_shows_a_failure():
@@ -250,7 +263,7 @@ def test_walk_is_iou_blind_inside_a_tertile():
         if x is not None and r["base_type"] == "real":
             t = next(k for k, v in sel["tertiles"].items() if r["uid"] in v)
             lo, hi = {"failure": (1, 2), "middle": (3, 4), "good": (5, 6)}[t.split("/")[1]]
-            r2.update(tp=lo + (hash(r["uid"]) % 2), fp=10 - lo, fn=0, gt_pixels=1)
+            r2.update(tp=lo + (hash(r["uid"]) % 2), fp=10 - lo, fn=0)
         moved.append(r2)
     sel2 = figselect.p2_examples(moved, clear=lambda u: calls.append(u) or {"ok": False})
     assert sel2["tertiles"] == sel["tertiles"]
@@ -504,3 +517,122 @@ def test_p2_each_keeps_images_scored_before_the_cap(monkeypatch):
             got += recs
             now[0] += 1.0
     assert got == [{"uid": "a"}, {"uid": "b"}]
+
+
+def test_walk_skips_images_outside_the_edited_share_range():
+    rows = _walk_rows()
+    tiny = next(r for r in rows if r["base_type"] == "real")
+    tiny["gt_pixels"], tiny["fn"] = "10", str(10 - int(tiny["tp"]) if int(tiny["tp"]) < 10 else 0)
+    tiny["tp"] = str(min(int(tiny["tp"]), 10))
+    seen = []
+    sel = figselect.p2_examples(rows, clear=lambda u: seen.append(u) or {"uid": u, "ok": True})
+    assert tiny["uid"] not in seen  # never sent to the licence check
+    assert tiny["uid"] not in {c["uid"] for c in sel["chosen"]}
+    lo, hi = figselect.SHARE_RANGE
+    assert all(lo <= c["edited_share"] <= hi for c in sel["chosen"])
+    assert sel["share_rule"] == [lo, hi]
+    skipped = [v for v in sel["visits"] if v.get("reason") == figselect.SHARE_SKIP]
+    assert all(not v["ok"] for v in skipped)
+
+
+def test_cached_clear_reuses_recorded_clearances_and_stops_on_new_ones():
+    visits = [
+        {"tertile": "real/good", "rank": 0, "uid": "a", "match": "unique", "ok": True},
+        {"tertile": "real/good", "rank": 1, "uid": "b", "ok": False,
+         "reason": figselect.SHARE_SKIP},
+    ]  # fmt: skip
+    clear = figselect.cached_clear(visits)
+    assert clear("a") == {"uid": "a", "match": "unique", "ok": True}
+    for u in ("b", "z"):  # a share skip is no clearance; an unknown image needs the full one
+        with pytest.raises(figselect.NeedsClearance):
+            clear(u)
+
+
+def test_read_back_loads_unscored_images_without_prediction(tmp_path):
+    man, inputs, chosen, arrays, saved, rows, maps, kw = _l4_world(tmp_path)
+    gate = figrecompute.light_gate(man, inputs)
+    rec_file = tmp_path / "l4.json"
+    figrecompute.write_l4_record(rec_file, gate, rows, arrays, maps, saved, ["a", "b"], **kw)
+    now = {**chosen, "p2": [*chosen["p2"], {"uid": "c", "iou": 0.2}]}
+    asked = []
+
+    def load(uids):
+        asked.extend(uids)
+        return {u: {"image": np.ones((6, 6, 3), np.uint8), "mask": np.ones((6, 6), bool)}
+                for u in uids}  # fmt: skip
+
+    back = figrecompute.read_back(rec_file, inputs, now, _files(kw), load=load)
+    assert asked == ["c"]
+    assert back["hardware"]["c"] == figrecompute.IMAGE_ONLY
+    assert back["no_pred"]
+    assert "pred" not in back["arrays"]["c"]
+    files = _files(kw)
+    with pytest.raises(figinputs.Stop):  # without load, other P2 images still STOP
+        figrecompute.read_back(rec_file, inputs, now, files)
+
+
+def test_example_records_check_mask_share_and_shape():
+    m = np.zeros((10, 10), bool)
+    m[:2, :5] = True  # share 0.1
+    arrays = {"u": {"image": np.zeros((10, 10, 3), np.uint8), "mask": m}}
+    rec = figrecompute.example_records([{"uid": "u", "edited_share": 0.1}], arrays)
+    assert rec[0]["edited_share"] == 0.1
+    assert rec[0]["image_shape"] == [10, 10, 3]
+    assert len(rec[0]["image_sha256"]) == 64
+    with pytest.raises(figinputs.Stop, match="not the counts"):
+        figrecompute.example_records([{"uid": "u", "edited_share": 0.2}], arrays)
+    bad = {"u": {"image": np.zeros((10, 9, 3), np.uint8), "mask": m}}
+    with pytest.raises(figinputs.Stop, match="differ"):
+        figrecompute.example_records([{"uid": "u", "edited_share": 0.1}], bad)
+
+
+def _lint_fig(**kw):
+    import matplotlib.pyplot as plt
+
+    from reporting import figlint
+
+    fig, a = plt.subplots(figsize=style.figsize("single", 50))
+    a.plot([0, 1], [0, 1], color=kw.get("colour", style.MODEL_COLOURS["detection"]),
+           label=kw.get("label", "EviGround (detection)"))  # fmt: skip
+    a.set_xlabel(kw.get("xlabel", "Threshold"))
+    a.set_ylabel("Accuracy")
+    a.legend(fontsize=kw.get("size", 7.3))
+    a.text(-0.2, 1.05, kw.get("letter", "(a)"), transform=a.transAxes)
+    out = figlint.lint(fig, "a")
+    plt.close(fig)
+    return out
+
+
+def test_figlint_passes_a_clean_figure_and_catches_each_problem():
+    assert _lint_fig() == []
+    assert any("snake" in p or "_" in p for p in _lint_fig(xlabel="edited_share"))
+    assert any("iou" in p for p in _lint_fig(xlabel="pooled iou"))
+    assert any("label" in p for p in _lint_fig(xlabel=""))
+    assert any("pt" in p for p in _lint_fig(size=4))
+    assert any("colour" in p for p in _lint_fig(colour="#ff00ff"))
+    assert any("letter" in p or "(b)" in p for p in _lint_fig(letter="(b)"))
+
+
+def test_grid_uses_cp5_max_normalised_maps_on_one_0_1_scale():
+    grid = {"decoder": [[np.full((4, 4), 0.2 + 0.1 * k)] * 2 for k in range(5)]}
+    names = ("trained", "heads", "fusion", "trace", "semantic_lora")
+    fig, caps = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU")
+    clims = {im.get_clim() for a in fig.axes for im in a.images if im.get_cmap().name == "magma"}
+    assert clims == {(0.0, 1.0)}
+    note = {c["metric"]: str(c["value"]) for c in caps}["grid_note"]
+    assert "divided by its own maximum" in note
+
+
+def test_examples_mark_an_image_that_was_not_rescored():
+    img = np.zeros((8, 8, 3), np.uint8)
+    m = np.zeros((8, 8), bool)
+    m[2:5, 2:5] = True
+    chosen = [{"uid": "a", "base_type": "ai", "tertile": "good", "iou": 0.5},
+              {"uid": "b", "base_type": "ai", "tertile": "failure", "iou": 0.1}]  # fmt: skip
+    arrays = {u: {"image": img, "mask": m} for u in "ab"}
+    hw = {"a": "NVIDIA L4 bf16", "b": figrecompute.IMAGE_ONLY}
+    _, caps = mf.fig_examples(chosen, arrays, hw, "x", ("s", "h"), no_pred=True)
+    got = {c["metric"]: c["value"] for c in caps}
+    assert got["not_rescored_1"] == mf.UNSCORED_NOTE
+    assert "not_rescored_0" not in got
+    assert "not rescored" in got["no_prediction"]

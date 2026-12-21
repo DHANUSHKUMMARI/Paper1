@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -221,6 +222,38 @@ def light_gate(
     }
 
 
+IMAGE_ONLY = "- (image and mask from the P2 tar; not scored)"
+
+
+def example_records(
+    chosen: Sequence[Mapping[str, Any]], arrays: Mapping[str, Mapping[str, np.ndarray]]
+) -> list[dict[str, Any]]:
+    """Per shown row: the image's SHA-256 (of its pixel bytes) and shape, and the ground-truth
+    mask's edited share. STOPs unless the mask has the image's height and width, its share equals
+    the counts CSV's ``gt_pixels / pixels`` (the row's ``edited_share``) to the pixel, and lies in
+    the selection rule's range: the drawn pixels are the DiffSeg30k test image the counts are of."""
+    from reporting import figselect
+
+    lo, hi = figselect.SHARE_RANGE
+    out = []
+    for c in chosen:
+        img = np.ascontiguousarray(arrays[c["uid"]]["image"])
+        m = np.asarray(arrays[c["uid"]]["mask"], dtype=bool)
+        share = float(m.mean())
+        if img.shape[:2] != m.shape:
+            raise Stop(f"STOP: {c['uid']}: image {img.shape[:2]} and mask {m.shape} differ")
+        if abs(share - c["edited_share"]) > 0.5 / m.size or not lo <= share <= hi:
+            raise Stop(
+                f"STOP: {c['uid']}: mask share {share:.6f} is not the counts' "
+                f"{c['edited_share']:.6f} or is outside {lo:g}-{hi:g}"
+            )
+        out.append({
+            "uid": c["uid"], "image_sha256": hashlib.sha256(img.tobytes()).hexdigest(),
+            "image_shape": list(img.shape), "edited_share": share,
+        })  # fmt: skip
+    return out
+
+
 def save_arrays(path: Path, arrays: Mapping[str, np.ndarray]) -> dict[str, Any]:
     """``np.savez_compressed`` and the file's SHA-256 (for the L4 record)."""
     np.savez_compressed(path, **arrays)
@@ -279,8 +312,10 @@ def _check_record(
     current: Mapping[str, Mapping[str, Any]],
     chosen: Mapping[str, Any],
     names: Sequence[str],
+    load: Callable[[list[str]], Mapping[str, Mapping[str, np.ndarray]]] | None = None,
 ) -> None:
-    """A finished L4 run, on the same inputs (SHA-256) and images as now."""
+    """A finished L4 run, on the same inputs (SHA-256) and images as now (with ``load``: the same
+    randomization images; P2 images may differ)."""
     if rec.get("stopped") or rec.get("not_scored") or not rec["files"].get("randomization_maps"):
         raise Stop(
             f"STOP: the L4 rerun did not finish ({rec.get('stopped') or rec.get('not_scored')}): "
@@ -289,8 +324,9 @@ def _check_record(
     bad = [n for n in names if rec["inputs"].get(n) != current.get(n, {}).get("sha256")]
     if bad:
         raise Stop(f"STOP: {', '.join(bad)} differs from the input the L4 rerun used")
-    now = json.loads(json.dumps({k: chosen[k] for k in ("p2", "randomization")}, default=str))
-    if rec["chosen"] != now:  # both as JSON (tuples are lists in the record)
+    keys = ("p2", "randomization") if load is None else ("randomization",)
+    now = json.loads(json.dumps({k: chosen[k] for k in keys}, default=str))
+    if {k: rec["chosen"][k] for k in keys} != now:  # both as JSON (tuples are lists in the record)
         raise Stop("STOP: the images differ from those the L4 rerun used")
 
 
@@ -300,25 +336,39 @@ def read_back(
     chosen: Mapping[str, Any],
     files: Mapping[str, Path],
     names: Sequence[str] = L4_INPUTS,
+    load: Callable[[list[str]], Mapping[str, Mapping[str, np.ndarray]]] | None = None,
 ) -> dict[str, Any]:
     """The CPU session's read-back of the L4 record: same inputs (SHA-256) and images as now, the
     run not stopped by its cap and every image scored, and each file at the notebook's own path
     (``files``: ``cpu_masks``, ``p2_masks``, ``randomization_maps``) with the SHA-256 the record
     lists. Returns the arrays per image (``pred`` only where the counts were equal on some
-    hardware), the maps, the hardware per output and ``no_pred`` (the pre-declared fallback)."""
+    hardware), the maps, the hardware per output and ``no_pred`` (the pre-declared fallback).
+
+    ``load`` (22 Dec 2026, edited-share rule): a P2 image the L4 run did not score is read by
+    ``load(uids)`` (image and ground truth from the hash-checked P2 tar, no model), so it has no
+    prediction and ``no_pred`` holds; its hardware is ``IMAGE_ONLY``."""
     rec = json.loads(Path(l4_file).read_text())
-    _check_record(rec, current, chosen, names)
+    _check_record(rec, current, chosen, names, load)
     cpu = _npz(_check_file(rec.get("cpu_masks"), files["cpu_masks"], "the CPU pass's masks"))
     l4 = _npz(_check_file(rec["files"]["p2_masks"], files["p2_masks"], "the L4 masks"))
     mp = _check_file(rec["files"]["randomization_maps"], files["randomization_maps"], "the maps")
-    arrays, hardware = {}, {}
-    for c in rec["chosen"]["p2"]:
+    arrays, hardware, todo = {}, {}, []
+    scored = {c["uid"] for c in rec["chosen"]["p2"]}
+    for c in (chosen if load is not None else rec["chosen"])["p2"]:
         u = c["uid"]
+        if load is not None and u not in scored:
+            todo.append(u)
+            continue
         pool = l4 if u in rec["p2"] else cpu  # an image rerun on the L4: its L4 arrays only
         if f"{u}::image" not in pool:
             raise Stop(f"STOP: {u} was not scored on the CPU or the L4")
         arrays[u] = {k: pool[f"{u}::{k}"] for k in ("image", "mask", "pred") if f"{u}::{k}" in pool}
         hardware[u] = rec["hardware"].get(u, "-")
+    if todo:
+        got = load(todo)
+        for u in todo:
+            arrays[u] = {k: np.asarray(got[u][k]) for k in ("image", "mask")}
+            hardware[u] = IMAGE_ONLY
     no_pred = bool(rec["mismatch"]) or any("pred" not in a for a in arrays.values())
     return {
         "arrays": arrays,

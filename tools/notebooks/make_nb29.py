@@ -498,39 +498,54 @@ SRC = {n: v['path'] for n, v in MAN.inputs.items()}
 src = lambda n: (SRC[n], SHA[n])  # noqa: E731
 GATE = json.loads(FILES['cp4_gate'].read_text())
 DET_BLOCK = json.loads(FILES['block_det_p1'].read_text())
-CAPS, DRAWN = [], {}
-def draw(name, made):
-    fig, caps = made
-    DRAWN[name] = str(style.save(fig, OUT / f'{name}.pdf', PREVIEWS))
+CAPS, DRAWN, FAILED = [], {}, {}
+STAGE = Path(tempfile.mkdtemp(prefix='figures_'))   # local disk: nothing reaches Drive unless every figure draws
+def draw(name, make, *args, **kw):   # every figure is tried; any STOP is reported together at the end
+    try:
+        fig, caps = make(*args, **kw)
+    except Exception as e:   # noqa: BLE001  (reported with the others below; nothing final is written)
+        FAILED[name] = f'{type(e).__name__}: {e}'
+        print(f'{name:28s} STOP: {FAILED[name]}')
+        return
+    DRAWN[name] = str(style.save(fig, STAGE / f'{name}.pdf', STAGE / 'previews'))   # staged; moved only if all pass
     CAPS.extend(caps)
     import matplotlib.pyplot as plt; plt.close(fig)
     print(f'{name:28s} {len(caps):4d} caption numbers -> {DRAWN[name]}')
 
 _diff = mf.check_per_generator(mf.per_generator_values(GATE))
-assert not _diff, f'STOP: the per-generator numbers differ from the 4 Dec figure: {_diff}'
-draw('detection_per_generator', mf.fig_per_generator(GATE, *src('cp4_gate')))
-draw('robustness', mf.fig_robustness(rows('p5_robustness'), rows('p5_baselines')))
-draw('ablation', mf.fig_ablation(rows('ablation2'), rows('ablation5'), rows('ablation4')))
-draw('hallucination', mf.fig_hallucination(rows('ablation5'), ABL5_ROWS, *src('ablation5_per_image'), PART_OF))
+if _diff:
+    FAILED['detection_per_generator'] = f'the per-generator numbers differ from the 4 Dec figure: {_diff}'
+    print('detection_per_generator      STOP:', FAILED['detection_per_generator'])
+else:
+    draw('detection_per_generator', mf.fig_per_generator, GATE, *src('cp4_gate'))
+draw('robustness', mf.fig_robustness, rows('p5_robustness'), rows('p5_baselines'))
+draw('ablation', mf.fig_ablation, rows('ablation2'), rows('ablation5'), rows('ablation4'))
+draw('hallucination', mf.fig_hallucination, rows('ablation5'), ABL5_ROWS, *src('ablation5_per_image'), PART_OF)
 _det = read('p1_detection_s42'); _uni = read('p1_unified_s42')
 _pairs = lambda rs, head: [(r['label'], r['label_pred']) for r in rs if r['head'] == head and r['version'] == 'raw']  # noqa: E731
 _uni_pairs = _pairs(_uni, 'unified_s42') + [('edited', r['label_pred']) for r in RESCORE]
 _p3b_src = next(((r['source'], r['sha256']) for r in rows('p3b_postfreeze') if r['row'] == 'confusion'), ('-', '-'))
-draw('confusion', mf.fig_confusion(_pairs(_det, 'detection'), _uni_pairs, rows('p3b_postfreeze'),
-                                   {'det': src('p1_detection_s42'), 'uni': src('p1_unified_s42'), 'p3b': _p3b_src}))
-_probe = mf.Rows(rows('cp4_dev'), 'cp4_dev').row('P2 unified patch probe', 'iou_edited')
-draw('localization', mf.fig_localization(RESCORE, None, _probe['value'], (_probe['source'], _probe['sha256']), src('rescore_p2_s42')))
+draw('confusion', mf.fig_confusion, _pairs(_det, 'detection'), _uni_pairs, rows('p3b_postfreeze'),
+     {'det': src('p1_detection_s42'), 'uni': src('p1_unified_s42'), 'p3b': _p3b_src})
+def _localization():   # the probe lookup is inside draw, so a missing row is reported with the others
+    p = mf.Rows(rows('cp4_dev'), 'cp4_dev').row('P2 unified patch probe', 'iou_edited')
+    return mf.fig_localization(RESCORE, None, p['value'], (p['source'], p['sha256']), src('rescore_p2_s42'))
+draw('localization', _localization)
 MODELS = {'detection': [pcs.p1_rows(read(f'p1_detection_s{s}'), 'detection', 'raw') for s in (42, 123, 2026)],
           'unified': [pcs.p1_rows(_uni, 'unified_s42', 'raw')]}   # seeds 123 / 2026: their CSVs have no tagged hash
-draw('ranking', mf.fig_ranking(MODELS, DET_BLOCK, src('block_det_p1')))
+draw('ranking', mf.fig_ranking, MODELS, DET_BLOCK, src('block_det_p1'))
 _tok = json.loads(FILES['cp5_token'].read_text())
-draw('faithfulness', mf.fig_faithfulness(rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
-                                         figrecompute.step_names(), RAND_HW))
+draw('faithfulness', mf.fig_faithfulness, rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
+     figrecompute.step_names(), RAND_HW)
 EX = {c['uid']: EX_ARRAYS[c['uid']] for c in P2_CHOSEN}
 ATTRIB = ('Images: DiffSeg30k held-out test split (dataset card: Apache-2.0; paper: the authors\' contributions CC BY 4.0, '
           'third-party content under its own licence). Real-base photos: COCO 2014 / Flickr, credited per image.')
-draw('localization_examples', mf.fig_examples(P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'),
-                                               per_image=SEL['attribution'], no_pred=NO_PRED))
+draw('localization_examples', mf.fig_examples, P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'),
+     per_image=SEL['attribution'], no_pred=NO_PRED)
+assert not FAILED, f'STOP: {len(FAILED)} figure(s) not drawn, nothing written: {FAILED}'
+for name in DRAWN:   # every figure drew: move PDFs and previews from the stage to Drive
+    shutil.move(str(STAGE / f'{name}.pdf'), OUT / f'{name}.pdf')
+    DRAWN[name] = str(shutil.move(str(STAGE / 'previews' / f'{name}.png'), PREVIEWS / f'{name}.png'))
 FIG_CSV = tables.write_csv(CAPS, TABLES / 'figures.csv')
 MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
           licence_check=LICENCE_CHECK, hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,

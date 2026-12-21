@@ -160,14 +160,19 @@ def per_generator_values(gate: Mapping[str, Any]) -> dict[str, dict[str, float]]
 
 
 def check_per_generator(values: Mapping[str, Mapping[str, float]]) -> list[str]:
-    """Differences from the 4 Dec figure at its printed precision (empty: numbers unchanged)."""
+    """Values the 4 Dec figure's printed numbers cannot come from (empty: numbers unchanged).
+
+    The 4 Dec figure printed binary floats with Python's formatting, so an exact half such as
+    0.70875 (567/800) printed as 0.7087 there and is 0.7088 by the half-up rule: a value
+    matches when it lies within half a unit of the printed digit (21 Dec 2026)."""
     out = []
     for part, want in FOUR_DEC.items():
         digits = 3 if part == "generated_called_generated" else 4
+        half = Decimal(5).scaleb(-digits - 1)
         for g, w in want.items():
-            got = half_up(values[part][g], digits)
-            if got != w:
-                out.append(f"{part} {g}: {got} != {w}")
+            x = Decimal(repr(float(values[part][g])))
+            if abs(x - Decimal(repr(w))) > half:
+                out.append(f"{part} {g}: {half_up(values[part][g], digits)} != {w}")
     return out
 
 

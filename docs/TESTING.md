@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Notebook 29 cell 6: per-generator check on exact halves; all figure STOPs reported together — 2026-12-21
+
+- Dhanush's runs on main `c683075`. L4 session (cells 1-5): all 6 P2 counts still differ on the L4 in bf16 (for example TP 149,190 vs 148,375), so the pre-declared fallback applies. `l4_recompute.json` is complete (not stopped, nothing unscored; masks and maps with SHA-256). CPU session: cells 1-5 passed, and cell 5 read the L4 record back. Cell 6 stopped at its first check: `raw biggan: 0.7088 != 0.7087`, `raw wukong: 0.9813 != 0.9812`.
+- Cause: the raw accuracies are exact halves (0.70875, 0.98125). The 4 Dec figure printed them with Python's float formatting (0.7087, 0.9812); the check rounded them half up. The gate values are unchanged. `check_per_generator` now accepts a value within half a unit of the printed digit, and a change of 0.00006 is still caught (new test with the two values).
+- Cell 6 now tries every figure and reports all failures together, before `figures.csv` or the manifest is written.
+- Real-data preflight in Dhanush's CPU session (after cells 1-5, this branch's `msfigures.py`, nothing final written): per-generator check unchanged; all 9 figures draw (caption numbers 23, 32, 46, 79, 30, 32, 21, 28, 17).
+- The full CPU read-back sequence (all 6 differing on the CPU and the L4, then cells 3-7) was also simulated on the dry world: read-back passes, and the examples figure is drawn without the prediction columns.
+- Checks before the push (full check): ruff (src tests reporting tools) clean; pytest 981 passed; `repo_audit --history` 0 findings (554 commits, 1,645 blobs); 23 notebook dry runs rc=0.
+- Follow-up (Codex on #151, 2 P2): cell 6 now draws to a local stage and moves the PDFs and previews to Drive only when every figure draws; the `cp4_dev` probe lookup is inside `draw`, so a missing row is reported with the other failures. Tested on the dry world with two failing figures: both listed, 7 drawn to the stage, nothing in the Drive folder, no `figures.csv`.
+- Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 981 passed; `repo_audit --history` 0 findings (555 commits, 1,646 blobs); 23 notebook dry runs rc=0.
+
 ## Notebook 29: light L4 path for the figure masks — 2026-12-18
 
 - Dhanush's CPU run of notebook 29 (main `ef82699`): cell 4 cleared the real-base images (62 unique matches of 1,287; 3 shown, no fallback). Cell 5 stopped as designed: all 6 P2 masks differ from `rescore_counts_s42_p2.csv` on the CPU in bf16 (for example TP 149,254 vs 148,375). As written, an L4 rerun would also have rebuilt the tables (cell 3, about 45-60 min) inside the cap.

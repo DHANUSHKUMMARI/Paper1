@@ -51,6 +51,14 @@ def test_half_up_and_per_generator_unchanged():
     assert mf.check_per_generator(values) == ["raw adm: 0.5601 != 0.5592"]
 
 
+def test_per_generator_check_accepts_exact_halves_printed_by_float_formatting():
+    values = mf.per_generator_values(ff.gate())
+    values["raw"].update(biggan=567 / 800, wukong=785 / 800)  # 0.70875, 0.98125: the 21 Dec STOP
+    assert mf.check_per_generator(values) == []
+    values["raw"]["biggan"] = 0.70876  # prints 0.7088 under any rule
+    assert mf.check_per_generator(values) == ["raw biggan: 0.7088 != 0.7087"]
+
+
 def test_per_generator_caption_numbers_are_the_gate_values():
     _, caps = mf.fig_per_generator(ff.gate(), "runs/x.json", "a" * 64)
     got = {c["metric"]: c["value"] for c in caps}

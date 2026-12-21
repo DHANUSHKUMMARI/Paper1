@@ -23,7 +23,7 @@ are read from the result files the notebooks write to Drive.
   - **Ranking:** distinct per-generator styles and an AP block.
   - **Faithfulness:**
     - the grid has image and ground-truth columns, a per-row scale and a colourbar;
-    - the decoder maps are sigmoid outputs with no per-map normalisation, so the randomized maps really do saturate.
+    - the decoder maps are CP5's: each sigmoid map divided by its own maximum (`cp5._norm_each`; corrected after Codex on #153), so a weak, flat randomized map shows bright everywhere. The caption says so, and one 0-1 scale is used.
   - **Examples:** rows are the IoU thirds, column groups are the base types.
   - **Per-generator:** the P1 test split over seeds 42 / 123 / 2026, mean ± SD (`per_generator_seeds`). It no longer uses the 4 Dec gate check.
   - The claim-flow and record-example slots are removed from the manuscript (their inputs have no SHA-256 in the tag).
@@ -51,6 +51,12 @@ are read from the result files the notebooks write to Drive.
   - Split composite test assertions, and a single raising call per `pytest.raises`.
   
   No behaviour change: all 9 figures still lint 0.
+- Follow-up (Codex on #153, 2 × P2, both confirmed):
+  - The faithfulness grid caption wrongly said "no per-map normalisation". CP5 divides each decoder map by its maximum. The caption now says so, the grid uses one fixed 0-1 scale, and the colourbar label is "Map ÷ its maximum".
+  - An image loaded image-only (not rescored) now gets its own caption row `not_rescored_{i}`, and the fallback note covers that case.
+  
+  2 new tests.
+- Checks before the second follow-up push (full check): ruff (src tests reporting tools) clean; pytest 988 passed; `repo_audit --history` 0 findings (561 commits, 1,667 blobs); 23 notebook dry runs rc=0.
 - Checks before the follow-up push (full check): ruff (src tests reporting tools) clean; pytest 986 passed; `repo_audit --history` 0 findings (560 commits, 1,662 blobs); 23 notebook dry runs rc=0.
 
 ## Notebook 29 cell 6: per-generator check on exact halves; all figure STOPs reported together — 2026-12-21

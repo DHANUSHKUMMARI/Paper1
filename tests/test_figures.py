@@ -611,3 +611,28 @@ def test_figlint_passes_a_clean_figure_and_catches_each_problem():
     assert any("pt" in p for p in _lint_fig(size=4))
     assert any("colour" in p for p in _lint_fig(colour="#ff00ff"))
     assert any("letter" in p or "(b)" in p for p in _lint_fig(letter="(b)"))
+
+
+def test_grid_uses_cp5_max_normalised_maps_on_one_0_1_scale():
+    grid = {"decoder": [[np.full((4, 4), 0.2 + 0.1 * k)] * 2 for k in range(5)]}
+    names = ("trained", "heads", "fusion", "trace", "semantic_lora")
+    fig, caps = mf.fig_faithfulness(ff.faith_rows(), ff.token(), ("t", "h"), grid, names, "CPU")
+    clims = {im.get_clim() for a in fig.axes for im in a.images if im.get_cmap().name == "magma"}
+    assert clims == {(0.0, 1.0)}
+    note = {c["metric"]: str(c["value"]) for c in caps}["grid_note"]
+    assert "divided by its own maximum" in note
+
+
+def test_examples_mark_an_image_that_was_not_rescored():
+    img = np.zeros((8, 8, 3), np.uint8)
+    m = np.zeros((8, 8), bool)
+    m[2:5, 2:5] = True
+    chosen = [{"uid": "a", "base_type": "ai", "tertile": "good", "iou": 0.5},
+              {"uid": "b", "base_type": "ai", "tertile": "failure", "iou": 0.1}]  # fmt: skip
+    arrays = {u: {"image": img, "mask": m} for u in "ab"}
+    hw = {"a": "NVIDIA L4 bf16", "b": figrecompute.IMAGE_ONLY}
+    _, caps = mf.fig_examples(chosen, arrays, hw, "x", ("s", "h"), no_pred=True)
+    got = {c["metric"]: c["value"] for c in caps}
+    assert got["not_rescored_1"] == mf.UNSCORED_NOTE
+    assert "not_rescored_0" not in got
+    assert "not rescored" in got["no_prediction"]

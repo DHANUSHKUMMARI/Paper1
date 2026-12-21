@@ -1517,7 +1517,9 @@ def _grid_panel(
     tiles: Sequence[tuple[np.ndarray, np.ndarray]] | None,
 ) -> list[Any]:
     """One row per image: the input tile and its ground truth (when given), then the decoder map
-    after each cumulative step, on one colour scale per row (the trained map's range)."""
+    after each cumulative step. The maps are CP5's (``cp5._batch_maps``): the sigmoid output divided
+    by its own maximum (``cp5._norm_each``), so every map runs 0-1 and one fixed 0-1 scale is used;
+    a weak, flat map after randomization therefore shows bright everywhere."""
     n_tiles = len(maps[0])
     extra = 2 if tiles else 0
     sub = cell.subgridspec(
@@ -1532,21 +1534,19 @@ def _grid_panel(
     ]
     first = []
     for i in range(n_tiles):
-        lo, hi = float(np.min(maps[0][i])), float(np.max(maps[0][i]))
-        hi = hi if hi > lo else lo + 1e-6
         cells = [fig.add_subplot(sub[i, j]) for j in range(extra + len(names))]
         if tiles:
             cells[0].imshow(tiles[i][0])
             cells[1].imshow(tiles[i][1], cmap="gray", vmin=0, vmax=1)
         for j, c in enumerate(cells[extra:]):
-            im = c.imshow(maps[j][i], cmap="magma", vmin=lo, vmax=hi)
+            im = c.imshow(maps[j][i], cmap="magma", vmin=0, vmax=1)
         for j, c in enumerate(cells):
             _bare(c)
             c.set_title(titles[j] if i == 0 else "", fontsize=FS)
         first.append(cells[0])
         cb = fig.colorbar(im, cax=fig.add_subplot(sub[i, -1]))
         cb.ax.tick_params(labelsize=FS)
-        cb.set_label("P(edited)", fontsize=FS)
+        cb.set_label("Map ÷ its\nmaximum", fontsize=FS)
     return first
 
 
@@ -1578,9 +1578,11 @@ def fig_faithfulness(
             cap(
                 fname,
                 "grid_note",
-                f"(c) mask-decoder map (sigmoid output, no per-map "
-                f"normalisation; one colour scale per row, the trained map's range) under "
-                f"cascading randomization; recomputed for illustration on {hardware}; "
+                "(c) mask-decoder map as CP5 computes it: the sigmoid output divided by its own "
+                "maximum (one 0-1 scale), so each panel shows where the map peaks relative to "
+                "itself, not its absolute probability, and a weak, flat map after randomization "
+                f"shows bright everywhere; under cascading randomization; recomputed for "
+                f"illustration on {hardware}; "
                 "descriptive; CP5's record unchanged",
                 *token_src,
             )
@@ -1604,8 +1606,13 @@ def fig_faithfulness(
 
 
 NO_PRED_NOTE = (
-    "predicted masks not shown: the recomputed TP / FP / FN did not equal the saved counts on the "
-    "CPU or the L4 (pre-declared fallback); IoU from the saved counts"
+    "predicted masks not shown (pre-declared fallback): for a shown image the recomputed "
+    "TP / FP / FN did not equal the saved counts on the CPU or the L4, or the image was not "
+    "rescored (see its row note); IoU from the saved counts"
+)
+UNSCORED_NOTE = (
+    "not rescored: chosen under the 1-90% edited-share rule after the L4 run; image and ground "
+    "truth from the hash-checked P2 tar; IoU from the saved counts"
 )
 
 
@@ -1651,6 +1658,12 @@ def _example_caps(
     if hw is not None:
         caps.append(cap("localization_examples", f"hardware_{i}", hw, *csv_src))
     return caps
+
+
+def _unscored(hardware: Mapping[str, str], uid: str) -> bool:
+    from reporting.figrecompute import IMAGE_ONLY
+
+    return hardware.get(uid) == IMAGE_ONLY
 
 
 def _example_row(
@@ -1711,6 +1724,8 @@ def fig_examples(
             for j, t in enumerate(titles):
                 row[j].set_title(f"{base} base\n{t}" if j == 0 else t, fontsize=FS)
         caps += _example_caps(i, c, per_image, None if no_pred else hardware[c["uid"]], csv_src)
+        if _unscored(hardware, c["uid"]):
+            caps.append(cap("localization_examples", f"not_rescored_{i}", UNSCORED_NOTE, *csv_src))
     if no_pred:
         caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
     for a in ax.flat:

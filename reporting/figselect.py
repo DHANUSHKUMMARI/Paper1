@@ -17,6 +17,12 @@ import numpy as np
 SEED = 42
 TERTILES = ("failure", "middle", "good")  # lowest IoU third first
 N_RANDOMIZATION = 2
+# Dhanush, 22 Dec 2026 (review A, examples figure): a shown image has an edited share of 1-90% of
+# its pixels (the training-crop rule); a whole-image edit is not a localization example. Applied
+# as a skip inside each seeded walk: the tertiles stay those of every P2 image, and a row changes
+# only when its earlier pick is outside the range.
+SHARE_RANGE = (0.01, 0.90)
+SHARE_SKIP = "edited share outside 1-90%"
 
 
 def iou(row: Mapping[str, Any]) -> float | None:
@@ -25,6 +31,33 @@ def iou(row: Mapping[str, Any]) -> float | None:
     if int(row["gt_pixels"]) <= 0 or tp + fp + fn == 0:
         return None
     return tp / (tp + fp + fn)
+
+
+def edited_share(row: Mapping[str, Any]) -> float:
+    """Edited pixels / all pixels of one image (``gt_pixels`` / ``pixels`` of the counts CSV)."""
+    return int(row["gt_pixels"]) / int(row["pixels"])
+
+
+def share_ok(row: Mapping[str, Any]) -> bool:
+    lo, hi = SHARE_RANGE
+    return lo <= edited_share(row) <= hi
+
+
+class NeedsClearance(LookupError):
+    """The walk reached a real-base image whose licence was never checked (``cached_clear``)."""
+
+
+def cached_clear(visits: Iterable[Mapping[str, Any]]) -> Callable[[str], Mapping[str, Any]]:
+    """``clear`` from the clearances recorded in an earlier ``p2_selection.json`` (no download,
+    no oEmbed call); an image never cleared raises ``NeedsClearance`` (run the full clearance)."""
+    done = {v["uid"]: v for v in visits if v.get("reason") != SHARE_SKIP and "match" in v}
+
+    def clear(uid: str) -> Mapping[str, Any]:
+        if uid not in done:
+            raise NeedsClearance(uid)
+        return {k: v for k, v in done[uid].items() if k not in ("tertile", "rank")}
+
+    return clear
 
 
 def tertiles(items: Sequence[tuple[str, float]]) -> dict[str, list[tuple[str, float]]]:
@@ -63,8 +96,12 @@ def _walks(by_base: Mapping[str, list[tuple[str, float]]], seed: int) -> tuple[d
     return walks, info
 
 
-def _first_cleared(walk, name: str, clear, visits: list) -> tuple[str, float] | None:
+def _first_cleared(walk, name: str, clear, visits: list, ok: set) -> tuple[str, float] | None:
     for rank, (uid, x) in enumerate(walk):
+        if uid not in ok:  # outside the edited-share range: skipped before any licence check
+            visits.append({"tertile": name, "rank": rank, "uid": uid, "ok": False,
+                           "reason": SHARE_SKIP})  # fmt: skip
+            continue
         rec = dict(clear(uid))
         visits.append({"tertile": name, "rank": rank, **rec})
         if rec["ok"]:
@@ -72,9 +109,12 @@ def _first_cleared(walk, name: str, clear, visits: list) -> tuple[str, float] | 
     return None
 
 
-def _entry(pick: tuple[str, float], base: str, name: str, info: Mapping, **extra) -> dict:
+def _entry(
+    pick: tuple[str, float], base: str, name: str, info: Mapping, share: Mapping, **extra
+) -> dict:
     return {
         "uid": pick[0],
+        "edited_share": share[pick[0]],
         "base_type": base,
         "tertile": name,
         "iou": pick[1],
@@ -83,13 +123,15 @@ def _entry(pick: tuple[str, float], base: str, name: str, info: Mapping, **extra
     }
 
 
-def _fallback(name: str, bases: Sequence[str], walks: Mapping, chosen: list) -> tuple[str, tuple]:
+def _fallback(
+    name: str, bases: Sequence[str], walks: Mapping, chosen: list, ok: set
+) -> tuple[str, tuple]:
     """The pre-declared extra AI-base draw: the next unused image of the AI-base walk."""
     ai = [b for b in bases if b != REAL]
     if not ai:
         raise AssertionError(f"STOP: no AI-base images for the {name} fallback")
     used = {x["uid"] for x in chosen if "uid" in x}
-    rest = [w for w in walks[(ai[0], name)] if w[0] not in used]
+    rest = [w for w in walks[(ai[0], name)] if w[0] not in used and w[0] in ok]
     if not rest:
         raise AssertionError(f"STOP: no AI-base image left for the {name} fallback")
     return ai[0], rest[0]
@@ -108,33 +150,41 @@ def p2_examples(
     accepts (unique COCO match, licence allows derivatives, Flickr author found); every image it
     visits is recorded. When no real-base image of a tertile clears, that row is an extra AI-base
     draw from the same tertile (the next image of the AI-base walk), marked ``fallback``.
-    ``clear`` None: no clearance (the first image of every walk).
+    ``clear`` None: no clearance (the first image of every walk). Every walk skips images whose
+    edited share is outside ``SHARE_RANGE`` (22 Dec 2026), before any licence check.
 
     Returns ``{chosen, visits, fallbacks, tertiles}``; STOPs on an empty tertile."""
+    rows = list(rows)
     by_base = _pools(rows)
     walks, info = _walks(by_base, seed)
+    share = {r["uid"]: edited_share(r) for r in rows if int(r["pixels"]) > 0}
+    ok = {r["uid"] for r in rows if int(r["pixels"]) > 0 and share_ok(r)}
     bases = sorted(by_base)
     chosen: list[dict[str, Any]] = []
     visits: list[dict[str, Any]] = []
     fallbacks: list[str] = []
     for base, name in ((b, t) for b in bases for t in TERTILES):
         walk = walks[(base, name)]
-        pick = walk[0]
         if base == REAL and clear is not None:
-            pick = _first_cleared(walk, name, clear, visits)
+            pick = _first_cleared(walk, name, clear, visits, ok)
+        else:
+            pick = next((w for w in walk if w[0] in ok), None)
+            if pick is None and base != REAL:
+                raise AssertionError(f"STOP: no {base}-base {name} image with a 1-90% edited share")
         if pick is None:
             fallbacks.append(name)
             chosen.append({"fallback_for": name})
         else:
-            chosen.append(_entry(pick, base, name, info))
+            chosen.append(_entry(pick, base, name, info, share))
     for i, c in enumerate(chosen):
         if "fallback_for" in c:
-            base, pick = _fallback(c["fallback_for"], bases, walks, chosen)
-            chosen[i] = _entry(pick, base, c["fallback_for"], info, fallback=True)
+            base, pick = _fallback(c["fallback_for"], bases, walks, chosen, ok)
+            chosen[i] = _entry(pick, base, c["fallback_for"], info, share, fallback=True)
     if not any(o["tertile"] == "failure" for o in chosen):
         raise AssertionError("STOP: no failure example")
     members = {f"{b}/{t}": sorted(u for u, _ in w) for (b, t), w in walks.items()}
-    return {"chosen": chosen, "visits": visits, "fallbacks": fallbacks, "tertiles": members}
+    return {"chosen": chosen, "visits": visits, "fallbacks": fallbacks, "tertiles": members,
+            "share_rule": list(SHARE_RANGE)}  # fmt: skip
 
 
 def pool_sizes(

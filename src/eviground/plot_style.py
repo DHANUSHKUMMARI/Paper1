@@ -6,6 +6,10 @@ journal widths ``WIDTH_MM``, fixed colours per model (``MODEL_COLOURS``), ``figs
 optional preview folder for ``save``. ``eviground.viz`` draws with this style too, so there is one
 style source for every figure.
 
+Drawn with seaborn (22 Dec 2026): ``apply_style`` sets seaborn's theme; the figures use
+seaborn's plotting functions on frozen values (no seaborn bootstrap: every interval comes from the
+tagged tables or per-image files).
+
 Usage:
     from eviground.plot_style import apply_style, PALETTE, panel_label, save
     apply_style()
@@ -46,6 +50,11 @@ PREVIEW_DPI = 200
 
 
 def apply_style() -> None:
+    """Seaborn's "paper" context with the "ticks" style (22 Dec 2026, Dhanush: seaborn for every
+    graph), the Okabe-Ito palette and the journal sizes below on top of it."""
+    import seaborn as sns
+
+    sns.set_theme(context="paper", style="ticks", palette=SERIES, font="sans-serif")
     mpl.rcParams.update({
         "pdf.fonttype": 42, "ps.fonttype": 42,          # embed TrueType, editable text
         "font.family": "sans-serif",
@@ -53,9 +62,10 @@ def apply_style() -> None:
         "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8,
         "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "legend.fontsize": 7.5,
         "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+        "xtick.major.size": 3, "ytick.major.size": 3,
         "lines.linewidth": 1.2, "lines.markersize": 4.5,
         "axes.spines.top": False, "axes.spines.right": False,
-        "axes.grid": True, "grid.color": "#DDDDDD", "grid.linewidth": 0.5, "axes.axisbelow": True,
+        "axes.grid": True, "grid.color": "#E5E5E5", "grid.linewidth": 0.5, "axes.axisbelow": True,
         "figure.dpi": 150, "savefig.dpi": 300, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
         "axes.prop_cycle": mpl.cycler(color=SERIES),
     })  # fmt: skip

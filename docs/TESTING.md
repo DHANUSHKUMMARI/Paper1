@@ -39,6 +39,14 @@ are read from the result files the notebooks write to Drive.
   - the verbatim exemption;
   - post-hoc manifest entries.
 - **Compile check** (stub class): 0 errors, 0 undefined references, no `\figslot`, 26 pages. Two overfull boxes: Table 4 (existing) and the claim-flow table while its cells are `\PENDING`.
+- **Notebook 29 on the branch** (`9762314`, 15:26 UTC, CPU): the three checks passed on the real data. The claim flow on 1,474 images:
+  - first pass: accepted 5,101 claims (1,220 checkable, 198 wrong); rejected 444 (41 / 13); verdict 1,474 / 271; total 2,735 / 482;
+  - final: kept 5,076 (1,219 / 198); written in a retry 185 (14 / 1); total 2,707 / 470;
+  - dropped (unflagged): 74.
+  
+  The record example is BR-Gen COCO 000000325488, as computed locally. An earlier run (14:00) opened main's notebook cells with the branch code, so it skipped cell 5b; the branch notebook link fixed that.
+- **Table and PDFs:** the claim-flow table is filled from `figures.csv`. The 9 data-figure PDFs from that run are committed to `paper/figs/`; no figure prints a dataset photo, and `.gitignore` no longer excludes the record example.
+- **Compile check, real figures:** 0 errors, 0 undefined references, no `\figslot`, 30 pages; the one overfull box is Table 4 (existing). A full-graphics build embeds every figure.
 
 ## Figure review of the 9 previews: robustness, faithfulness, examples, pixel clearance — 2026-12-22
 

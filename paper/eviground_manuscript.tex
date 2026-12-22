@@ -484,23 +484,23 @@ Verdict accuracy, image-seeing baseline & --- & 0.313 \\
 \end{table}
 
 \begin{table}[t]
-\caption{Claims through the verifier on P6 (seed 42), on the 1,474 images with unflagged masks; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: the final claims are split into those kept unchanged from the first pass and those written in a retry. Dropped claims are the verifier's count of claims still failing after the last retry, a subset of the rejected claims; which of them were checkable is not recorded. The reports file has no hash in the results tag; it is used because it reproduces every tagged CP6 count.}\label{tab:claimflow}
+\caption{Claims through the verifier on P6 (seed 42), on the 1,474 images with unflagged masks; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. Claim numbers include limitation statements (without them the first pass of all 1,500 reports has 5,089 claims, 4,849 accepted and 240 rejected). A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: the final claims are split into those kept unchanged from the first pass and those written in a retry. Dropped claims are the verifier's count of claims still failing after the last retry, a subset of the rejected claims; which of them were checkable is not recorded. The reports file has no hash in the results tag; it is used because it reproduces every tagged CP6 count.}\label{tab:claimflow}
 \centering\small
 \begin{tabular}{@{}llrrr@{}}
 \toprule
 Stage & Claims & Number & Checkable & Wrong \\
 \midrule
-First pass & accepted at once & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
- & rejected & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
- & verdict (one per report) & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
+First pass & accepted at once & 5,101 & 1,220 & 198 \\
+ & rejected & 444 & 41 & 13 \\
+ & verdict (one per report) & 1,474 & 1,474 & 271 \\
  & total & & 2,735 & 482 \\
 \midrule
-Final & kept unchanged & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
- & written in a retry & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
- & verdict (one per report) & \PENDING{nb29} & \PENDING{nb29} & \PENDING{nb29} \\
+Final & kept unchanged & 5,076 & 1,219 & 198 \\
+ & written in a retry & 185 & 14 & 1 \\
+ & verdict (one per report) & 1,474 & 1,474 & 271 \\
  & total & & 2,707 & 470 \\
 \midrule
-\multicolumn{2}{@{}l}{Dropped after the last retry} & \PENDING{nb29} & --- & --- \\
+\multicolumn{2}{@{}l}{Dropped after the last retry} & 74 & --- & --- \\
 \bottomrule
 \end{tabular}
 \end{table}

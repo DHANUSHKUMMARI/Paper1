@@ -11,8 +11,9 @@ decoder maps (Dhanush, 22 Dec 2026, option A).
 **Now no figure prints a dataset photo.** The localization examples figure is not drawn: its
 recomputed masks did not match the saved counts on the CPU or the L4, so the pre-declared fallback
 applies, and image plus ground truth alone is not published (Dhanush, 22 Dec 2026). Its slot is
-removed. The evidence-record and claim-flow figures are not drawn (their inputs have no hash in tag
-`v1.0-results`; slots removed 22 Dec 2026).
+removed. The evidence-record example (PR E2, 22 Dec 2026) shows the predicted mask, the E-region
+boxes, the evidence record and the report: model outputs and text, no dataset image. The claim flow
+is a table.
 
 ## Pixel clearance
 

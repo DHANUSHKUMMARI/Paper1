@@ -550,3 +550,22 @@ cap **17.3 CU** by balance. A stop in an earlier notebook does not change notebo
 
 **Unattributed compute.** The 2.22 CU of 28 Nov – 1 Dec stays recorded as not attributed to a run
 (`docs/EXPERIMENT_LOG.md`); it is not investigated further.
+
+### 22 Dec 2026 — figures: post-hoc CP6 inputs for the record example and the claim flow; record-example pool narrowed (Dhanush)
+
+Figures only; no rule, gate, threshold, test or reported number changes.
+
+- **Post-hoc inputs, verified by reproduction.** `runs/cp6/p6_grounded_reports_seed42.jsonl` and notebook 14's evidence bundles (`runs/explain/p6_unified_ctx_seed42/`) have no SHA-256 in tag `v1.0-results`. They are used for the record example and the claim flow only. Notebook 29 (cell 5b, `reporting/claimflow.py`) STOPs unless all three of these hold:
+  1. the reports file reproduces every tagged CP6 count exactly (5,089 first-pass claims, 4,849 accepted, 240 rejected, 77 dropped, retries 1,088 / 301 / 111, 5,369 final claims, 0 failing);
+  2. the claim-flow split of checkable claims sums exactly to the tagged HR-GT totals: first pass 482 wrong of 2,735 checkable, final 470 of 2,707;
+  3. every value in the record example's JSON panel and every number in its report equals its bundle and report, and its ticks and crosses are recomputed by running the verifier.
+  
+  Both SHA-256 values go into the figures manifest marked "post hoc, verified by reproduction, not in the tag".
+- **Claim flow.** A retry rewrites the whole report, so a rejected claim cannot be matched one-to-one to a final claim. The flow is therefore counted in four groups:
+  - first pass = accepted at once + rejected;
+  - final = kept unchanged + written in a retry;
+  - dropped = the verifier's count of claims still failing after the last retry, a subset of the rejected claims.
+- **Record-example pool narrowed after the first draw.** The 17 Dec 2026 rule was: unflagged P6 images with at least one claim accepted at once and at least one claim rejected and then dropped; one seeded draw, seed 42. The pool is now restricted to images whose first-pass or final report has at least one claim citing an E region; the other conditions and the seed are unchanged.
+  - Reason: the first draw (BR-Gen n03887697_3655) had no E region (decoder map 0.35% above 0.5), so it cannot illustrate region citation.
+  - The figure is illustrative; no statistic depends on it.
+  - 39 of the 66 eligible images cite an E region.

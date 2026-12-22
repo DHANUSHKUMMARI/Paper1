@@ -214,3 +214,12 @@ def randomization_examples(
         raise AssertionError(f"STOP: only {len(pool)} edited P6 images in the pool")
     rng = np.random.default_rng(seed)
     return sorted(pool[int(i)] for i in rng.choice(len(pool), N_RANDOMIZATION, replace=False))
+
+
+def record_example(pool: Sequence[str], seed: int = SEED) -> str:
+    """The evidence-record example: one seeded draw from the sorted pool
+    (``claimflow.record_pool``; 17 Dec 2026 rule, narrowed 22 Dec 2026)."""
+    if not pool:
+        raise AssertionError("STOP: the record-example pool is empty")
+    rng = np.random.default_rng(seed)
+    return sorted(pool)[int(rng.integers(len(pool)))]

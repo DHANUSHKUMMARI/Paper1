@@ -865,3 +865,216 @@ def test_verdict_note_from_counts():
     assert "Real: 33 of 33" in mf.verdict_note(src)
     src["Real"]["wrong_on_wrong_verdict"] = 30
     assert "driven" not in mf.verdict_note(src)
+
+
+# --- 22 Dec review: claim flow and the record example (post-hoc inputs) --------------------------
+
+
+def _cp6(tmp_path):
+    from eviground.explain import evidence
+    from reporting import claimflow as cf
+
+    _, parts = ff.ablation5_per_image()
+    w = ff.cp6_world(tmp_path, parts, ["u7"])
+    res = cf.read_reports(w["jsonl"].read_text())
+    cr = json.loads((tmp_path / "runs/cp6/cp6_reports_seed42.json").read_text())
+    ca = json.loads((tmp_path / "runs/cp6/cp6_analysis_seed42.json").read_text())
+    recs = {u: evidence.load_bundle(w["bundles"], u)["evidence"] for u in parts}
+    return cf, w, res, cr, ca, recs
+
+
+def test_reports_reproduce_and_tampering_stops(tmp_path):
+    cf, _, res, cr, ca, recs = _cp6(tmp_path)
+    got = cf.reproduce(res, cr, ca, recs)
+    assert got["rejected"] == got["first_pass_claims"] - got["accepted"]
+    assert got["final_failing"] == 0
+    for field, delta in (("dropped_claims", 1), ("retries", 1)):
+        bad = [dict(r) for r in res]
+        bad[0][field] += delta
+        with pytest.raises(cf.Stop):
+            cf.reproduce(bad, cr, ca, recs)
+    bad = [dict(r) for r in res]
+    bad[0]["final_report"] = {**bad[0]["final_report"], "verdict": "real"}
+    with pytest.raises(cf.Stop):
+        cf.reproduce(bad, cr, ca, recs)
+    # stored passed / failed lists that a verifier rerun does not give (aggregates unchanged)
+    i = next(k for k, r in enumerate(res) if r["first_checks"]["failed"])
+    bad = [dict(r) for r in res]
+    fc = bad[i]["first_checks"]
+    bad[i]["first_checks"] = {
+        **fc,
+        "passed": [*fc["passed"], fc["failed"][0]["claim"]],
+        "failed": fc["failed"][1:],
+    }
+    with pytest.raises(cf.Stop, match="verifier rerun"):
+        cf.reproduce(bad, cr, ca, recs)
+
+
+def test_claim_split_sums_to_tagged_hr_gt_and_stops_otherwise(tmp_path):
+    cf, w, res, _, ca, recs = _cp6(tmp_path)
+    split = cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, ca["hr_gt"]["P6"])
+    g = split["groups"]
+    first = (
+        split["verdict"]["first"]["checkable"]
+        + g["accepted"]["checkable"]
+        + g["rejected"]["checkable"]
+    )
+    assert first == ca["hr_gt"]["P6"]["no_verifier"]["checkable_claims"]
+    assert (
+        g["rejected"]["checkable"] > 0
+    )  # the claim citing a missing region is checkable and wrong
+    assert g["rejected"]["wrong"] == g["rejected"]["checkable"]
+    wrong = {k: dict(v) for k, v in ca["hr_gt"]["P6"].items()}
+    wrong["grounded_final"]["wrong_claims"] += 1
+    with pytest.raises(cf.Stop):
+        cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, wrong)
+
+
+def test_record_example_checks_and_draws_lint_clean(tmp_path):
+    from eviground.explain import evidence
+
+    cf, w, res, _, _, recs = _cp6(tmp_path)
+    pool = cf.record_pool(res, {"u7"})
+    assert "u7" not in pool
+    uid = figselect.record_example(pool)
+    assert uid == figselect.record_example(
+        list(reversed(pool))
+    )  # the draw does not depend on order
+    b = evidence.load_bundle(w["bundles"], uid)
+    r = next(x for x in res if x["uid"] == uid)
+    json_text = "\n".join(mf.json_panel_text(b["evidence"]))
+    marks = cf.record_checks(r, b["evidence"], json_text, "")
+    assert any(m["errors"] for m in marks)
+    report_text = "\n".join(t for t, _ in mf.report_panel_lines(r, marks))
+    cf.record_checks(r, b["evidence"], json_text, report_text)
+    with pytest.raises(cf.Stop):  # a number in the JSON panel that the record does not hold
+        cf.record_checks(r, b["evidence"], json_text + " 0.123456", "")
+    with pytest.raises(cf.Stop):  # a stored check the verifier no longer gives
+        bad = {**r, "first_checks": {**r["first_checks"], "failed": []}}
+        cf.record_checks(bad, b["evidence"], json_text, "")
+    fig, caps = mf.fig_record_example(
+        uid, b["evidence"], b["regions"], r, marks, ("s", "h"), (len(pool), 7)
+    )
+    assert figlint.lint(fig, mf.FIGURE_PANELS["record_example"]) == []
+    assert all(
+        np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images()
+    )  # no photo
+    got = {c["metric"]: c["value"] for c in caps}
+    assert got["pool_no_region"] == 7 - len(pool)
+
+
+def test_verbatim_text_is_exempt_from_the_wording_check():
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    t = ax.text(0, 0, '"locally_edited"')
+    assert figlint._wording([t])
+    t.set_gid(style.VERBATIM_GID)
+    assert figlint._wording([t]) == []
+
+
+def test_post_hoc_inputs_are_recorded_not_checked(tmp_path):
+    from reporting import claimflow as cf
+
+    f = tmp_path / "r.jsonl"
+    f.write_text("{}\n")
+    man = figinputs.Manifest(tmp_path, "no hashes here")
+    with pytest.raises(figinputs.Stop):
+        man.direct_file("r", f)
+    man.post_hoc_file("r", f, cf.POST_HOC)
+    assert man.inputs["r"]["recorded_in"] == cf.POST_HOC
+    assert man.inputs["r"]["sha256"] == figinputs.sha256_file(f)
+    with pytest.raises(figinputs.Stop):
+        man.post_hoc_files("b", tmp_path, [], cf.POST_HOC)
+
+
+# --- 22 Dec review of #158: E4 check, record display, table accounting ---------------------------
+
+
+def test_region_anomalies_come_from_the_maps_not_the_area():
+    """freq_anomaly and noise_anomaly are ratios of the frequency / noise map inside vs outside
+    the region (regions.image_maps); area_pct is the mask's share. A constant frequency map gives
+    1.0 at any area, so neither anomaly follows area_pct by construction."""
+    from eviground.explain import regions
+
+    rng = np.random.default_rng(0)
+    maps = {"freq": np.full((64, 64), 0.5), "resid": np.ones((64, 64))}  # constant maps
+    for side in (8, 16, 32):
+        m = np.zeros((64, 64), bool)
+        m[:side, :side] = True
+        st = regions.region_stats(m, np.zeros((64, 64)), np.zeros((64, 64)), maps)
+        assert st["area_pct"] == pytest.approx(100 * side * side / 64**2)
+        assert st["freq_anomaly"] == pytest.approx(1.0)  # whatever the area
+        assert st["noise_anomaly"] == pytest.approx(0.0, abs=1e-6)  # no variance anywhere
+    img = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    maps = regions.image_maps(img)
+    m = np.zeros((64, 64), bool)
+    m[8:40, 8:40] = True
+    st = regions.region_stats(m, np.zeros((64, 64)), np.zeros((64, 64)), maps)
+    assert st["freq_anomaly"] == pytest.approx(maps["freq"][m].mean() / maps["freq"][~m].mean())
+    assert st["noise_anomaly"] == pytest.approx(maps["resid"][m].var() / maps["resid"][~m].var())
+
+
+def test_region_check_recomputes_and_flags(tmp_path):
+    from reporting import claimflow as cf
+
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    m = np.zeros((64, 64), bool)
+    m[8:30, 10:40] = True
+    good = {"regions": [{"id": "E1", **cf.recompute_region_stats(img, m)}]}
+    assert cf.region_mismatches("u", good, {"E1": m}, img) == []
+    bad = {"regions": [{**good["regions"][0], "freq_anomaly": good["regions"][0]["area_pct"]}]}
+    got = cf.region_mismatches("u", bad, {"E1": m}, img)
+    assert [g["key"] for g in got] == ["freq_anomaly"]
+    fixed = cf.corrected_records({"u": bad}, got)
+    assert fixed["u"]["regions"][0]["freq_anomaly"] == good["regions"][0]["freq_anomaly"]
+    assert cf.region_mismatches("u", good, {"E1": m[:32]}, img)[0]["key"] == "mask"
+
+
+def test_json_panel_is_valid_json_and_no_id_message():
+    rec = {"prediction": {"real": 0.1}, "verdict": "real",
+           "global": [{"id": "G1", "type": "branch_reliance", "semantic": 0.5, "trace": 0.5}],
+           "regions": [{"id": "E1", "bbox": [1, 2, 3, 4], "area_pct": 9.76}]}  # fmt: skip
+    assert json.loads("\n".join(mf.json_panel_text(rec))) == rec
+    errs = [
+        ("b", "the number 0.019 matches no value of []"),
+        ("b", "the number 0.97 matches no value of []"),
+    ]
+    assert mf._shown_errors(errs) == [("b", mf.NO_ID_TEXT)]
+    assert mf._shown_errors([("b", "the number 2 matches no value of ['G1']")])[0][1].startswith(
+        "the number"
+    )
+
+
+def test_claim_flow_accounts_for_accepted_then_rewritten(tmp_path):
+    cf, w, res, _, ca, recs = _cp6(tmp_path)
+    r = next(x for x in res if x["first_checks"]["passed"])
+    gone_claim = r["first_checks"]["passed"][0]
+    r2 = {**r, "final_report": {**r["final_report"],
+          "claims": [c for c in r["final_report"]["claims"] if c != gone_claim]}}  # fmt: skip
+    g = cf._groups(r2)
+    assert g["accepted_rewritten"] == [gone_claim]
+    assert len(g["accepted"]) == len(g["kept"]) + len(g["accepted_rewritten"])
+    split = cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, ca["hr_gt"]["P6"])
+    acc, kept, gone = (split["groups"][k] for k in ("accepted", "kept", "accepted_rewritten"))
+    assert all(acc[k] == kept[k] + gone[k] for k in acc)
+
+
+def test_record_example_shows_truth_outline_not_pixels(tmp_path):
+    from eviground.explain import evidence
+
+    cf, w, res, _, _, _ = _cp6(tmp_path)
+    uid = figselect.record_example(cf.record_pool(res, {"u7"}))
+    b = evidence.load_bundle(w["bundles"], uid)
+    r = next(x for x in res if x["uid"] == uid)
+    marks = cf.record_checks(r, b["evidence"], "\n".join(mf.json_panel_text(b["evidence"])), "")
+    args = (uid, b["evidence"], b["regions"], r, marks, ("s", "h"), (1, 2))
+    fig, caps = mf.fig_record_example(*args, truth=w["mask"][uid])
+    assert figlint.lint(fig, mf.FIGURE_PANELS["record_example"]) == []
+    assert fig.axes[0].collections  # the outline is a contour line
+    assert all(np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images())
+    labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+    assert "grey = predicted edited" in labels
+    assert "true edit (outline)" in labels
+    assert any(c["metric"].startswith("hrgt_E") for c in caps)

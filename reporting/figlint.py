@@ -67,7 +67,7 @@ def _wording(texts: Iterable[Any]) -> list[str]:
     out = []
     for t in texts:
         s = t.get_text()
-        if s.startswith("$"):
+        if s.startswith("$") or t.get_gid() == style.VERBATIM_GID:  # quoted data keeps its spelling
             continue
         if SNAKE.search(s):
             out.append(f"snake_case text: {s!r}")

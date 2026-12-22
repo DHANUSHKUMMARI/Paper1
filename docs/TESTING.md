@@ -5,6 +5,92 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR E2, review round: verifier text, E4 check, record display, claim-flow accounting — 2026-12-22
+
+- **Verifier text against `verifier.py`:** rule (c′) and Algorithm 1 are rewritten to match the code:
+  - a claim citing an A region must be an attribution claim and must not call that region edited;
+  - rule (c) applies to every cited E region;
+  - a limitation claim is exempt from "cites at least one identifier" but may not cite an E or A region;
+  - an integer equal to a region count passes rule (b);
+  - a retry rewrites the whole report.
+  
+  The verdict check is enforced, at report level: `verify` sets `verdict_error` (`verifier.py:177`), `_needs_retry` retries on it (`:198`), and `_finalize` replaces the verdict with the evidence verdict. The text says so as a report-level check, not as part of rule (c′).
+- **E4 check:** E4's `freq_anomaly` equals its `area_pct` (9.76).
+  - `area_pct` reproduces exactly from the bundle's region masks for all 5 regions of the record.
+  - `freq_anomaly` and `noise_anomaly` need the image's frequency and noise maps, which the bundle does not keep. Notebook 29 cell 5b therefore recomputes bbox, `area_pct`, `freq_anomaly` and `noise_anomaly` for every region of every P6 record from its image (hash-checked P6 tar) and region mask, and writes `runs/figures/region_stats_check.json`.
+  - Any difference STOPs, with the number of records, regions and values affected and the impact on the verifier counts (first-pass metrics and final check, verifier rerun) and on HR-GT (boxes changed).
+  - New unit test: both anomalies are inside/outside ratios of the maps. A constant map gives 1.0 at any area, so neither follows `area_pct` by construction.
+- **Record display:**
+  - a rule (b) error on a claim with no identifier reads "cites no identifier, so its numbers cannot be checked" (once);
+  - the JSON panel is valid JSON (`json.loads` gives the record back);
+  - panel (a) has a key ("grey = predicted edited") and the true edit mask as a contour line (no image; the licence check passes);
+  - caption rows give each cited E region's box share inside the true mask.
+- **Claim flow:** a new group, "accepted at once, then gone after a retry". Accepted = kept + that group, or STOP. The table leaves out limitation statements, the totals must still equal 2,735 / 482 and 2,707 / 470 or STOP, and the caption gives the 1,500-report totals.
+- **Text:** the verifier enforces consistency with the record; against the ground truth it changes wrong claims only from 482 to 470, mostly because 271 are verdicts (detector errors), consistent with ablation 5 (Δ −0.0026). No other sentence claims a larger ground-truth effect: the abstract's and conclusion's comparisons are grounded reports against the image-seeing baseline.
+- **New tests (`tests/test_figures.py`, 5):** the anomaly maps; the region check and its correction; valid JSON and the no-ID message; the accepted-then-rewritten accounting; the truth outline and legend with no image.
+- **E4 settled here, on the real image (22 Dec 2026, Dhanush: "use whatever you need"):**
+  - The P6 tar (1.05 GB) is over the Drive connector's 10 MB limit, so the image and its mask were fetched from BR-Gen on Hugging Face (`clpbc/BR-Gen`, split zip). HTTP range requests read only the central directory (25.7 MB) and the two members.
+  - Both hash exactly to the P6 manifest: image `10b55080b694…`, mask `0b20cf84e7c9…`. The P6 manifest is chained to the tag's P6 tar hash.
+  - All 5 regions reproduce exactly: bbox, `area_pct`, `freq_anomaly` and `noise_anomaly`, 20 of 20 values. E4's `freq_anomaly` is 9.7606 (mean high-frequency share 0.0562 inside, 0.0058 outside) and its `area_pct` is 9.7611; both round to 9.76. A coincidence, not a bug: no stored value is wrong, so nothing STOPs and no count changes.
+  - Notebook 29's cell 5b check of every region of every record stays in place for the next run.
+  - The image and mask were deleted from the scratchpad after use; nothing from them is committed.
+- **Record example, final:** rendered in this session with matplotlib 3.10.0 (as on Colab), by the same code and the same hash-verified inputs notebook 29 uses: reports file, bundle, the true mask above, and the pool of 39 / 66.
+  - Lint and licence check pass; the committed `paper/figs/fig_record_example.pdf` is that render.
+  - E1's box is 0.52 inside the true edit mask, so the final report's region claim is right.
+- **Claim-flow table:** filled from the 15:26 branch run's `figures.csv` (1,474 images, limitation statements left out):
+  - accepted 4,753 (1,220 / 198) = kept 4,749 (1,219 / 198) + then rewritten 4 (1 / 0, the difference);
+  - rejected 240 (41 / 13); written in a retry 98 (14 / 1); dropped 74;
+  - totals 2,735 / 482 and 2,707 / 470.
+- **Compile check:** 0 errors, 0 undefined references, no `\figslot`; the one overfull box is Table 4 (existing). Algorithm 1's one-line tests are single statements.
+- **Approval text fixes (no rerun):**
+  - Results: "all 4,943 final claims (5,369 with limitation statements)", the same unit as the first pass.
+  - Record caption: "in the other 27, no claim cites an E region".
+  - Claim-flow caption: the 26 flagged images, checked against the reports file with `claimflow._groups`. They have 96 first-pass claims without limitation statements: 96 accepted at once, 96 kept, 0 rejected, 0 rewritten. So all 240 rejected claims fall in the 1,474 images (4,849 = 4,753 + 96 accepted).
+  - Their 3 dropped claims come one each from three reports with two retries. The reports file does not keep them, since `_finalize` stores only their count. In each report the claim rejected in the round before was the limitation statement, and every other claim was kept unchanged. The caption says exactly that, not that the dropped claims are limitation statements.
+
+## PR E2: figures into the manuscript, record example and claim flow (post-hoc inputs) — 2026-12-22
+
+- **Dhanush's decisions (22 Dec 2026):**
+  - figures 0–7 approved;
+  - the record example and the claim flow use the reports file and notebook 14's bundles post hoc, verified by reproduction (option A);
+  - the record-example pool is narrowed to images citing an E region. The first draw had no region: decoder map 0.35% above 0.5.
+- **Checked here on the real reports file** (downloaded read-only from Drive; SHA-256 e45d76a4d71ed38a…):
+  - `verifier.first_pass_metrics` reproduces all 10 tagged `first_pass_p6` fields; retries 1,088 / 301 / 111 and 77 dropped match;
+  - the narrowed rule (seed 42) picks BR-Gen COCO 000000325488 (39 of 66 eligible);
+  - on its bundle, the verifier rerun gives the stored checks: 3 passes and the limitation claim's two rule (b) errors;
+  - the figure draws lint-clean under matplotlib 3.10.0.
+  
+  The claim split and the final check need all 1,500 bundles and the P6 masks, so they run in notebook 29 (cell 5b).
+- **Claim identity:** a retry rewrites the whole report (over 1,500 reports: 452 rejected first-pass claims, 188 claims written in a retry, 77 dropped, 25 accepted claims gone after a rewrite). The flow is therefore accepted / rejected → kept unchanged / written in a retry, plus the dropped count.
+- **Code:**
+  - `reporting/claimflow.py`: reproduction, the split, the record checks and the pool;
+  - `figselect.record_example`;
+  - `msfigures.fig_record_example` and `claim_flow_rows`;
+  - `figinputs.Manifest.post_hoc_file` / `post_hoc_files`;
+  - a lint exemption for verbatim data text (gid `verbatim`);
+  - `figfake.cp6_world`, a dry-run world built by the real verifier and bundle code;
+  - notebook 29 cell 5b and the `record_example` draw.
+- **Manuscript:**
+  - the 7 remaining slots are replaced by figures with captions from the caption rows; the record example goes in the M6 section, and the claim-flow table goes in Grounded explanations;
+  - every figure is cited; the per-generator caption now says three seeds;
+  - `\figslot` and its macro are gone;
+  - the claim-flow table cells are `\PENDING{nb29}` until the run on the branch.
+- **New tests (`tests/test_figures.py`, 5):**
+  - reproduction and three tamper cases;
+  - the split sums to the tagged HR-GT, and an altered total STOPs;
+  - the record checks (verifier rerun, numbers, a stale stored check STOPs) and a lint-clean draw without a photo;
+  - the verbatim exemption;
+  - post-hoc manifest entries.
+- **Compile check** (stub class): 0 errors, 0 undefined references, no `\figslot`, 26 pages. Two overfull boxes: Table 4 (existing) and the claim-flow table while its cells are `\PENDING`.
+- **Notebook 29 on the branch** (`9762314`, 15:26 UTC, CPU): the three checks passed on the real data. The claim flow on 1,474 images:
+  - first pass: accepted 5,101 claims (1,220 checkable, 198 wrong); rejected 444 (41 / 13); verdict 1,474 / 271; total 2,735 / 482;
+  - final: kept 5,076 (1,219 / 198); written in a retry 185 (14 / 1); total 2,707 / 470;
+  - dropped (unflagged): 74.
+  
+  The record example is BR-Gen COCO 000000325488, as computed locally. An earlier run (14:00) opened main's notebook cells with the branch code, so it skipped cell 5b; the branch notebook link fixed that.
+- **Table and PDFs:** the claim-flow table is filled from `figures.csv`. The 9 data-figure PDFs from that run are committed to `paper/figs/`; no figure prints a dataset photo, and `.gitignore` no longer excludes the record example.
+- **Compile check, real figures:** 0 errors, 0 undefined references, no `\figslot`, 30 pages; the one overfull box is Table 4 (existing). A full-graphics build embeds every figure.
+
 ## Figure review of the 9 previews: robustness, faithfulness, examples, pixel clearance — 2026-12-22
 
 - **Dhanush's review (nb29 run at 9020c2a):** figures 0 and 2–6 approved. Requested changes:

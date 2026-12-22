@@ -8,6 +8,9 @@ real figure: notebook 29 reads these only when ``EVIGROUND_DRY_RUN=1``.
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -338,3 +341,164 @@ def urllib_quote(s: str) -> str:
     import urllib.parse
 
     return urllib.parse.quote(s, safe="")
+
+
+def _cp6_record(part: str, image: np.ndarray) -> tuple[dict, dict, np.ndarray | None]:
+    """A fake evidence record, its region masks and the true edit mask of one P6 image; the
+    region numbers that come from the image are computed from ``image`` as notebook 14 does."""
+    from reporting import claimflow
+
+    size = image.shape[0]
+    edited = part in ("diffseg_heldout", "sidset_tampered", "brgen")
+    pred = (
+        {"real": 0.2, "fully_generated": 0.05, "locally_edited": 0.9}
+        if edited
+        else {"real": 0.8, "fully_generated": 0.1, "locally_edited": 0.2}
+    )
+    record = {
+        "prediction": pred,
+        "verdict": "locally_edited" if edited else "real",
+        "global": [
+            {"id": "G1", "type": "branch_reliance", "semantic": 0.6, "trace": 0.4},
+            {"id": "G2", "type": "image_freq_anomaly", "value": 0.011},
+            {"id": "G3", "type": "image_noise_anomaly", "value": 0.044},
+        ],
+        "regions": [],
+    }
+    masks, truth = {}, None
+    if edited:
+        truth = np.zeros((size, size), bool)
+        truth[8:40, 8:40] = True
+        for rid, (x, y, w, h) in (("E1", (8, 8, 24, 24)), ("E2", (40, 40, 16, 16))):
+            m = np.zeros((size, size), bool)
+            m[y : y + h, x : x + w] = True
+            masks[rid] = m
+            got = claimflow.recompute_region_stats(image, m)
+            record["regions"].append({"id": rid, **got, "mask_conf": 0.85, "attr_mass": 0.1})
+    return record, masks, truth
+
+
+def _cp6_report(record: dict, i: int) -> dict:
+    """A fake grounded result as the CP6 run stores it: the first report checked by the verifier,
+    failing claims dropped after two retries."""
+    from eviground.explain import verifier
+
+    verdict = record["verdict"]
+    conf = record["prediction"][verdict]
+    claims = [
+        {
+            "claim_type": "global",
+            "text": "The image shows a low frequency anomaly (0.011).",
+            "evidence_ids": ["G2"],
+        }
+    ]
+    if record["regions"]:
+        claims.append(
+            {
+                "claim_type": "edited_region",
+                "text": f"Region E{1 + i % 2} looks edited.",
+                "evidence_ids": [f"E{1 + i % 2}"],
+            }
+        )
+    if record["regions"] and i % 4 == 0:  # a region claim citing a region that does not exist
+        claims.append(
+            {
+                "claim_type": "edited_region",
+                "text": "Region E9 looks edited.",
+                "evidence_ids": ["E9"],
+            }
+        )
+    if i % 2 == 0:  # a limitation claim quoting numbers without citing evidence: rule (b) fails
+        claims.append(
+            {
+                "claim_type": "limitation",
+                "text": f"The edited score is high ({conf}).",
+                "evidence_ids": [],
+            }
+        )
+    first = {"verdict": verdict, "confidence": conf, "claims": claims, "limitations": "none"}
+    checks = verifier.verify(first, record)
+    failed = len(checks["failed"])
+    final = {**first, "claims": list(checks["passed"])}
+    return {
+        "first_text": "{}",
+        "first_report": first,
+        "first_parse_error": None,
+        "first_checks": checks,
+        "retries": 2 if failed else 0,
+        "rejections": [[e[1] for f in checks["failed"] for e in f["errors"]]]
+        * (2 if failed else 0),
+        "dropped_claims": failed,
+        "verdict_replaced": False,
+        "confidence_replaced": False,
+        "final_report": final,
+    }
+
+
+def cp6_world(root: Any, parts: Mapping[str, str], flagged: Iterable[str], seed: int = 42) -> dict:
+    """The dry run's post-hoc CP6 inputs: the reports file and the evidence bundles of the fake P6
+    images, and the hashed CP6 counts written into the fake cp6 files by the same functions the
+    reproduction check uses (so the dry run passes it; a tampered copy must STOP)."""
+    from eviground.explain import ablation5, cp6analysis, evidence, regions, verifier
+
+    root = Path(root)
+    bundles = root / "runs" / "explain" / f"p6_unified_ctx_seed{seed}"
+    results, records, truth, label, images = [], {}, {}, {}, {}
+    rng = np.random.default_rng(seed)
+    for i, (u, part) in enumerate(sorted(parts.items())):
+        images[u] = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+        rec, masks, t = _cp6_record(part, images[u])
+        records[u], truth[u] = rec, t
+        label[u] = "edited" if t is not None else part
+        evidence.save_bundle(
+            bundles,
+            u,
+            rec,
+            {k: regions.rle_encode(m) for k, m in masks.items()},
+            {"decoder": np.zeros((16, 16))},
+            {"real": 0.5, "generated": 0.1, "edited": 0.4},
+            0.6,
+        )
+        results.append({"uid": u, **_cp6_report(rec, i)})
+    jsonl = root / "runs" / "cp6" / f"p6_grounded_reports_seed{seed}.jsonl"
+    jsonl.parent.mkdir(parents=True, exist_ok=True)
+    jsonl.write_text("".join(json.dumps(r) + "\n" for r in results))
+    bad = set(flagged)
+    keep = [u for u in sorted(parts) if u not in bad]
+    hr = {}
+    for variant, key in (("grounded_final", "final_report"), ("no_verifier", "first_report")):
+        reps = {r["uid"]: r[key] for r in results}
+        hr[variant] = ablation5.pooled(
+            ablation5.per_image(reps, keep, label, truth, records, variant=variant)
+        )
+    for name, update in (
+        (
+            f"cp6_reports_seed{seed}.json",
+            {
+                "first_pass_p6": verifier.first_pass_metrics(results),
+                "retries": {
+                    str(k): v for k, v in sorted(Counter(r["retries"] for r in results).items())
+                },
+                "dropped_claims": sum(r["dropped_claims"] for r in results),
+            },
+        ),
+        (
+            f"cp6_analysis_seed{seed}.json",
+            {"criterion_1_final_reports": cp6analysis.final_check(results, records)},
+        ),
+    ):
+        p = root / "runs" / "cp6" / name
+        data = json.loads(p.read_text()) if p.is_file() else {}
+        data.update(update)
+        if name.startswith("cp6_analysis"):
+            for variant, v in hr.items():
+                data.setdefault("hr_gt", {}).setdefault("P6", {}).setdefault(variant, {}).update(v)
+        p.write_text(json.dumps(data))
+    return {
+        "jsonl": jsonl,
+        "bundles": bundles,
+        "label": label,
+        "mask": truth,
+        "records": records,
+        "images": images,
+    }

@@ -2054,41 +2054,10 @@ def region_claim_outcomes(
     return out
 
 
-def fig_record_example(
-    uid: str,
-    record: Mapping[str, Any],
-    regions: Mapping[str, np.ndarray],
-    result: Mapping[str, Any],
-    marks: Sequence[Mapping[str, Any]],
-    src: tuple[str, str],
-    pool: tuple[int, int],
-    truth: np.ndarray | None = None,
-) -> tuple:
-    """(a) the predicted edit mask (union of the E regions, grey) with every E region's box,
-    the cited ones in colour, and the true edit mask as a thin outline (``truth``: the mask only,
-    no image); (b) the evidence record (JSON); (c) the report: first-pass claims with the
-    verifier's ticks and crosses (recomputed), retries and dropped claims, and the final report.
-    No dataset image is drawn. ``pool``: (eligible images citing an E region, eligible before
-    the 22 Dec 2026 narrowing)."""
-    plt = _plt()
+def _mask_panel(a, record, regions, result, truth, shape) -> None:
+    """Panel (a) of the record example: the predicted mask, the E boxes, the true-mask outline."""
     from matplotlib.patches import Rectangle
 
-    json_lines = json_panel_text(record)
-    rep_lines = report_panel_lines(result, marks)
-    shape = next(iter(regions.values())).shape if regions else (1, 1)
-    line_mm = LEAD * MONO_FS / 72 * 25.4
-    a_h = REC_A_W * shape[0] / shape[1]
-    top, title, gap = 3.0, 7.0, 7.0
-    legend_h = 16.0
-    row1 = max(a_h + legend_h, len(json_lines) * line_mm) + title
-    row2 = len(rep_lines) * line_mm + title
-    h_mm = top + row1 + gap + row2 + 2.0
-    fig = plt.figure(figsize=style.figsize("double", h_mm))
-
-    def box(x_mm: float, y_top_mm: float, w_mm: float, h: float) -> list[float]:
-        return [x_mm / 174, 1 - (y_top_mm + h) / h_mm, w_mm / 174, h / h_mm]
-
-    a = fig.add_axes(box(REC_LEFT, top + title, REC_A_W, a_h))
     union = np.zeros(shape, bool)
     for m in regions.values():
         union |= m
@@ -2125,6 +2094,43 @@ def fig_record_example(
         sp.set(visible=True, linewidth=0.6, color="black")
     a.set_title("Predicted edit mask and E regions", fontsize=FS, pad=3)
     _record_legend(a, truth is not None)
+
+
+def fig_record_example(
+    uid: str,
+    record: Mapping[str, Any],
+    regions: Mapping[str, np.ndarray],
+    result: Mapping[str, Any],
+    marks: Sequence[Mapping[str, Any]],
+    src: tuple[str, str],
+    pool: tuple[int, int],
+    truth: np.ndarray | None = None,
+) -> tuple:
+    """(a) the predicted edit mask (union of the E regions, grey) with every E region's box,
+    the cited ones in colour, and the true edit mask as a thin outline (``truth``: the mask only,
+    no image); (b) the evidence record (JSON); (c) the report: first-pass claims with the
+    verifier's ticks and crosses (recomputed), retries and dropped claims, and the final report.
+    No dataset image is drawn. ``pool``: (eligible images citing an E region, eligible before
+    the 22 Dec 2026 narrowing)."""
+    plt = _plt()
+
+    json_lines = json_panel_text(record)
+    rep_lines = report_panel_lines(result, marks)
+    shape = next(iter(regions.values())).shape if regions else (1, 1)
+    line_mm = LEAD * MONO_FS / 72 * 25.4
+    a_h = REC_A_W * shape[0] / shape[1]
+    top, title, gap = 3.0, 7.0, 7.0
+    legend_h = 16.0
+    row1 = max(a_h + legend_h, len(json_lines) * line_mm) + title
+    row2 = len(rep_lines) * line_mm + title
+    h_mm = top + row1 + gap + row2 + 2.0
+    fig = plt.figure(figsize=style.figsize("double", h_mm))
+
+    def box(x_mm: float, y_top_mm: float, w_mm: float, h: float) -> list[float]:
+        return [x_mm / 174, 1 - (y_top_mm + h) / h_mm, w_mm / 174, h / h_mm]
+
+    a = fig.add_axes(box(REC_LEFT, top + title, REC_A_W, a_h))
+    _mask_panel(a, record, regions, result, truth, shape)
     fig.text(1 / 174, 1 - top / h_mm, "(a)", fontsize=9, fontweight="bold", va="top")
     b = fig.add_axes(box(REC_B_X, top + title, 174 - REC_B_X - 2, len(json_lines) * line_mm))
     _text_block(b, [(t, "plain") for t in json_lines])

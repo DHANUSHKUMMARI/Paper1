@@ -562,20 +562,22 @@ The same measurements bound the benefit. A grounded report inherits the detector
 \textbf{Explanations (criterion 2).} In the 30 reports read beside their evidence and image, 7 were unsupported. Every one was a wrong detector verdict that the language model restated faithfully (five edited images called real or generated, two generated images called real or edited), and no claim contradicted its evidence record. We recorded this criterion as failed and left the rule unchanged.
 
 \subsection{Limitations and threats to validity}
-\textbf{Single seed and development splits.} All verified numbers come from one training seed and, for P1 and P2, from development splits fixed before testing, not from the final test sets. They indicate behaviour and are not final estimates, and none carries an interval yet.
+\textbf{Seeds and development splits.} Only the detection-protocol P1 results and the seed spread used in ablation~2's decision rule come from three training seeds (42, 123, 2026); every other result comes from seed 42, so its variation across seeds is not measured. The 95\% bootstrap intervals are over images and do not include seed variation. The P1 and P2 development numbers come from splits fixed before testing, not from the final test sets. % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py); seeds: tag v1.0-results docs/RESULTS.md (detection_seeds, ablation2)
 
 \textbf{Training budget.} The detection-protocol model was trained on a fixed 40,000 + 40,000 subset of SD v1.4, so it is not equivalent to published baselines trained on the full set.
 
 \textbf{Benchmark bias.} Public benchmarks have their own biases: GenImage real images are JPEG and generated images are PNG, and the class difference in blockiness that remains on GenImage appears in the raw generator files, so we count it as a generator trace.
 
-\textbf{Open items.} The three-seed mean and standard deviation, cross-dataset and robustness results, baseline comparisons and ablations are \PENDING{Phase C}.
+\textbf{Not run.} Ablation~1 (without $F$; without $R$), ablation~3 (with and without $\mathcal L_{\mathrm{att}}$), ablation~6 (without the M7 tools) and ablation~2's trace-only arm were not run, for budget (1, 3 and the trace-only arm) and because M7 is optional (6); this was decided on 16 Dec 2026, before any ablation result. The pre-registered criterion that every ablation is compared with the full model by a paired test is therefore not met. The insurance-claim set was not scored, because its generation failed the pre-registered drop rule (CP8), and no human study was run.
+
+\textbf{Open items.} The cross-dataset results (Chameleon detection; localization on BR-Gen and SID-Set), the baseline comparisons (NPR, AIDE, TruFor) and the computational cost are computed but not yet written into the results \PENDING{Phase C text}.
 
 % =====================================================================
 \section{Conclusion}\label{sec:conclusion}
 % =====================================================================
 EviGround shows that an explanation can be tied to measured detector evidence and checked by deterministic rules, and that doing so keeps most of the report text consistent with that evidence and reduces claim-level hallucination against ground truth relative to an image-seeing baseline. The same measurements show where the detector falls short: threshold placement for several unseen generators, and the precision of edit masks. A faithful report cannot repair a wrong verdict, so detection quality remains the limiting factor for trustworthy explanations.
 
-The remaining work is: three-class accuracy, per-class F1 and confusion matrices on the full benchmark; cross-dataset localization, robustness and baseline comparisons; the ablations and significance tests; and the open question of whether a label-free calibration step recovers accuracy on weak generators. \PENDING{Phase C, CP7}
+The cross-dataset, baseline and computational-cost results remain to be written up \PENDING{Phase C text}, and it remains open whether a label-free calibration step recovers accuracy on weak generators.
 
 \bmhead{Supplementary information}
 \PENDING{supplementary material, if any, to be decided by the author}

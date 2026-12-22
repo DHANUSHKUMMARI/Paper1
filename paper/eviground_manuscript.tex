@@ -86,7 +86,7 @@
 \affil*[1]{\orgname{KL University (Deemed to be University)}, \orgaddress{\country{India}}}
 % co-authors and further affiliations: \PENDING{to be decided by the author}
 
-\abstract{Diffusion models can synthesize whole images or edit regions of real photographs, yet forensic systems return a label, or fluent text never tested against the detector's evidence. We present EviGround, a framework that (i)~classifies an image as real, fully generated or locally edited and predicts an edit mask with a dual-branch network of a frozen CLIP encoder and noise-residual and frequency features; (ii)~converts the mask and attribution maps into an identifier-tagged evidence record; and (iii)~asks a frozen language model that never sees pixels to write a report citing only that record, which a rule-based verifier checks claim by claim. On a 1,500-image explanation set, 95.3\% of first-pass claims satisfied all verifier rules. On the 486 scorable images given to an image-seeing baseline, the claim-level hallucination rate against ground truth was 0.158 for grounded reports and 0.591 for the baseline (0.174 on all 1,474). Grounding makes a report faithful to the detector, not correct: 18.4\% of verdicts were wrong, accuracy at the default threshold was 0.56 to 0.73 for five unseen generators while average precision stayed high, and edit localization reached an IoU of 0.51. Three-class, robustness, ablation, case-study and human-study results are pending.}
+\abstract{Diffusion models can synthesize whole images or edit regions of real photographs, yet forensic systems return a label, or fluent text never tested against the detector's evidence. We present EviGround, a framework that (i)~classifies an image as real, fully generated or locally edited and predicts an edit mask with a dual-branch network of a frozen CLIP encoder and noise-residual and frequency features; (ii)~converts the mask and attribution maps into an identifier-tagged evidence record; and (iii)~asks a frozen language model that never sees pixels to write a report citing only that record, which a rule-based verifier checks claim by claim. On a 1,500-image explanation set, 95.3\% of first-pass claims satisfied all verifier rules. On the 486 scorable images given to an image-seeing baseline, the claim-level hallucination rate against ground truth was 0.158 for grounded reports and 0.591 for the baseline (0.174 on all 1,474). Grounding makes a report faithful to the detector, not correct: 18.4\% of verdicts were wrong, accuracy at the default threshold was 0.56 to 0.73 for five unseen generators while average precision stayed high, and edit localization reached an IoU of 0.51.}
 
 \keywords{AI-generated image detection, image forgery localization, explainable AI, hallucination, explanation faithfulness, digital image forensics}
 
@@ -108,7 +108,7 @@ The contributions, limited to what the completed experiments support, are:
   \item A dual-branch detector-localizer that assigns real, fully generated or locally edited labels and predicts an edit mask in one model, with 19.5 million trainable parameters on top of a frozen CLIP backbone.
   \item An evidence-grounded reporting module: a frozen language model restricted to an identifier-tagged evidence record, with a rule-based verifier (Algorithm~\ref{alg:verifier}) and no fine-tuning of any language model.
   \item A protocol that scores explanation faithfulness and hallucination against ground-truth edit masks, with first measurements on a 1,500-image set.
-  \item A documented account of the generalization and localization limits we observed, including the pre-registered gates the system failed. Cross-dataset results, robustness, ablations, an insurance-claim case study and a human study are planned and marked as pending.
+  \item A documented account of the generalization and localization limits we observed, including the pre-registered gates the system failed.
 \end{enumerate}
 
 The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work and positions EviGround against four fine-tuned explainable forensic systems. Section~\ref{sec:method} describes the method. Section~\ref{sec:setup} gives the data, protocols, metrics and statistical plan. Section~\ref{sec:results} reports the results, Section~\ref{sec:discussion} discusses them together with limitations and threats to validity, and Section~\ref{sec:conclusion} concludes.
@@ -522,7 +522,7 @@ Figure~\ref{fig:hallucination} breaks HR-GT down by variant, claim type and sour
 % 22 Dec 2026 (Dhanush): the claim-flow slot is replaced by Table tab:claimflow; its input (the reports file) has no SHA-256 in tag v1.0-results and is used post hoc, verified by reproduction (ANALYSIS_PLAN, 22 Dec 2026).
 
 \subsection{Robustness, cross-dataset results, baselines and ablations}
-\PENDING{Phase C results: three-class accuracy and per-class F1 with confusion matrices on the full benchmark; cross-dataset localization (BR-Gen) and Chameleon; baseline comparisons (CP7); ablations of $\mathcal L_{\mathrm{att}}$, the gate, the trace branch and context crops, with significance tests (CP9); computational cost.} Figures~\ref{fig:robustness}, \ref{fig:confusion} and~\ref{fig:ablation} show the robustness, confusion and ablation results.
+Figures~\ref{fig:robustness}, \ref{fig:confusion} and~\ref{fig:ablation} show the robustness, confusion and ablation results.
 
 \begin{figure}[t]
 \centering
@@ -542,15 +542,7 @@ Figure~\ref{fig:hallucination} breaks HR-GT down by variant, claim type and sour
 \caption{Ablations (seed 42; paired bootstrap 95\% intervals). (a)~Ablation 2, full model minus semantic-only, on P1 mean accuracy, P2 IoU and F1, and P3 IoU and F1; the grey band is $\pm$2 SD of the three seeds, and each label gives the Holm-adjusted $p$ (family of five) and the reading (real when $|\Delta|\ge 2$\,SD). (b)~Ablation 5, HR-GT of the grounded report minus each variant (Holm family of three), with the number of images. (c)~Ablation 4 (descriptive, no test): token-deletion AUC of the attention map $\alpha$ minus Grad-CAM++ and minus the mask decoder.}\label{fig:ablation} % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py)
 \end{figure}
 
-\subsection{Insurance-claim case study}
-The Claims-Edit plan keeps the largest non-crowd object of five categories whose area is 2--40\% of the image. Twenty-one of 150 photos (14\%) have no such object, which exceeds the pre-registered 10\% drop limit, so the case study is recorded as missing that criterion. Of the remaining 129 photos, 126 edited pairs were kept and 3 were dropped because the edit was not visible (mean change inside the mask below 10 on the 0--255 scale); with the 21 photos that had no suitable object, 24 of 150 (0.16) were dropped. The 126 pairs are a case study, not a benchmark. Edits are composited with a hard seam at the dilated mask border, and a detector could key on that seam; we report an 8-pixel band diagnostic next to pixel F1. The inpainting model (Kolors-Inpainting) is not a training editor, but Kolors is also the held-out editor in P2, so the case study is not independent of the held-out evidence. \PENDING{CP8 scoring, band IoU, example reports}
-
-% 17 Dec 2026 (Dhanush, PR E, Option A): the case-study figure slot is removed; C4 / P7 was not run.
-
-\subsection{Human study}
-\PENDING{three-rater study (Fleiss' $\kappa$) of report usefulness and correctness; authors are not raters; consent and ethics statement to be completed once the study is designed and cleared}
-
-% 17 Dec 2026 (Dhanush, PR E, Option A): the human-study figure slot is removed; CP9 was not run.
+% 22 Dec 2026 (Dhanush, PR F): the insurance-claim case study (Claims-Edit; C4 / P7 and CP8 not run) and the human study (CP9 not run) are removed, with their sections.
 
 % =====================================================================
 \section{Discussion}\label{sec:discussion}
@@ -576,16 +568,14 @@ The same measurements bound the benefit. A grounded report inherits the detector
 
 \textbf{Benchmark bias.} Public benchmarks have their own biases: GenImage real images are JPEG and generated images are PNG, and the class difference in blockiness that remains on GenImage appears in the raw generator files, so we count it as a generator trace.
 
-\textbf{Case study independence.} Kolors is both the case-study inpainter and the held-out editor in P2, so the case study is not independent of the held-out evidence (Section~\ref{sec:results}).
-
-\textbf{Open items.} The three-seed mean and standard deviation, cross-dataset and robustness results, baseline comparisons, ablations and the human study are \PENDING{Phase C and CP9}.
+\textbf{Open items.} The three-seed mean and standard deviation, cross-dataset and robustness results, baseline comparisons and ablations are \PENDING{Phase C}.
 
 % =====================================================================
 \section{Conclusion}\label{sec:conclusion}
 % =====================================================================
 EviGround shows that an explanation can be tied to measured detector evidence and checked by deterministic rules, and that doing so keeps most of the report text consistent with that evidence and reduces claim-level hallucination against ground truth relative to an image-seeing baseline. The same measurements show where the detector falls short: threshold placement for several unseen generators, and the precision of edit masks. A faithful report cannot repair a wrong verdict, so detection quality remains the limiting factor for trustworthy explanations.
 
-The remaining work is: three-class accuracy, per-class F1 and confusion matrices on the full benchmark; cross-dataset localization, robustness and baseline comparisons; the insurance-claim case study; the ablations, significance tests and a three-rater human study; and the open question of whether a label-free calibration step recovers accuracy on weak generators. \PENDING{Phase C, CP7, CP8, CP9}
+The remaining work is: three-class accuracy, per-class F1 and confusion matrices on the full benchmark; cross-dataset localization, robustness and baseline comparisons; the ablations and significance tests; and the open question of whether a label-free calibration step recovers accuracy on weak generators. \PENDING{Phase C, CP7}
 
 \bmhead{Supplementary information}
 \PENDING{supplementary material, if any, to be decided by the author}
@@ -597,7 +587,7 @@ The remaining work is: three-class accuracy, per-class F1 and confusion matrices
 \begin{itemize}
 \item Funding: \PENDING{to be supplied by the author}
 \item Conflict of interest/Competing interests: \PENDING{to be supplied by the author}
-\item Ethics approval and consent to participate: \PENDING{human-study consent and anonymization statement, once the study is run; institutional clearance to be confirmed by the author}
+\item Ethics approval and consent to participate: \PENDING{to be supplied by the author}
 \item Consent for publication: \PENDING{to be supplied by the author}
 \item Data availability: \PENDING{repository, trained weights, prompts, verifier rules and Zenodo DOI after release v1.0}
 \item Materials availability: \PENDING{to be supplied by the author}

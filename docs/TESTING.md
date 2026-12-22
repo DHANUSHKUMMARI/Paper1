@@ -5,6 +5,35 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR F: case study, human study and the CP9 fragment removed; equations checked — 2026-12-22
+
+- **Removed (Dhanush, 22 Dec):**
+  - §5.6, the insurance-claim case study, with the Claims-Edit paragraph and its `\PENDING{CP8 …}`; C4 / P7 and CP8 were not run;
+  - §5.7, the human study and its `\PENDING` (Fleiss' κ); CP9 was not run;
+  - the leftover `\PENDING{Phase C results: … (CP9); computational cost.}` fragment before the robustness, confusion and ablation figures.
+  
+  A dated comment marks the place.
+- **Sentences that named the removed studies:**
+  - the abstract's "Three-class, robustness, ablation, case-study and human-study results are pending" (the figures now report three-class, robustness and ablation results);
+  - the contribution sentence "… an insurance-claim case study and a human study are planned";
+  - the "Case study independence" limitation;
+  - "the human study" and CP9 in "Open items";
+  - "the insurance-claim case study" and "a three-rater human study" (and CP8, CP9) in the conclusion;
+  - the human-study consent text in the ethics declaration, now `\PENDING{to be supplied by the author}`.
+- **Equations E1–E11 (review file, 22 Dec):** all are already in the manuscript from PR #154, each with its `% source:` line:
+  - forensic views, fusion with a per-image gate, attention pooling, the loss with ε, λ_seg and λ_att;
+  - verifier tolerance with the percentage rule; inference ties;
+  - pooled IoU, OM and Miss in counts; EPG as a ratio of means with the Wilcoxon test; token-replacement CC;
+  - pooled HR-GT; GR and HR-E on first-pass claims.
+  
+  E12's Fleiss' κ sentence went with §5.7. The one `\VC` left is the design-comparison table (Related Work), not an equation.
+- **Checks:**
+  - compile: 0 errors, 0 undefined references;
+  - no new untraced numbers (four removed: 10%, 40%, 14%, 0.16, all from the case study);
+  - `test_reporting_integrity` and `test_manuscript_constants` pass;
+  - full check passes.
+- **Code untouched:** the Claims-Edit and CP1 code and its tests stay; only the manuscript changes.
+
 ## PR E2, review round: verifier text, E4 check, record display, claim-flow accounting — 2026-12-22
 
 - **Verifier text against `verifier.py`:** rule (c′) and Algorithm 1 are rewritten to match the code:

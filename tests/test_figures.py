@@ -10,7 +10,7 @@ import pytest
 
 from eviground import plot_style as style
 from reporting import figfake as ff
-from reporting import figinputs, figrecompute, figselect, registry
+from reporting import figinputs, figlint, figrecompute, figselect, registry
 from reporting import msfigures as mf
 from reporting import phase_c_stats as pcs
 
@@ -636,3 +636,72 @@ def test_examples_mark_an_image_that_was_not_rescored():
     assert got["not_rescored_1"] == mf.UNSCORED_NOTE
     assert "not_rescored_0" not in got
     assert "not rescored" in got["no_prediction"]
+
+
+# --- 22 Dec nb29 run: three figures stopped on the lint with the real label lengths and counts.
+# These inputs carry the real shapes (n = 1,474 / 486, five share bins with 2,434 images, two
+# editors, an UNINFORMATIVE verdict), so the layout is checked at the size the run draws.
+
+
+def _real_shaped_ablation():
+    ab2, ab5, ab4 = ff.ablation_rows()
+    for r in ab5:
+        if r["metric"] == "n":
+            r["value"] = 486 if "image_shown" in r["row"] else 1474
+    return mf.fig_ablation(ab2, ab5, ab4)
+
+
+def _real_shaped_localization():
+    rows = []
+    for count, share in zip((98, 159, 401, 851, 925), (0.03, 0.07, 0.15, 0.3, 0.6), strict=True):
+        for _ in range(count):
+            gt = int(65536 * share)
+            i = len(rows)
+            rows.append(
+                {
+                    "uid": f"p2/{i}",
+                    "base_type": ("real", "ai")[i % 2],
+                    "label_pred": "edited",
+                    "tp": str(gt // 2),
+                    "fp": "300",
+                    "fn": str(gt - gt // 2),
+                    "tn": "0",
+                    "pixels": "65536",
+                    "gt_pixels": str(gt),
+                }
+            )
+    editors = {r["uid"]: (("Glide",), ("Kolors",))[k % 2] for k, r in enumerate(rows)}
+    return mf.fig_localization(rows, editors, 0.2, ("a", "b"), ("c", "d"))
+
+
+def _real_shaped_faithfulness():
+    rows = ff.faith_rows()
+    for r in rows:
+        if r["metric"] == "token_deletion_verdict":
+            r["value"] = "UNINFORMATIVE" if "sidset" in r["row"] else "PASS"
+    grid = {"decoder": [[np.random.default_rng(i).random((32, 32))] * 2 for i in range(5)]}
+    names = ("trained", "heads", "fusion", "trace", "semantic_lora")
+    return mf.fig_faithfulness(rows, ff.token(), ("t", "h"), grid, names, "CPU bf16")
+
+
+@pytest.mark.parametrize(
+    ("name", "make"),
+    [
+        ("ablation", _real_shaped_ablation),
+        ("localization", _real_shaped_localization),
+        ("faithfulness", _real_shaped_faithfulness),
+    ],
+)
+def test_real_shaped_inputs_lint_clean(name, make):
+    fig, _ = make()
+    assert figlint.lint(fig, mf.FIGURE_PANELS[name]) == []
+
+
+def test_share_bin_ticks_in_percent():
+    assert [mf.share_pct(mf.share_bin(e)) for e in mf.SHARE_EDGES[:-1]] == [
+        "0–5%",
+        "5–10%",
+        "10–20%",
+        "20–40%",
+        "40–100%",
+    ]

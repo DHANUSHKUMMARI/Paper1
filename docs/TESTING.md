@@ -5,6 +5,19 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Figure layout for the real data: 3 figures the nb29 lint stopped — 2026-12-22
+
+- **Dhanush's nb29 run (CPU, main after #153):** the figure lint stopped three figures before anything was written, so nothing reached Drive. The fake data in the dry run has short labels and small counts, so the dry run never showed these:
+  - ablation: the 2-line row label "Ablation 5: HR-GT…" overlapped the title "vs no verifier (n = 1,474 images)";
+  - localization: the share-bin tick labels in panel (c) overlapped;
+  - faithfulness: "BR-Gen PASS" overlapped "SID-Set tampered UNINFORMATIVE".
+- **Fixes (`reporting/msfigures.py`, layout only; no number, rule or caption value changes):**
+  - ablation: the ablation-5 titles take 2 lines (name, then n);
+  - localization: (a) and (b) on top and (c) full width below (174 × 125 mm); group names one word a line; share bins as percent ticks (`share_pct`: "5–10%"), with the x label "Edited share of the image, %". Caption keys keep the `share_bin` names;
+  - faithfulness: the top row is 1.5 : 1, so panel (a) has room for the verdict under each part.
+- **New tests (`tests/test_figures.py`, 4):** each of the three figures, drawn from inputs with the real shapes (n = 1,474 / 486; 2,434 images in the five bins 98 / 159 / 401 / 851 / 925; two editors; an UNINFORMATIVE verdict), lints clean; and the percent ticks. The 3 layout tests fail on the old code with the same messages as the Colab run and pass on the new code. The figures were also checked as images.
+- Checks: ruff (src tests reporting tools) clean; pytest 1008 passed; nb29 dry run rc=0.
+
 ## PR F: manuscript equations E1–E11 from the 22 Dec review — 2026-12-22
 
 - **Equations rewritten from the code** (`paper/eviground_manuscript.tex`). Each has a `% source: file:function` comment, checked against the code before writing:

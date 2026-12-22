@@ -626,7 +626,7 @@ def fig_ablation(
         a = fig.add_subplot(gs[1, 10 * j : 10 * j + 8])
         row = f"{cid} on {AB5_SETS[cid]} (Holm family)"
         d, lo, hi = (r5.get(row, k) for k in ("diff_hr_gt", "ci_lo", "ci_hi"))
-        title = f"vs {AB5_TITLES[cid]} (n = {r5.get(row, 'n'):,} images)"
+        title = f"vs {AB5_TITLES[cid]}\n(n = {r5.get(row, 'n'):,} images)"  # 2 lines: fits real n
         _diff_axis(a, d, lo, hi, title, style.PALETTE["green"])
         a.set_xlabel(f"Δ HR-GT; {_p_text(r5.get(row, 'p_holm'))}", fontsize=FS)
         caps += [
@@ -1069,6 +1069,12 @@ def share_bin(share: float) -> str:
     raise Stop(f"STOP: share {share} outside {SHARE_EDGES}")
 
 
+def share_pct(b: str) -> str:
+    """A share bin as compact percent for a tick label: '0.05–0.1' -> '5–10%'."""
+    lo, hi = (float(x) for x in b.split("–"))
+    return f"{100 * lo:g}–{100 * hi:g}%"
+
+
 OVER_MARKED = "Over-marked:\nFP / all pixels"  # rescore.fp_share_of_pixels; one definition
 MISSED = "Missed:\nFN / edited pixels"  # rescore.fn_share_of_edited
 
@@ -1090,15 +1096,15 @@ def fig_localization(
         for e in sorted({e for es in editors.values() for e in es}):
             groups[f"Editor {e}"] = [r for r in rows if e in editors.get(r["uid"], ())]
     ci = {k: pooled_ci(v) for k, v in groups.items()}
-    fig, ax = plt.subplots(
-        1, 3, figsize=style.figsize("double", 72), gridspec_kw={"width_ratios": [3, 2.2, 3.4]}
-    )
+    fig = plt.figure(figsize=style.figsize("double", 125))  # (c) full width: real bin counts
+    gs = fig.add_gridspec(2, 5)
+    ax = [fig.add_subplot(gs[0, :3]), fig.add_subplot(gs[0, 3:]), fig.add_subplot(gs[1, :])]
     names = list(groups)
     est = [ci[n]["estimate"] for n in names]
     sns = _sns()
     sns.barplot(
         saturation=1,
-        x=[f"{n}\nn = {len(groups[n]):,}" for n in names],
+        x=[f"{n.replace(' ', chr(10))}\nn = {len(groups[n]):,}" for n in names],  # a word a line
         y=est,
         ax=ax[0],
         color=style.MODEL_COLOURS["unified"],
@@ -1176,9 +1182,9 @@ def fig_localization(
         style.MODEL_COLOURS["unified"],
     )
     _line(ax[2], xo, e2, colour=style.MODEL_COLOURS["unified"], marker="o")
-    ax[2].set_xticks(range(len(order)), [f"{b}\nn = {len(bins[b]):,}" for b in order])
+    ax[2].set_xticks(range(len(order)), [f"{share_pct(b)}\nn = {len(bins[b]):,}" for b in order])
     ax[2].set_xlim(-0.5, len(order) - 0.5)
-    ax[2].set_xlabel("Edited share of the image\n(exploratory bins)")
+    ax[2].set_xlabel("Edited share of the image, %\n(exploratory bins)")
     ax[2].set_ylabel("Pooled edited IoU, 95% CI band")
     for b in order:
         caps += [
@@ -1563,7 +1569,11 @@ def fig_faithfulness(
     rf, fname = Rows(faith, "faithfulness"), "faithfulness"
     fig = plt.figure(figsize=style.figsize("double", 150 if grid else 70))
     gs = fig.add_gridspec(
-        2 if grid else 1, 2, height_ratios=[1, 1.05] if grid else [1], hspace=0.75
+        2 if grid else 1,
+        2,
+        height_ratios=[1, 1.05] if grid else [1],
+        width_ratios=[1.5, 1],  # (a) needs room for the verdict under each part
+        hspace=0.75,
     )
     a = fig.add_subplot(gs[0, 0])
     caps = _auc_panel(a, rf, fname)

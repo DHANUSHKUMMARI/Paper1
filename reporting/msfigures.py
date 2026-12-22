@@ -1884,6 +1884,253 @@ def fig_examples(
     return fig, caps
 
 
+# --------------------------------------------------------------------------------------
+# 9. Evidence-record example and claim flow (post-hoc inputs, verified by reproduction;
+#    Dhanush, 22 Dec 2026; reporting/claimflow.py)
+# --------------------------------------------------------------------------------------
+
+MONO_FS = 7.3  # monospace text of the record example (lint: >= 7 pt at print width)
+MONO_EM = 0.6021  # advance of a DejaVu Sans Mono glyph, in em
+LEAD = 1.3  # line pitch, in font sizes
+# layout of the record example at 174 mm, in mm: panel (a) is 48 mm wide; (b) starts at 60 mm
+REC_LEFT, REC_A_W, REC_B_X = 6.0, 48.0, 60.0
+JSON_WRAP = int((174 - REC_B_X - 2) / 25.4 * 72 / (MONO_EM * MONO_FS))  # characters per line
+REPORT_WRAP = int((174 - REC_LEFT - 2) / 25.4 * 72 / (MONO_EM * MONO_FS))
+TICK, CROSS = "\u2713", "\u2717"
+
+
+def json_panel_text(record: Mapping[str, Any], width: int = JSON_WRAP) -> list[str]:
+    """The evidence record as compact JSON, one entry per line (wrapped at ``width``), every
+    value copied from ``record``."""
+    import json
+    import textwrap
+
+    def dump(x: Any) -> str:
+        return json.dumps(x, separators=(", ", ": "))
+
+    lines = textwrap.wrap(
+        '{"prediction": ' + dump(record["prediction"]) + ",", width, subsequent_indent="    "
+    ) + [f' "verdict": {dump(record["verdict"])},']
+    for key in ("global", "regions"):
+        lines.append(f' "{key}": [')
+        for e in record.get(key, []):
+            lines += textwrap.wrap(
+                dump(e) + ",", width, initial_indent="  ", subsequent_indent="    "
+            )
+        lines.append("  ],")
+    lines[-1] = "  ]}"
+    return lines
+
+
+def report_panel_lines(
+    result: Mapping[str, Any], marks: Sequence[Mapping[str, Any]], width: int = REPORT_WRAP
+) -> list[tuple[str, str]]:
+    """(text, colour key) lines of the report panel: the first-pass claims with the verifier's
+    tick or cross (recomputed) and the rule it broke, the retries and dropped claims, then the
+    final report. Colour keys: "ok", "bad", "plain"."""
+    import textwrap
+
+    def claim_lines(mark: str, c: Mapping[str, Any], key: str) -> list[tuple[str, str]]:
+        ids = ", ".join(c.get("evidence_ids") or []) or "no ID"
+        head = f"{mark} [{c.get('claim_type')}; {ids}] "
+        body = textwrap.wrap(head + c["text"], width, subsequent_indent="    ")
+        return [(t, key) for t in body]
+
+    first, final = result["first_report"], result["final_report"]
+    out = [(f"First pass: verdict {first['verdict']}, confidence {first['confidence']}", "plain")]
+    for m in marks:
+        bad = bool(m["errors"])
+        out += claim_lines(CROSS if bad else TICK, m["claim"], "bad" if bad else "ok")
+        for rule, msg in m["errors"]:
+            out += [
+                (t, "bad")
+                for t in textwrap.wrap(
+                    f"rule ({rule}): {msg}", width, initial_indent="    ", subsequent_indent="    "
+                )
+            ]
+    n = int(result["dropped_claims"])
+    out.append(
+        (
+            f"Retries: {result['retries']}; dropped after the last retry: "
+            f"{n} claim{'s' * (n != 1)}",
+            "plain",
+        )
+    )
+    out.append(
+        (f"Final report: verdict {final['verdict']}, confidence {final['confidence']}", "plain")
+    )
+    for c in final["claims"]:
+        out += claim_lines(TICK, c, "ok")
+    return out
+
+
+def _text_block(ax: Any, lines: Sequence[tuple[str, str]], fontsize: float = MONO_FS) -> None:
+    """One text artist per line, stacked from the top at a fixed leading (no overlap)."""
+    from matplotlib.transforms import offset_copy
+
+    colours = {"ok": style.PALETTE["green"], "bad": style.PALETTE["vermillion"], "plain": "black"}
+    step = LEAD * fontsize
+    for i, (text, key) in enumerate(lines):
+        tr = offset_copy(ax.transAxes, fig=ax.figure, x=0, y=-i * step, units="points")
+        t = ax.text(
+            0,
+            1,
+            text,
+            transform=tr,
+            ha="left",
+            va="top",
+            family="monospace",
+            fontsize=fontsize,
+            color=colours[key],
+        )
+        t.set_gid(style.VERBATIM_GID)
+    ax.set_axis_off()
+
+
+def fig_record_example(
+    uid: str,
+    record: Mapping[str, Any],
+    regions: Mapping[str, np.ndarray],
+    result: Mapping[str, Any],
+    marks: Sequence[Mapping[str, Any]],
+    src: tuple[str, str],
+    pool: tuple[int, int],
+) -> tuple:
+    """(a) the predicted edit mask (union of the E regions) with every E region's box, the cited
+    ones in colour; (b) the evidence record (JSON); (c) the report: first-pass claims with the
+    verifier's ticks and crosses (recomputed), retries and dropped claims, and the final report.
+    No dataset image is drawn. ``pool``: (eligible images citing an E region, eligible before
+    the 22 Dec 2026 narrowing)."""
+    plt = _plt()
+    from matplotlib.patches import Rectangle
+
+    json_lines = json_panel_text(record)
+    rep_lines = report_panel_lines(result, marks)
+    shape = next(iter(regions.values())).shape if regions else (1, 1)
+    line_mm = LEAD * MONO_FS / 72 * 25.4
+    a_h = REC_A_W * shape[0] / shape[1]
+    top, title, gap = 3.0, 7.0, 7.0
+    row1 = max(a_h, len(json_lines) * line_mm) + title
+    row2 = len(rep_lines) * line_mm + title
+    h_mm = top + row1 + gap + row2 + 2.0
+    fig = plt.figure(figsize=style.figsize("double", h_mm))
+
+    def box(x_mm: float, y_top_mm: float, w_mm: float, h: float) -> list[float]:
+        return [x_mm / 174, 1 - (y_top_mm + h) / h_mm, w_mm / 174, h / h_mm]
+
+    a = fig.add_axes(box(REC_LEFT, top + title, REC_A_W, a_h))
+    union = np.zeros(shape, bool)
+    for m in regions.values():
+        union |= m
+    a.imshow(union, cmap="Greys", vmin=0, vmax=1.6, interpolation="nearest")
+    cited = {
+        str(e)
+        for c in [*result["first_report"]["claims"], *result["final_report"]["claims"]]
+        for e in c.get("evidence_ids") or []
+    }
+    for e in record.get("regions", []):
+        x, y, w, h = e["bbox"]
+        on = e["id"] in cited
+        colour = style.PALETTE["vermillion"] if on else style.PALETTE["grey"]
+        a.add_patch(
+            Rectangle(
+                (x, y), w, h, fill=False, lw=1.2 if on else 0.8, ls="-" if on else "--", ec=colour
+            )
+        )
+        a.text(
+            x + 4,
+            y + 4,
+            e["id"],
+            color=colour,
+            fontsize=FS,
+            va="top",
+            bbox=BACKED,
+            fontweight="bold" if on else "normal",
+        )
+    _bare(a)
+    for sp in a.spines.values():
+        sp.set(visible=True, linewidth=0.6, color="black")
+    a.set_title(
+        "Predicted edit mask and E regions\n(cited in the report: solid)", fontsize=FS, pad=3
+    )
+    fig.text(1 / 174, 1 - top / h_mm, "(a)", fontsize=9, fontweight="bold", va="top")
+    b = fig.add_axes(box(REC_B_X, top + title, 174 - REC_B_X - 2, len(json_lines) * line_mm))
+    _text_block(b, [(t, "plain") for t in json_lines])
+    fig.text(REC_B_X / 174, 1 - (top + 3.5) / h_mm, "Evidence record (JSON)", fontsize=FS, va="top")
+    fig.text((REC_B_X - 5) / 174, 1 - top / h_mm, "(b)", fontsize=9, fontweight="bold", va="top")
+    y2 = top + row1 + gap
+    c = fig.add_axes(box(REC_LEFT, y2 + title, 174 - REC_LEFT - 2, len(rep_lines) * line_mm))
+    _text_block(c, rep_lines)
+    fig.text(
+        REC_LEFT / 174,
+        1 - (y2 + 3.5) / h_mm,
+        "Report: the verifier rerun on each first-pass claim, then the final report",
+        fontsize=FS,
+        va="top",
+    )
+    fig.text(1 / 174, 1 - y2 / h_mm, "(c)", fontsize=9, fontweight="bold", va="top")
+    fname = "record_example"
+    caps = [
+        cap(fname, "uid", uid, *src),
+        cap(fname, "pool_e_region", pool[0], *src),
+        cap(fname, "pool_eligible", pool[1], *src),
+        cap(fname, "pool_no_region", pool[1] - pool[0], *src),
+        cap(fname, "retries", result["retries"], *src),
+        cap(fname, "dropped", result["dropped_claims"], *src),
+        cap(fname, "first_claims", len(marks), *src),
+        cap(fname, "first_failed", sum(bool(m["errors"]) for m in marks), *src),
+        cap(fname, "final_claims", len(result["final_report"]["claims"]), *src),
+        cap(fname, "regions", len(record.get("regions", [])), *src),
+        cap(
+            fname,
+            "note_rule",
+            "drawn by a seeded rule (seed 42) from the eligible P6 images whose "
+            "report cites an E region; the rule was narrowed after the first draw had no E region "
+            "(22 Dec 2026)",
+            *src,
+        ),
+        cap(
+            fname,
+            "note_inputs",
+            "reports file and evidence bundle: post hoc, verified by "
+            "reproduction, not in the tag; no dataset image is shown",
+            *src,
+        ),
+    ]
+    return fig, caps
+
+
+def claim_flow_rows(
+    repro: Mapping[str, Any], split: Mapping[str, Any], src: tuple[str, str]
+) -> list:
+    """The claim-flow numbers for the manuscript table (``figures.csv``, row ``claim_flow``)."""
+    fname, out = "claim_flow", []
+    for k in (
+        "reports",
+        "first_pass_claims",
+        "accepted",
+        "rejected",
+        "dropped",
+        "final_claims",
+        "final_failing",
+    ):
+        out.append(cap(fname, k, repro[k], *src))
+    out.append(cap(fname, "images", split["images"], *src))
+    for g, v in split["groups"].items():
+        out += [
+            cap(fname, f"{g}_{k}", v[k], *src)
+            for k in ("claims", "claims_no_limitation", "checkable", "wrong")
+        ]
+    for s in ("first", "final"):
+        out += [
+            cap(fname, f"verdict_{s}_{k}", split["verdict"][s][k], *src)
+            for k in ("checkable", "wrong")
+        ]
+        out += [cap(fname, f"{s}_{k}", split[s][k], *src) for k in ("checkable", "wrong")]
+    out.append(cap(fname, "dropped_unflagged", split["dropped"], *src))
+    return out
+
+
 FIGURE_PANELS = {  # the panel letters each figure must carry (figlint)
     "detection_per_generator": "ab",
     "robustness": "ab",
@@ -1894,4 +2141,5 @@ FIGURE_PANELS = {  # the panel letters each figure must carry (figlint)
     "ranking": "abc",
     "faithfulness": "abc",
     "localization_examples": "",
+    "record_example": "abc",
 }

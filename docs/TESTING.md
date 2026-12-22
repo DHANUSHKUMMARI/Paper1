@@ -5,6 +5,41 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR E2: figures into the manuscript, record example and claim flow (post-hoc inputs) — 2026-12-22
+
+- **Dhanush's decisions (22 Dec 2026):**
+  - figures 0–7 approved;
+  - the record example and the claim flow use the reports file and notebook 14's bundles post hoc, verified by reproduction (option A);
+  - the record-example pool is narrowed to images citing an E region. The first draw had no region: decoder map 0.35% above 0.5.
+- **Checked here on the real reports file** (downloaded read-only from Drive; SHA-256 e45d76a4d71ed38a…):
+  - `verifier.first_pass_metrics` reproduces all 10 tagged `first_pass_p6` fields; retries 1,088 / 301 / 111 and 77 dropped match;
+  - the narrowed rule (seed 42) picks BR-Gen COCO 000000325488 (39 of 66 eligible);
+  - on its bundle, the verifier rerun gives the stored checks: 3 passes and the limitation claim's two rule (b) errors;
+  - the figure draws lint-clean under matplotlib 3.10.0.
+  
+  The claim split and the final check need all 1,500 bundles and the P6 masks, so they run in notebook 29 (cell 5b).
+- **Claim identity:** a retry rewrites the whole report (over 1,500 reports: 452 rejected first-pass claims, 188 claims written in a retry, 77 dropped, 25 accepted claims gone after a rewrite). The flow is therefore accepted / rejected → kept unchanged / written in a retry, plus the dropped count.
+- **Code:**
+  - `reporting/claimflow.py`: reproduction, the split, the record checks and the pool;
+  - `figselect.record_example`;
+  - `msfigures.fig_record_example` and `claim_flow_rows`;
+  - `figinputs.Manifest.post_hoc_file` / `post_hoc_files`;
+  - a lint exemption for verbatim data text (gid `verbatim`);
+  - `figfake.cp6_world`, a dry-run world built by the real verifier and bundle code;
+  - notebook 29 cell 5b and the `record_example` draw.
+- **Manuscript:**
+  - the 7 remaining slots are replaced by figures with captions from the caption rows; the record example goes in the M6 section, and the claim-flow table goes in Grounded explanations;
+  - every figure is cited; the per-generator caption now says three seeds;
+  - `\figslot` and its macro are gone;
+  - the claim-flow table cells are `\PENDING{nb29}` until the run on the branch.
+- **New tests (`tests/test_figures.py`, 5):**
+  - reproduction and three tamper cases;
+  - the split sums to the tagged HR-GT, and an altered total STOPs;
+  - the record checks (verifier rerun, numbers, a stale stored check STOPs) and a lint-clean draw without a photo;
+  - the verbatim exemption;
+  - post-hoc manifest entries.
+- **Compile check** (stub class): 0 errors, 0 undefined references, no `\figslot`, 26 pages. Two overfull boxes: Table 4 (existing) and the claim-flow table while its cells are `\PENDING`.
+
 ## Figure review of the 9 previews: robustness, faithfulness, examples, pixel clearance — 2026-12-22
 
 - **Dhanush's review (nb29 run at 9020c2a):** figures 0 and 2–6 approved. Requested changes:

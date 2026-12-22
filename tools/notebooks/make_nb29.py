@@ -35,7 +35,7 @@ C00 = r"""# 29 · Manuscript figures (CPU runtime; L4 only for a fallback after 
     - a model colour other than the fixed one.
 - **Draw (cell 6):** vector PDFs to `Paper 1/runs/figures/`, PNG previews to `runs/figures/previews/`; every number a caption may print goes to `runs/report/tables/figures.csv` for notebook 25. The two image figures (dataset pixels) stay on Drive and are never committed.
 
-Not drawn here (inputs without a hash in the tag; removed from the manuscript on 22 Dec 2026): the claim-flow figure and the evidence-record example (`p6_grounded_reports_seed42.jsonl`, the verifier log), the deletion curves (`p6_token_deletion_records_seed42.jsonl`), unified seeds 123 / 2026 in the ranking figure.
+**Post-hoc inputs (cell 5b; Dhanush, 22 Dec 2026).** The record example and the claim-flow table use `p6_grounded_reports_seed42.jsonl` and notebook 14's evidence bundles, which have no hash in the tag. Cell 5b STOPs unless (1) the reports reproduce every tagged CP6 count, (2) the claim-flow split sums to the tagged HR-GT totals and (3) the record example's panels equal its bundle and report, with ticks and crosses from a verifier rerun. Both SHA-256 go into the manifest marked post hoc. The record example shows no dataset image. Not drawn here (inputs without a hash in the tag): the deletion curves (`p6_token_deletion_records_seed42.jsonl`), unified seeds 123 / 2026 in the ranking figure.
 
 **Result** (send to Claude): the printed manifest summary and the previews folder."""
 
@@ -147,7 +147,12 @@ FILES = {   # every figure input; its hash must be recorded by the tag (cell 3)
     'p1_detection_s2026': FIG_IN / 'p1_detection_seed2026.csv',
     'p1_unified_s42': FIG_IN / 'p1_unified_s42_seed42.csv',
     'rescore_p2_s42': FIG_IN / 'rescore_counts_s42_p2.csv',
+    'cp6_reports': paths.runs / 'cp6' / 'cp6_reports_seed42.json',
+    'cp6_analysis': paths.runs / 'cp6' / 'cp6_analysis_seed42.json',
 }
+# post hoc (Dhanush, 22 Dec 2026): no hash in the tag; used only if they reproduce the tagged CP6 counts (cell 5b)
+GROUNDED_JSONL = paths.runs / 'cp6' / 'p6_grounded_reports_seed42.jsonl'
+BUNDLES = paths.runs / 'explain' / f'p6_unified_ctx_seed{SEED}'
 ABL5_CSV = paths.runs / 'cp6' / 'ablation5_per_image_seed42.csv'
 SUBSETS_FILE = paths.runs / 'checkpoints' / 'eval_subsets.json'
 BEST = paths.runs / 'eviground_ctx_unified_seed42' / 'best.pt'
@@ -181,6 +186,7 @@ if DRY:   # notebook 20's fake world, plus the figure inputs (fake.write leaves 
         _csv(FILES[f'p1_detection_s{_s}'], figfake.p1_csv(_s, ('detection', 'detection_probe')))
     _csv(FILES['p1_unified_s42'], figfake.p1_csv(4, ('unified_s42', 'unified_s42_probe')))
     _csv(FILES['rescore_p2_s42'], figfake.rescore_p2())
+    CP6_WORLD = figfake.cp6_world(ROOT, _parts, [r['uid'] for r in _rows if r['flagged'] == '1'], seed=SEED)
 
 # 1. tables: rebuilt as notebook 20 builds them; the render must equal the tagged RESULTS.md
 if RERUN_ON_L4:   # light L4 path (Dhanush, 18 Dec 2026): only the table rebuild is skipped; every input is still checked
@@ -542,6 +548,57 @@ if DRY:   # the light L4 path's checks on the dry world (no GPU here: the same f
         print('dry run, read-back hash mismatch caught:', str(e)[:70])
     print('dry run, light L4 path: gate, mismatch STOP, record, read-back (and its fallback) checked')"""
 
+C04B = r"""# Cell 5b: claim flow and the evidence-record example (post-hoc inputs; Dhanush, 22 Dec 2026)
+# The reports file and notebook 14's evidence bundles have no hash in the tag. They are used only if
+# (1) the reports reproduce every tagged CP6 count, (2) the claim-flow split sums to the tagged HR-GT
+# totals, (3) the record example's panels equal its bundle and report and the verifier, rerun, gives
+# its ticks and crosses (reporting/claimflow.py). Any difference STOPs. Their SHA-256 go into the manifest.
+from eviground.explain import evidence
+from reporting import claimflow
+if not RERUN_ON_L4:
+    CP6_RESULTS = claimflow.read_reports(GROUNDED_JSONL.read_text())
+    assert {r['uid'] for r in CP6_RESULTS} == set(PART_OF), 'STOP: the reports file does not cover the P6 images'
+    RECORDS6 = {u: evidence.load_bundle(BUNDLES, u)['evidence'] for u in sorted(PART_OF)}
+    _cp6r, _cp6a = (json.loads(FILES[k].read_text()) for k in ('cp6_reports', 'cp6_analysis'))
+    REPRO = claimflow.reproduce(CP6_RESULTS, _cp6r, _cp6a, RECORDS6)   # check 1
+    print('reports reproduce the tagged CP6 counts:', REPRO)
+    if DRY:   # a tampered count must STOP
+        _bad = [dict(r) for r in CP6_RESULTS]
+        _bad[0]['dropped_claims'] += 1
+        try:
+            claimflow.reproduce(_bad, _cp6r, _cp6a, RECORDS6)
+            raise RuntimeError('a tampered reports file was not caught')
+        except claimflow.Stop as e:
+            print('dry run, tampered reports caught:', str(e)[:80])
+        MASK6 = CP6_WORLD['mask']
+    else:   # every P6 mask from the hash-checked P6 tar (as notebook 18c)
+        from eviground.eval import p6cache
+        _local = paths.local_data / 'p6_images.tar'
+        if not _local.is_file():
+            shutil.copyfile(P6_TAR, _local)
+        _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')
+        MASK6 = {}
+        for _x in p6cache.cached_arrays(sorted(PART_OF), _cache, paths.local_data / 'p6_cache'):
+            MASK6[_x['uid']] = _x['mask']
+            del _x
+    SPLIT = claimflow.claim_split(CP6_RESULTS, LABELS, MASK6, RECORDS6, set(FLAGGED), _cp6a['hr_gt']['P6'])   # check 2
+    print('claim flow (unflagged images):', SPLIT['first'], SPLIT['final'], SPLIT['groups'])
+    REC_POOL = claimflow.record_pool(CP6_RESULTS, set(FLAGGED))
+    REC_UID = figselect.record_example(REC_POOL, seed=SEED)
+    REC_ELIGIBLE = claimflow.eligible_before_narrowing(CP6_RESULTS, set(FLAGGED))
+    REC_BUNDLE = evidence.load_bundle(BUNDLES, REC_UID)
+    REC_RESULT = next(r for r in CP6_RESULTS if r['uid'] == REC_UID)
+    _jt = '\n'.join(mf.json_panel_text(REC_BUNDLE['evidence']))
+    REC_MARKS = claimflow.record_checks(REC_RESULT, REC_BUNDLE['evidence'], _jt, '')   # check 3 (verifier rerun)
+    claimflow.record_checks(REC_RESULT, REC_BUNDLE['evidence'], _jt,
+                            '\n'.join(t for t, _ in mf.report_panel_lines(REC_RESULT, REC_MARKS)))   # check 3 (panels)
+    print(f'record example (seed {SEED}, {len(REC_POOL)} of {REC_ELIGIBLE} eligible cite an E region):', REC_UID)
+    MAN.post_hoc_file('p6_grounded_reports', GROUNDED_JSONL, claimflow.POST_HOC)
+    _stems = {evidence._stem(u) for u in PART_OF}
+    MAN.post_hoc_files('evidence_bundles', BUNDLES, [p for p in sorted(BUNDLES.iterdir()) if p.name.split('.')[0] in _stems],
+                       claimflow.POST_HOC)
+    print('post-hoc inputs:', {k: MAN.inputs[k]['sha256'][:16] for k in ('p6_grounded_reports', 'evidence_bundles')})"""
+
 C05 = r"""# Cell 6: draw the figures (PDF + PNG preview) and write every caption number to figures.csv
 assert not RERUN_ON_L4, 'the L4 session stops after cell 5: switch to a CPU runtime and run cells 1-7'
 if DRY:   # the fake world's Phase C tables are PENDING: the dry run draws from made-up rows with the same names
@@ -599,6 +656,9 @@ MODELS = {'detection': [pcs.p1_rows(P1_DET[s], 'detection', 'raw') for s in mf.S
 draw('ranking', mf.fig_ranking, MODELS, DET_BLOCK, src('block_det_p1'),
      csv_src=(P1_SRC[0] + ' + ' + SRC['p1_unified_s42'], P1_SRC[1] + '+' + SHA['p1_unified_s42']))
 _tok = json.loads(FILES['cp5_token'].read_text())
+draw('record_example', mf.fig_record_example, REC_UID, REC_BUNDLE['evidence'], REC_BUNDLE['regions'], REC_RESULT,
+     REC_MARKS, (SRC['cp6_analysis'], SHA['cp6_analysis']), (len(REC_POOL), REC_ELIGIBLE))
+CAPS.extend(mf.claim_flow_rows(REPRO, SPLIT, (SRC['cp6_analysis'], SHA['cp6_analysis'])))
 draw('faithfulness', mf.fig_faithfulness, rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
      figrecompute.step_names(), RAND_HW, masks=GRID_MASKS, uids=RAND_CHOSEN)
 EX = {c['uid']: EX_ARRAYS[c['uid']] for c in P2_CHOSEN}
@@ -629,10 +689,12 @@ C06 = r"""# Cell 7: the compute record
 COMPUTE = session.finish(OUT, T0, gpu='L4' if RERUN_ON_L4 else 'cpu', name='compute_figures.json',
                          extra={'git_commit': info['git_commit'], 'hardware': HW})
 if DRY:
-    assert len(DRAWN) == 9 and all(Path(p).is_file() for p in DRAWN.values())
+    assert len(DRAWN) == 10 and all(Path(p).is_file() for p in DRAWN.values())
+    assert {r['metric'] for r in CAPS if r['row'] == 'claim_flow'} >= {'first_checkable', 'final_wrong', 'dropped'}
     assert all((OUT / f'{n}.pdf').read_bytes()[:4] == b'%PDF' for n in DRAWN)
     assert {r['table'] for r in CAPS} == {'figures'} and FIG_CSV.is_file()
     _m = json.loads(MANIFEST.read_text())
+    assert _m['inputs']['p6_grounded_reports']['recorded_in'] == claimflow.POST_HOC and 'evidence_bundles' in _m['inputs']
     assert _m['tag'] == figinputs.TAG and 'ablation5_per_image' in _m['inputs'] and len(_m['chosen']['p2']) == 6
     assert any(c['tertile'] == 'failure' for c in _m['chosen']['p2'])
     _lc = _m['licence_check']
@@ -654,6 +716,7 @@ CELLS = [
     code("c03", C03),
     code("c03b", C03B),
     code("c04", C04),
+    code("c04b", C04B),
     code("c05", C05),
     code("c06", C06),
 ]

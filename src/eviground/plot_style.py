@@ -47,6 +47,7 @@ MODEL_COLOURS = {
 }
 
 PREVIEW_DPI = 200
+VERBATIM_GID = "verbatim"  # gid of a text that quotes data verbatim (JSON keys, report text)
 PIXEL_TAG = "pixels:"  # gid of an image artist that prints dataset pixels: "pixels:<dataset key>"
 
 

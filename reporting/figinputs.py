@@ -126,6 +126,25 @@ class Manifest:
                        f"recorded in {parent}")  # fmt: skip
         return self._add(name, path, sha, f"{parent} -> {self.inputs[parent]['recorded_in']}")
 
+    def post_hoc_file(self, name: str, path: Path, note: str) -> str:
+        """A file with no hash in the tag, used after it reproduced tagged values (``note`` says
+        so; Dhanush, 22 Dec 2026). Its SHA-256 is recorded, not checked."""
+        return self._add(name, path, sha256_file(path), note)
+
+    def post_hoc_files(self, name: str, folder: Path, files: list[Path], note: str) -> str:
+        """A folder of post-hoc files as one SHA-256: over each file's name and SHA-256, sorted."""
+        if not files:
+            raise Stop(f"STOP: {name}: no files in {folder}")
+        lines = "".join(f"{p.name} {sha256_file(p)}\n" for p in sorted(files, key=lambda q: q.name))
+        sha = hashlib.sha256(lines.encode()).hexdigest()
+        self.inputs[name] = {
+            "path": self._rel(folder),
+            "sha256": sha,
+            "files": len(files),
+            "recorded_in": note,
+        }
+        return sha
+
     def chained_value(self, name: str, value: str, want: str, parent: str) -> str:
         """A hash computed elsewhere (a uid list, an extracted tar) checked against ``parent``."""
         if parent not in self.inputs:
@@ -141,6 +160,11 @@ class Manifest:
 
     def write(self, path: Path, **extra: Any) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"tag": TAG, "tag_commit": TAG_COMMIT, "inputs": self.inputs,
-                                    **extra}, indent=1, default=str))  # fmt: skip
+        path.write_text(
+            json.dumps(
+                {"tag": TAG, "tag_commit": TAG_COMMIT, "inputs": self.inputs, **extra},
+                indent=1,
+                default=str,
+            )
+        )
         return path

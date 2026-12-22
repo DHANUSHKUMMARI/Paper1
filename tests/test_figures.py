@@ -865,3 +865,113 @@ def test_verdict_note_from_counts():
     assert "Real: 33 of 33" in mf.verdict_note(src)
     src["Real"]["wrong_on_wrong_verdict"] = 30
     assert "driven" not in mf.verdict_note(src)
+
+
+# --- 22 Dec review: claim flow and the record example (post-hoc inputs) --------------------------
+
+
+def _cp6(tmp_path):
+    from eviground.explain import evidence
+    from reporting import claimflow as cf
+
+    _, parts = ff.ablation5_per_image()
+    w = ff.cp6_world(tmp_path, parts, ["u7"])
+    res = cf.read_reports(w["jsonl"].read_text())
+    cr = json.loads((tmp_path / "runs/cp6/cp6_reports_seed42.json").read_text())
+    ca = json.loads((tmp_path / "runs/cp6/cp6_analysis_seed42.json").read_text())
+    recs = {u: evidence.load_bundle(w["bundles"], u)["evidence"] for u in parts}
+    return cf, w, res, cr, ca, recs
+
+
+def test_reports_reproduce_and_tampering_stops(tmp_path):
+    cf, _, res, cr, ca, recs = _cp6(tmp_path)
+    got = cf.reproduce(res, cr, ca, recs)
+    assert got["rejected"] == got["first_pass_claims"] - got["accepted"]
+    assert got["final_failing"] == 0
+    for field, delta in (("dropped_claims", 1), ("retries", 1)):
+        bad = [dict(r) for r in res]
+        bad[0][field] += delta
+        with pytest.raises(cf.Stop):
+            cf.reproduce(bad, cr, ca, recs)
+    bad = [dict(r) for r in res]
+    bad[0]["final_report"] = {**bad[0]["final_report"], "verdict": "real"}
+    with pytest.raises(cf.Stop):
+        cf.reproduce(bad, cr, ca, recs)
+
+
+def test_claim_split_sums_to_tagged_hr_gt_and_stops_otherwise(tmp_path):
+    cf, w, res, _, ca, recs = _cp6(tmp_path)
+    split = cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, ca["hr_gt"]["P6"])
+    g = split["groups"]
+    first = (
+        split["verdict"]["first"]["checkable"]
+        + g["accepted"]["checkable"]
+        + g["rejected"]["checkable"]
+    )
+    assert first == ca["hr_gt"]["P6"]["no_verifier"]["checkable_claims"]
+    assert (
+        g["rejected"]["checkable"] > 0
+    )  # the claim citing a missing region is checkable and wrong
+    assert g["rejected"]["wrong"] == g["rejected"]["checkable"]
+    wrong = {k: dict(v) for k, v in ca["hr_gt"]["P6"].items()}
+    wrong["grounded_final"]["wrong_claims"] += 1
+    with pytest.raises(cf.Stop):
+        cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, wrong)
+
+
+def test_record_example_checks_and_draws_lint_clean(tmp_path):
+    from eviground.explain import evidence
+
+    cf, w, res, _, _, recs = _cp6(tmp_path)
+    pool = cf.record_pool(res, {"u7"})
+    assert "u7" not in pool
+    uid = figselect.record_example(pool)
+    assert uid == figselect.record_example(
+        list(reversed(pool))
+    )  # the draw does not depend on order
+    b = evidence.load_bundle(w["bundles"], uid)
+    r = next(x for x in res if x["uid"] == uid)
+    json_text = "\n".join(mf.json_panel_text(b["evidence"]))
+    marks = cf.record_checks(r, b["evidence"], json_text, "")
+    assert any(m["errors"] for m in marks)
+    report_text = "\n".join(t for t, _ in mf.report_panel_lines(r, marks))
+    cf.record_checks(r, b["evidence"], json_text, report_text)
+    with pytest.raises(cf.Stop):  # a number in the JSON panel that the record does not hold
+        cf.record_checks(r, b["evidence"], json_text + " 0.123456", "")
+    with pytest.raises(cf.Stop):  # a stored check the verifier no longer gives
+        bad = {**r, "first_checks": {**r["first_checks"], "failed": []}}
+        cf.record_checks(bad, b["evidence"], json_text, "")
+    fig, caps = mf.fig_record_example(
+        uid, b["evidence"], b["regions"], r, marks, ("s", "h"), (len(pool), 7)
+    )
+    assert figlint.lint(fig, mf.FIGURE_PANELS["record_example"]) == []
+    assert all(
+        np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images()
+    )  # no photo
+    got = {c["metric"]: c["value"] for c in caps}
+    assert got["pool_no_region"] == 7 - len(pool)
+
+
+def test_verbatim_text_is_exempt_from_the_wording_check():
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    t = ax.text(0, 0, '"locally_edited"')
+    assert figlint._wording([t])
+    t.set_gid(style.VERBATIM_GID)
+    assert figlint._wording([t]) == []
+
+
+def test_post_hoc_inputs_are_recorded_not_checked(tmp_path):
+    from reporting import claimflow as cf
+
+    f = tmp_path / "r.jsonl"
+    f.write_text("{}\n")
+    man = figinputs.Manifest(tmp_path, "no hashes here")
+    with pytest.raises(figinputs.Stop):
+        man.direct_file("r", f)
+    man.post_hoc_file("r", f, cf.POST_HOC)
+    assert man.inputs["r"]["recorded_in"] == cf.POST_HOC
+    assert man.inputs["r"]["sha256"] == figinputs.sha256_file(f)
+    with pytest.raises(figinputs.Stop):
+        man.post_hoc_files("b", tmp_path, [], cf.POST_HOC)

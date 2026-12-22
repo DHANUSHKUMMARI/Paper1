@@ -522,18 +522,86 @@ Figure~\ref{fig:hallucination} breaks HR-GT down by variant, claim type and sour
 % 22 Dec 2026 (Dhanush): the claim-flow slot is replaced by Table tab:claimflow; its input (the reports file) has no SHA-256 in tag v1.0-results and is used post hoc, verified by reproduction (ANALYSIS_PLAN, 22 Dec 2026).
 
 \subsection{Robustness, cross-dataset results, baselines and ablations}
+\textbf{Cross-dataset localization.} On BR-Gen (P3; never used in training; 6,000 edited images), the unified model's pooled edited-class IoU is 0.389 [0.367, 0.406] and its pixel F1 0.560 [0.537, 0.577], against 0.520 [0.509, 0.532] and 0.685 [0.674, 0.695] on the P2 test set (Table~\ref{tab:loccross}). On the BR-Gen editing methods it never saw, the IoU is 0.396 [0.375, 0.413], and 0.387 (SD 0.014) as the mean over the three seeds. On the SID-Set tampered images (P3b), which are in-domain for real and synthetic images but absent from training as tampered images, the IoU is 0.267 and the F1 0.422 on the 1,874 images left after excluding 126 masks whose aspect ratio does not match the image, the rule used for HR-GT. These two values come from the post-freeze P3b rerun and are point values, because that run computed no bootstrap; its three-class accuracy is 0.661 and its macro-F1 0.670 (Fig.~\ref{fig:confusion}c). % source: tag v1.0-results docs/RESULTS.md, tables phase_c_test (P2, P3 per-image-checked rescore; three-seed mean and SD of p3_iou_unseen) and p3b_postfreeze (block_p3b_postfreeze.json, flagged masks excluded); 95% image bootstrap intervals
+
+\textbf{Chameleon.} On Chameleon (P4, 5,000 images), at the threshold of 0.5 used for every protocol and not re-tuned on Chameleon, the detection-protocol model reaches an accuracy of 0.679 [0.667, 0.692] and the unified model 0.720 [0.708, 0.733] (Table~\ref{tab:p4base}). Both are well below their accuracy on harmonized P1 (0.775 and 0.871), and the two models fail differently: the unified model calls most Chameleon images generated (real recall 0.538, fake recall 0.903), whereas the detection-protocol model misses more generated images (real recall 0.712, fake recall 0.646). Average precision is 0.690 for the detection-protocol model and 0.818 for the unified model. % source: tag v1.0-results docs/RESULTS.md, tables p4_ours (block_p4.json, p4_seed42.csv) and phase_c_test (P1 harmonized mean accuracy, seed 42)
+
+\textbf{Baselines.} NPR \cite{b17} and AIDE \cite{b23} are scored with the authors' released checkpoints trained on GenImage SD v1.4 (NPR: \texttt{NPR\_GenImage\_sdv4.pth}, repository commit \texttt{781ced3}; AIDE: \texttt{sd14\_train.pth}, commit \texttt{6725b71}), not retrained, on the whole image with batch size 1 in float32, on harmonized P1 and on P4 (and post hoc on P5, Fig.~\ref{fig:robustness}). TruFor \cite{b31} is scored zero-shot with the authors' released weights (\texttt{TruFor\_weights.zip} at commit \texttt{ae54475}) at full resolution, batch size 1, float32, on P2, P3 and P3b. Every paired difference in Tables~\ref{tab:loccross} and~\ref{tab:p4base} has a 95\% interval above zero. The like-for-like comparison with NPR and AIDE is the detection-protocol model, which, like them, is trained on GenImage SD v1.4 only; its margin over NPR is small, 0.017 [0.010, 0.023] on P1 and 0.064 [0.045, 0.083] on P4. The unified model is trained on more data than any baseline, and TruFor saw none of our training editors, so the TruFor comparison measures the system as built, not the method alone. Pixel AUCs are point values, and no comparison is drawn from them (ANALYSIS\_PLAN amendment of 14 Dec 2026). % source: tag v1.0-results docs/RESULTS.md, table baselines (t1b and t1c blocks); checkpoints and commits: src/eviground/baselines/upstream.py; batch 1: npr.py, aide.py (one image per call), make_nb24b.py (TruFor test.py protocol)
+
+\begin{table}[t]
+\caption{Localization of the unified model (seed 42) against TruFor (released weights, zero-shot): pooled edited-class IoU and pixel F1 with 95\% image bootstrap intervals, and pixel AUC (point values, no comparison drawn). $\Delta$ is ours minus TruFor, paired over the images both scored (TruFor scored 5,995 of 6,000 P3 and 5,999 of 6,000 P3b images). P3b: the 1,874 SID-Set tampered images left after excluding 126 masks with mismatched aspect ratio; $^{\ast}$our P3b values are from the post-freeze P3b rerun (notebook 17d, run 4 Dec 2026, labelled and not part of the main run) and have no interval. P2 is the DiffSeg30k test set with held-out editors; ``unseen'' are the BR-Gen methods not used in training. BR-Gen is reported as numbers only; no BR-Gen pixels are shown.}\label{tab:loccross} % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py)
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Test set & Model & IoU & F1 & Pixel AUC \\
+\midrule
+P2 (DiffSeg30k) & Ours & 0.520 [0.509, 0.532] & 0.685 [0.674, 0.695] & 0.830 \\ % source: phase_c_test (rescore_counts_s42_p2.csv), baselines (block_s42_p2.json)
+ & TruFor & 0.317 [0.299, 0.334] & 0.481 [0.460, 0.501] & 0.764 \\ % source: baselines (t1c_p2_trufor_counts.csv, block_t1c_trufor_p2_counts.json)
+ & $\Delta$ & 0.204 [0.186, 0.221] & 0.204 [0.185, 0.223] & --- \\ % source: baselines (t1c_p2_trufor_counts.csv, paired)
+\midrule
+P3 BR-Gen, all & Ours & 0.389 [0.367, 0.406] & 0.560 [0.537, 0.577] & 0.703 \\ % source: phase_c_test (rescore_counts_s42_p3.csv), baselines (block_s42_p3.json)
+ & TruFor & 0.188 [0.173, 0.203] & 0.317 [0.295, 0.338] & 0.559 \\ % source: baselines (t1c_p3_trufor.csv, block_t1c_trufor_p3.json)
+ & $\Delta$ & 0.210 [0.191, 0.229] & 0.253 [0.228, 0.277] & --- \\ % source: baselines (t1c_p3_trufor.csv, paired)
+P3 BR-Gen, unseen & Ours & 0.396 [0.375, 0.413] & 0.568 [0.545, 0.585] & --- \\ % source: phase_c_test (rescore_counts_s42_p3.csv)
+ & TruFor & 0.183 [0.168, 0.198] & 0.309 [0.287, 0.331] & --- \\ % source: baselines (t1c_p3_trufor.csv)
+ & $\Delta$ & 0.223 [0.204, 0.241] & 0.268 [0.243, 0.292] & --- \\ % source: baselines (t1c_p3_trufor.csv, paired)
+\midrule
+P3b SID-Set & Ours$^{\ast}$ & 0.267 & 0.422 & 0.816 \\ % source: p3b_postfreeze (block_p3b_postfreeze.json, flagged masks excluded)
+ & TruFor & 0.159 [0.147, 0.170] & 0.274 [0.257, 0.291] & 0.745 \\ % source: baselines (t1c_p3b_trufor.csv, block_t1c_trufor_p3b.json)
+ & $\Delta$ & 0.108 [0.092, 0.124] & 0.147 [0.125, 0.169] & --- \\ % source: baselines (t1c_p3b_trufor.csv, paired; ours from the post-freeze rerun)
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Image-level detection at threshold 0.5 (seed 42) on harmonized P1 (mean accuracy over the eight generators, 20,000 images) and Chameleon (P4, accuracy, 5,000 images), with 95\% image bootstrap intervals. NPR and AIDE use the authors' released GenImage SD v1.4 checkpoints, not retrained. $\Delta$ is the paired difference, ours minus the baseline; the detection-protocol model is the like-for-like comparison (trained on GenImage SD v1.4 only).}\label{tab:p4base} % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py)
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & P1 harmonized & P4 Chameleon \\
+\midrule
+Unified model & 0.871 [0.867, 0.875] & 0.720 [0.708, 0.733] \\ % source: phase_c_test (p1_unified_s42_seed42.csv, harmonized), p4_ours (block_p4.json, p4_seed42.csv)
+Detection-protocol model & 0.775 [0.772, 0.779] & 0.679 [0.667, 0.692] \\ % source: phase_c_test (p1_detection_seed42.csv, harmonized), p4_ours (block_p4.json, p4_seed42.csv)
+NPR & 0.759 [0.753, 0.764] & 0.616 [0.603, 0.629] \\ % source: baselines (t1b_p1h_npr.csv, t1b_p4_npr.csv)
+AIDE & 0.607 [0.604, 0.611] & 0.569 [0.555, 0.583] \\ % source: baselines (t1b_p1h_aide.csv, t1b_p4_aide.csv)
+\midrule
+$\Delta$ unified $-$ NPR & 0.112 [0.106, 0.119] & 0.105 [0.087, 0.122] \\ % source: baselines (paired, t1b_p1h_npr.csv, t1b_p4_npr.csv)
+$\Delta$ detection $-$ NPR & 0.017 [0.010, 0.023] & 0.064 [0.045, 0.083] \\ % source: baselines (paired, like-for-like)
+$\Delta$ unified $-$ AIDE & 0.264 [0.258, 0.269] & 0.151 [0.130, 0.172] \\ % source: baselines (paired, t1b_p1h_aide.csv, t1b_p4_aide.csv)
+$\Delta$ detection $-$ AIDE & 0.168 [0.163, 0.173] & 0.110 [0.092, 0.128] \\ % source: baselines (paired, like-for-like)
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Computational cost.} Table~\ref{tab:cost} gives the size and inference speed of each model. Our two models share one architecture: 322.7 million parameters, of which 19.5 million are trained (the LoRA adapters, the trace branch, the fusion module and the heads; the CLIP backbone is frozen). One P1 image takes 732.9 GFLOPs as tiles of 165.5 GFLOPs each, and the model scores 86.96 P1 images per second on an L4 in bfloat16 with batches of 32 tiles, at a peak of 2.0 GB of GPU memory. Training GPU-hours and the time to write the reports are not given, because no tagged record holds them. % source: tag v1.0-results docs/RESULTS.md, table efficiency (block_timings.json, efficiency_flops.json)
+
+\begin{table}[t]
+\caption{Size and inference speed. Parameters are counted on the model as built (trainable: requires a gradient). GFLOPs are per image at the stated input. Throughput is images per second on one NVIDIA L4: ours in bfloat16 with batches of 32 tiles on 200 P1 images; NPR and AIDE in float32, batch size 1, over the harmonized P1 test run (20,000 images); TruFor in float32, batch size 1, at full resolution over the P2 test run (2,434 images), so its rate depends on image size (4.51 images/s on P3, 1.42 on P3b).}\label{tab:cost} % source[4.51, 1.42]: efficiency (block_t1c_trufor_p3.json, block_t1c_trufor_p3b.json images_per_s, L4 float32)
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrp{3.2cm}r@{}}
+\toprule
+Model & Parameters (trainable) & GFLOPs / image & Input & Images / s \\
+\midrule
+Ours (both models) & 322.7\,M (19.5\,M) & 732.9 & P1 image as $256\times256$ tiles & 86.96 \\ % source: efficiency (efficiency_flops.json params_total 322706209, params_trainable 19526433, gflops_per_image_p1 raw; block_timings.json images_per_s_p1, batch 32, L4 bf16)
+NPR & 1.4\,M (1.4\,M) & 3.4 & one $224\times224$ crop & 135.96 \\ % source: efficiency (efficiency_baseline_flops.json params 1437761; block_t1b_npr_p1h.json images_per_s, L4 float32)
+AIDE & 897.8\,M (54.4\,M) & 450.9 & 5 views of $256\times256$ & 10.5 \\ % source: efficiency (efficiency_baseline_flops.json params 897832732 / 54432466; block_t1b_aide_p1h.json images_per_s, L4 float32)
+TruFor & 68.7\,M (1.6\,M) & 457.7 & $512\times512$ & 2.52 \\ % source: efficiency (efficiency_baseline_flops.json params 68697421 / 1578242, gflops_at_input 512; block_t1c_trufor_p2_counts.json images_per_s, L4 float32)
+\bottomrule
+\end{tabular}
+\end{table}
+
 Figures~\ref{fig:robustness}, \ref{fig:confusion} and~\ref{fig:ablation} show the robustness, confusion and ablation results.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_robustness.pdf}
-\caption{Robustness to common degradations (P5, seed 42, descriptive). (a)~Accuracy on the GenImage part against JPEG quality, Gaussian blur, resize factor and Gaussian noise (standard deviation on the 0--255 scale) for the detection-protocol model (95\% bootstrap band) and for NPR and AIDE (released weights, point values). The unified model was scored in P5 on the DiffSeg30k part only (its P5 block holds no GenImage part), so it appears in (b), not in (a). n/c: AIDE at resize 0.5 is not computable, so there is no value for any of its 4,000 images; its $32\times32$ patch unfold failed on an image of $28\times37$ pixels after halving, which stopped that condition's run. (b)~Unified model on the DiffSeg30k part: edited-image recall (95\% bootstrap band) and pooled edited IoU (point values). The dotted line marks 0.5.}\label{fig:robustness} % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py)
+\caption{Robustness to common degradations (P5, seed 42, descriptive). (a)~Accuracy on the GenImage part against JPEG quality, Gaussian blur, resize factor and Gaussian noise (standard deviation on the 0--255 scale) for the detection-protocol model (95\% bootstrap band) and for NPR and AIDE (released weights, point values; post hoc, added after our models' P5 results, ANALYSIS\_PLAN amendment of 16 Dec 2026, run 16 Dec 2026). The unified model was scored in P5 on the DiffSeg30k part only (its P5 block holds no GenImage part), so it appears in (b), not in (a). n/c: AIDE at resize 0.5 is not computable, so there is no value for any of its 4,000 images; its $32\times32$ patch unfold failed on an image of $28\times37$ pixels after halving, which stopped that condition's run. (b)~Unified model on the DiffSeg30k part: edited-image recall (95\% bootstrap band) and pooled edited IoU (point values). The dotted line marks 0.5.}\label{fig:robustness} % source[95\%]: confidence level of the bootstrap intervals (reporting/stats.py)
 \end{figure}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_confusion.pdf}
-\caption{Confusion matrices (seed 42), row-normalized on one 0--1 colour scale shared by the three panels, with counts in brackets and the per-class F1 under each true class: (a)~detection-protocol model on P1 (two classes); (b)~unified model on P1 and P2 (three classes); (c)~unified model on SID-Set (P3b).}\label{fig:confusion}
+\caption{Confusion matrices (seed 42), row-normalized on one 0--1 colour scale shared by the three panels, with counts in brackets and the per-class F1 under each true class: (a)~detection-protocol model on P1 (two classes); (b)~unified model on P1 and P2 (three classes); (c)~unified model on SID-Set (P3b; post-freeze P3b rerun, notebook 17d, run 4 Dec 2026, labelled and not part of the main run).}\label{fig:confusion}
 \end{figure}
 
 \begin{figure}[t]
@@ -568,16 +636,16 @@ The same measurements bound the benefit. A grounded report inherits the detector
 
 \textbf{Benchmark bias.} Public benchmarks have their own biases: GenImage real images are JPEG and generated images are PNG, and the class difference in blockiness that remains on GenImage appears in the raw generator files, so we count it as a generator trace.
 
-\textbf{Not run.} Ablation~1 (without $F$; without $R$), ablation~3 (with and without $\mathcal L_{\mathrm{att}}$), ablation~6 (without the M7 tools) and ablation~2's trace-only arm were not run, for budget (1, 3 and the trace-only arm) and because M7 is optional (6); this was decided on 16 Dec 2026, before any ablation result. The pre-registered criterion that every ablation is compared with the full model by a paired test is therefore not met. The insurance-claim set was not scored, because its generation failed the pre-registered drop rule (CP8), and no human study was run.
+\textbf{Not run.} Ablation~1 (without $F$; without $R$), ablation~3 (with and without $\mathcal L_{\mathrm{att}}$), ablation~6 (without the M7 tools) and ablation~2's trace-only arm were not run, for budget (1, 3 and the trace-only arm) and because M7 is optional (6); this was decided on 16 Dec 2026, before any ablation result. The pre-registered criterion that every ablation is compared with the full model by a paired test is therefore not met. The insurance-claim set was not scored, because its generation failed the pre-registered drop rule (CP8), and no human study was run (time and ethics; decided on 16 Dec 2026).
 
-\textbf{Open items.} The cross-dataset results (Chameleon detection; localization on BR-Gen and SID-Set), the baseline comparisons (NPR, AIDE, TruFor) and the computational cost are computed but not yet written into the results \PENDING{Phase C text}.
+\textbf{Open items.} Training GPU-hours and the time to write the reports are not in a tagged record and are not reported \PENDING{training and report timing from a recorded source}.
 
 % =====================================================================
 \section{Conclusion}\label{sec:conclusion}
 % =====================================================================
 EviGround shows that an explanation can be tied to measured detector evidence and checked by deterministic rules, and that doing so keeps most of the report text consistent with that evidence and reduces claim-level hallucination against ground truth relative to an image-seeing baseline. The same measurements show where the detector falls short: threshold placement for several unseen generators, and the precision of edit masks. A faithful report cannot repair a wrong verdict, so detection quality remains the limiting factor for trustworthy explanations.
 
-The cross-dataset, baseline and computational-cost results remain to be written up \PENDING{Phase C text}, and it remains open whether a label-free calibration step recovers accuracy on weak generators.
+It remains open whether a label-free calibration step recovers accuracy on weak generators.
 
 \bmhead{Supplementary information}
 \PENDING{supplementary material, if any, to be decided by the author}

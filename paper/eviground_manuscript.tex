@@ -187,11 +187,12 @@ Symbol & Meaning \\
 $I$, $I_{\mathrm{gray}}$ & Input image and its grey-scale version \\
 $R$, $F$ & Noise-residual view and frequency view \\
 $S$, $T$ & Semantic tokens (CLIP) and trace tokens (EfficientNet-B0) \\
-$\tilde S$, $\tilde T$, $g$, $Z$ & Cross-attended tokens, learned gate, fused tokens \\
-$\alpha_p$, $M_p$ & Attention-pooling weight and ground-truth mask value on token $p$ \\
+$\tilde S$, $\tilde T$, $Z$ & Cross-attended tokens and fused tokens \\
+$g$ & Learned per-image gate (one scalar per image) \\
+$\alpha_p$, $\bar M_p$ & Attention-pooling weight of token $p$ and the share of edited pixels under it \\
 $\pedit$ & Edited-class probability \\
 $E_k$, $G_k$, $A_k$ & Evidence regions, global items, attribution regions \\
-$\delta$ & Minimum probability fall for the counterfactual check (0.2) \\
+$\delta$ & Minimum fall in the predicted-class probability for the counterfactual check (0.2) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -199,9 +200,11 @@ $\delta$ & Minimum probability fall for the counterfactual check (0.2) \\
 \subsection{Forensic views (M1)}
 Each image yields three views at native resolution. The RGB view is resized to $224\times224$ for CLIP only. The noise-residual view and the frequency view are
 \begin{equation}
-R=\mathrm{SRM}(I),\qquad F=\log\bigl(1+|\mathrm{DCT}_{8\times8}(I_{\mathrm{gray}})|\bigr),
+R=\tfrac13\,\mathrm{clip}\bigl(\mathrm{SRM}(255\,I_{\mathrm{gray}}),-3,3\bigr),\qquad
+F=\mathrm{std}\Bigl(\log\bigl(1+\bigl|D\,X_b\,D^{\top}\bigr|\bigr)\Bigr),
 \end{equation}
-where $\mathrm{SRM}$ applies the fixed high-pass filters of the spatial rich model \cite{b46} and $\mathrm{DCT}_{8\times8}$ is the block discrete cosine transform. Forensic views are never down-sampled, since resizing removes generator traces. Training uses random $256\times256$ crops; for edited images the crop must contain both edited and unedited pixels, with an edited share between 1\% and 90\%.
+% source: src/eviground/models/views.py:ForensicViews.noise_view, ForensicViews.freq_view, dct_matrix
+where $I_{\mathrm{gray}}=0.299\,I_R+0.587\,I_G+0.114\,I_B$, $\mathrm{SRM}$ applies three fixed $5\times5$ high-pass kernels of the spatial rich model \cite{b46}, $X_b$ is an $8\times8$ block of $255\,I_{\mathrm{gray}}$, $D$ is the orthonormal DCT-II matrix, and $\mathrm{std}(\cdot)$ standardises to zero mean and unit variance over each image. Forensic views are never down-sampled, since resizing removes generator traces. Training uses random $256\times256$ crops; for edited images the crop must contain both edited and unedited pixels, with an edited share between 1\% and 90\%. % source[0.299, 0.587, 0.114]: src/eviground/models/views.py GREY (ITU-R BT.601 luma weights)
 
 \subsection{Semantic and trace branches (M2, M3)}
 The semantic branch is the CLIP ViT-L/14 image encoder \cite{b43}, frozen, with rank-8 LoRA adapters \cite{b44} on the query and value projections of the last four blocks, giving 256 patch tokens on a $16\times16$ grid projected to width 512. The trace branch is an EfficientNet-B0 \cite{b45} (first layer adapted to four channels) over the concatenated noise and frequency views; its stride-16 map is flattened into trace tokens that cover the same image area as one CLIP patch.
@@ -210,22 +213,34 @@ The semantic branch is the CLIP ViT-L/14 image encoder \cite{b43}, frozen, with 
 Bidirectional cross-attention lets each branch query the other, and a learned gate $g$ mixes them:
 \begin{equation}
 \begin{aligned}
-\tilde S&=\mathrm{LN}\bigl(S+\mathrm{CA}(S,T,T)\bigr),\qquad
-\tilde T=\mathrm{LN}\bigl(T+\mathrm{CA}(T,S,S)\bigr),\\
-g&=\sigma\bigl(W_g[\tilde S;\tilde T]+b\bigr),\qquad
-Z=g\odot\tilde S+(1-g)\odot\tilde T ,
+S^{(l)}&=\mathrm{B}\bigl(S^{(l-1)},T^{(l-1)}\bigr),\qquad T^{(l)}=\mathrm{B}\bigl(T^{(l-1)},S^{(l-1)}\bigr),\qquad l=1,2,\\
+\mathrm{B}(X,Y)&=X'+\mathrm{MLP}\bigl(\mathrm{LN}(X')\bigr),\quad X'=X+\mathrm{CA}\bigl(\mathrm{LN}(X),\mathrm{LN}(Y),\mathrm{LN}(Y)\bigr),\\
+g&=\sigma\Bigl(\mathrm{MLP}_g\bigl[\overline{\tilde S}\,;\,\overline{\tilde T}\bigr]\Bigr)\in(0,1),\qquad
+Z=g\,\tilde S_{\mathrm{patch}}+(1-g)\,\tilde T,
 \end{aligned}
 \end{equation}
-where $\mathrm{CA}(Q,K,V)$ is multi-head cross-attention, $\mathrm{LN}$ is layer normalization, $[\,\cdot\,;\,\cdot\,]$ is concatenation and $\sigma$ is the sigmoid. \VC{layer normalization, the gate's input and its granularity (per token or per channel) must match the code; the v1 equation omitted $\mathrm{LN}$ and the definition of $g$}
+% source: src/eviground/models/fusion.py:CrossBlock.forward, BiFusion.forward
+where $S^{(0)}=S$ (the class token first, then the 256 patch tokens), $T^{(0)}=T$, $\tilde S=S^{(2)}$ and $\tilde T=T^{(2)}$; $\mathrm{CA}(Q,K,V)$ is 8-head cross-attention, $\mathrm{LN}$ is layer normalization, $\mathrm{MLP}$ has hidden width $4d$, $[\,\cdot\,;\,\cdot\,]$ is concatenation and $\sigma$ is the sigmoid. The bar is the mean over the 256 patch tokens (the class token is excluded), $\tilde S_{\mathrm{patch}}$ are the patch tokens of $\tilde S$, and $g$ is one scalar per image.
 
-A classification head attention-pools $Z$, joins it with CLIP's class token and outputs probabilities for real, fully generated and locally edited. An FPN decoder on $Z$ and $\tilde T$ predicts an edit-probability mask. The mask target is all zeros for real and fully generated images. In DiffSeg30k, roughly half of the base images are themselves AI-generated and the release marks such a base with its generator's value on every pixel; we read that value as background so that a fully generated image is never labelled as entirely edited. The loss is
+A classification head attention-pools the fused tokens $z_p$ of $Z$ \cite{b51}, joins the result with the class token $\tilde s_{\mathrm{cls}}$ of $\tilde S$ and outputs probabilities for real, fully generated and locally edited,
 \begin{equation}
-\mathcal L=\mathcal L_{\mathrm{CE}}+\lambda_{\mathrm{seg}}\bigl(\mathcal L_{\mathrm{BCE}}+\mathcal L_{\mathrm{Dice}}\bigr)+\lambda_{\mathrm{att}}\mathcal L_{\mathrm{att}},
+\alpha_p=\frac{\exp\bigl(w^{\top}\tanh(V z_p)\bigr)}{\sum_{q}\exp\bigl(w^{\top}\tanh(V z_q)\bigr)},\qquad
+\hat{\mathbf p}=\mathrm{softmax}\Bigl(\mathrm{MLP}\bigl(\mathrm{LN}[\tilde s_{\mathrm{cls}}\,;\,\textstyle\sum_p\alpha_p z_p]\bigr)\Bigr).
+\end{equation}
+% source: src/eviground/models/heads.py:AttentionPool.forward, ClassHead.forward
+An FPN decoder on $Z$ and $\tilde T$ predicts an edit-probability mask. The mask target is all zeros for real and fully generated images. In DiffSeg30k, roughly half of the base images are themselves AI-generated and the release marks such a base with its generator's value on every pixel; we read that value as background so that a fully generated image is never labelled as entirely edited. The loss is
+\begin{equation}
+\begin{split}
+\mathcal L&=\mathcal L_{\mathrm{CE}}^{\varepsilon}+\lambda_{\mathrm{seg}}\Bigl(\mathcal L_{\mathrm{BCE}}+\mathbf 1_{[y=\mathrm{edit}]}\,\mathcal L_{\mathrm{Dice}}\Bigr)+\lambda_{\mathrm{att}}\,\mathbf 1_{[y=\mathrm{edit}]}\,\mathcal L_{\mathrm{att}},\\
+&\qquad \varepsilon=0.05,\quad \lambda_{\mathrm{seg}}=1,\quad \lambda_{\mathrm{att}}=0.1, % source[0.05]: configs/base.yaml loss.label_smoothing
+\end{split}
 \end{equation}
 \begin{equation}
-\mathcal L_{\mathrm{att}}=1-\sum_{p}\alpha_pM_p,\qquad \sum_p\alpha_p=1,\quad M_p\in[0,1],
+\mathcal L_{\mathrm{Dice}}=1-\frac{2\sum_i \hat m_i m_i+1}{\sum_i\hat m_i+\sum_i m_i+1},\qquad
+\mathcal L_{\mathrm{att}}=1-\sum_{p}\alpha_p\,\bar M_p,
 \end{equation}
-where $\alpha$ are the attention-pooling weights and $M$ is the ground-truth mask on the token grid; $\mathcal L_{\mathrm{att}}$ is applied to edited images only. \PENDING{final values of $\lambda_{\mathrm{seg}}$ and $\lambda_{\mathrm{att}}$ and the with/without $\mathcal L_{\mathrm{att}}$ ablation: configs/ and CP9}
+% source: src/eviground/train/losses.py:eviground_loss, dice_loss, attention_loss; configs/base.yaml (lambda_seg 1.0, lambda_att 0.1, label_smoothing 0.05)
+where $\mathcal L_{\mathrm{CE}}^{\varepsilon}$ is cross-entropy with label smoothing $\varepsilon$, $\hat m_i$ is the predicted edit probability of pixel $i$, $m_i\in\{0,1\}$ its label, and $\bar M_p$ the share of edited pixels under token $p$ (average pooling to the $16\times16$ grid). $\mathcal L_{\mathrm{BCE}}$ covers all images (the mask of a real or fully generated image is empty); $\mathcal L_{\mathrm{Dice}}$ and $\mathcal L_{\mathrm{att}}$ cover edited images only. The batch losses are means over the samples each term applies to.
 
 \subsection{Evidence record (M5)}
 The predicted mask is thresholded at 0.5, and connected components larger than 0.5\% of the image become regions $E_1,E_2,\dots$ Each region carries its bounding box, area share, mean mask confidence, attribution mass, and frequency and noise anomaly scores. Global items $G_1,G_2,\dots$ hold the class probabilities, the gate $g$ and image-level anomaly scores. For a fully generated verdict, up to three attribution regions $A_1,A_2,\dots$ are taken from the top 10\% of the Grad-CAM++ map so the report can still point to where the detector looked. The mask decoder, not Grad-CAM++, is the primary evidence map (Section~\ref{sec:faith}).
@@ -240,6 +255,7 @@ A frozen instruction-tuned model, Qwen2.5-7B-Instruct \cite{b48} with 4-bit AWQ 
   \begin{equation}
   |\hat x-x|\le\max\bigl(0.01,\;0.02\,|x|\bigr); % source[0.01, 0.02]: verifier rule (b) tolerance, src/eviground/explain/verifier.py
   \end{equation}
+  a percentage quoted for a value $x\in[0,1]$ is accepted within 1 percentage point of $100x$, and a quoted area percentage within 1 percentage point of the region's area share; % source[1]: PCT_TOL, src/eviground/explain/verifier.py:number_matches
   \item[(c)] a claim about an edited region cites a region with mask confidence at least 0.6;
   \item[(c$'$)] attribution claims cite only $A$ regions, and the report's verdict equals the evidence verdict.
 \end{enumerate}
@@ -256,7 +272,7 @@ Limitation statements are exempt from (a). A rejected claim is returned with the
     \State $\mathrm{err}\gets\emptyset$
     \If{$c$ is not a limitation \textbf{and} $\mathrm{ids}(c)\not\subseteq\mathrm{IDs}(\mathcal E)$} add rule (a) to $\mathrm{err}$ \EndIf
     \For{each quoted number $\hat x$ with evidence value $x$}
-      \If{$|\hat x-x|>\max(0.01,0.02|x|)$} add rule (b) to $\mathrm{err}$ \EndIf % source[0.01, 0.02]: verifier rule (b) tolerance, src/eviground/explain/verifier.py
+      \If{$|\hat x-x|>\max(0.01,0.02|x|)$ (a percentage: more than 1 point from $100x$)} add rule (b) to $\mathrm{err}$ \EndIf % source[0.01, 0.02, 1]: verifier rule (b) tolerance and PCT_TOL, src/eviground/explain/verifier.py:number_matches
     \EndFor
     \If{$c$ is an edited-region claim \textbf{and} $\mathrm{conf}(\mathrm{ids}(c))<0.6$} add rule (c) to $\mathrm{err}$ \EndIf
     \If{$c$ is an attribution claim \textbf{and} ($\mathrm{ids}(c)\not\subseteq A$ \textbf{or} verdict$\,\neq\,$evidence verdict)} add rule (c$'$) to $\mathrm{err}$ \EndIf
@@ -277,11 +293,14 @@ At test time an image is tiled into $256\times256$ tiles with stride 256, the la
 \arg\max_{c\in\{\mathrm{real},\,\mathrm{gen}\}}\ \frac1T\sum_{t}p_{t,c}, & \text{otherwise,}
 \end{cases}
 \end{equation}
-and tile masks are stitched. Counterfactual consistency (CC) blanks each region a report cites and requires the edited-class probability to fall by at least $\delta=0.2$ and by more than the mean fall for ten random region sets of equal size:
+% source: src/eviground/models/eviground.py:aggregate_tiles, decide; src/eviground/eval/tiled.py (stitching)
+where a tie between real and generated goes to real, and the tile masks are stitched (the mean where the last border tile overlaps). Counterfactual consistency (CC) is scored per region a report cites. The tokens of region $E$ (those with at least 25\% of their pixels inside $E$, in every tile $E$ covers) are replaced by their tile's mean token, fusion and the heads are re-run, and the image-level probability of the predicted class $\hat y$ must fall by at least $\delta=0.2$ and by more than the mean fall for ten random token sets of the same size per tile: % source[25\%]: src/eviground/explain/cc.py MIN_TOKEN_SHARE
 \begin{equation}
-\mathrm{CC}=\mathbf 1\bigl[\Delta_{\mathrm{cite}}\ge\delta\ \wedge\ \Delta_{\mathrm{cite}}>\bar\Delta_{\mathrm{rand}}\bigr],
+\mathrm{pass}(E)=\mathbf 1\bigl[\Delta(E)\ge\delta\ \wedge\ \Delta(E)>\bar\Delta_{\mathrm{rand}}(E)\bigr],\qquad
+\mathrm{CC}=\frac{1}{|\mathcal R|}\sum_{E\in\mathcal R}\mathrm{pass}(E),
 \end{equation}
-where $\Delta_{\mathrm{cite}}$ is the fall in $\pedit$ after blanking the cited regions and $\bar\Delta_{\mathrm{rand}}$ is the mean fall over the ten random sets.
+% source: src/eviground/explain/cc.py (DELTA 0.2, MIN_TOKEN_SHARE 0.25, N_RANDOM 10)
+where $\Delta(E)=p_{\hat y}(I)-p_{\hat y}(I\setminus E)$, $\bar\Delta_{\mathrm{rand}}(E)$ is the mean fall over the ten random token sets, and $\mathcal R$ is the set of scored cited regions; a region with no token at the 25\% share is not scored. % source[25\%]: src/eviground/explain/cc.py MIN_TOKEN_SHARE
 
 % =====================================================================
 \section{Experimental Setup}\label{sec:setup}
@@ -322,7 +341,7 @@ Training crops & $256\times256$; edited share 1--90\% for edited images \\
 Evidence record & mask threshold 0.5; minimum region 0.5\% of the image; region confidence $\ge0.6$ \\
 Language model & Qwen2.5-7B-Instruct, AWQ 4-bit, temperature 0, no pixels \\
 Optimizer, schedule, batch size, epochs & \PENDING{from configs/} \\
-Loss weights $\lambda_{\mathrm{seg}}$, $\lambda_{\mathrm{att}}$ & \PENDING{from configs/} \\
+Loss weights $\lambda_{\mathrm{seg}}$, $\lambda_{\mathrm{att}}$; label smoothing & 1, 0.1; 0.05 \\ % source: configs/base.yaml (lambda_seg, lambda_att, label_smoothing)
 Hardware, training time, inference throughput & \PENDING{from the Phase C result file} \\
 \bottomrule
 \end{tabular}
@@ -331,20 +350,27 @@ Hardware, training time, inference throughput & \PENDING{from the Phase C result
 \subsection{Metrics}
 Detection is reported as accuracy at the 0.5 threshold, $\mathrm{Acc}=\frac1N\sum_i\mathbf 1[\hat y_i=y_i]$, and average precision (AP). Localization is the IoU of the edited class, pooled over pixels,
 \begin{equation}
-\mathrm{IoU}=\frac{\sum_i|\hat M_i\cap M_i|}{\sum_i|\hat M_i\cup M_i|},
+\mathrm{IoU}=\frac{\sum_i TP_i}{\sum_i\bigl(TP_i+FP_i+FN_i\bigr)},\qquad
+\mathrm{OM}=\frac{\sum_i FP_i}{\sum_i |\Omega_i|},\qquad
+\mathrm{Miss}=\frac{\sum_i FN_i}{\sum_i \bigl(TP_i+FN_i\bigr)},
 \end{equation}
-with over-marking (the share of predicted pixels outside the true mask) and miss rates. Explanation quality uses four measures. The energy pointing game ratio compares the attribution energy inside the true edited region $G$ with the region's area share,
+% source: src/eviground/eval/rescore.py:ratios (iou_edited, fp_share_of_pixels, fn_share_of_edited); tiled.py:mask_record (threshold 0.5)
+where $TP_i$, $FP_i$ and $FN_i$ count the edited-class pixels of image $i$ with the predicted map $\hat M_i$ thresholded at 0.5, and $|\Omega_i|$ is its number of pixels. Over-marking (OM) is the share of all pixels wrongly marked as edited, and Miss is the share of edited pixels not marked. Explanation quality uses four measures. The energy pointing game ratio compares the attribution energy inside the true edited region $G$ with the region's area share,
 \begin{equation}
-\mathrm{EPG}=\frac{\sum_{p\in G}A_p\big/\sum_{p}A_p}{|G|/|\Omega|},
+\mathrm{EPG}_i=\frac{\sum_{p\in G_i}A^+_{i,p}}{\sum_{p\in\Omega_i}A^+_{i,p}},\qquad
+\rho=\frac{\frac1n\sum_i\mathrm{EPG}_i}{\frac1n\sum_i |G_i|/|\Omega_i|},
 \end{equation}
-where $A$ is the attribution map on the pixel set $\Omega$; the pre-registered bar is 1.5. \VC{aggregation of EPG over images (mean of ratios or ratio of means) must match the code} Token-deletion tests and a weight-randomization sanity check (SSIM between trained and randomized maps, bar $<0.5$, with Spearman correlation as a second view) follow the protocols of the sanity-check and removal-based literature \cite{b35,b36,b37}. The claim-grounding rate $\mathrm{GR}$ is the share of first-pass claims that pass every verifier rule, and the evidence hallucination rate is $\mathrm{HR\text{-}E}=1-\mathrm{GR}$. The ground-truth hallucination rate is
+% source: src/eviground/explain/faithfulness.py:epg, area_fraction; src/eviground/explain/cp5.py:map_verdict (EPG_RATIO 1.5, P_MAX 0.01)
+where $A_i$ is the attribution map of image $i$ on its pixel set $\Omega_i$ and $A^+=\max(A,0)$; the pre-registered criterion is $\rho\ge1.5$ together with a one-sided paired Wilcoxon test of $\mathrm{EPG}_i>|G_i|/|\Omega_i|$ at $p<0.01$. Token-deletion tests and a weight-randomization sanity check (SSIM between trained and randomized maps, bar $<0.5$, with Spearman correlation as a second view) follow the protocols of the sanity-check and removal-based literature \cite{b35,b36,b37}. The claim-grounding rate $\mathrm{GR}$ is the share of first-pass claims (the model's first output, before the verifier removes any) that pass every verifier rule, and the evidence hallucination rate $\mathrm{HR\text{-}E}=1-\mathrm{GR}$ is over the same first-pass claims. % source: src/eviground/explain/verifier.py:first_pass_metrics
+The ground-truth hallucination rate is pooled over images,
 \begin{equation}
-\mathrm{HR\text{-}GT}=\frac{\#\{\text{checkable claims judged wrong}\}}{\#\{\text{checkable claims}\}},
+\mathrm{HR\text{-}GT}=\frac{\sum_{i}\bigl(\mathbf 1[v_i\ne y_i]+\sum_{b\in\mathcal B_i}\mathbf 1[|b\cap M_i|/|b|<0.1]\bigr)}{\sum_i\bigl(1+|\mathcal B_i|\bigr)},
 \end{equation}
-where a verdict claim is wrong if it differs from the true class and a region claim is wrong if less than 10\% of its box lies inside the true mask, $|B_c\cap M|/|B_c|<0.1$. As an \emph{exploratory} measure that was not pre-registered, we will also report evidence coverage, the share of regions with mask confidence at least 0.6 that at least one accepted claim cites. \PENDING{coverage values, computed from the saved P6 reports}
+% source: src/eviground/explain/verifier.py:hr_gt_counts, _claim_boxes (BOX_INSIDE_MIN 0.10)
+where $v_i$ is the verdict of report $i$, $y_i$ the true class, $\mathcal B_i$ the boxes of its edited-region claims and $M_i$ the true mask (empty for real and fully generated images). Attribution and global claims are not checkable; an edited-region claim that cites no region is scored on an empty box and counts as wrong, and a missing report counts as one checkable, wrong claim. As an \emph{exploratory} measure that was not pre-registered, we will also report evidence coverage, the share of regions with mask confidence at least 0.6 that at least one accepted claim cites. \PENDING{coverage values, computed from the saved P6 reports}
 
 \subsection{Statistical analysis}
-All numbers in this draft are point estimates from one training seed (42). The planned analysis for the final tables is: mean and standard deviation over three seeds (42, 123, 2026); 95\% bootstrap confidence intervals over images for every rate and IoU; paired bootstrap intervals for differences between models on the same images; and, for the human study, Fleiss' $\kappa$ across raters. \PENDING{three-seed results and intervals from Phase C and CP9}
+The detection-protocol model was trained with three seeds (42, 123, 2026); its three-seed P1 results are given as the mean and standard deviation over the seeds, and every table and figure states the seeds it uses. All other results come from seed 42. Rates and IoU are given with 95\% bootstrap confidence intervals over images where they have been computed, and the intervals still to be computed are marked; a difference between two models on the same images carries a paired bootstrap interval, or McNemar's test for accuracy, and $p$-values within a pre-registered family of comparisons are Holm-adjusted. % source: tag v1.0-results docs/RESULTS.md (tables detection_seeds, ablation2, ablation5; C1 McNemar row)
 
 \subsection{Data hygiene}
 The first integrity run at checkpoint CP1 found 169 file-hash groups shared across splits; the recorded examples were GenImage SD v1.4 training images that also appear in the GenImage validation set. In the accepted final run, 28 exact duplicates and 466 near-duplicates (perceptual hash distance at most 6) of test images were left out of training, there were no duplicate groups across splits, and no test image in P1, P2, P3b or P7 had a near-duplicate in training or validation. A classifier using only file format, JPEG quality and crop size separated real from not-real at 0.507 accuracy on the harmonized training crops, close to chance. In DiffSeg30k, 13.1\% of masks (2,048 of 15,687) had a base whose type could not be read unambiguously from the mask; those with an unclear base were kept out of training. Real images in some sources are JPEG while generated images are PNG, a known shortcut \cite{b50}, so within each source every class was brought to the same compression history before cropping.
@@ -580,6 +606,8 @@ The remaining work is: three-class accuracy, per-class F1 and confusion matrices
 \bibitem{b48} Qwen Team, 2024. Qwen2.5 technical report. arXiv preprint arXiv:2412.15115. \UV
 \bibitem{b49} Lin, J., Tang, J., Tang, H., et al., 2024. AWQ: Activation-aware weight quantization for on-device LLM compression and acceleration. In Proceedings of Machine Learning and Systems, 6. arXiv:2306.00978. \UV
 \bibitem{b50} Grommelt, P., Weiss, L., Pfreundt, F.-J. and Keuper, J., 2025. Fake or JPEG? Revealing common biases in generated image detection datasets. In Computer Vision -- ECCV 2024 Workshops, Lecture Notes in Computer Science. Cham: Springer. doi:10.1007/978-3-031-92089-9\_6. arXiv:2403.17608. \UV
+\bibitem{b51} Ilse, M., Tomczak, J.M. and Welling, M., 2018. Attention-based deep multiple instance learning. % verified 22 Dec 2026 against arXiv:1802.04712 (title, authors, year); page range left out (not checked)
+In Proceedings of the 35th International Conference on Machine Learning (ICML). arXiv:1802.04712.
 \end{thebibliography}
 
 \end{document}

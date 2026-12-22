@@ -47,6 +47,7 @@ MODEL_COLOURS = {
 }
 
 PREVIEW_DPI = 200
+PIXEL_TAG = "pixels:"  # gid of an image artist that prints dataset pixels: "pixels:<dataset key>"
 
 
 def apply_style() -> None:

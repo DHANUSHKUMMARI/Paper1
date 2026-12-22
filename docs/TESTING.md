@@ -5,6 +5,23 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Figure crop and legends: defects in the nb29 previews the lint did not catch — 2026-12-22
+
+- **Dhanush's nb29 run (CPU, main at 2ec89de, 08:25Z):** all 9 figures were written. Reading the previews and PDFs on Drive showed three defects:
+  - robustness and hallucination: the right-most x-labels were cut off, in the PDF too ("Gaussian noise σ (0–255 scale", "HR-GT (wrong / checkable claims), 95%");
+  - ranking (b): the legend covered the detection curve;
+  - per-generator (b) and robustness (a): a dotted reference line ran through the value labels "0.364", "0.347" and "n/c".
+- **Cause of the cut labels:** Colab has matplotlib 3.10.0 (read from the PDF metadata). Its tight crop leaves the width of axis labels out. Reproduced here in a scratch venv with 3.10.0, which gives the same 1,356 px preview width as Colab; 3.11 does not show it.
+- **Fixes (layout only; no number, rule or caption value changes):**
+  - `eviground.plot_style.save` passes every text (titles, axis labels, texts, legends; `layout_artists`) as `bbox_extra_artists`, so the crop holds them under both versions. `figlint.printed_scale` measures the same crop;
+  - ranking (b): the legend is placed where it covers the least data (`loc="best"`) on a white background; a fixed corner was not enough, because with the dry run's fake scores the curve runs through the lower right;
+  - the value labels and "n/c" sit on a white backing above the reference line.
+- **Lint:** a new check, `_legend_over_data`: a legend inside an axes must not cover a plotted series (lines and markers in data coordinates; axhline and axvline reference lines are not checked).
+- **New tests (`tests/test_figures.py`, 2):**
+  - the save crop holds a long right-most x-label with the 3.10.0 behaviour forced. It fails on the old `save` and passes on the new one;
+  - the reliability legend, with the observed shares of the 22 Dec run, does not cover a curve, and the lint flags the old upper-left place.
+- All 41 figure tests also pass under matplotlib 3.10.0, and the four changed figures were checked as images rendered with 3.10.0.
+
 ## Figure layout for the real data: 3 figures the nb29 lint stopped — 2026-12-22
 
 - **Dhanush's nb29 run (CPU, main after #153):** the figure lint stopped three figures before anything was written, so nothing reached Drive. The fake data in the dry run has short labels and small counts, so the dry run never showed these:

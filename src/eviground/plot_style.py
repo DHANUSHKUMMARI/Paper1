@@ -81,14 +81,35 @@ def panel_label(ax: Any, letter: str, dx: float = -0.12, dy: float = 1.04) -> No
             va="bottom")  # fmt: skip
 
 
+def layout_artists(fig: Any) -> list[Any]:
+    """Everything the saved (tight) crop must hold: the figure's own artists (as matplotlib picks
+    them) and, per visible axes, its title, axis labels, texts and legend. Passed to ``savefig`` as
+    ``bbox_extra_artists``: matplotlib 3.10.0 (Colab, 22 Dec 2026) leaves the width of axis labels
+    out of the tight crop, which cut the right-most x-labels of two figures."""
+    out = [
+        a for a in fig.get_children()
+        if a not in fig.axes and a.get_visible() and a.get_in_layout()
+    ]  # fmt: skip
+    for ax in (a for a in fig.axes if a.get_visible()):
+        out += [ax.title, ax.xaxis.label, ax.yaxis.label, *ax.texts]
+        if ax.get_legend() is not None:
+            out.append(ax.get_legend())
+    return [
+        a for a in out
+        if a.get_visible() and (not hasattr(a, "get_text") or str(a.get_text()).strip())
+    ]  # fmt: skip
+
+
 def save(fig: Any, path: str | Path, preview_dir: str | Path | None = None) -> Path:
     """Vector PDF for the manuscript; also a PNG preview, next to it or in ``preview_dir``.
-    Returns the PNG path."""
+    Returns the PNG path. The crop holds every text (``layout_artists``)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path)
+    fig.canvas.draw()
+    extra = layout_artists(fig)
+    fig.savefig(path, bbox_extra_artists=extra)
     png_dir = Path(preview_dir) if preview_dir is not None else path.parent
     png_dir.mkdir(parents=True, exist_ok=True)
     png = png_dir / f"{path.stem}.png"
-    fig.savefig(png, dpi=PREVIEW_DPI)
+    fig.savefig(png, dpi=PREVIEW_DPI, bbox_extra_artists=extra)
     return png

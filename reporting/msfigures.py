@@ -230,6 +230,7 @@ DAGGER = " †"  # the training generator (SD v1.4)
 FS = 7.3  # the smallest text size used (lint: >= 7 pt at the printed width, with a margin)
 LOWER_CENTER = "lower center"  # legend locations
 UPPER_LEFT = "upper left"
+BACKED = {"fc": "white", "ec": "none", "pad": 0.4}  # a label a reference line may pass behind
 
 
 def gen_name(g: str) -> str:
@@ -341,7 +342,15 @@ def fig_per_generator(
     )
     b.axvline(0.5, color="black", lw=0.7, ls=":")
     for yi, g in zip(yy, names, strict=True):
-        b.text(tpr[g] + tsd[g] + 0.015, yi, f"{half_up(tpr[g], 3):.3f}", va="center", fontsize=FS)
+        b.text(
+            tpr[g] + tsd[g] + 0.015,
+            yi,
+            f"{half_up(tpr[g], 3):.3f}",
+            va="center",
+            fontsize=FS,
+            bbox=BACKED,
+            zorder=3,
+        )
     b.set_ylabel("")
     b.set_xlim(0, max(0.8, max(tpr[g] + tsd[g] for g in names) + 0.2))
     b.set_xlabel("Share of generated images called\ngenerated at threshold 0.5")
@@ -448,6 +457,8 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
                         ha="center",
                         fontsize=FS,
                         color=style.MODEL_COLOURS[name],
+                        bbox=BACKED,
+                        zorder=3,
                     )
                     caps.append(cap(fname, f"gap_{name}_{deg}_{lv[xi][0]}", "n/c", "-", "-"))
         a.set_xticks(x, [lab for _, lab, _ in lv])
@@ -1298,7 +1309,10 @@ def _reliability_panel(b: Any, models, weak: Sequence[str]) -> None:
     b.set_ylabel("Observed share generated")
     weak_names = ", ".join(GEN_NAMES[g] for g in weak)
     b.set_title(f"Reliability, the five weakest generators:\n{weak_names}", fontsize=7.5)
-    b.legend(frameon=False, fontsize=FS, loc=UPPER_LEFT)
+    # "best": where it covers the least data (22 Dec run: upper left covered the detection curve);
+    # the figure lint STOPs if it still covers a series
+    leg = b.legend(fontsize=FS, loc="best", framealpha=1, borderpad=0.3)
+    leg.get_frame().set(facecolor="white", edgecolor="none")  # the 0.5 line passes behind it
 
 
 def _threshold_panel(c: Any, d: Mapping[str, np.ndarray], probe) -> None:

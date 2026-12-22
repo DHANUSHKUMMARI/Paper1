@@ -697,6 +697,65 @@ def test_real_shaped_inputs_lint_clean(name, make):
     assert figlint.lint(fig, mf.FIGURE_PANELS[name]) == []
 
 
+# Observed share generated per reliability bin as the 22 Dec run drew it (seed 42, five weakest
+# generators): the detection curve is near 1 from the fourth bin on.
+REAL_RELIABILITY = {
+    "detection": (0.33, 0.81, 0.78, 0.94, 0.95, 0.97, 0.99, 0.99, 0.995, 0.995),
+    "unified": (0.12, 0.51, 0.60, 0.72, 0.80, 0.86, 0.93, 0.96, 0.98, 0.995),
+}
+
+
+def _real_shaped_reliability():
+    models = {}
+    for model, shares in REAL_RELIABILITY.items():
+        score, fake = [], []
+        for b, share in enumerate(shares):
+            k = round(200 * share)
+            score += [0.05 + 0.1 * b] * 200
+            fake += [True] * k + [False] * (200 - k)
+        n = len(score)
+        models[model] = [{"generator": np.array(["adm"] * n), "score": np.array(score),
+                          "fake": np.array(fake)}]  # fmt: skip
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=style.figsize("single", 70))
+    mf._reliability_panel(ax, models, ["adm"])
+    fig.canvas.draw()
+    return fig, ax
+
+
+def test_reliability_legend_clear_of_the_curves():
+    fig, ax = _real_shaped_reliability()
+    renderer = fig.canvas.get_renderer()
+    assert figlint._legend_over_data(fig, renderer) == []
+    ax.legend(loc=mf.UPPER_LEFT)  # where the 22 Dec run had it: over the detection curve
+    assert figlint._legend_over_data(fig, renderer)
+
+
+def test_save_crop_holds_long_axis_labels(tmp_path, monkeypatch):
+    """matplotlib 3.10.0 (Colab) left axis-label widths out of the tight crop and cut a long
+    right-most x-label; emulated here by forcing that behaviour."""
+    import matplotlib.axis as maxis
+    from PIL import Image
+
+    orig = maxis.Axis.get_tightbbox
+    monkeypatch.setattr(
+        maxis.Axis, "get_tightbbox", lambda self, r=None, **k: orig(self, r, for_layout_only=True)
+    )
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 4, figsize=style.figsize("double", 50))
+    axes[-1].set_xlabel("Gaussian noise σ (0–255 scale), a long right-most label")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    right = axes[-1].xaxis.label.get_window_extent(renderer).x1 / fig.dpi
+    left = fig.get_tightbbox(renderer).x0
+    assert fig.get_tightbbox(renderer).x1 < right  # the bug: the plain crop cuts the label
+    png = style.save(fig, tmp_path / "f.pdf")
+    width_in = Image.open(png).size[0] / style.PREVIEW_DPI
+    assert width_in >= right - left
+
+
 def test_share_bin_ticks_in_percent():
     assert [mf.share_pct(mf.share_bin(e)) for e in mf.SHARE_EDGES[:-1]] == [
         "0–5%",

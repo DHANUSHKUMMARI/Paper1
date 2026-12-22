@@ -54,7 +54,9 @@ def printed_scale(fig: Any, renderer: Any) -> tuple[str, float]:
     w_mm = fig.get_figwidth() * style.MM_PER_INCH
     width = min(style.WIDTH_MM, key=lambda k: abs(style.WIDTH_MM[k] - w_mm))
     pad = 2 * float(style.mpl.rcParams["savefig.pad_inches"])
-    saved = fig.get_tightbbox(renderer).width + pad  # inches, as savefig(bbox="tight") writes it
+    saved = (  # inches, as style.save writes it
+        fig.get_tightbbox(renderer, bbox_extra_artists=style.layout_artists(fig)).width + pad
+    )
     return width, (style.WIDTH_MM[width] / style.MM_PER_INCH) / saved
 
 
@@ -182,6 +184,29 @@ def _text_overlaps(fig: Any, renderer: Any) -> list[str]:
     return out
 
 
+def _legend_over_data(fig: Any, renderer: Any) -> list[str]:
+    """A legend inside an axes must not cover a plotted series: a line or its markers in data
+    coordinates (reference lines drawn with axhline/axvline are not series and are not checked)."""
+    out = []
+    for ax in (a for a in fig.axes if a.get_visible()):
+        leg = ax.get_legend()
+        if leg is None or not leg.get_visible():
+            continue
+        box = leg.get_window_extent(renderer).padded(-1.0)
+        for ln in ax.get_lines():
+            if not ln.get_visible() or ln.get_transform() is not ax.transData:
+                continue
+            xy = np.column_stack([ln.get_xdata(), ln.get_ydata()]).astype(float)
+            xy = ax.transData.transform(xy[np.isfinite(xy).all(axis=1)])
+            if ln.get_linestyle() not in ("None", "") and len(xy) > 1:
+                t = np.linspace(0.0, 1.0, 12)[:, None, None]
+                xy = (xy[:-1] + t * (xy[1:] - xy[:-1])).reshape(-1, 2)
+            if len(xy) and box.count_contains(xy):
+                name = leg.get_texts()[0].get_text() if leg.get_texts() else "legend"
+                out.append(f"legend {name!r} covers the series {ln.get_label()!r}")
+    return out
+
+
 def _handle_colour(h: Any) -> str | None:
     """The colour a legend handle shows: its line colour, else its face, else its edge (a fully
     transparent or white face is skipped, so a hollow marker or an unfilled patch counts too)."""
@@ -267,6 +292,7 @@ def lint(fig: Any, letters: str) -> list[str]:
         *_axis_labels(axes),
         *_overlaps(axes, renderer),
         *_text_overlaps(fig, renderer),
+        *_legend_over_data(fig, renderer),
         *_colours(fig),
         *_letters(fig, letters),
     ]

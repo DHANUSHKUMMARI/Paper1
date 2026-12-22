@@ -5,6 +5,22 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR G: stale limitations, open items and conclusion brought up to date — 2026-12-22
+
+- **Seeds limitation** (was "Single seed … none carries an interval yet"):
+  - only the detection-protocol P1 results and ablation 2's seed spread use three seeds; everything else is seed 42;
+  - the 95% bootstrap intervals are over images and leave out seed variation;
+  - P1 and P2 development splits were fixed before testing.
+  
+  Sources: RESULTS.md tables `detection_seeds` and `ablation2`.
+- **Not run** (new paragraph; required by the ANALYSIS_PLAN amendment of 16 Dec, "the manuscript states each 'not run' with its reason in the limitations"):
+  - ablations 1, 3 and 6 and ablation 2's trace-only arm, with their reasons; the CP9 "every ablation by a paired test" criterion is therefore not met;
+  - the insurance-claim set (CP8 failed its drop rule);
+  - no human study.
+- **Open items:** now lists only what is computed but not yet written into the results: cross-dataset (Chameleon; BR-Gen and SID-Set localization), baselines (NPR, AIDE, TruFor), computational cost. Three-seed, robustness and ablation results are no longer called pending; the figures report them.
+- **Conclusion:** the "remaining work" sentence matches the open items, plus the open calibration question.
+- **Checks:** compile 0 errors and 0 undefined references; no new untraced numbers; `\PENDING` count unchanged at 21 (two tags replaced by two).
+
 ## PR F: case study, human study and the CP9 fragment removed; equations checked — 2026-12-22
 
 - **Removed (Dhanush, 22 Dec):**

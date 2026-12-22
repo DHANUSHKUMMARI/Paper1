@@ -343,7 +343,7 @@ def urllib_quote(s: str) -> str:
     return urllib.parse.quote(s, safe="")
 
 
-def _cp6_record(uid: str, part: str, size: int = 64) -> tuple[dict, dict, np.ndarray | None]:
+def _cp6_record(part: str, size: int = 64) -> tuple[dict, dict, np.ndarray | None]:
     """A fake evidence record, its region masks and the true edit mask of one P6 image."""
     edited = part in ("diffseg_heldout", "sidset_tampered", "brgen")
     pred = (
@@ -450,7 +450,7 @@ def cp6_world(root: Any, parts: Mapping[str, str], flagged: Iterable[str], seed:
     bundles = root / "runs" / "explain" / f"p6_unified_ctx_seed{seed}"
     results, records, truth, label = [], {}, {}, {}
     for i, (u, part) in enumerate(sorted(parts.items())):
-        rec, masks, t = _cp6_record(u, part)
+        rec, masks, t = _cp6_record(part)
         records[u], truth[u] = rec, t
         label[u] = "edited" if t is not None else part
         evidence.save_bundle(

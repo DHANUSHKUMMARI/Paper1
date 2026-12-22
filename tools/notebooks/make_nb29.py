@@ -158,6 +158,7 @@ SUBSETS_FILE = paths.runs / 'checkpoints' / 'eval_subsets.json'
 BEST = paths.runs / 'eviground_ctx_unified_seed42' / 'best.pt'
 TEST_CACHE = paths.runs / 'cache' / 'tests'
 P6_TAR = paths.runs / 'cache' / 'p6_images.tar'
+P6_LOCAL = paths.local_data / P6_TAR.name   # the copy on local disk (cells 5 and 5b)
 P6_MAN = paths.runs / 'cache' / 'p6_images_manifest.json'
 print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| L4 rerun:', RERUN_ON_L4)"""
 
@@ -394,7 +395,7 @@ from eviground.data import tiles as tiling
 from eviground.explain import cp5, faithfulness
 def load_p6():   # the randomization images from the P6 tar (tar and members checked against its manifest)
     from eviground.eval import p6cache
-    _local = paths.local_data / 'p6_images.tar'
+    _local = P6_LOCAL
     shutil.copyfile(P6_TAR, _local)
     _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')
     return {a['uid']: a for a in p6cache.cached_arrays(RAND_CHOSEN, _cache, paths.local_data / 'p6_cache')}
@@ -573,7 +574,7 @@ if not RERUN_ON_L4:
         MASK6 = CP6_WORLD['mask']
     else:   # every P6 mask from the hash-checked P6 tar (as notebook 18c)
         from eviground.eval import p6cache
-        _local = paths.local_data / 'p6_images.tar'
+        _local = P6_LOCAL
         if not _local.is_file():
             shutil.copyfile(P6_TAR, _local)
         _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')

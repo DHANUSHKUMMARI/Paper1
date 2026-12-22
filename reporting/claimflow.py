@@ -143,6 +143,26 @@ def _tally(groups, known, mask) -> dict[str, list[int]]:
     return out
 
 
+def _report_counts(r: Mapping[str, Any], label: str, mask, record) -> tuple[dict, dict[str, int]]:
+    """One report's flow groups (``_tally``) and its wrong verdict per stage; STOPs unless the
+    groups of each stage add up to that stage's ``hr_gt_counts``."""
+    u = r["uid"]
+    if r["first_report"] is None or r["final_report"] is None:
+        _stop(f"{u}: a report is missing")
+    t = _tally(_groups(r), verifier.entries(record), mask)
+    wrong = {}
+    for stage, rep, parts in (
+        ("first", r["first_report"], ("accepted", "rejected")),
+        ("final", r["final_report"], ("kept", "rewritten")),
+    ):
+        c = verifier.hr_gt_counts(rep, label, mask, record)
+        groups = tuple(sum(t[p][i] for p in parts) for i in (2, 3))
+        if (c["region_checkable"], c["region_wrong"]) != groups:
+            _stop(f"{u}: the {stage} groups do not add up to its HR-GT counts")
+        wrong[stage] = c["verdict_wrong"]
+    return t, wrong
+
+
 def claim_split(
     results: Sequence[Mapping[str, Any]],
     label: Mapping[str, str],
@@ -163,21 +183,10 @@ def claim_split(
         if u in flagged:
             continue
         images += 1
-        if r["first_report"] is None or r["final_report"] is None:
-            _stop(f"{u}: a report is missing")
-        known = verifier.entries(records[u])
-        t = _tally(_groups(r), known, mask[u])
-        for stage, rep, parts in (
-            ("first", r["first_report"], ("accepted", "rejected")),
-            ("final", r["final_report"], ("kept", "rewritten")),
-        ):
-            c = verifier.hr_gt_counts(rep, label[u], mask[u], records[u])
-            if (c["region_checkable"], c["region_wrong"]) != tuple(
-                sum(t[p][i] for p in parts) for i in (2, 3)
-            ):
-                _stop(f"{u}: the {stage} groups do not add up to its HR-GT counts")
+        t, wrong_verdict = _report_counts(r, label[u], mask[u], records[u])
+        for stage in ("first", "final"):
             verdict[stage][0] += 1
-            verdict[stage][1] += c["verdict_wrong"]
+            verdict[stage][1] += wrong_verdict[stage]
         for g in GROUPS:
             tot[g] = [a + b for a, b in zip(tot[g], t[g], strict=True)]
         dropped += int(r["dropped_claims"])

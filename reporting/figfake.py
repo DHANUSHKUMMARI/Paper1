@@ -78,6 +78,8 @@ def p5_rows() -> tuple[list, list]:
         for name in ("NPR", "AIDE"):
             v = tables.P5B_GAP if (name, cond) == ("AIDE", "resize_0.5") else a - 0.3
             base.append(_r("p5b", f"{name} {cond}", "acc", v))
+            n = tables.P5B_GAP if v == tables.P5B_GAP else 40  # as the real table: "--" for the gap
+            base.append(_r("p5b", f"{name} {cond}", "images", n))
     return ours, base
 
 

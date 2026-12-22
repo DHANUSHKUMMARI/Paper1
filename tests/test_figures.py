@@ -406,18 +406,17 @@ def test_examples_need_attribution_for_real_base():
     assert any(c["metric"] == "attribution_0" and c["value"] == "Photo: A" for c in caps)
 
 
-def test_examples_without_prediction_columns():
-    img = np.zeros((8, 8, 3), np.uint8)
-    m = np.zeros((8, 8), bool)
-    m[2:5, 2:5] = True
-    chosen = [{"uid": "a", "base_type": "ai", "tertile": "good", "iou": 0.5}]
-    fig, caps = mf.fig_examples(
-        chosen, {"a": {"image": img, "mask": m}}, {}, "x", ("s", "h"), no_pred=True
-    )
-    assert len(fig.axes) == 2
-    metrics = {c["metric"] for c in caps}
-    assert "no_prediction" in metrics
-    assert not any(k.startswith("hardware_") for k in metrics)
+def test_examples_have_no_image_only_mode():
+    """22 Dec 2026: under the pre-declared fallback the figure is left out, never drawn as image +
+    ground truth only."""
+    import inspect
+
+    assert "no_pred" not in inspect.signature(mf.fig_examples).parameters
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "tools" / "notebooks" / "make_nb29.py").read_text()
+    assert "if NO_PRED:" in src
+    assert "NOT_DRAWN['localization_examples']" in src
 
 
 def _l4_world(tmp_path):
@@ -629,13 +628,12 @@ def test_examples_mark_an_image_that_was_not_rescored():
     m[2:5, 2:5] = True
     chosen = [{"uid": "a", "base_type": "ai", "tertile": "good", "iou": 0.5},
               {"uid": "b", "base_type": "ai", "tertile": "failure", "iou": 0.1}]  # fmt: skip
-    arrays = {u: {"image": img, "mask": m} for u in "ab"}
+    arrays = {u: {"image": img, "mask": m, "pred": m} for u in "ab"}
     hw = {"a": "NVIDIA L4 bf16", "b": figrecompute.IMAGE_ONLY}
-    _, caps = mf.fig_examples(chosen, arrays, hw, "x", ("s", "h"), no_pred=True)
+    _, caps = mf.fig_examples(chosen, arrays, hw, "x", ("s", "h"))
     got = {c["metric"]: c["value"] for c in caps}
     assert got["not_rescored_1"] == mf.UNSCORED_NOTE
     assert "not_rescored_0" not in got
-    assert "not rescored" in got["no_prediction"]
 
 
 # --- 22 Dec nb29 run: three figures stopped on the lint with the real label lengths and counts.
@@ -681,7 +679,16 @@ def _real_shaped_faithfulness():
             r["value"] = "UNINFORMATIVE" if "sidset" in r["row"] else "PASS"
     grid = {"decoder": [[np.random.default_rng(i).random((32, 32))] * 2 for i in range(5)]}
     names = ("trained", "heads", "fusion", "trace", "semantic_lora")
-    return mf.fig_faithfulness(rows, ff.token(), ("t", "h"), grid, names, "CPU bf16")
+    masks = [np.ones((32, 32)), np.random.default_rng(9).random((32, 32)) > 0.5]
+    return mf.fig_faithfulness(
+        rows, ff.token(), ("t", "h"), grid, names, "CPU bf16", masks=masks, uids=REAL_GRID_UIDS
+    )
+
+
+REAL_GRID_UIDS = (  # the 22 Dec run's two randomization images (manifest, chosen.randomization)
+    "BR-Gen/Forged/LaMa/Background/COCO/000000392985_background.png",
+    "sidset/validation/tampered/images/tampered_01660.jpg",
+)
 
 
 @pytest.mark.parametrize(
@@ -764,3 +771,97 @@ def test_share_bin_ticks_in_percent():
         "20–40%",
         "40–100%",
     ]
+
+
+# --- 22 Dec review: grid without dataset photos, pixel clearance, caption notes ----------------
+
+
+def test_grid_rows_named_and_no_photo():
+    fig, caps = _real_shaped_faithfulness()
+    got = {c["metric"]: c["value"] for c in caps}
+    assert got["grid_row_1"] == "BR-Gen (background regenerated): BR-Gen, COCO 2017 id 392985"
+    assert got["grid_row_2"] == "SID-Set tampered: SID-Set tampered_01660"
+    assert got["grid_scale"] == mf.GRID_SCALE_NOTE
+    assert GRID_SCALE_TEXT == mf.GRID_SCALE_NOTE
+    images = [im for ax in fig.axes for im in ax.get_images()]
+    assert images
+    assert all(np.ndim(im.get_array()) == 2 for im in images)  # masks and maps only
+    texts = {t.get_text() for ax in fig.axes for t in ax.texts}
+    assert {"BR-Gen\n(background\nregenerated)", "SID-Set\ntampered"} <= texts
+
+
+GRID_SCALE_TEXT = (
+    "each map is scaled to its own maximum; a near-uniform map therefore appears uniformly "
+    "bright, which shows that the randomized map has lost its structure."
+)
+
+
+def _photo_fig(gid=None, rgb=True):
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    im = ax.imshow(np.zeros((4, 4, 3) if rgb else (4, 4)))
+    if gid:
+        im.set_gid(gid)
+    return fig
+
+
+def test_pixel_clearance_read_from_the_licence_file():
+    cleared = figlint.cleared_datasets()
+    assert cleared["diffseg30k"] is True
+    assert cleared["brgen"] is False
+    assert cleared["sidset"] is False
+
+
+@pytest.mark.parametrize(
+    ("gid", "rgb", "stops"),
+    [
+        (None, True, True),  # a photo with no dataset tag
+        ("pixels:brgen", True, True),  # BR-Gen: licence unknown, never printed
+        ("pixels:sidset", True, True),
+        ("pixels:nowhere", False, True),  # a dataset not in the table
+        ("pixels:diffseg30k", True, False),
+        (None, False, False),  # a 2-D mask or map
+    ],
+)
+def test_pixel_lint(gid, rgb, stops):
+    problems = figlint._pixels(_photo_fig(gid, rgb), figlint.cleared_datasets())
+    assert bool(problems) is stops
+
+
+def test_robustness_gap_note_has_reason_and_count():
+    ours, base = ff.p5_rows()
+    _, caps = mf.fig_robustness(ours, base)
+    got = {c["metric"]: c["value"] for c in caps}
+    note = got["note_gap_AIDE_resize_0.5"]
+    assert "40 images" in note
+    assert "28 × 37 px" in note
+    assert "note_unified" in got
+    assert not any(k.startswith("uni_acc_") for k in got)
+
+
+def test_robustness_draws_unified_genimage_when_scored():
+    ours, base = ff.p5_rows()
+    det = "detection model, GenImage part, "
+    ours = ours + [
+        {**r, "row": "unified model, GenImage part, " + r["row"][len(det) :]}
+        for r in ours
+        if r["row"].startswith(det)
+    ]
+    fig, caps = mf.fig_robustness(ours, base)
+    got = {c["metric"] for c in caps}
+    assert "note_unified" not in got
+    assert any(k.startswith("uni_acc_") for k in got)
+    labels = fig.axes[0].get_legend_handles_labels()[1]
+    assert "EviGround (unified), 95% CI band" in labels
+
+
+def test_verdict_note_from_counts():
+    src = {
+        "Real": {"wrong_claims": 33, "wrong_on_wrong_verdict": 33},
+        "Generated": {"wrong_claims": 172, "wrong_on_wrong_verdict": 172},
+    }
+    assert "driven by verdict errors" in mf.verdict_note(src)
+    assert "Real: 33 of 33" in mf.verdict_note(src)
+    src["Real"]["wrong_on_wrong_verdict"] = 30
+    assert "driven" not in mf.verdict_note(src)

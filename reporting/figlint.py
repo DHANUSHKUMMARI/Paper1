@@ -9,7 +9,8 @@ problems found (empty: the figure may be saved); notebook 29 STOPs on any of the
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -20,6 +21,8 @@ MIN_PT = 7.0
 SNAKE = re.compile(r"\b[A-Za-z0-9]+_\w+\b", re.ASCII)
 LOWER = re.compile(r"\b(ai|iou|f1|p[1-6])\b")
 LETTER = re.compile(r"^\(([a-z])\)$")
+LICENCES = Path(__file__).resolve().parents[1] / "docs" / "FIGURE_LICENCES.md"
+CLEARANCE_HEADING = "## Pixel clearance"
 MODEL_WORDS = (  # legend text -> the model whose fixed colour it must carry (first match)
     ("probe", "probe"),
     ("npr", "NPR"),
@@ -207,6 +210,39 @@ def _legend_over_data(fig: Any, renderer: Any) -> list[str]:
     return out
 
 
+def cleared_datasets(path: Path = LICENCES) -> dict[str, bool]:
+    """The pixel-clearance table of docs/FIGURE_LICENCES.md: dataset key -> whether a figure may
+    print its pixels (the second column starts with "yes"). Rows whose key is not in backticks are
+    not read."""
+    out, inside = {}, False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            inside = line.strip() == CLEARANCE_HEADING
+        elif inside and line.startswith("| `"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            out[cells[0].strip("`")] = cells[1].lower().startswith("yes")
+    if not out:
+        raise AssertionError(f"STOP: no {CLEARANCE_HEADING!r} table in {path}")
+    return out
+
+
+def _pixels(fig: Any, cleared: Mapping[str, bool]) -> list[str]:
+    """No figure prints dataset pixels unless that dataset is cleared in docs/FIGURE_LICENCES.md.
+    An image artist tagged ``pixels:<key>`` needs a cleared key; an untagged colour image (a photo,
+    not a 2-D mask or map) STOPs, because its source cannot be checked."""
+    out = []
+    for ax in fig.axes:
+        for im in ax.get_images():
+            gid = im.get_gid() or ""
+            if gid.startswith(style.PIXEL_TAG):
+                key = gid[len(style.PIXEL_TAG) :]
+                if not cleared.get(key, False):
+                    out.append(f"prints pixels of {key!r}, not cleared in docs/FIGURE_LICENCES.md")
+            elif np.ndim(im.get_array()) == 3:
+                out.append("prints a colour image with no dataset tag ('pixels:<dataset>')")
+    return out
+
+
 def _handle_colour(h: Any) -> str | None:
     """The colour a legend handle shows: its line colour, else its face, else its edge (a fully
     transparent or white face is skipped, so a hollow marker or an unfilled patch counts too)."""
@@ -278,9 +314,10 @@ def _letters(fig: Any, letters: str) -> list[str]:
     return []
 
 
-def lint(fig: Any, letters: str) -> list[str]:
+def lint(fig: Any, letters: str, cleared: Mapping[str, bool] | None = None) -> list[str]:
     """The problems of one drawn figure (empty: it may be saved). ``letters``: the panel letters
-    the figure must carry, e.g. ``"abc"`` (``""`` for a single-panel figure)."""
+    the figure must carry, e.g. ``"abc"`` (``""`` for a single-panel figure); ``cleared``: the
+    pixel clearance (default: read from docs/FIGURE_LICENCES.md)."""
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     texts = _texts(fig)
@@ -295,4 +332,5 @@ def lint(fig: Any, letters: str) -> list[str]:
         *_legend_over_data(fig, renderer),
         *_colours(fig),
         *_letters(fig, letters),
+        *_pixels(fig, cleared_datasets() if cleared is None else cleared),
     ]

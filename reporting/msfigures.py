@@ -419,6 +419,8 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
     plt = _plt()
     ours, base = Rows(p5, "p5_robustness"), Rows(p5b, "p5_baselines")
     det, uni = "detection model, GenImage part, ", "unified model, DiffSeg30k part, "
+    uni_gen = "unified model, GenImage part, "  # drawn in (a) only if P5 scored it (22 Dec review)
+    has_uni_gen = any(r.startswith(uni_gen) and m == "acc" for (r, m) in ours.by)
     fig, ax = plt.subplots(2, 4, figsize=style.figsize("double", 104), sharey="row")
     caps, fname = [], "robustness"
     c_det, c_uni = style.MODEL_COLOURS["detection"], style.MODEL_COLOURS["unified"]
@@ -435,6 +437,8 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
             c_det,
         )
         _line(a, x, acc, colour=c_det, marker="o", label="EviGround (detection), 95% CI band")
+        if has_uni_gen:
+            caps += _uni_genimage(a, x, lv, ours, det, uni_gen, f"{fname}|{deg}")
         for name, marker in (("NPR", "s"), ("AIDE", "^")):
             ys = [base.get(f"{name} {r[len(det) :]}", "acc") for _, _, r in lv]
             ys = [np.nan if v == GAP else float(v) for v in ys]  # the gap: no point, line breaks
@@ -512,13 +516,19 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
             h, lab, loc=BELOW, bbox_to_anchor=(0.5, y), ncol=len(lab), frameon=False, fontsize=FS
         )
     caps += [
-        cap(
-            fname,
-            "note_unified",
-            "the unified model was scored in P5 on the DiffSeg30k part "
-            "only (pre-registered P5 design), so it appears in (b), not in (a)",
-            "-",
-            "-",
+        *(
+            []
+            if has_uni_gen
+            else [
+                cap(
+                    fname,
+                    "note_unified",
+                    "the unified model was scored in P5 on the DiffSeg30k part only (its P5 block "
+                    "holds no GenImage part; pre-registered P5 design), so it appears in (b), "
+                    "not in (a)",
+                    *_p5_src(ours, uni),
+                )
+            ]
         ),
         cap(
             fname,
@@ -528,16 +538,60 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
             "-",
             "-",
         ),
-        cap(
-            fname,
-            "note_gap",
-            "n/c: not computable (AIDE needs at least 32 px per side after "
-            "scaling; see Table P5 baselines)",
-            "-",
-            "-",
-        ),
+        *_gap_notes(base, fname),
     ]
     return fig, caps
+
+
+def _uni_genimage(a: Any, x, lv, ours: Rows, det: str, uni_gen: str, key: str) -> list:
+    """The unified model's GenImage accuracy in (a), drawn like the detection model (CI band);
+    ``key`` is ``"<figure>|<degradation>"`` for the caption labels."""
+    fname, deg = key.split("|")
+    ug = [uni_gen + r[len(det) :] for _, _, r in lv]
+    c_uni = style.MODEL_COLOURS["unified"]
+    _band(
+        a, x, [ours.get(r, "acc_ci_lo") for r in ug], [ours.get(r, "acc_ci_hi") for r in ug], c_uni
+    )
+    _line(
+        a, x, [ours.get(r, "acc") for r in ug], colour=c_uni, marker="D",
+        label="EviGround (unified), 95% CI band",
+    )  # fmt: skip
+    return [
+        ours.cap(fname, f"uni_acc_{deg}_{k}", r, "acc") for (k, _, _), r in zip(lv, ug, strict=True)
+    ]
+
+
+def _p5_src(rows: Rows, prefix: str) -> tuple[str, str]:
+    """Source and SHA-256 of a P5 row with this prefix (the block the note is about)."""
+    r = next(v for (row, _m), v in rows.by.items() if row.startswith(prefix))
+    return r["source"], r["sha256"]
+
+
+def _gap_notes(base: Rows, fname: str) -> list[dict[str, Any]]:
+    """One caption row per baseline condition drawn as "n/c": the reason and the number of images
+    the condition has no value for (the images of that baseline's clean condition)."""
+    out = []
+    for (row, m), r in sorted(base.by.items()):
+        if m == "acc" and r["value"] == GAP:
+            name, cond = row.split(" ", 1)
+            n = int(base.get(f"{name} clean", "images"))
+            out.append(
+                cap(
+                    fname,
+                    f"note_gap_{name}_{cond}",
+                    f"n/c: {name} {cond.replace('_', ' ')} not computable, so no value for any of "
+                    f"its {n:,} images: {GAP_REASON.get(name, 'see Table P5 baselines')}",
+                    r["source"],
+                    r["sha256"],
+                )
+            )
+    return out
+
+
+GAP_REASON = {  # the logged cause (EXPERIMENT_LOG, 16 Dec 2026, notebook 28)
+    "AIDE": "its 32 × 32 patch unfold failed on an image of 28 × 37 px after halving, which "
+    "stopped that condition's run",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -802,12 +856,34 @@ def by_source(
             return None if den == 0 else float(w[idx].sum() / den)
 
         verdict = sum(int(r["verdict_wrong"]) for r in sel) / len(sel)
+        on_wrong_verdict = sum(int(r["wrong"]) for r in sel if int(r["verdict_wrong"]))
         out[src] = {
             **stats.bootstrap_ci(stat, len(sel)),
             "images": len(sel),
             "verdict_wrong_rate": verdict,
+            "wrong_claims": int(wr.sum()),
+            "wrong_on_wrong_verdict": on_wrong_verdict,
         }
     return out
+
+
+def verdict_note(by_src: Mapping[str, Mapping[str, Any]]) -> str:
+    """The caption sentence on the real and generated sources, worded from the counts: their
+    images have no edit mask, so HR-GT there is driven by verdict errors exactly when every wrong
+    claim sits on an image whose verdict is wrong."""
+    parts = [n for n in ("Real", "Generated") if n in by_src and by_src[n]["wrong_claims"]]
+    counts = "; ".join(
+        f"{n}: {by_src[n]['wrong_on_wrong_verdict']:,} of {by_src[n]['wrong_claims']:,}"
+        for n in parts
+    )
+    if parts and all(
+        by_src[n]["wrong_on_wrong_verdict"] == by_src[n]["wrong_claims"] for n in parts
+    ):
+        return (
+            "On the real and generated sources every wrong claim is on an image whose verdict is "
+            f"wrong ({counts} wrong claims), so HR-GT there is driven by verdict errors"
+        )
+    return f"Wrong claims on images with a wrong verdict, real and generated sources: {counts}"
 
 
 def _check_holm_n(r5: Rows, n_of: Mapping[str, int]) -> None:
@@ -891,8 +967,11 @@ def _source_panel(a: Any, by_src: Mapping[str, Mapping[str, Any]], fname: str, s
     return [
         cap(fname, f"source_{n}_{k}", by_src[n][k], *src)
         for n in names
-        for k in ("estimate", "lo", "hi", "images", "verdict_wrong_rate")
-    ]
+        for k in (
+            "estimate", "lo", "hi", "images", "verdict_wrong_rate", "wrong_claims",
+            "wrong_on_wrong_verdict",
+        )
+    ]  # fmt: skip
 
 
 def fig_hallucination(
@@ -915,19 +994,10 @@ def fig_hallucination(
     caps += _level_bars(ax[1], r5, [(v, "P6_mllm") for v in HALL_COMMON], fname, "common", n_of)
     ax[1].set_title(f"Sensitivity: common {n_of['P6_mllm']:,}-image subset", fontsize=7.5)
     caps += _split_panel(ax[2], per_image, sets, fname, src)
-    caps += _source_panel(ax[3], by_source(per_image, sets["P6"], part_of), fname, src)
+    by_src = by_source(per_image, sets["P6"], part_of)
+    caps += _source_panel(ax[3], by_src, fname, src)
     caps += [cap(fname, f"n_{s}", n_of[s], *src) for s in n_of]
-    caps.append(
-        cap(
-            fname,
-            "note_source",
-            "HR-GT counts verdict and region claims; the verdict "
-            "claim is wrong whenever the classifier's verdict is wrong, which is all a "
-            "real or generated image can get wrong without an edit mask (the verdict-error "
-            "rate per source is in these rows)",
-            *src,
-        )
-    )
+    caps.append(cap(fname, "note_source", verdict_note(by_src), *src))
     for a, letter in zip(ax, "abcd", strict=True):
         style.panel_label(a, letter, dx=-0.62, dy=1.04)
     fig.tight_layout(h_pad=2.0, w_pad=2.0)
@@ -1529,19 +1599,67 @@ def _bare(a: Any, spines: bool = True) -> None:
             sp.set_visible(False)
 
 
+def grid_row_name(uid: str) -> str:
+    """The row label of a randomization-grid image, from its P6 uid."""
+    parts = uid.split("/")
+    if parts[0] == "BR-Gen":
+        region = next((p for p in parts if p in ("Background", "Stuff")), "")
+        return f"BR-Gen ({region.lower()} regenerated)" if region else "BR-Gen"
+    if parts[0] == "sidset":
+        return "SID-Set tampered" if "tampered" in parts else "SID-Set"
+    return PART_NAMES.get(parts[0], parts[0])
+
+
+def grid_image_id(uid: str) -> str:
+    """The image's dataset and id for the caption: a BR-Gen image by its source photo's id."""
+    parts, stem = uid.split("/"), uid.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    if parts[0] == "BR-Gen":
+        source = parts[-2]
+        photo = stem.split("_")[0]
+        if source == "COCO" and photo.isdigit():
+            return f"BR-Gen, COCO 2017 id {int(photo)}"
+        return f"BR-Gen, {source} {photo}"
+    if parts[0] == "sidset":
+        return f"SID-Set {stem}"
+    return f"{grid_row_name(uid)} {stem}"
+
+
+GRID_SCALE_NOTE = (  # Dhanush, 22 Dec 2026, verbatim
+    "each map is scaled to its own maximum; a near-uniform map therefore appears uniformly "
+    "bright, which shows that the randomized map has lost its structure."
+)
+
+
+def _grid_head(c: Any, mask: np.ndarray | None, name: str | None) -> None:
+    """A grid row's first cell: the ground-truth tile in a full frame (an all-white tile stays
+    visible), and the row's name to its left."""
+    if mask is not None:
+        c.imshow(mask, cmap="gray", vmin=0, vmax=1)
+        for sp in c.spines.values():
+            sp.set(visible=True, linewidth=0.6, color="black")
+    if name:
+        c.text(
+            -0.08, 0.5, name.replace(" ", "\n"), transform=c.transAxes, ha="right", va="center",
+            fontsize=FS,
+        )  # fmt: skip
+
+
 def _grid_panel(
     fig: Any,
     cell: Any,
     maps: Sequence[Sequence[np.ndarray]],
     names,
-    tiles: Sequence[tuple[np.ndarray, np.ndarray]] | None,
+    masks: Sequence[np.ndarray] | None,
+    row_names: Sequence[str] | None = None,
 ) -> list[Any]:
-    """One row per image: the input tile and its ground truth (when given), then the decoder map
-    after each cumulative step. The maps are CP5's (``cp5._batch_maps``): the sigmoid output divided
+    """One row per image: the ground-truth tile (when given), then the decoder map after each
+    cumulative step. The dataset image itself is not drawn (22 Dec 2026: BR-Gen's licence is
+    unknown; no dataset photo is printed without clearance in docs/FIGURE_LICENCES.md). The maps
+    are CP5's (``cp5._batch_maps``): the sigmoid output divided
     by its own maximum (``cp5._norm_each``), so every map runs 0-1 and one fixed 0-1 scale is used;
     a weak, flat map after randomization therefore shows bright everywhere."""
     n_tiles = len(maps[0])
-    extra = 2 if tiles else 0
+    extra = 1 if masks is not None else 0
     sub = cell.subgridspec(
         n_tiles,
         extra + len(names) + 1,
@@ -1549,15 +1667,13 @@ def _grid_panel(
         hspace=0.12,
         width_ratios=[1] * (extra + len(names)) + [0.08],
     )
-    titles = (["Image", "Ground truth\n(white = edited)"] if tiles else []) + [
+    titles = (["Ground truth\n(white = edited)"] if extra else []) + [
         STEP_NAMES.get(n, n) for n in names
     ]
     first = []
     for i in range(n_tiles):
         cells = [fig.add_subplot(sub[i, j]) for j in range(extra + len(names))]
-        if tiles:
-            cells[0].imshow(tiles[i][0])
-            cells[1].imshow(tiles[i][1], cmap="gray", vmin=0, vmax=1)
+        _grid_head(cells[0], masks[i] if extra else None, row_names[i] if row_names else None)
         for j, c in enumerate(cells[extra:]):
             im = c.imshow(maps[j][i], cmap="magma", vmin=0, vmax=1)
         for j, c in enumerate(cells):
@@ -1577,8 +1693,11 @@ def fig_faithfulness(
     grid: Mapping[str, Sequence[np.ndarray]] | None,
     step_names: Sequence[str],
     hardware: str,
-    tiles: Sequence[tuple[np.ndarray, np.ndarray]] | None = None,
+    masks: Sequence[np.ndarray] | None = None,
+    uids: Sequence[str] | None = None,
 ) -> tuple:
+    """(a) token-deletion AUC per part, (b) SSIM under cascading randomization, (c) the grid: per
+    image (``uids``) its ground-truth tile (``masks``) and the decoder maps; no dataset image."""
     plt = _plt()
     rf, fname = Rows(faith, "faithfulness"), "faithfulness"
     fig = plt.figure(figsize=style.figsize("double", 150 if grid else 70))
@@ -1596,21 +1715,30 @@ def fig_faithfulness(
     caps += _ssim_panel(b, cp5_token["randomization"], fname, token_src)
     style.panel_label(b, "b", dx=-0.22, dy=1.16)
     if grid:
-        first = _grid_panel(fig, gs[1, :], grid["decoder"], step_names, tiles)
-        style.panel_label(first[0], "c", dx=-0.25, dy=1.3)
-        caps.append(
+        names = [grid_row_name(u) for u in uids] if uids else None
+        first = _grid_panel(fig, gs[1, :], grid["decoder"], step_names, masks, names)
+        style.panel_label(first[0], "c", dx=-0.45 if names else -0.25, dy=1.3)
+        caps += [
             cap(
                 fname,
                 "grid_note",
-                "(c) mask-decoder map as CP5 computes it: the sigmoid output divided by its own "
-                "maximum (one 0-1 scale), so each panel shows where the map peaks relative to "
-                "itself, not its absolute probability, and a weak, flat map after randomization "
-                f"shows bright everywhere; under cascading randomization; recomputed for "
-                f"illustration on {hardware}; "
-                "descriptive; CP5's record unchanged",
+                "(c) mask-decoder map as CP5 computes it (the sigmoid output divided by its own "
+                "maximum), on the image tile with the largest edited share, under cascading "
+                f"randomization; recomputed for illustration on {hardware}; descriptive; CP5's "
+                "record unchanged; the dataset images themselves are not shown",
                 *token_src,
-            )
-        )
+            ),
+            cap(fname, "grid_scale", GRID_SCALE_NOTE, *token_src),
+            *(
+                cap(
+                    fname,
+                    f"grid_row_{i + 1}",
+                    f"{grid_row_name(u)}: {grid_image_id(u)}",
+                    *token_src,
+                )
+                for i, u in enumerate(uids or ())
+            ),  # fmt: skip
+        ]
     caps += [
         cap(fname, "note_uninformative", UNINFORMATIVE_NOTE, *token_src),
         cap(
@@ -1629,11 +1757,6 @@ def fig_faithfulness(
 # --------------------------------------------------------------------------------------
 
 
-NO_PRED_NOTE = (
-    "predicted masks not shown (pre-declared fallback): for a shown image the recomputed "
-    "TP / FP / FN did not equal the saved counts on the CPU or the L4, or the image was not "
-    "rescored (see its row note); IoU from the saved counts"
-)
 UNSCORED_NOTE = (
     "not rescored: chosen under the 1-90% edited-share rule after the L4 run; image and ground "
     "truth from the hash-checked P2 tar; IoU from the saved counts"
@@ -1647,7 +1770,7 @@ def _pred_panels(row: Any, arr: Mapping[str, Any], diff_cmap: Any) -> None:
     img, gt, pred = arr["image"], arr["mask"], arr["pred"]
     diff = np.zeros(gt.shape, dtype=int)
     diff[pred & gt], diff[pred & ~gt], diff[~pred & gt] = 1, 2, 3  # TP, FP, FN
-    row[2].imshow(img)
+    row[2].imshow(img).set_gid(style.PIXEL_TAG + "diffseg30k")
     row[2].imshow(
         np.ma.masked_where(~pred, pred),
         cmap=ListedColormap([style.PALETTE["vermillion"]]),
@@ -1705,11 +1828,10 @@ def _example_labels(row: Sequence[Any], c: Mapping[str, Any], titles, first_grou
 def _example_row(
     row: Sequence[Any], c: Mapping[str, Any], arr: Mapping[str, Any], diff_cmap
 ) -> None:
-    """Image and ground truth, then (``diff_cmap`` given) the prediction panels; IoU below."""
-    row[0].imshow(arr["image"])
+    """Image, ground truth and the prediction panels; IoU below."""
+    row[0].imshow(arr["image"]).set_gid(style.PIXEL_TAG + "diffseg30k")  # P2: DiffSeg30k test split
     row[1].imshow(arr["mask"], cmap="gray", vmin=0, vmax=1)
-    if diff_cmap is not None:
-        _pred_panels(row, arr, diff_cmap)
+    _pred_panels(row, arr, diff_cmap)
     extra = " (extra AI-base draw)" if c.get("fallback") else ""
     row[0].set_xlabel(f"IoU {c['iou']:.3f}{extra}", fontsize=FS)
 
@@ -1721,11 +1843,10 @@ def fig_examples(
     attribution: str,
     csv_src: tuple[str, str],
     per_image: Mapping[str, str] | None = None,
-    no_pred: bool = False,
 ) -> tuple:
-    """Six rows (image, ground truth, prediction overlay, TP / FP / FN). ``no_pred`` is the
-    pre-declared fallback (Dhanush, 18 Dec 2026) when a recomputed count still differs on the L4:
-    image and ground truth only, the saved IoU in the label, and a caption row. The dataset
+    """Six rows (image, ground truth, prediction overlay, TP / FP / FN). Under the pre-declared
+    fallback (a recomputed count still differs on the L4) this figure is not drawn at all
+    (Dhanush, 22 Dec 2026: image and ground truth alone are not published). The dataset
     attribution and each real-base photo's attribution (``per_image``: uid -> author, licence, URL)
     go into the caption (caption rows), not onto the figure. A row marked ``fallback`` is an extra
     AI-base draw (no real-base image of its tertile cleared); its label and a caption row say so.
@@ -1739,8 +1860,7 @@ def fig_examples(
     n = len(chosen)
     n_rows = min(len(TERTILES_ORDER), n)
     groups = -(-n // n_rows)
-    cols = 2 if no_pred else 4
-    side = 40 if no_pred else 22  # mm per panel at 174 mm
+    cols, side = 4, 22  # side: mm per panel at 174 mm
     fig, ax = plt.subplots(
         n_rows, groups * cols, squeeze=False, figsize=style.figsize("double", side * n_rows + 14)
     )
@@ -1752,12 +1872,10 @@ def fig_examples(
     for i, c in enumerate(chosen):
         r, g = i % n_rows, i // n_rows
         row = ax[r, g * cols : (g + 1) * cols]
-        _example_row(row, c, arrays[c["uid"]], None if no_pred else diff_cmap)
+        _example_row(row, c, arrays[c["uid"]], diff_cmap)
         _example_labels(row, c, titles if r == 0 else (), g == 0)
-        caps += _example_caps(i, c, per_image, None if no_pred else hardware[c["uid"]], csv_src)
+        caps += _example_caps(i, c, per_image, hardware[c["uid"]], csv_src)
         caps += _unscored_caps(i, hardware.get(c["uid"]), csv_src)
-    if no_pred:
-        caps.append(cap("localization_examples", "no_prediction", NO_PRED_NOTE, *csv_src))
     for a in ax.flat:
         a.set_box_aspect(1)
         _bare(a, spines=False)

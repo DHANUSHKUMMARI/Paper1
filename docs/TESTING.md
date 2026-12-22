@@ -5,6 +5,37 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## Figure review of the 9 previews: robustness, faithfulness, examples, pixel clearance — 2026-12-22
+
+- **Dhanush's review (nb29 run at 9020c2a):** figures 0 and 2–6 approved. Requested changes:
+  - robustness: the unified model's GenImage accuracy if P5 scored it;
+  - faithfulness: no dataset photos in (c), named rows, and the per-map-maximum sentence;
+  - localization examples: explain the missing prediction column;
+  - caption notes for the AIDE gap and for HR-GT on the real and generated sources.
+- **Localization examples: removed (pre-declared fallback, not a bug).** All 6 recomputed P2 masks differed from the saved counts on the CPU (18 Dec) and the L4 (21 Dec): `recompute_state.json` and `l4_recompute.json` list 6 of 6 mismatches, a few hundred to a few thousand pixels each.
+  - `fig_examples` has no image-only mode now, and notebook 29 leaves the figure out under the fallback (manifest `not_drawn`). An earlier run's examples PDF and preview are deleted.
+  - The slot is removed from the manuscript; the localization-breakdown figure carries localization.
+- **Claim-flow and record-example:** not drawn. Their slots were removed in #153 (inputs without a hash in the tag).
+- **Robustness:** `block_p5_uni.json` holds the DiffSeg30k part only (500 images, 13 conditions), so there is no GenImage line for the unified model. The figure draws one if P5 rows for it exist; otherwise a caption row says so.
+  - The AIDE "n/c" caption row gives the logged reason (32 × 32 unfold on a 28 × 37 px input after halving) and the image count read from the table (4,000 on the real data).
+- **Faithfulness (c), option A:** the Image column is removed; each row shows the ground-truth tile (full frame) and the 5 maps.
+  - Rows are labelled "BR-Gen (background regenerated)" and "SID-Set tampered".
+  - Caption rows name each image (BR-Gen, COCO 2017 id 392985; SID-Set tampered_01660), and the per-map-maximum sentence is used verbatim.
+  - Row 1's all-white ground truth is a real BR-Gen edit mask: the tile with the largest edited share lies inside the regenerated background.
+- **Hallucination:** the source note is worded from the counts. On the real data every wrong claim on a real or generated image is on an image whose verdict is wrong: GenImage 128 of 128, Chameleon 44 of 44, SID-Set real 33 of 33 (computed here from `ablation5_per_image_seed42.csv`).
+- **Pixel clearance:**
+  - `docs/FIGURE_LICENCES.md` is corrected: the faithfulness grid did print two dataset photos until this change. It gains a "Pixel clearance" table: DiffSeg30k yes; BR-Gen no (licence unknown); SID-Set no (source photos not checked).
+  - New lint check `figlint._pixels` reads that table. An image tagged `pixels:<dataset>` needs a cleared dataset, and an untagged colour image STOPs. The examples photos are tagged `diffseg30k`.
+- **New tests (`tests/test_figures.py`, 11):**
+  - grid rows and no photo;
+  - the clearance table;
+  - the pixel lint (6 cases: untagged photo, BR-Gen, SID-Set, unknown key, DiffSeg30k, 2-D map);
+  - the AIDE note;
+  - the unified GenImage line when scored;
+  - the verdict note (both wordings);
+  - no image-only mode.
+- All tests use real-shaped inputs (the two real grid uids). Figures 1 and 7 were checked as images rendered with matplotlib 3.10.0.
+
 ## Figure crop and legends: defects in the nb29 previews the lint did not catch — 2026-12-22
 
 - **Dhanush's nb29 run (CPU, main at 2ec89de, 08:25Z):** all 9 figures were written. Reading the previews and PDFs on Drive showed three defects:

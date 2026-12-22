@@ -28,7 +28,20 @@ are read from the result files the notebooks write to Drive.
 - **Claim flow:** a new group, "accepted at once, then gone after a retry". Accepted = kept + that group, or STOP. The table leaves out limitation statements, the totals must still equal 2,735 / 482 and 2,707 / 470 or STOP, and the caption gives the 1,500-report totals.
 - **Text:** the verifier enforces consistency with the record; against the ground truth it changes wrong claims only from 482 to 470, mostly because 271 are verdicts (detector errors), consistent with ablation 5 (Δ −0.0026). No other sentence claims a larger ground-truth effect: the abstract's and conclusion's comparisons are grounded reports against the image-seeing baseline.
 - **New tests (`tests/test_figures.py`, 5):** the anomaly maps; the region check and its correction; valid JSON and the no-ID message; the accepted-then-rewritten accounting; the truth outline and legend with no image.
-- **Compile check:** 0 errors, 0 undefined references; the claim-flow cells are `\PENDING{nb29}` until the branch run.
+- **E4 settled here, on the real image (22 Dec 2026, Dhanush: "use whatever you need"):**
+  - The P6 tar (1.05 GB) is over the Drive connector's 10 MB limit, so the image and its mask were fetched from BR-Gen on Hugging Face (`clpbc/BR-Gen`, split zip). HTTP range requests read only the central directory (25.7 MB) and the two members.
+  - Both hash exactly to the P6 manifest: image `10b55080b694…`, mask `0b20cf84e7c9…`. The P6 manifest is chained to the tag's P6 tar hash.
+  - All 5 regions reproduce exactly: bbox, `area_pct`, `freq_anomaly` and `noise_anomaly`, 20 of 20 values. E4's `freq_anomaly` is 9.7606 (mean high-frequency share 0.0562 inside, 0.0058 outside) and its `area_pct` is 9.7611; both round to 9.76. A coincidence, not a bug: no stored value is wrong, so nothing STOPs and no count changes.
+  - Notebook 29's cell 5b check of every region of every record stays in place for the next run.
+  - The image and mask were deleted from the scratchpad after use; nothing from them is committed.
+- **Record example, final:** rendered in this session with matplotlib 3.10.0 (as on Colab), by the same code and the same hash-verified inputs notebook 29 uses: reports file, bundle, the true mask above, and the pool of 39 / 66.
+  - Lint and licence check pass; the committed `paper/figs/fig_record_example.pdf` is that render.
+  - E1's box is 0.52 inside the true edit mask, so the final report's region claim is right.
+- **Claim-flow table:** filled from the 15:26 branch run's `figures.csv` (1,474 images, limitation statements left out):
+  - accepted 4,753 (1,220 / 198) = kept 4,749 (1,219 / 198) + then rewritten 4 (1 / 0, the difference);
+  - rejected 240 (41 / 13); written in a retry 98 (14 / 1); dropped 74;
+  - totals 2,735 / 482 and 2,707 / 470.
+- **Compile check:** 0 errors, 0 undefined references, no `\figslot`; the one overfull box is Table 4 (existing). Algorithm 1's one-line tests are single statements.
 
 ## PR E2: figures into the manuscript, record example and claim flow (post-hoc inputs) — 2026-12-22
 

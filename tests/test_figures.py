@@ -415,7 +415,8 @@ def test_examples_have_no_image_only_mode():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "tools" / "notebooks" / "make_nb29.py").read_text()
-    assert "if NO_PRED:" in src and "NOT_DRAWN['localization_examples']" in src
+    assert "if NO_PRED:" in src
+    assert "NOT_DRAWN['localization_examples']" in src
 
 
 def _l4_world(tmp_path):

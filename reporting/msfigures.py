@@ -438,17 +438,7 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
         )
         _line(a, x, acc, colour=c_det, marker="o", label="EviGround (detection), 95% CI band")
         if has_uni_gen:
-            ug = [uni_gen + r[len(det) :] for _, _, r in lv]
-            lo = [ours.get(r, "acc_ci_lo") for r in ug]
-            _band(a, x, lo, [ours.get(r, "acc_ci_hi") for r in ug], c_uni)
-            _line(
-                a, x, [ours.get(r, "acc") for r in ug], colour=c_uni, marker="D",
-                label="EviGround (unified), 95% CI band",
-            )  # fmt: skip
-            caps += [
-                ours.cap(fname, f"uni_acc_{deg}_{k}", r, "acc")
-                for (k, _, _), r in zip(lv, ug, strict=True)
-            ]
+            caps += _uni_genimage(a, x, lv, ours, det, uni_gen, f"{fname}|{deg}")
         for name, marker in (("NPR", "s"), ("AIDE", "^")):
             ys = [base.get(f"{name} {r[len(det) :]}", "acc") for _, _, r in lv]
             ys = [np.nan if v == GAP else float(v) for v in ys]  # the gap: no point, line breaks
@@ -548,9 +538,27 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
             "-",
             "-",
         ),
-        *_gap_notes(base, det, fname),
+        *_gap_notes(base, fname),
     ]
     return fig, caps
+
+
+def _uni_genimage(a: Any, x, lv, ours: Rows, det: str, uni_gen: str, key: str) -> list:
+    """The unified model's GenImage accuracy in (a), drawn like the detection model (CI band);
+    ``key`` is ``"<figure>|<degradation>"`` for the caption labels."""
+    fname, deg = key.split("|")
+    ug = [uni_gen + r[len(det) :] for _, _, r in lv]
+    c_uni = style.MODEL_COLOURS["unified"]
+    _band(
+        a, x, [ours.get(r, "acc_ci_lo") for r in ug], [ours.get(r, "acc_ci_hi") for r in ug], c_uni
+    )
+    _line(
+        a, x, [ours.get(r, "acc") for r in ug], colour=c_uni, marker="D",
+        label="EviGround (unified), 95% CI band",
+    )  # fmt: skip
+    return [
+        ours.cap(fname, f"uni_acc_{deg}_{k}", r, "acc") for (k, _, _), r in zip(lv, ug, strict=True)
+    ]
 
 
 def _p5_src(rows: Rows, prefix: str) -> tuple[str, str]:
@@ -559,7 +567,7 @@ def _p5_src(rows: Rows, prefix: str) -> tuple[str, str]:
     return r["source"], r["sha256"]
 
 
-def _gap_notes(base: Rows, det: str, fname: str) -> list[dict[str, Any]]:
+def _gap_notes(base: Rows, fname: str) -> list[dict[str, Any]]:
     """One caption row per baseline condition drawn as "n/c": the reason and the number of images
     the condition has no value for (the images of that baseline's clean condition)."""
     out = []
@@ -1622,6 +1630,20 @@ GRID_SCALE_NOTE = (  # Dhanush, 22 Dec 2026, verbatim
 )
 
 
+def _grid_head(c: Any, mask: np.ndarray | None, name: str | None) -> None:
+    """A grid row's first cell: the ground-truth tile in a full frame (an all-white tile stays
+    visible), and the row's name to its left."""
+    if mask is not None:
+        c.imshow(mask, cmap="gray", vmin=0, vmax=1)
+        for sp in c.spines.values():
+            sp.set(visible=True, linewidth=0.6, color="black")
+    if name:
+        c.text(
+            -0.08, 0.5, name.replace(" ", "\n"), transform=c.transAxes, ha="right", va="center",
+            fontsize=FS,
+        )  # fmt: skip
+
+
 def _grid_panel(
     fig: Any,
     cell: Any,
@@ -1651,15 +1673,7 @@ def _grid_panel(
     first = []
     for i in range(n_tiles):
         cells = [fig.add_subplot(sub[i, j]) for j in range(extra + len(names))]
-        if extra:
-            cells[0].imshow(masks[i], cmap="gray", vmin=0, vmax=1)
-            for sp in cells[0].spines.values():  # a full frame: an all-white tile stays visible
-                sp.set(visible=True, linewidth=0.6, color="black")
-        if row_names:
-            cells[0].text(
-                -0.08, 0.5, row_names[i].replace(" ", "\n"), transform=cells[0].transAxes,
-                ha="right", va="center", fontsize=FS,
-            )  # fmt: skip
+        _grid_head(cells[0], masks[i] if extra else None, row_names[i] if row_names else None)
         for j, c in enumerate(cells[extra:]):
             im = c.imshow(maps[j][i], cmap="magma", vmin=0, vmax=1)
         for j, c in enumerate(cells):

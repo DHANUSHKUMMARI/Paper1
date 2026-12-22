@@ -42,6 +42,11 @@ are read from the result files the notebooks write to Drive.
   - rejected 240 (41 / 13); written in a retry 98 (14 / 1); dropped 74;
   - totals 2,735 / 482 and 2,707 / 470.
 - **Compile check:** 0 errors, 0 undefined references, no `\figslot`; the one overfull box is Table 4 (existing). Algorithm 1's one-line tests are single statements.
+- **Approval text fixes (no rerun):**
+  - Results: "all 4,943 final claims (5,369 with limitation statements)", the same unit as the first pass.
+  - Record caption: "in the other 27, no claim cites an E region".
+  - Claim-flow caption: the 26 flagged images, checked against the reports file with `claimflow._groups`. They have 96 first-pass claims without limitation statements: 96 accepted at once, 96 kept, 0 rejected, 0 rewritten. So all 240 rejected claims fall in the 1,474 images (4,849 = 4,753 + 96 accepted).
+  - Their 3 dropped claims come one each from three reports with two retries. The reports file does not keep them, since `_finalize` stores only their count. In each report the claim rejected in the round before was the limitation statement, and every other claim was kept unchanged. The caption says exactly that, not that the dropped claims are limitation statements.
 
 ## PR E2: figures into the manuscript, record example and claim flow (post-hoc inputs) — 2026-12-22
 

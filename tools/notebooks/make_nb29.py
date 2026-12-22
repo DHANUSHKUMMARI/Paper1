@@ -657,9 +657,12 @@ MODELS = {'detection': [pcs.p1_rows(P1_DET[s], 'detection', 'raw') for s in mf.S
 draw('ranking', mf.fig_ranking, MODELS, DET_BLOCK, src('block_det_p1'),
      csv_src=(P1_SRC[0] + ' + ' + SRC['p1_unified_s42'], P1_SRC[1] + '+' + SHA['p1_unified_s42']))
 _tok = json.loads(FILES['cp5_token'].read_text())
+def _joined(*names):   # the inputs a caption number is computed from (post-hoc ones included)
+    return ' + '.join(SRC[n] for n in names), '+'.join(SHA[n] for n in names)
 draw('record_example', mf.fig_record_example, REC_UID, REC_BUNDLE['evidence'], REC_BUNDLE['regions'], REC_RESULT,
-     REC_MARKS, (SRC['cp6_analysis'], SHA['cp6_analysis']), (len(REC_POOL), REC_ELIGIBLE))
-CAPS.extend(mf.claim_flow_rows(REPRO, SPLIT, (SRC['cp6_analysis'], SHA['cp6_analysis'])))
+     REC_MARKS, _joined('p6_grounded_reports', 'evidence_bundles'), (len(REC_POOL), REC_ELIGIBLE))
+_flow_in = ('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',)), 'cp6_analysis')   # dry: fake masks
+CAPS.extend(mf.claim_flow_rows(REPRO, SPLIT, _joined(*_flow_in)))
 draw('faithfulness', mf.fig_faithfulness, rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
      figrecompute.step_names(), RAND_HW, masks=GRID_MASKS, uids=RAND_CHOSEN)
 EX = {c['uid']: EX_ARRAYS[c['uid']] for c in P2_CHOSEN}

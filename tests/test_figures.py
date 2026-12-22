@@ -897,6 +897,17 @@ def test_reports_reproduce_and_tampering_stops(tmp_path):
     bad[0]["final_report"] = {**bad[0]["final_report"], "verdict": "real"}
     with pytest.raises(cf.Stop):
         cf.reproduce(bad, cr, ca, recs)
+    # stored passed / failed lists that a verifier rerun does not give (aggregates unchanged)
+    i = next(k for k, r in enumerate(res) if r["first_checks"]["failed"])
+    bad = [dict(r) for r in res]
+    fc = bad[i]["first_checks"]
+    bad[i]["first_checks"] = {
+        **fc,
+        "passed": [*fc["passed"], fc["failed"][0]["claim"]],
+        "failed": fc["failed"][1:],
+    }
+    with pytest.raises(cf.Stop, match="verifier rerun"):
+        cf.reproduce(bad, cr, ca, recs)
 
 
 def test_claim_split_sums_to_tagged_hr_gt_and_stops_otherwise(tmp_path):

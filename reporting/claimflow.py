@@ -70,8 +70,22 @@ def reproduce(
     cp6_analysis: Mapping[str, Any],
     records: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """Recompute, from the reports, every CP6 count the tag hashes; STOP on any difference.
-    Returns the recomputed counts (first pass, rejected, dropped, retries, final check)."""
+    """Recompute, from the reports, every CP6 count the tag hashes; STOP on any difference. Each
+    report's stored first-pass checks must first equal a verifier rerun on its first report and
+    evidence record, so the groups later read from them are the verifier's. Returns the
+    recomputed counts (first pass, rejected, dropped, retries, final check)."""
+    stale = [
+        r["uid"]
+        for r in results
+        if _norm(r["first_checks"])
+        != _norm(
+            verifier.verify(r["first_report"], records[r["uid"]]) if r["first_report"] else None
+        )
+    ]
+    if stale:
+        _stop(
+            f"{len(stale)} stored first-pass checks differ from a verifier rerun, e.g. {stale[:3]}"
+        )
     fp = verifier.first_pass_metrics(results)
     want = cp6_reports["first_pass_p6"]
     bad = [k for k in FIRST_PASS_KEYS if fp[k] != want[k]]
@@ -96,6 +110,11 @@ def reproduce(
         "final_failing": final["failing_claims"],
         "reports": len(results),
     }
+
+
+def _norm(checks: Mapping[str, Any] | None) -> str:
+    """A verifier result as comparable text (error tuples and lists alike)."""
+    return json.dumps(checks, sort_keys=True, default=list)
 
 
 def _key(claim: Mapping[str, Any]) -> str:

@@ -13,6 +13,7 @@ descriptive / exploratory.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -1900,26 +1901,49 @@ TICK, CROSS = "\u2713", "\u2717"
 
 
 def json_panel_text(record: Mapping[str, Any], width: int = JSON_WRAP) -> list[str]:
-    """The evidence record as compact JSON, one entry per line (wrapped at ``width``), every
-    value copied from ``record``."""
+    """The evidence record as valid JSON (``json.loads`` of the joined lines gives ``record``
+    back): one entry per line, wrapped at ``width`` between tokens, no trailing commas."""
     import json
     import textwrap
 
     def dump(x: Any) -> str:
         return json.dumps(x, separators=(", ", ": "))
 
-    lines = textwrap.wrap(
-        '{"prediction": ' + dump(record["prediction"]) + ",", width, subsequent_indent="    "
-    ) + [f' "verdict": {dump(record["verdict"])},']
-    for key in ("global", "regions"):
-        lines.append(f' "{key}": [')
-        for e in record.get(key, []):
-            lines += textwrap.wrap(
-                dump(e) + ",", width, initial_indent="  ", subsequent_indent="    "
-            )
-        lines.append("  ],")
-    lines[-1] = "  ]}"
+    def wrap(text: str, first: str, rest: str) -> list[str]:
+        return textwrap.wrap(text, width, initial_indent=first, subsequent_indent=rest,
+                             break_long_words=False, break_on_hyphens=False)  # fmt: skip
+
+    keys = [k for k in record if k not in ("global", "regions")]
+    lines = []
+    for k in keys:
+        lines += wrap(f"{json.dumps(k)}: {dump(record[k])},", " ", "    ")
+    for n, key in enumerate(("global", "regions")):
+        items = record.get(key, [])
+        lines.append(f' "{key}": [' + ("]" if not items else ""))
+        for i, e in enumerate(items):
+            lines += wrap(dump(e) + ("," if i < len(items) - 1 else ""), "  ", "    ")
+        if items:
+            lines.append("  ]")
+        if n == 0:
+            lines[-1] += ","
+    lines[0] = "{" + lines[0][1:]
+    lines[-1] += "}"
     return lines
+
+
+NO_ID_NUMBER = re.compile(r"^the number .+ matches no value of \[\]$")
+NO_ID_TEXT = "cites no identifier, so its numbers cannot be checked"
+
+
+def _shown_errors(errors: Sequence[Sequence[str]]) -> list[tuple[str, str]]:
+    """The verifier's errors as the report panel shows them: a rule (b) error on a claim that
+    cites no identifier reads as one plain sentence (Dhanush, 22 Dec 2026), once per rule."""
+    out: list[tuple[str, str]] = []
+    for rule, msg in errors:
+        shown = (rule, NO_ID_TEXT if rule == "b" and NO_ID_NUMBER.match(msg) else msg)
+        if shown not in out:
+            out.append(shown)
+    return out
 
 
 def report_panel_lines(
@@ -1941,7 +1965,7 @@ def report_panel_lines(
     for m in marks:
         bad = bool(m["errors"])
         out += claim_lines(CROSS if bad else TICK, m["claim"], "bad" if bad else "ok")
-        for rule, msg in m["errors"]:
+        for rule, msg in _shown_errors(m["errors"]):
             out += [
                 (t, "bad")
                 for t in textwrap.wrap(
@@ -1987,6 +2011,49 @@ def _text_block(ax: Any, lines: Sequence[tuple[str, str]], fontsize: float = MON
     ax.set_axis_off()
 
 
+def _record_legend(a: Any, with_truth: bool) -> None:
+    """Panel (a)'s key, below the panel."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    handles = [Patch(fc=plt_grey(), ec="none", label="grey = predicted edited")]
+    if with_truth:
+        handles.append(
+            Line2D([], [], color=style.PALETTE["blue"], lw=0.8, label="true edit (outline)")
+        )
+    handles += [
+        Patch(fill=False, ec=style.PALETTE["vermillion"], lw=1.2, label="E region cited"),
+        Patch(fill=False, ec=style.PALETTE["grey"], lw=0.8, ls="--", label="E region not cited"),
+    ]
+    a.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.0, -0.02), ncol=1,
+             frameon=False, fontsize=FS, handlelength=1.4, borderaxespad=0.0)  # fmt: skip
+
+
+def plt_grey() -> tuple:
+    """The grey that ``imshow(..., cmap="Greys", vmin=0, vmax=1.6)`` gives a predicted pixel."""
+    import matplotlib
+
+    return matplotlib.colormaps["Greys"](1 / 1.6)
+
+
+def region_claim_outcomes(
+    result: Mapping[str, Any], record: Mapping[str, Any], truth: np.ndarray | None
+) -> list[dict[str, Any]]:
+    """HR-GT of the final report's checkable region boxes: per cited E region, the share of its
+    box inside the true edit mask and whether that makes the claim right (``verifier``'s rule:
+    wrong below ``BOX_INSIDE_MIN``)."""
+    from eviground.explain import verifier
+
+    known, out = verifier.entries(record), []
+    for c in result["final_report"]["claims"]:
+        boxes, _ = verifier._claim_boxes(c, known)
+        ids = [i for i in c.get("evidence_ids") or [] if str(i).startswith("E")]
+        for rid, b in zip(ids, boxes, strict=False):
+            inside = 0.0 if truth is None else verifier.box_inside_fraction(b, truth)
+            out.append({"id": rid, "inside": inside, "right": inside >= verifier.BOX_INSIDE_MIN})
+    return out
+
+
 def fig_record_example(
     uid: str,
     record: Mapping[str, Any],
@@ -1995,9 +2062,11 @@ def fig_record_example(
     marks: Sequence[Mapping[str, Any]],
     src: tuple[str, str],
     pool: tuple[int, int],
+    truth: np.ndarray | None = None,
 ) -> tuple:
-    """(a) the predicted edit mask (union of the E regions) with every E region's box, the cited
-    ones in colour; (b) the evidence record (JSON); (c) the report: first-pass claims with the
+    """(a) the predicted edit mask (union of the E regions, grey) with every E region's box,
+    the cited ones in colour, and the true edit mask as a thin outline (``truth``: the mask only,
+    no image); (b) the evidence record (JSON); (c) the report: first-pass claims with the
     verifier's ticks and crosses (recomputed), retries and dropped claims, and the final report.
     No dataset image is drawn. ``pool``: (eligible images citing an E region, eligible before
     the 22 Dec 2026 narrowing)."""
@@ -2010,7 +2079,8 @@ def fig_record_example(
     line_mm = LEAD * MONO_FS / 72 * 25.4
     a_h = REC_A_W * shape[0] / shape[1]
     top, title, gap = 3.0, 7.0, 7.0
-    row1 = max(a_h, len(json_lines) * line_mm) + title
+    legend_h = 16.0
+    row1 = max(a_h + legend_h, len(json_lines) * line_mm) + title
     row2 = len(rep_lines) * line_mm + title
     h_mm = top + row1 + gap + row2 + 2.0
     fig = plt.figure(figsize=style.figsize("double", h_mm))
@@ -2047,12 +2117,14 @@ def fig_record_example(
             bbox=BACKED,
             fontweight="bold" if on else "normal",
         )
+    if truth is not None and np.asarray(truth).any():
+        a.contour(np.asarray(truth, float), levels=[0.5], colors=[style.PALETTE["blue"]],
+                  linewidths=0.8)  # fmt: skip
     _bare(a)
     for sp in a.spines.values():
         sp.set(visible=True, linewidth=0.6, color="black")
-    a.set_title(
-        "Predicted edit mask and E regions\n(cited in the report: solid)", fontsize=FS, pad=3
-    )
+    a.set_title("Predicted edit mask and E regions", fontsize=FS, pad=3)
+    _record_legend(a, truth is not None)
     fig.text(1 / 174, 1 - top / h_mm, "(a)", fontsize=9, fontweight="bold", va="top")
     b = fig.add_axes(box(REC_B_X, top + title, 174 - REC_B_X - 2, len(json_lines) * line_mm))
     _text_block(b, [(t, "plain") for t in json_lines])
@@ -2081,6 +2153,16 @@ def fig_record_example(
         cap(fname, "first_failed", sum(bool(m["errors"]) for m in marks), *src),
         cap(fname, "final_claims", len(result["final_report"]["claims"]), *src),
         cap(fname, "regions", len(record.get("regions", [])), *src),
+        *(
+            cap(
+                fname,
+                f"hrgt_{o['id']}",
+                f"{o['inside']:.2f} of its box inside the true edit "
+                f"mask: {'right' if o['right'] else 'wrong'} (wrong below 0.1)",
+                *src,
+            )
+            for o in region_claim_outcomes(result, record, truth)
+        ),
         cap(
             fname,
             "note_rule",

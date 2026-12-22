@@ -986,3 +986,95 @@ def test_post_hoc_inputs_are_recorded_not_checked(tmp_path):
     assert man.inputs["r"]["sha256"] == figinputs.sha256_file(f)
     with pytest.raises(figinputs.Stop):
         man.post_hoc_files("b", tmp_path, [], cf.POST_HOC)
+
+
+# --- 22 Dec review of #158: E4 check, record display, table accounting ---------------------------
+
+
+def test_region_anomalies_come_from_the_maps_not_the_area():
+    """freq_anomaly and noise_anomaly are ratios of the frequency / noise map inside vs outside
+    the region (regions.image_maps); area_pct is the mask's share. A constant frequency map gives
+    1.0 at any area, so neither anomaly follows area_pct by construction."""
+    from eviground.explain import regions
+
+    rng = np.random.default_rng(0)
+    maps = {"freq": np.full((64, 64), 0.5), "resid": np.ones((64, 64))}  # constant maps
+    for side in (8, 16, 32):
+        m = np.zeros((64, 64), bool)
+        m[:side, :side] = True
+        st = regions.region_stats(m, np.zeros((64, 64)), np.zeros((64, 64)), maps)
+        assert st["area_pct"] == pytest.approx(100 * side * side / 64**2)
+        assert st["freq_anomaly"] == pytest.approx(1.0)  # whatever the area
+        assert st["noise_anomaly"] == pytest.approx(0.0, abs=1e-6)  # no variance anywhere
+    img = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    maps = regions.image_maps(img)
+    m = np.zeros((64, 64), bool)
+    m[8:40, 8:40] = True
+    st = regions.region_stats(m, np.zeros((64, 64)), np.zeros((64, 64)), maps)
+    assert st["freq_anomaly"] == pytest.approx(maps["freq"][m].mean() / maps["freq"][~m].mean())
+    assert st["noise_anomaly"] == pytest.approx(maps["resid"][m].var() / maps["resid"][~m].var())
+
+
+def test_region_check_recomputes_and_flags(tmp_path):
+    from reporting import claimflow as cf
+
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    m = np.zeros((64, 64), bool)
+    m[8:30, 10:40] = True
+    good = {"regions": [{"id": "E1", **cf.recompute_region_stats(img, m)}]}
+    assert cf.region_mismatches("u", good, {"E1": m}, img) == []
+    bad = {"regions": [{**good["regions"][0], "freq_anomaly": good["regions"][0]["area_pct"]}]}
+    got = cf.region_mismatches("u", bad, {"E1": m}, img)
+    assert [g["key"] for g in got] == ["freq_anomaly"]
+    fixed = cf.corrected_records({"u": bad}, got)
+    assert fixed["u"]["regions"][0]["freq_anomaly"] == good["regions"][0]["freq_anomaly"]
+    assert cf.region_mismatches("u", good, {"E1": m[:32]}, img)[0]["key"] == "mask"
+
+
+def test_json_panel_is_valid_json_and_no_id_message():
+    rec = {"prediction": {"real": 0.1}, "verdict": "real",
+           "global": [{"id": "G1", "type": "branch_reliance", "semantic": 0.5, "trace": 0.5}],
+           "regions": [{"id": "E1", "bbox": [1, 2, 3, 4], "area_pct": 9.76}]}  # fmt: skip
+    assert json.loads("\n".join(mf.json_panel_text(rec))) == rec
+    errs = [
+        ("b", "the number 0.019 matches no value of []"),
+        ("b", "the number 0.97 matches no value of []"),
+    ]
+    assert mf._shown_errors(errs) == [("b", mf.NO_ID_TEXT)]
+    assert mf._shown_errors([("b", "the number 2 matches no value of ['G1']")])[0][1].startswith(
+        "the number"
+    )
+
+
+def test_claim_flow_accounts_for_accepted_then_rewritten(tmp_path):
+    cf, w, res, _, ca, recs = _cp6(tmp_path)
+    r = next(x for x in res if x["first_checks"]["passed"])
+    gone_claim = r["first_checks"]["passed"][0]
+    r2 = {**r, "final_report": {**r["final_report"],
+          "claims": [c for c in r["final_report"]["claims"] if c != gone_claim]}}  # fmt: skip
+    g = cf._groups(r2)
+    assert g["accepted_rewritten"] == [gone_claim]
+    assert len(g["accepted"]) == len(g["kept"]) + len(g["accepted_rewritten"])
+    split = cf.claim_split(res, w["label"], w["mask"], recs, {"u7"}, ca["hr_gt"]["P6"])
+    acc, kept, gone = (split["groups"][k] for k in ("accepted", "kept", "accepted_rewritten"))
+    assert all(acc[k] == kept[k] + gone[k] for k in acc)
+
+
+def test_record_example_shows_truth_outline_not_pixels(tmp_path):
+    from eviground.explain import evidence
+
+    cf, w, res, _, _, _ = _cp6(tmp_path)
+    uid = figselect.record_example(cf.record_pool(res, {"u7"}))
+    b = evidence.load_bundle(w["bundles"], uid)
+    r = next(x for x in res if x["uid"] == uid)
+    marks = cf.record_checks(r, b["evidence"], "\n".join(mf.json_panel_text(b["evidence"])), "")
+    args = (uid, b["evidence"], b["regions"], r, marks, ("s", "h"), (1, 2))
+    fig, caps = mf.fig_record_example(*args, truth=w["mask"][uid])
+    assert figlint.lint(fig, mf.FIGURE_PANELS["record_example"]) == []
+    assert fig.axes[0].collections  # the outline is a contour line
+    assert all(np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images())
+    labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+    assert "grey = predicted edited" in labels
+    assert "true edit (outline)" in labels
+    assert any(c["metric"].startswith("hrgt_E") for c in caps)

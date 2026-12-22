@@ -572,16 +572,38 @@ if not RERUN_ON_L4:
         except claimflow.Stop as e:
             print('dry run, tampered reports caught:', str(e)[:80])
         MASK6 = CP6_WORLD['mask']
+        STAT_BAD = []
+        for _u, _img in CP6_WORLD['images'].items():   # the E4 check on the dry world
+            STAT_BAD += claimflow.region_mismatches(_u, RECORDS6[_u], evidence.load_bundle(BUNDLES, _u)['regions'], _img)
+        _u = next(u for u in CP6_WORLD['images'] if RECORDS6[u]['regions'])
+        _tampered = {**RECORDS6[_u], 'regions': [{**RECORDS6[_u]['regions'][0], 'freq_anomaly': -1.0}]}
+        assert claimflow.region_mismatches(_u, _tampered, evidence.load_bundle(BUNDLES, _u)['regions'],
+                                           CP6_WORLD['images'][_u]), 'a wrong stored freq_anomaly was not caught'
+        print('dry run, wrong stored region value caught')
     else:   # every P6 mask from the hash-checked P6 tar (as notebook 18c)
         from eviground.eval import p6cache
         _local = P6_LOCAL
         if not _local.is_file():
             shutil.copyfile(P6_TAR, _local)
         _cache = p6cache.read_cache(_local, P6_MAN, paths.local_data / 'p6_cache')
-        MASK6 = {}
+        MASK6, STAT_BAD = {}, []
         for _x in p6cache.cached_arrays(sorted(PART_OF), _cache, paths.local_data / 'p6_cache'):
             MASK6[_x['uid']] = _x['mask']
+            if RECORDS6[_x['uid']].get('regions'):   # E4 check: image-derived region values recomputed
+                STAT_BAD += claimflow.region_mismatches(
+                    _x['uid'], RECORDS6[_x['uid']], evidence.load_bundle(BUNDLES, _x['uid'])['regions'], _x['image'])
             del _x
+    # E4 check (Dhanush, 22 Dec 2026): bbox, area_pct, freq_anomaly and noise_anomaly of every region of every
+    # P6 record, recomputed from its image and region mask; any difference STOPs, with its impact on the counts
+    _with = [u for u in RECORDS6 if RECORDS6[u].get('regions')]
+    STAT_CHECK = {'records_with_regions': len(_with), 'regions_checked': sum(len(RECORDS6[u]['regions']) for u in _with),
+                  'values_differing': len(STAT_BAD), 'records_affected': len({m['uid'] for m in STAT_BAD}),
+                  'regions_affected': len({(m['uid'], m['id']) for m in STAT_BAD}), 'first_differences': STAT_BAD[:50]}
+    if STAT_BAD:
+        STAT_CHECK['impact'] = claimflow.stats_impact(CP6_RESULTS, RECORDS6, claimflow.corrected_records(RECORDS6, STAT_BAD))
+    (OUT / 'region_stats_check.json').write_text(json.dumps(STAT_CHECK, indent=1, default=str))
+    print('region values recomputed:', {k: v for k, v in STAT_CHECK.items() if k != 'first_differences'})
+    assert not STAT_BAD, f"STOP: {len(STAT_BAD)} stored region values differ from their image (runs/figures/region_stats_check.json)"
     SPLIT = claimflow.claim_split(CP6_RESULTS, LABELS, MASK6, RECORDS6, set(FLAGGED), _cp6a['hr_gt']['P6'])   # check 2
     print('claim flow (unflagged images):', SPLIT['first'], SPLIT['final'], SPLIT['groups'])
     REC_POOL = claimflow.record_pool(CP6_RESULTS, set(FLAGGED))
@@ -660,7 +682,8 @@ _tok = json.loads(FILES['cp5_token'].read_text())
 def _joined(*names):   # the inputs a caption number is computed from (post-hoc ones included)
     return ' + '.join(SRC[n] for n in names), '+'.join(SHA[n] for n in names)
 draw('record_example', mf.fig_record_example, REC_UID, REC_BUNDLE['evidence'], REC_BUNDLE['regions'], REC_RESULT,
-     REC_MARKS, _joined('p6_grounded_reports', 'evidence_bundles'), (len(REC_POOL), REC_ELIGIBLE))
+     REC_MARKS, _joined('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',))),
+     (len(REC_POOL), REC_ELIGIBLE), truth=MASK6[REC_UID])
 _flow_in = ('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',)), 'cp6_analysis')   # dry: fake masks
 CAPS.extend(mf.claim_flow_rows(REPRO, SPLIT, _joined(*_flow_in)))
 draw('faithfulness', mf.fig_faithfulness, rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,

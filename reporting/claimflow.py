@@ -44,7 +44,8 @@ FIRST_PASS_KEYS = (
     "rejections_by_rule",
     "rejections_by_rule_and_region",
 )
-GROUPS = ("accepted", "rejected", "kept", "rewritten")
+GROUPS = ("accepted", "rejected", "kept", "rewritten", "accepted_rewritten")
+STAT_KEYS = ("bbox", "area_pct", "freq_anomaly", "noise_anomaly")  # recomputable from image + mask
 NUM = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?")
 
 
@@ -129,7 +130,8 @@ def _boxes(claim: Mapping[str, Any], known, gt_mask) -> tuple[int, int]:
 
 
 def _groups(r: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]]:
-    """The claims of one report in the four flow groups (see the module docstring)."""
+    """The claims of one report in the flow groups (see the module docstring); accepted =
+    kept + accepted_rewritten (accepted at once, then gone from the final report in a retry)."""
     checks = r["first_checks"]
     accepted = list(checks["passed"])
     left = Counter(_key(c) for c in accepted)
@@ -140,11 +142,17 @@ def _groups(r: Mapping[str, Any]) -> dict[str, list[Mapping[str, Any]]]:
             kept.append(c)
         else:
             rewritten.append(c)
+    gone = []
+    for c in accepted:  # what ``left`` still holds was accepted but is not in the final report
+        if left[_key(c)] > 0:
+            left[_key(c)] -= 1
+            gone.append(c)
     return {
         "accepted": accepted,
         "rejected": [f["claim"] for f in checks["failed"]],
         "kept": kept,
         "rewritten": rewritten,
+        "accepted_rewritten": gone,  # accepted at once, then gone from the final report
     }
 
 
@@ -218,6 +226,9 @@ def claim_split(
         "verdict": {s: {"checkable": v[0], "wrong": v[1]} for s, v in verdict.items()},
         "dropped": dropped,
     }
+    acc, kept, gone = (out["groups"][g] for g in ("accepted", "kept", "accepted_rewritten"))
+    if any(acc[k] != kept[k] + gone[k] for k in acc):
+        _stop("accepted claims are not kept + accepted-then-rewritten")
     for stage, parts, variant in (
         ("first", ("accepted", "rejected"), "no_verifier"),
         ("final", ("kept", "rewritten"), "grounded_final"),
@@ -325,3 +336,81 @@ def eligible_before_narrowing(
         for r in results
         if r["uid"] not in flagged and r["first_checks"]["passed"] and int(r["dropped_claims"]) >= 1
     )
+
+
+def recompute_region_stats(image: np.ndarray, region_mask: np.ndarray) -> dict[str, Any]:
+    """The image-derived numbers of one region (``STAT_KEYS``), as notebook 14 stored them:
+    ``regions.region_stats`` on ``regions.image_maps(image)``, floats rounded to 2 decimals."""
+    from eviground.explain import regions
+
+    maps = regions.image_maps(image)
+    shape = np.asarray(image).shape[:2]
+    stats = regions.region_stats(region_mask, np.zeros(shape), np.zeros(shape), maps)
+    return {k: (round(float(stats[k]), 2) if k != "bbox" else list(stats[k])) for k in STAT_KEYS}
+
+
+def region_mismatches(
+    uid: str, record: Mapping[str, Any], region_masks: Mapping[str, np.ndarray], image: np.ndarray
+) -> list[dict[str, Any]]:
+    """Every stored region value (``STAT_KEYS``) of one record that its image and region mask do
+    not reproduce (E4 check, Dhanush 22 Dec 2026); a region mask whose shape is not the image's
+    is a mismatch too."""
+    out = []
+    for e in record.get("regions", []):
+        m = region_masks.get(e["id"])
+        if m is None or m.shape != np.asarray(image).shape[:2]:
+            out.append(
+                {"uid": uid, "id": e["id"], "key": "mask", "stored": None, "recomputed": None}
+            )
+            continue
+        got = recompute_region_stats(image, m)
+        out += [
+            {"uid": uid, "id": e["id"], "key": k, "stored": e[k], "recomputed": got[k]}
+            for k in STAT_KEYS
+            if (list(e[k]) if k == "bbox" else e[k]) != got[k]
+        ]
+    return out
+
+
+def corrected_records(
+    records: Mapping[str, Mapping[str, Any]], mismatches: Iterable[Mapping[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """The records with every mismatching value replaced by the recomputed one."""
+    out = {u: json.loads(json.dumps(r)) for u, r in records.items()}
+    for m in mismatches:
+        if m["key"] == "mask":
+            continue
+        for e in out[m["uid"]]["regions"]:
+            if e["id"] == m["id"]:
+                e[m["key"]] = m["recomputed"]
+    return out
+
+
+def stats_impact(
+    results: Sequence[Mapping[str, Any]],
+    records: Mapping[str, Mapping[str, Any]],
+    fixed: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """What the corrected records would change: the first-pass metrics and the final check
+    with the verifier rerun on both. HR-GT uses only the region boxes, so it changes exactly
+    when a box changes (``boxes_changed``)."""
+
+    def metrics(recs):
+        rerun = [
+            {**r, "first_checks": verifier.verify(r["first_report"], recs[r["uid"]])}
+            for r in results
+        ]
+        return verifier.first_pass_metrics(rerun), cp6analysis.final_check(results, recs)
+
+    (fp0, fc0), (fp1, fc1) = metrics(records), metrics(fixed)
+    return {
+        "first_pass_changed": {k: [fp0[k], fp1[k]] for k in FIRST_PASS_KEYS if fp0[k] != fp1[k]},
+        "final_check_changed": {k: [fc0[k], fc1[k]] for k in fc0 if fc0[k] != fc1[k]},
+        "boxes_changed": sum(
+            e0["bbox"] != e1["bbox"]
+            for u in records
+            for e0, e1 in zip(
+                records[u].get("regions", []), fixed[u].get("regions", []), strict=True
+            )
+        ),
+    }

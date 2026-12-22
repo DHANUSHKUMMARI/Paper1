@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR E2, review round: verifier text, E4 check, record display, claim-flow accounting — 2026-12-22
+
+- **Verifier text against `verifier.py`:** rule (c′) and Algorithm 1 are rewritten to match the code:
+  - a claim citing an A region must be an attribution claim and must not call that region edited;
+  - rule (c) applies to every cited E region;
+  - a limitation claim is exempt from "cites at least one identifier" but may not cite an E or A region;
+  - an integer equal to a region count passes rule (b);
+  - a retry rewrites the whole report.
+  
+  The verdict check is enforced, at report level: `verify` sets `verdict_error` (`verifier.py:177`), `_needs_retry` retries on it (`:198`), and `_finalize` replaces the verdict with the evidence verdict. The text says so as a report-level check, not as part of rule (c′).
+- **E4 check:** E4's `freq_anomaly` equals its `area_pct` (9.76).
+  - `area_pct` reproduces exactly from the bundle's region masks for all 5 regions of the record.
+  - `freq_anomaly` and `noise_anomaly` need the image's frequency and noise maps, which the bundle does not keep. Notebook 29 cell 5b therefore recomputes bbox, `area_pct`, `freq_anomaly` and `noise_anomaly` for every region of every P6 record from its image (hash-checked P6 tar) and region mask, and writes `runs/figures/region_stats_check.json`.
+  - Any difference STOPs, with the number of records, regions and values affected and the impact on the verifier counts (first-pass metrics and final check, verifier rerun) and on HR-GT (boxes changed).
+  - New unit test: both anomalies are inside/outside ratios of the maps. A constant map gives 1.0 at any area, so neither follows `area_pct` by construction.
+- **Record display:**
+  - a rule (b) error on a claim with no identifier reads "cites no identifier, so its numbers cannot be checked" (once);
+  - the JSON panel is valid JSON (`json.loads` gives the record back);
+  - panel (a) has a key ("grey = predicted edited") and the true edit mask as a contour line (no image; the licence check passes);
+  - caption rows give each cited E region's box share inside the true mask.
+- **Claim flow:** a new group, "accepted at once, then gone after a retry". Accepted = kept + that group, or STOP. The table leaves out limitation statements, the totals must still equal 2,735 / 482 and 2,707 / 470 or STOP, and the caption gives the 1,500-report totals.
+- **Text:** the verifier enforces consistency with the record; against the ground truth it changes wrong claims only from 482 to 470, mostly because 271 are verdicts (detector errors), consistent with ablation 5 (Δ −0.0026). No other sentence claims a larger ground-truth effect: the abstract's and conclusion's comparisons are grounded reports against the image-seeing baseline.
+- **New tests (`tests/test_figures.py`, 5):** the anomaly maps; the region check and its correction; valid JSON and the no-ID message; the accepted-then-rewritten accounting; the truth outline and legend with no image.
+- **Compile check:** 0 errors, 0 undefined references; the claim-flow cells are `\PENDING{nb29}` until the branch run.
+
 ## PR E2: figures into the manuscript, record example and claim flow (post-hoc inputs) — 2026-12-22
 
 - **Dhanush's decisions (22 Dec 2026):**

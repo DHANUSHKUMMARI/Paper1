@@ -343,8 +343,12 @@ def urllib_quote(s: str) -> str:
     return urllib.parse.quote(s, safe="")
 
 
-def _cp6_record(part: str, size: int = 64) -> tuple[dict, dict, np.ndarray | None]:
-    """A fake evidence record, its region masks and the true edit mask of one P6 image."""
+def _cp6_record(part: str, image: np.ndarray) -> tuple[dict, dict, np.ndarray | None]:
+    """A fake evidence record, its region masks and the true edit mask of one P6 image; the
+    region numbers that come from the image are computed from ``image`` as notebook 14 does."""
+    from reporting import claimflow
+
+    size = image.shape[0]
     edited = part in ("diffseg_heldout", "sidset_tampered", "brgen")
     pred = (
         {"real": 0.2, "fully_generated": 0.05, "locally_edited": 0.9}
@@ -369,17 +373,8 @@ def _cp6_record(part: str, size: int = 64) -> tuple[dict, dict, np.ndarray | Non
             m = np.zeros((size, size), bool)
             m[y : y + h, x : x + w] = True
             masks[rid] = m
-            record["regions"].append(
-                {
-                    "id": rid,
-                    "bbox": [x, y, w, h],
-                    "area_pct": round(100 * m.mean(), 2),
-                    "mask_conf": 0.85,
-                    "attr_mass": 0.1,
-                    "freq_anomaly": 0.07,
-                    "noise_anomaly": 0.68,
-                }
-            )
+            got = claimflow.recompute_region_stats(image, m)
+            record["regions"].append({"id": rid, **got, "mask_conf": 0.85, "attr_mass": 0.1})
     return record, masks, truth
 
 
@@ -448,9 +443,11 @@ def cp6_world(root: Any, parts: Mapping[str, str], flagged: Iterable[str], seed:
 
     root = Path(root)
     bundles = root / "runs" / "explain" / f"p6_unified_ctx_seed{seed}"
-    results, records, truth, label = [], {}, {}, {}
+    results, records, truth, label, images = [], {}, {}, {}, {}
+    rng = np.random.default_rng(seed)
     for i, (u, part) in enumerate(sorted(parts.items())):
-        rec, masks, t = _cp6_record(part)
+        images[u] = rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)
+        rec, masks, t = _cp6_record(part, images[u])
         records[u], truth[u] = rec, t
         label[u] = "edited" if t is not None else part
         evidence.save_bundle(
@@ -497,4 +494,11 @@ def cp6_world(root: Any, parts: Mapping[str, str], flagged: Iterable[str], seed:
             for variant, v in hr.items():
                 data.setdefault("hr_gt", {}).setdefault("P6", {}).setdefault(variant, {}).update(v)
         p.write_text(json.dumps(data))
-    return {"jsonl": jsonl, "bundles": bundles, "label": label, "mask": truth, "records": records}
+    return {
+        "jsonl": jsonl,
+        "bundles": bundles,
+        "label": label,
+        "mask": truth,
+        "records": records,
+        "images": images,
+    }

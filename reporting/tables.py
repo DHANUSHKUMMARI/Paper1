@@ -975,7 +975,8 @@ BASELINES_TABLE = "baselines"
 ADAPTER_TABLE = "adapter_checks"
 ADAPTER_TITLE = "Adapter fidelity checks, not results"
 BASELINE_PARTS = {"fidelity": "fidelity check", "p1h": "P1 harmonized", "p4": "P4",
-                  "p2": "P2", "p3": "P3", "p3b": "P3b", "p1r": "P1 raw"}  # fmt: skip
+                  "p2": "P2", "p3": "P3", "p3b": "P3b", "p1r": "P1 raw",
+                  "p2_all": "P2, all 2,434 images (secondary)"}  # fmt: skip
 ADAPTER_METRICS = ("reference_source", "generators_compared", "reference_mean", "ours",
                    "difference", "tolerance", "pass", "sample_hash")  # fmt: skip
 
@@ -1443,40 +1444,32 @@ def p2_rest(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     if registry.is_pending(t):
         out.append(_baseline_row(P2R_TABLE, TRUFOR_REST, "value", t, t, ver, "test"))
         return out
-    tinfo = {
-        "sha256": t["block"]["csv_sha256"],
-        "hardware": t["block"]["hardware"],
-        "file": t["csv"],
-    }
     tver = f"released weights, zero-shot; {ver}"
-    out.append(
-        _baseline_row(P2R_TABLE, TRUFOR_REST, "images", t["images"], tinfo, tver, "test")
-    )
+    return out + _rest_rows(P2R_TABLE, TRUFOR_REST, "TruFor", t, tver)
+
+
+def _rest_rows(table: str, name: str, base: str, t: Mapping[str, Any],
+               ver: str) -> list[dict[str, Any]]:  # fmt: skip
+    """A baseline on the 1,948 images (``p2rest._trufor``'s result): images, each P2 metric with
+    its CI, and ours (unified, seed 42) - baseline paired on the same images."""
+    info = {"sha256": t["block"]["csv_sha256"], "hardware": t["block"]["hardware"],
+            "file": t["csv"]}  # fmt: skip
+    out = [_baseline_row(table, name, "images", t["images"], info, ver, "test")]
     for m in ("image_acc_edited", "iou_edited", "f1_pooled"):
         out += [
             _baseline_row(
-                P2R_TABLE,
-                TRUFOR_REST,
-                f"{m}{'' if c == 'estimate' else '_ci_' + c}",
-                t["metrics"][m][c],
-                tinfo,
-                tver,
-                "test",
+                table, name, f"{m}{'' if c == 'estimate' else '_ci_' + c}", t["metrics"][m][c],
+                info, ver, "test",
             )
             for c in CI
-        ]
+        ]  # fmt: skip
         out += [
             _baseline_row(
-                P2R_TABLE,
-                "ours: unified model, seed 42 - TruFor, P2 rest",
-                f"diff_{m}_{c}",
-                t["paired"][m][c],
-                tinfo,
-                tver,
-                "test",
+                table, f"ours: unified model, seed 42 - {base}, P2 rest", f"diff_{m}_{c}",
+                t["paired"][m][c], info, ver, "test",
             )
             for c in CI
-        ]
+        ]  # fmt: skip
     return out
 
 
@@ -1766,6 +1759,63 @@ def baselines_raw(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+# ------------------------------------------- R2: DeepLab v3+ trained on our split (post hoc)
+R2_TABLE = "r2_deeplab"
+R2_NOT_RUN = "R2 not computed (notebook 20 did not run reporting.r2)"
+
+
+def r2_deeplab(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """R2 (post hoc; ANALYSIS_PLAN amendment of 23 Dec 2026): DeepLab v3+ trained by us on our
+    split. P2 on the 1,948 images (main), P2 on all 2,434 (secondary) and P3 (all, unseen
+    methods): each value with its 95% CI and ours (unified, seed 42) - DeepLab v3+ paired on the
+    same images. Descriptive. Each part is PENDING on its own."""
+    from reporting import r2 as rmod
+
+    r = stats.get("r2")
+    if r is None:
+        miss = registry.pending(f"block_{rmod.BLOCKS['p2']}.json", R2_NOT_RUN)
+        return [_baseline_row(R2_TABLE, rmod.NAME, "value", miss, {}, "-", "test")]
+    out: list[dict[str, Any]] = []
+    rest, info2 = r["results"]["p2_rest"], r["blocks"]["p2"]
+    ver = f"{rmod.LABEL}; 1,948 of 2,434 P2 images (outside the CP4 dev hold-out)"
+    if registry.is_pending(rest):
+        out.append(_baseline_row(R2_TABLE, f"{rmod.NAME} P2 rest", "value", rest, info2, ver,
+                                 "test"))  # fmt: skip
+    else:
+        out += _rest_rows(R2_TABLE, f"{rmod.NAME} P2 rest", rmod.NAME, rest, ver)
+    for part, key in (("p2_all", "p2"), ("p3", "p3")):
+        res = r["results"][key]
+        res = {**res, "label": rmod.LABEL} if "pending" not in res else res
+        out += _baseline_rows(rmod.NAME, part, res, r["blocks"][key], r, R2_TABLE)
+    return out
+
+
+def r2_deeplab_caption(r: Any) -> str:
+    """The caption of ``r2_deeplab``: the recipe, the protocol and the published numbers."""
+    from reporting import r2 as rmod
+
+    pub = "; ".join(
+        f"{p['model']}: {p['metric']} {p['value']} on {p['split']} ({p['source']})"
+        for p in rmod.PUBLISHED
+    )
+    proto = ""
+    if r is not None and not registry.is_pending(r["blocks"]["p2"]):
+        b = r["blocks"]["p2"]
+        proto = f" Inference: {b['protocol']}; model SHA-256 {b['model_sha256'][:12]}."
+    return (
+        "R2, post hoc (ANALYSIS_PLAN amendment of 23 Dec 2026; notebook 30): DeepLab v3+ "
+        "(ResNet-50, ImageNet encoder) trained by us on our DiffSeg30k training split (the six "
+        "training editors, DiffSeg30k unedited images and COCO negatives), 20,000 iterations, "
+        "seed 42; the last iteration is the model, with no selection on any validation or test "
+        f"set. Not the DiffSeg30k paper's checkpoint.{proto} Scored with the same per-image "
+        "counts and pooled metrics as our P2 / P3 rescore. 95% bootstrap CIs (10,000 resamples, "
+        "seed 42; P2 the image, P3 the BR-Gen source image); ours (unified, seed 42) - DeepLab "
+        "v3+ paired on the same images. Descriptive: no tests. P2 main = the 1,948 images "
+        "outside the CP4 dev hold-out; all 2,434 is secondary. Published numbers, on the "
+        f"paper's own split and never compared on the same images: {pub}."
+    )
+
+
 STATS_BUILDERS = {
     "baselines": baselines,
     "adapter_checks": adapter_checks,
@@ -1777,6 +1827,7 @@ STATS_BUILDERS = {
     "ablation2_rest": ablation2_rest,
     "ablation2_trace": ablation2_trace,
     "baselines_raw": baselines_raw,
+    "r2_deeplab": r2_deeplab,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

@@ -127,11 +127,13 @@ def _trufor(
     dev: frozenset[str],
     sizes: tuple[int, int, int] | None,
     res: dict[str, Any],
+    block_name: str = bl.P2_COUNTS_BLOCK,
     **boot: Any,
 ) -> Any:
-    """TruFor on the rest, and ours - TruFor on the same images; the CSV must still recompute its
-    block on the full set first (as ``baselines.trufor_p2`` requires)."""
-    block = bl.load_block(phase_c, bl.P2_COUNTS_BLOCK, res)
+    """A baseline on the rest (TruFor; R2's DeepLab v3+ with ``block_name``), and ours - baseline
+    on the same images; the CSV must still recompute its block on the full set first (as
+    ``baselines.trufor_p2`` requires)."""
+    block = bl.load_block(phase_c, block_name, res)
     if registry.is_pending(block):
         return block
     rows = bl.block_csv(phase_c, block, res)
@@ -145,7 +147,7 @@ def _trufor(
         return rest if registry.is_pending(rest) else ours42
     by = {r["uid"]: r for r in ours42["rows"]}
     if any(r["uid"] not in by for r in rest):
-        return registry.pending(block["csv"], "TruFor images missing from our rows")
+        return registry.pending(block["csv"], "baseline images missing from our rows")
     n = len(rest)
     base, ours = bl._p2_stats(rest), bl._p2_stats([by[r["uid"]] for r in rest])
     return {

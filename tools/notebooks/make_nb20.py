@@ -96,7 +96,7 @@ import datetime, json, math, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import ablation2, ablation4, baselines, efficiency, fake, figures, imagesize, inputs, phase_c_stats, published, registry, results_md, robustness, tables
+from reporting import ablation2, ablation4, baselines, efficiency, fake, figures, imagesize, inputs, p2rest, phase_c_stats, published, registry, results_md, robustness, tables
 
 T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['cpu'])
@@ -152,6 +152,9 @@ PHASE_C['baselines'] = baselines.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_B
 PHASE_C['robustness'] = robustness.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
 # ablation 2, semantic-only (Tranche 2 amendment of 15 Dec 2026): Holm family of 5, paired with seed 42
 PHASE_C['ablation2'] = ablation2.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
+# P2 on the other 80% (ANALYSIS_PLAN amendment of 23 Dec 2026): the 1,948 images outside the frozen CP4 dev
+# hold-out, from the same hashed per-image counts; the dev list's hash must be the tagged one
+PHASE_C['p2_rest'] = p2rest.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'checkpoints', n_boot=N_BOOT)
 for name, build in tables.STATS_BUILDERS.items():
     ALL[name] = build(PHASE_C)
 ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
@@ -195,6 +198,8 @@ CAPTIONS = {
     'p4_ours': 'Our models on P4 (Chameleon, 5,000 images; Phase C main run, seed 42, L4): accuracy with its 95% bootstrap CI (image unit, 10,000 resamples, seed 42), real and fake recall and AP as point values. Baselines on the same images: the baselines table.',
     'p5_robustness': 'P5 robustness as pre-registered (ANALYSIS_PLAN amendment of 16 Dec 2026; Phase C main run, 3 Dec 2026, seed 42, L4): the frozen P5 subset (detection model: 4,000 GenImage images; unified model: 500 DiffSeg30k held-out images) under JPEG quality 95 / 75 / 50, resize 0.5 / 0.75 / 1.5, Gaussian blur sigma 1 / 2 / 3 px and Gaussian noise sigma 5 / 10 / 20 (0-255 scale), one perturbation at a time. Descriptive: no tests. Accuracy and edited accuracy with 95% bootstrap CIs (image unit); AP and the pooled pixel metrics are point values (the main-run CSV keeps no per-image TP / FP / FN, so no pixel CI).',
     'ablation2': tables.ablation2_caption(PHASE_C.get('ablation2')),
+    'p2_rest': 'P2 on the other 80% (ANALYSIS_PLAN amendment of 23 Dec 2026; RESEARCH_SPEC CP4 rule: once a fix is used, the paper reports the other 80%, with baselines on the same 80%): the 1,948 of the 2,434 P2 images outside the frozen CP4 dev hold-out (cp4_dev_split.json, dev SHA-256 as recorded in the tagged CP4 gate file), from the same hashed per-image counts and code as phase_c_test and baselines. Ours: pooled edited IoU and F1 per seed with 95% image bootstrap CIs (10,000 resamples, seed 42) and the mean and sample SD over seeds 42 / 123 / 2026; TruFor (released weights, zero-shot) and ours - TruFor paired on the same images. The full-set rows in phase_c_test and baselines are secondary.',
+    'ablation2_rest': tables.ablation2_rest_caption(PHASE_C.get('p2_rest')),
     'ablation4': tables.ablation4_caption(ABL4),
     'p5_baselines': tables.p5_baselines_caption(SRCS['p5_baselines'], P5_SIZES),
     'cc': 'Counterfactual consistency of the unified model (seed 42, Phase C main run): a cited region passes when blanking it lowers P(edited) by at least delta = 0.2; CC = passed / scored regions. The pre-registered row excludes the flagged SID-Set masks; the row with them is a sensitivity check. Point values and counts.',

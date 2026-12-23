@@ -13,6 +13,7 @@ from reporting import (
     ablation4,
     baselines,
     inputs,
+    p2rest,
     phase_c_stats,
     published,
     robustness,
@@ -31,6 +32,7 @@ def build_all(root: Path, runs: Path, n_boot: int) -> tuple[dict[str, Any], dict
     pc["baselines"] = baselines.run(runs / "phase_c", pc, n_boot=n_boot)
     pc["robustness"] = robustness.run(runs / "phase_c", pc, n_boot=n_boot)
     pc["ablation2"] = ablation2.run(runs / "phase_c", pc, n_boot=n_boot)
+    pc["p2_rest"] = p2rest.run(runs / "phase_c", pc, runs / "checkpoints", n_boot=n_boot)
     for name, build in tables.STATS_BUILDERS.items():
         all_rows[name] = build(pc)
     all_rows["efficiency"] = tables.efficiency(srcs, pc)

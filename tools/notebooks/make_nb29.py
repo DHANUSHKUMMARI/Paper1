@@ -103,7 +103,7 @@ from eviground.config import load_config
 from eviground.env import get_paths, session_info
 from eviground.utils import session
 from eviground import plot_style as style
-from reporting import fake, figbuild, figfake, figinputs, figlint, figrecompute, figselect, registry, results_md, tables
+from reporting import fake, figbuild, figfake, figinputs, figlint, figrecompute, figselect, p2rest, registry, results_md, tables
 from reporting import msfigures as mf
 from reporting import phase_c_stats as pcs
 
@@ -171,7 +171,11 @@ if DRY:   # notebook 20's fake world, plus the figure inputs (fake.write leaves 
         _g['p1']['detection'][_v]['mean_acc'] = _d['mean_acc']
         for _k, _x in _d['per_generator'].items():
             _g['p1']['detection'][_v]['per_generator'][_k].update(acc=_x['acc'], acc_generated=_x['acc_generated'])
+    _dev = figfake.dev_split(figfake.rescore_p2())   # the P2 rows written below; every 5th is a dev image
+    _g['dev_split'] = {**_g.get('dev_split', {}), 'dev_sha256': _dev['dev_sha256']}
     FILES['cp4_gate'].write_text(json.dumps(_g))
+    (paths.runs / 'checkpoints').mkdir(parents=True, exist_ok=True)
+    (paths.runs / 'checkpoints' / p2rest.DEV_FILE).write_text(json.dumps(_dev))
     _rows, _parts = figfake.ablation5_per_image()
     def _csv(path, rows):
         with open(path, 'w', newline='') as fh:
@@ -240,6 +244,16 @@ def read(name):
     assert not registry.is_pending(rows), name
     return rows
 RESCORE = read('rescore_p2_s42')
+# P2 on the other 80% (ANALYSIS_PLAN amendment of 23 Dec 2026): the frozen CP4 dev list, whose sorted-list SHA-256 is
+# recorded in the tag-hashed CP4 gate file; every P2 figure number comes from the images outside it
+DEV = p2rest.load_dev(paths.runs / 'checkpoints', expected=None if DRY else p2rest.DEV_SHA256)
+assert not registry.is_pending(DEV), DEV
+MAN.chained_value('cp4_dev_split', DEV['dev_sha256'], json.loads(FILES['cp4_gate'].read_text())['dev_split']['dev_sha256'], 'cp4_gate')
+RESCORE_REST = p2rest.split_rows(RESCORE, DEV['uids'], None if DRY else (p2rest.P2_ALL, p2rest.P2_DEV, p2rest.P2_REST))
+assert not registry.is_pending(RESCORE_REST), RESCORE_REST
+if DRY:   # 30 fake P2 rows, every 5th in the fake dev list
+    assert len(RESCORE) - len(RESCORE_REST) == len(RESCORE[::5]), 'the dev images were not left out'
+print(f'P2: {len(RESCORE)} images, {len(RESCORE) - len(RESCORE_REST)} in the CP4 dev list, {len(RESCORE_REST)} used for the figures')
 ABL5_ROWS = registry.read_csv(ABL5_CSV)
 FLAGGED = sorted({r['uid'] for r in ABL5_ROWS if r['flagged'] in ('1', 'True', 'true')})
 if DRY:
@@ -626,7 +640,7 @@ C05 = r"""# Cell 6: draw the figures (PDF + PNG preview) and write every caption
 assert not RERUN_ON_L4, 'the L4 session stops after cell 5: switch to a CPU runtime and run cells 1-7'
 if DRY:   # the fake world's Phase C tables are PENDING: the dry run draws from made-up rows with the same names
     _o, _b = figfake.p5_rows(); _a2, _a5, _a4 = figfake.ablation_rows()
-    FIG_TABLES = {'p5_robustness': _o, 'p5_baselines': _b, 'ablation2': _a2, 'ablation5': _a5, 'ablation4': _a4,
+    FIG_TABLES = {'p5_robustness': _o, 'p5_baselines': _b, 'ablation2': _a2, 'ablation2_rest': _a2, 'ablation5': _a5, 'ablation4': _a4,
                   'p3b_postfreeze': figfake.p3b_rows(), 'faithfulness': figfake.faith_rows(), 'cp4_dev': figfake.cp4_dev_rows()}
 else:
     FIG_TABLES = ALL   # the rebuilt tables that rendered the tagged RESULTS.md
@@ -662,17 +676,17 @@ P1_DET = {s: read(f'p1_detection_s{s}') for s in mf.SEEDS}
 P1_SRC = (' + '.join(SRC[f'p1_detection_s{s}'] for s in mf.SEEDS), '+'.join(SHA[f'p1_detection_s{s}'] for s in mf.SEEDS))
 draw('detection_per_generator', mf.fig_per_generator, P1_DET, *P1_SRC)
 draw('robustness', mf.fig_robustness, rows('p5_robustness'), rows('p5_baselines'))
-draw('ablation', mf.fig_ablation, rows('ablation2'), rows('ablation5'), rows('ablation4'))
+draw('ablation', mf.fig_ablation, rows('ablation2_rest'), rows('ablation5'), rows('ablation4'))   # P2 on the other 80%
 draw('hallucination', mf.fig_hallucination, rows('ablation5'), ABL5_ROWS, *src('ablation5_per_image'), PART_OF)
 _det = read('p1_detection_s42'); _uni = read('p1_unified_s42')
 _pairs = lambda rs, head: [(r['label'], r['label_pred']) for r in rs if r['head'] == head and r['version'] == 'raw']  # noqa: E731
-_uni_pairs = _pairs(_uni, 'unified_s42') + [('edited', r['label_pred']) for r in RESCORE]
+_uni_pairs = _pairs(_uni, 'unified_s42') + [('edited', r['label_pred']) for r in RESCORE_REST]   # P2: the other 80%
 _p3b_src = next(((r['source'], r['sha256']) for r in rows('p3b_postfreeze') if r['row'] == 'confusion'), ('-', '-'))
 draw('confusion', mf.fig_confusion, _pairs(_det, 'detection'), _uni_pairs, rows('p3b_postfreeze'),
      {'det': src('p1_detection_s42'), 'uni': src('p1_unified_s42'), 'p3b': _p3b_src})
 def _localization():   # the probe lookup is inside draw, so a missing row is reported with the others
     p = mf.Rows(rows('cp4_dev'), 'cp4_dev').row('P2 unified patch probe', 'iou_edited')
-    return mf.fig_localization(RESCORE, None, p['value'], (p['source'], p['sha256']), src('rescore_p2_s42'))
+    return mf.fig_localization(RESCORE_REST, None, p['value'], (p['source'], p['sha256']), src('rescore_p2_s42'))   # the other 80%
 draw('localization', _localization)
 MODELS = {'detection': [pcs.p1_rows(P1_DET[s], 'detection', 'raw') for s in mf.SEEDS],
           'unified': [pcs.p1_rows(_uni, 'unified_s42', 'raw')]}   # seeds 123 / 2026: their CSVs have no tagged hash

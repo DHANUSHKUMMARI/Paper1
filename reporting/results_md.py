@@ -237,9 +237,28 @@ def _ci(
     return vals[0], vals[1]
 
 
-def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
+# rows added after the results tag (v1.0-results), rendered only when their table is among the
+# written outputs, so a rebuild against the tagged RESULTS.md (notebook 29) stays line-for-line
+MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
+    (
+        "C1",
+        "P2 edit localization, unseen editors, test, other 80% (main P2 result)",
+        "p2_rest",
+        "P2 unified_s42 rest",
+        "iou_estimate",
+        "pooled edited IoU with CI on the 1,948 P2 images outside the CP4 dev hold-out, as the "
+        "RESEARCH_SPEC CP4 rule requires once a fix is used (ANALYSIS_PLAN 23 Dec 2026); the "
+        "full-set row above is secondary",
+    ),
+)
+
+
+def matrix(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
     out = []
-    for c, experiment, table, label, metric, criterion in MATRIX:
+    extra = tuple(m for m in MATRIX_POST_TAG if outputs is not None and m[2] in outputs)
+    for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
         if experiment in NOT_RUN:
             out.append(_not_run(c, experiment, criterion))
             continue
@@ -301,7 +320,7 @@ def render(
         "| Source (SHA-256) |",
         "|---|---|---|---|---|---|",
     ]
-    for m in matrix(all_rows):
+    for m in matrix(all_rows, outputs):
         src = f"`{m['source']}` ({m['sha256'][:12]})" if m["sha256"] else (m["source"] or "—")
         lines.append(
             f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'], m['ci'])} | "

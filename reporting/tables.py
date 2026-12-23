@@ -1328,27 +1328,146 @@ def ablation2(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     the images, both models' values, the paired difference (full - semantic-only) with its plain
     95% CI, the raw and Holm p and 2 x the full model's 3-seed SD; PENDING as one row until all
     five can be computed."""
-    a2 = stats.get("ablation2")
+    return _ablation2_rows(stats.get("ablation2"), ABL2_TABLE)
+
+
+def _ablation2_rows(a2: Any, table: str, extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """The rows of one ablation 2 family (``ablation2`` or ``ablation2_rest``)."""
     if a2 is None:
         missing = registry.pending("block_ablation_semantic_only_s42_p1.json", ABL2_NOT_RUN)
-        return [_baseline_row(ABL2_TABLE, "family", "value", missing, missing, "-", "test")]
+        return [_baseline_row(table, "family", "value", missing, missing, "-", "test")]
     r = a2["result"]
     if registry.is_pending(r):
-        return [_baseline_row(ABL2_TABLE, "family", "value", r, r, "-", "test")]
+        return [_baseline_row(table, "family", "value", r, r, "-", "test")]
     out: list[dict[str, Any]] = []
     for c in r["family"]:
         info = a2["blocks"][c["protocol"].lower()]
         version = f"seed 42 vs full model seed 42; src {info['code'][:7]}; unit: {c['unit']}"
+        if table != ABL2_TABLE and c["protocol"] == "P2":
+            version += "; the 1,948 images outside the CP4 dev hold-out"
         label = f"{c['protocol']} {c['metric']}"
-        out.append(_baseline_row(ABL2_TABLE, label, "images", c["n"], info, version, "test"))
-        out += [_baseline_row(ABL2_TABLE, label, k, c[k], info, version, "test")
-                for k in ABL2_POINTS[:2]]  # fmt: skip
-        out.append(_baseline_row(ABL2_TABLE, label, "diff", c["diff"]["estimate"], info, version,
-                                 "test"))  # fmt: skip
-        out += [_baseline_row(ABL2_TABLE, label, f"diff_ci_{k}", c["diff"][k], info, version,
-                              "test") for k in ("lo", "hi")]  # fmt: skip
-        out += [_baseline_row(ABL2_TABLE, label, k, c[k], info, version, "test")
-                for k in ABL2_POINTS[2:]]  # fmt: skip
+        out.append(_baseline_row(table, label, "images", c["n"], info, version, "test"))
+        out += [
+            _baseline_row(table, label, k, c[k], info, version, "test") for k in ABL2_POINTS[:2]
+        ]
+        out.append(
+            _baseline_row(table, label, "diff", c["diff"]["estimate"], info, version, "test")
+        )
+        out += [
+            _baseline_row(table, label, f"diff_ci_{k}", c["diff"][k], info, version, "test")
+            for k in ("lo", "hi")
+        ]
+        out += [
+            _baseline_row(table, label, k, c[k], info, version, "test")
+            for k in (*ABL2_POINTS[2:], *(e for e in extra if e in c))
+        ]
+    return out
+
+
+# ---------------------------------------------------------------- P2 on the other 80% (23 Dec 2026)
+P2R_TABLE, ABL2R_TABLE = "p2_rest", "ablation2_rest"
+P2R_NOT_RUN = "P2 other 80% not computed (notebook 20 did not run reporting.p2rest)"
+
+
+def ablation2_rest(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ablation 2 with its P2 comparisons on the 1,948 images outside the CP4 dev hold-out
+    (ANALYSIS_PLAN amendment of 23 Dec 2026); Holm and the three-part rule rerun on the family;
+    ``two_sd`` from the three seeds on the same images, ``two_sd_fixed`` the amendment's value."""
+    pr = stats.get("p2_rest")
+    a2 = None if pr is None else pr["ablation2"]
+    if a2 is not None and registry.is_pending(a2):
+        a2 = {"result": a2}
+    return _ablation2_rows(a2, ABL2R_TABLE, ("two_sd_fixed", "verdict_fixed_two_sd"))
+
+
+def ablation2_rest_caption(pr: Any) -> str:
+    """Ablation 2's caption, plus what changes when its P2 comparisons use the other 80%."""
+    a2 = None if pr is None else pr["ablation2"]
+    if a2 is not None and registry.is_pending(a2):
+        a2 = {"result": a2}
+    return ablation2_caption(a2) + (
+        " P2 comparisons on the 1,948 images outside the CP4 dev hold-out (ANALYSIS_PLAN amendment"
+        " of 23 Dec 2026); P1 and P3 unchanged; Holm and the rule rerun on this family. two_sd for"
+        " P2 is 2 x the SD of the three seeds on the same 1,948 images; two_sd_fixed is the"
+        " amendment's full-set value and verdict_fixed_two_sd the verdict with it."
+    )
+
+
+def p2_rest(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ours (three seeds, mean and SD) and TruFor on the 1,948 images outside the CP4 dev
+    hold-out, from the hashed per-image counts (ANALYSIS_PLAN amendment of 23 Dec 2026)."""
+    pr = stats.get("p2_rest")
+    if pr is None or registry.is_pending(pr.get("dev")):
+        why = registry.pending("cp4_dev_split.json", P2R_NOT_RUN) if pr is None else pr["dev"]
+        return [_baseline_row(P2R_TABLE, "P2 other 80%", "value", why, why, "-", "test")]
+    hw = (stats.get("hardware") or {}).get("hardware", registry.PENDING_TEXT)
+    dev = pr["dev"]
+    ver = f"1,948 of 2,434 P2 images; dev list {dev['dev_sha256'][:12]} (cp4_dev_split.json)"
+    out: list[dict[str, Any]] = []
+    srcs, shas = [], []
+    for seed in (42, 123, 2026):
+        e = pr["ours"][seed]
+        name = f"P2 unified_s{seed} rest"
+        if registry.is_pending(e):
+            out.append(_baseline_row(P2R_TABLE, name, "value", e, e, ver, "test"))
+            continue
+        sha = stats["inputs"][e["csv"]]["sha256"]
+        info = {"sha256": sha, "hardware": hw, "file": e["csv"]}
+        srcs.append(e["csv"]), shas.append(sha)
+        out.append(_baseline_row(P2R_TABLE, name, "images", e["images"], info, ver, "test"))
+        out += [
+            _baseline_row(P2R_TABLE, name, f"{m}_{c}", e[m][c], info, ver, "test")
+            for m in ("iou", "f1")
+            for c in CI
+        ]
+    seeds = pr["seeds"]
+    if registry.is_pending(seeds):
+        out.append(_baseline_row(P2R_TABLE, "seeds p2 rest", "value", seeds, seeds, ver, "test"))
+    else:
+        info = {"sha256": ", ".join(shas), "hardware": hw, "file": ", ".join(srcs)}
+        out += [
+            _baseline_row(P2R_TABLE, f"seeds p2_{m}_rest", k, seeds[m][k], info, ver, "test")
+            for m in ("iou", "f1")
+            for k in ("mean", "std")
+        ]
+    t = pr["trufor"]
+    if registry.is_pending(t):
+        out.append(_baseline_row(P2R_TABLE, "TruFor P2 rest", "value", t, t, ver, "test"))
+        return out
+    tinfo = {
+        "sha256": t["block"]["csv_sha256"],
+        "hardware": t["block"]["hardware"],
+        "file": t["csv"],
+    }
+    tver = f"released weights, zero-shot; {ver}"
+    out.append(
+        _baseline_row(P2R_TABLE, "TruFor P2 rest", "images", t["images"], tinfo, tver, "test")
+    )
+    for m in ("image_acc_edited", "iou_edited", "f1_pooled"):
+        out += [
+            _baseline_row(
+                P2R_TABLE,
+                "TruFor P2 rest",
+                f"{m}{'' if c == 'estimate' else '_ci_' + c}",
+                t["metrics"][m][c],
+                tinfo,
+                tver,
+                "test",
+            )
+            for c in CI
+        ]
+        out += [
+            _baseline_row(
+                P2R_TABLE,
+                "ours: unified model, seed 42 - TruFor, P2 rest",
+                f"diff_{m}_{c}",
+                t["paired"][m][c],
+                tinfo,
+                tver,
+                "test",
+            )
+            for c in CI
+        ]
     return out
 
 
@@ -1563,6 +1682,8 @@ STATS_BUILDERS = {
     "p5_robustness": p5_robustness,
     "cc": cc,
     "ablation2": ablation2,
+    "p2_rest": p2_rest,
+    "ablation2_rest": ablation2_rest,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

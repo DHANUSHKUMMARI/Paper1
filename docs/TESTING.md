@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR K: manuscript version 1 frozen; three post-hoc runs pre-registered (docs only) — 2026-12-23
+
+**Why:** the pre-submission audit of 23 Dec 2026 compared every item of RESEARCH_SPEC section 10 with what ran and what the manuscript reports. It found:
+- **Gaps in presentation:**
+  - raw P1 is not compared, although the adapter check shows NPR and AIDE reproduce their published raw accuracy (88.3 vs 89.35, 86.2 vs 86.88);
+  - the published GenImage SD v1.4 baselines are missing;
+  - DeepLab v3+ and NFA-ViT are silently absent.
+- **Missing tests of the claims:**
+  - half of RQ1 (the trace-only arm was never run);
+  - a localization baseline trained on the same data.
+
+Dhanush approved three runs: R1 2.5, T3 11.4 and R2 15 CU, counted from 62.33. All manuscript changes wait for version 2, written fresh once every run is reported.
+
+**This PR (no code, no manuscript edit):**
+- `paper/v1/`: the manuscript after PR J (main `fbf222e`), byte-identical (checked with `cmp`), with its nine figure PDFs and a README. No PDF, because the `sn-jnl` class is not in the repository.
+- ANALYSIS_PLAN amendment of 23 Dec 2026, written before any code or run:
+  - R1, T3 and R2 defined exactly: data, recipe, metrics, the T3 Holm family with the three-part rule and its 2 × SD values, and the R2 projection stop;
+  - each run labelled post hoc;
+  - NFA-ViT, UnivFD and FatFormer "not run" with their reasons;
+  - the reporting rule: version 2.
+- COMPUTE_PLAN: the three caps (28.9 CU in total).
+- Notebook 25 on #163's head `ea02637`: 0 untraced numbers of 369, no secrets, 12 PENDING (author statements only).
+
+**Next, one PR each:** notebook 24c (R1), the trace-only switch with notebook 26b (T3), the DeepLab v3+ module with notebook 30 (R2). Each is already built and dry-run locally.
+
 ## PR J: P2 on the other 80% (1,948 images); P5's DiffSeg30k part labelled — 2026-12-23
 
 Why: Codex found on #162 that the Phase C P2 test results include the 486 CP4 development images, and RESEARCH_SPEC's CP4 rule requires the other 80% once a fix is used. Dhanush chose option A, CPU only (ANALYSIS_PLAN amendment of 23 Dec 2026).

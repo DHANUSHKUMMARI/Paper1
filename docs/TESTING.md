@@ -67,7 +67,14 @@ The largest absolute difference is 0.0105 (noise 20), under the 0.02 stop rule. 
 
 **Manuscript:** every P2 test number is now on the 1,948: abstract (IoU 0.52), protocol table, §5.2, the BR-Gen comparison, Table 10 (full set as one secondary row), and the localization, confusion and ablation captions. The P5 overlap and recall bound are in the robustness caption and text.
 
-**Still to run:** notebook 20 on CPU (writes `p2_rest.csv`, `ablation2_rest.csv` and RESULTS.md), notebook 29 on CPU (re-renders figures 2, 4 and 5), then notebook 25 (0 untraced numbers).
+**Runs (Dhanush, CPU, 23 Dec 2026, branch head 15eae77):**
+- **Notebook 20** wrote `p2_rest.csv` and `ablation2_rest.csv`. Every value equals the preview above: our three seeds, TruFor and ablation 2, each on 1,948 images.
+- **Notebook 29** re-rendered three figures; `figures_manifest.json` records `code_commit` 15eae77 and the dev list chained through the CP4 gate.
+  - localization: n = 1,948, 918 AI-base and 1,030 real-base images;
+  - confusion panel (b): the edited row sums to 1,948;
+  - ablation panel (a): P2 Δ IoU 0.069, F1 0.062.
+- **Committed:** `paper/figs/fig_{ablation,confusion,localization}.pdf`.
+- **Number trace** (notebook 25's check on the new tables, run locally): 0 untraced of 369 numbers. The open markers are the 12 author-only PENDING items.
 
 ## PR I: every marker that can be verified is cleared — 2026-12-23
 

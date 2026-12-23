@@ -166,11 +166,15 @@ def _r1_block(folder, low, rows, gpu="NVIDIA L4"):
 
 
 @pytest.fixture
-def r1world(tmp_path):
+def r1world(tmp_path, monkeypatch):
+    """Both adapter checks pass (their recomputation is tested with notebook 24's blocks)."""
+    monkeypatch.setattr(bl, "adapter_check", lambda *a: {"pass": True})
     rng = np.random.default_rng(3)
     main = _ours_p1(tmp_path, {"hardware": {"hardware": "L4 bf16"}, "p1": {}, "inputs": {}}, rng)
     for low in bl.T1B.values():
         _r1_block(tmp_path, low, _p1(low, rng, 0.05))
+        prov = {"_provenance": {"code": {"src": "e" * 40}, "hardware": {"gpu": "NVIDIA L4"}}}
+        (tmp_path / f"block_{br.block_name(low, 'fidelity')}.json").write_text(json.dumps(prov))
     return tmp_path, main
 
 
@@ -257,3 +261,22 @@ def test_r1_table_pending_when_not_run():
 def test_r1_names_never_clash_with_t1b():
     assert all(br.block_name(low).startswith("r1_") for low in bl.T1B.values())
     assert hashlib.sha256(b"").hexdigest() not in br.LABEL
+
+
+@pytest.mark.parametrize(
+    "check", [registry.pending("block_r1_npr_fidelity.json"), {"pass": False}, {"pass": None}]
+)
+def test_r1_pending_unless_check_passed(r1world, monkeypatch, check):
+    """notebook 24c scores P1 raw only after both checks pass: a missing or failed check (here
+    NPR's) leaves that baseline's results PENDING; AIDE's passing check keeps its results."""
+    folder, main = r1world
+    monkeypatch.setattr(bl, "ours_p1", lambda *a: registry.pending("x"))
+    monkeypatch.setattr(
+        bl,
+        "adapter_check",
+        lambda pc, blk, res: check if "npr" in blk["_file"] else {"pass": True},
+    )
+    out = br.run(folder, main, **BOOT)
+    assert "pending" in out["results"]["NPR"]
+    assert "adapter check" in out["results"]["NPR"]["pending"]["why"]
+    assert "pending" not in out["results"]["AIDE"]

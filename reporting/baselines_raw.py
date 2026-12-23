@@ -8,7 +8,9 @@ files of the same 20,000 P1 images:
 - paired differences, ours - baseline, on the same images, for the detection-protocol model
   (like-for-like) and the unified model (seed 42), each read only as the Phase C checks accepted
   it (``baselines.ours_p1``); descriptive, no test or decision rule.
-The rerun adapter checks (``r1_*_fidelity``) are recomputed from their CSVs, as notebook 24's.
+The rerun adapter checks (``r1_*_fidelity``) are recomputed from their CSVs, as notebook 24's; a
+baseline whose check is PENDING or did not pass has its results PENDING (notebook 24c scores
+P1 raw only after both checks pass).
 """
 
 from __future__ import annotations
@@ -113,6 +115,19 @@ def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
             )
             if part == "fidelity":
                 res["adapter_checks"][b] = bl.adapter_check(phase_c, blk, res)
+            elif why := _check_problem(res["adapter_checks"][b], name):
+                res["results"][b] = bl._pending_all(why)
             else:
                 res["results"][b] = p1r(phase_c, blk, low, ours, res, **boot)
     return res
+
+
+def _check_problem(chk: Any, name: str) -> Any:
+    """PENDING unless the baseline's rerun adapter check was recomputed and passed: notebook 24c
+    scores P1 raw only after both checks pass, so a result without one is never reported."""
+    if registry.is_pending(chk):
+        why = f"its adapter check is PENDING ({chk['why']})"
+        return registry.pending(f"block_{name}.json", why)
+    if chk.get("pass") is not True:
+        return registry.pending(f"block_{name}.json", "its adapter check did not pass")
+    return None

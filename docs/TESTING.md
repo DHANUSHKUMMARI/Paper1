@@ -5,6 +5,47 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR I: every marker that can be verified is cleared — 2026-12-23
+
+**Why notebook 25 reads `pass: false`:** it fails while any `\PENDING`, `\UV`, `\CITE` or `\VC` marker remains, even with 0 untraced numbers. This PR clears every marker that can be checked against the repository, the tag or the cited papers: from 20 `\PENDING`, 8 `\UV`, 1 `\CITE` and 1 `\VC` down to 12 `\PENDING`. All 12 are author-only items (email and back matter).
+
+**`\UV` (8 references):**
+- CLIP, LoRA, EfficientNet, COCO and "Fake or JPEG?" verified on arXiv and OpenAlex, page numbers included: CLIP 8748–8763, EfficientNet 6105–6114, COCO 740–755.
+- Rich Models verified on OpenAlex: 7(3), 868–882; the DOI is added.
+- Qwen2.5: the arXiv record lists the Qwen team and named authors, so the entry now reads "Qwen Team: Yang, A., Yang, B., et al.".
+- AWQ: the MLSys proceedings record was not found, so the entry cites the verified arXiv version (2306.00978, 2023).
+
+**`\CITE`:** no verifiable source for "provenance metadata is often removed on upload". The candidate found (Phan et al., MMSP 2018) does not state it in its record. The clause is removed, as the marker instructed.
+
+**`\VC` (positioning table):** each row was checked in the paper itself (alphaXiv full text).
+- FakeShield: explanation text is GPT-4o, not GPT-4 (Fig. 2, Sec. 3.1, expert proofreading); LLaVA-v1.5 with LoRA.
+- ManipShield: GPT-4o drafts accepted or rewritten by annotators (Supp. 10.2); InternVL3.5 with LoRA.
+- FakeScope: GPT-4V reasoning steered by human-annotated cue categories and examples (ACoTI, Sec. III), not human-annotated text; full fine-tuning of the language model.
+- SIDA: GPT-4o descriptions reviewed by five experts; LISA with LoRA.
+- No paper describes a rule-based check of the claims.
+
+The table and the related-work sentence are corrected, and the caption records the check.
+
+**`\PENDING` cleared:**
+- Protocol table: rows for P1 and P2 test, P3 BR-Gen, P3b SID-Set, P4 Chameleon and P5, from RESEARCH_SPEC and the tagged tables (P5 levels from `block_timings.json`).
+- Implementation table: optimizer and schedule from `configs/base.yaml` and `trainer.py`; hardware and throughput from the efficiency table.
+- P1 table: the final configuration's P1 test accuracy from `phase_c_test`.
+- Explanation table: 95% image bootstrap intervals for HR-GT and verdict accuracy from the tagged `ablation5` level rows; the point values match. GR and HR-E have no interval in any table, and the caption says so.
+- Evidence coverage: an exploratory measure promised as "we will also report" but never computed. The sentence is removed rather than left as a promise.
+- Training GPU-hours and report time: no tagged record, so a plain statement replaces the tag.
+- Appendix:
+  - A.1 gives the exact report prompt, schema and retry text from `prompts.py`;
+  - A.2 gives the pre-registered gates and their outcomes from the RESULTS claims matrix;
+  - B (per-generator results for the unified model) is not in any table and C (failure-case images) would need dataset pixels, so neither is included.
+
+**Left for the author (12 `\PENDING`):** email, supplementary material, acknowledgements, funding, competing interests, ethics, consent, data availability, materials availability, code availability, author contributions, use of AI tools.
+
+**Checks:**
+- No new untraced numbers, and every new number reproduces from the tagged tables.
+- No claim words.
+- Compile: 0 errors, 0 undefined references; the one overfull box is Table 4 (existing).
+- Full check passes.
+
 ## PR H: cross-dataset, baseline and cost results written from the existing tables — 2026-12-22
 
 **Text and tables only; no run.** The sources are the nb20 tables on Drive `runs/report/tables/` (read-only): `phase_c_test`, `p3b_postfreeze`, `p4_ours`, `baselines` and `efficiency`. Every source file behind them has its SHA-256 in the tagged `docs/RESULTS.md` (`v1.0-results`, `fc70eed`).

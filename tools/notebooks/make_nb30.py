@@ -179,7 +179,7 @@ for t in TARS.values():
     print(f'staged {t}: {len(ROWS[t])} rows, tar sha256 {TAR_SHA[t][:12]} verified')"""
 
 C05 = r"""# Cell 5: the model, then training (or resume) with the deadline, the checkpoints and the projection check
-MODEL = dl.build(pretrained=not DRY).to(DEVICE)
+MODEL = dl.build(pretrained=not DRY, seed=dl.SEED).to(DEVICE)   # seeded: the same initial head in every fresh run
 ENCODER_SHA256 = dl.encoder_sha256(MODEL)
 OPT = dl.optimizer(MODEL)
 STATE_KEY = {'recipe': RECIPE, 'index_sha256': INDEX_SHA256, 'train_rows': len(TRAIN_ROWS), 'encoder_sha256': ENCODER_SHA256}
@@ -204,7 +204,7 @@ STOPPED = {}
 _t_check = {}
 def should_stop(it):
     done = it - START
-    if done and done % SAVE_EVERY == 0:
+    if SAVE_EVERY and done and done % SAVE_EVERY == 0:
         save(LAST, it)
     if done == 0:
         _t_check['t'] = time.time()

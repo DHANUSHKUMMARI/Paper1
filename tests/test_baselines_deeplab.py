@@ -155,9 +155,10 @@ def test_projection_and_state_hash():
     assert dl.projected_cu(1.8, 10_000, 2.0, 2.74) == pytest.approx(
         1.8 * 10_000 / 3600 * 2.74 + 2.0
     )
-    torch.manual_seed(0)
+    torch.manual_seed(123)  # whatever the RNG state before, build seeds it: the same weights
     a = dl.build(pretrained=False)
-    torch.manual_seed(0)
+    torch.manual_seed(7)
     b = dl.build(pretrained=False)
     assert dl.state_sha256(a) == dl.state_sha256(b)
+    assert dl.state_sha256(dl.build(pretrained=False, seed=1)) != dl.state_sha256(a)
     assert len(dl.encoder_sha256(a)) == 64

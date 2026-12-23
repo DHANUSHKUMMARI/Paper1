@@ -75,10 +75,13 @@ class EncoderMismatch(RuntimeError):
     pass
 
 
-def build(*, pretrained: bool = True) -> torch.nn.Module:
+def build(*, pretrained: bool = True, seed: int = SEED) -> torch.nn.Module:
     """DeepLab v3+ with one logit; with ``pretrained`` the ImageNet encoder is loaded at the pinned
-    revision and its state hash checked."""
+    revision and its state hash checked. The RNG is seeded with ``seed`` first, so the randomly
+    initialized decoder and head are the same in every fresh run (Codex on #167)."""
     import segmentation_models_pytorch as smp
+
+    torch.manual_seed(seed)
 
     if pretrained:
         from segmentation_models_pytorch.encoders import encoders

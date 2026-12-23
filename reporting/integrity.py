@@ -49,6 +49,7 @@ TABLE_NAMES = (
     "ablation2_rest",
     "ablation2_trace",  # T3, post hoc (23 Dec 2026)
     "baselines_raw",  # R1, post hoc (23 Dec 2026)
+    "r2_deeplab",  # R2, post hoc (23 Dec 2026)
     "figures",  # notebook 29: every number a figure caption may print (PR E, 17 Dec 2026)
 )
 

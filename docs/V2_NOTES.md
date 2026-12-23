@@ -44,9 +44,20 @@ were known.
 
 ### R2: DeepLab v3+ trained on our split
 
-Not yet run (notebook 30). Whatever the result, report it as it is; if DeepLab beats us on P2, say
-so plainly. Keep the DiffSeg30k paper's 0.927 / 0.951 quoted with its source as published numbers
-on their own split.
+- **Run:** notebook 30, main `d7c851a`; 20,000 iterations, the last iteration is the model
+  (`cdb52323abff`); sliding 512 windows, stride 384. Not the DiffSeg30k paper's checkpoint.
+- **Values (block point values):** P2 all 2,434 IoU 0.4912, F1 0.6588; P3 all 6,000 IoU 0.1739,
+  unseen methods IoU 0.1344. Table `r2_deeplab` holds the CIs and the paired differences.
+- **Cross-check before notebook 20 (local, same code; ours (unified, seed 42) − DeepLab v3+):**
+  P2 on the 1,948 IoU +0.0258 [+0.0074, +0.0445], F1 +0.0226 [+0.0064, +0.0393]; all 2,434 IoU
+  +0.0292 [+0.0128, +0.0460]. P3 needs the 46 MB per-image log, which only notebook 20 reads.
+- **Reading:** on P2 our model is ahead of a dedicated segmentation network trained on the same
+  split, by a small margin (about 0.03 IoU). DeepLab v3+ falls far lower on BR-Gen (P3). This is
+  descriptive, one seed each, post hoc.
+- **Published numbers:** keep the DiffSeg30k paper's DeepLab v3+ 0.927 and SegFormer 0.951 quoted
+  with their source, as published on their own split. Never compare them on the same images.
+- **Citation check (D3):** the repo cites the 0.927 as arXiv 2511.19111v3 and the 0.951 as v2;
+  confirm both numbers in one version before v2 quotes them.
 
 ## Claims-Edit (C4)
 

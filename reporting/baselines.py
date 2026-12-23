@@ -637,23 +637,29 @@ def _p2_mismatch(rows: Sequence[Mapping[str, str]], ref: Mapping[str, Any]) -> s
 
 
 def trufor_p3(
-    phase_c: Path, block: Any, ours_rows: Any, res: dict[str, Any], **boot: Any
+    phase_c: Path,
+    block: Any,
+    ours_rows: Any,
+    res: dict[str, Any],
+    log: str = LOGS["p3"],
+    **boot: Any,
 ) -> dict[str, Any]:
-    """P3 on TruFor's scored images: pooled IoU and F1 (all, unseen methods), the BR-Gen source
-    image as the unit (the clusters of our notebook 17e rows)."""
+    """P3 on a baseline's scored images (TruFor; R2's DeepLab v3+ with its own ``log``): pooled
+    IoU and F1 (all, unseen methods), the BR-Gen source image as the unit (the clusters of our
+    notebook 17e rows). A block without ``coverage`` scored every image of its log."""
     if registry.is_pending(block):
         return _pending_all(block)
     rows = block_csv(phase_c, block, res)
     if registry.is_pending(rows):
         return _pending_all(rows)
-    recs = log_records(phase_c, LOGS["p3"], block, res)
+    recs = log_records(phase_c, log, block, res)
     if registry.is_pending(recs):
         return _pending_all(recs)
     tru = paired._record_counts(recs)
     why = _log_mismatch(recs, tru, rows, block["p3"])
     if why:
-        return _pending_all(registry.pending(LOGS["p3"], why))
-    total = block["coverage"]["total"]
+        return _pending_all(registry.pending(log, why))
+    total = (block.get("coverage") or {}).get("total", len(tru))
     out = {**_common(block), "images": len(tru), "n_total": total, "metrics": {}, "paired": {}}
     by = {} if registry.is_pending(ours_rows) else {r["uid"]: r for r in ours_rows}
     missing = [r["uid"] for r in tru if r["uid"] not in by]

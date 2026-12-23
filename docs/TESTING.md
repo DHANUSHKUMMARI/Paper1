@@ -5,6 +5,41 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR Q: R2 (DeepLab v3+) reporting (CPU only); log rows for notebook 20 and R2 — 2026-12-23
+
+**What changes**
+- `reporting/r2.py` (new): R2, descriptive like TruFor.
+  - P2 on the 1,948 images (main) and all 2,434 (secondary), P3 on all and the unseen methods.
+  - Each value has its CI, with ours (unified, seed 42) − DeepLab v3+ paired on the same images.
+  - The published DiffSeg30k numbers (0.927, 0.951) are quoted with their source, never paired.
+- The TruFor code paths are reused, so each CSV and log must recompute its block.
+  `baselines.trufor_p3` takes a `log` name, and a block without `coverage` scored every image.
+  `p2rest._trufor` takes a `block_name`. TruFor's own behaviour is unchanged.
+- `reporting/tables.py`: table `r2_deeplab` with its caption (recipe, protocol and model hash
+  from the block, published numbers). TruFor's 1,948-image rows are factored into `_rest_rows`,
+  which both tables use. `reporting/integrity.py` knows the table.
+- `notebooks/20_report.ipynb` (generator `make_nb20.py`) runs `r2.run`; its dry run asserts the
+  table stays PENDING without notebook 30's blocks.
+- `docs/EXPERIMENT_LOG.md`: rows for notebook 20 (0.08 CU by balance) and R2 (3.26 CU by
+  balance). The R2 row records training health from `training_log.json` and that the blocks'
+  `stats.protocol` "whole image" text is a shared default, not the protocol.
+- `docs/V2_NOTES.md`: the R2 section.
+
+**Checks run**
+- `pytest -q tests/test_reporting_r2.py`: 13 passed. They cover:
+  - the main P2 set is the rest (32 of 40) and the secondary set is all of it;
+  - P3 PENDING names its own log, not TruFor's;
+  - a wrong dev hash leaves only the rest PENDING;
+  - a CSV that does not recompute its block gives PENDING;
+  - the table rows and caption, and the PENDING table;
+  - the TruFor rest still reads its own block;
+  - blocks from different runs (model, code, hardware or recipe differ) leave every result and
+    table row PENDING (Codex review); matching blocks pass.
+- On the real R2 P2 files (local): the module gives P2 on the 1,948 ours − DeepLab IoU
+  +0.0258 [+0.0074, +0.0445] and F1 +0.0226 [+0.0064, +0.0393]. Both CSVs recompute their
+  blocks. P3 is PENDING locally (the 46 MB log is read in notebook 20).
+- Full check: ruff clean; 1,092 tests passed; 26 notebook dry runs passed, including 20.
+
 ## PR P: Claims-Edit (C4) post-hoc rebuild pre-registered (docs only) — 2026-12-23
 
 **What changes**

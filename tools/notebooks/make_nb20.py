@@ -96,7 +96,7 @@ import datetime, json, math, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import ablation2, ablation2_trace, ablation4, baselines, baselines_raw, efficiency, fake, figures, imagesize, inputs, p2rest, phase_c_stats, published, registry, results_md, robustness, tables
+from reporting import ablation2, ablation2_trace, ablation4, baselines, baselines_raw, efficiency, fake, figures, imagesize, inputs, p2rest, phase_c_stats, published, r2, registry, results_md, robustness, tables
 
 T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['cpu'])
@@ -159,6 +159,11 @@ PHASE_C['p2_rest'] = p2rest.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'c
 # its own Holm family, P2 on the 1,948), and R1, NPR / AIDE on raw P1 (notebook 24c; descriptive)
 PHASE_C['ablation2_trace'] = ablation2_trace.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'checkpoints', n_boot=N_BOOT)
 PHASE_C['baselines_raw'] = baselines_raw.run(paths.runs / 'phase_c', PHASE_C, n_boot=N_BOOT)
+# R2 (post hoc, same amendment): DeepLab v3+ trained by us on our split (notebook 30); descriptive, like TruFor;
+# P2 on the 1,948 (main) and all 2,434 (secondary), P3 all and unseen methods
+_ours = PHASE_C['p2_rest']['ours']
+_ours42 = _ours if registry.is_pending(_ours) else _ours.get(42)
+PHASE_C['r2'] = r2.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'checkpoints', _ours42, n_boot=N_BOOT)
 for name, build in tables.STATS_BUILDERS.items():
     ALL[name] = build(PHASE_C)
 ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
@@ -205,6 +210,7 @@ CAPTIONS = {
     'p2_rest': 'P2 on the other 80% (ANALYSIS_PLAN amendment of 23 Dec 2026; RESEARCH_SPEC CP4 rule: once a fix is used, the paper reports the other 80%, with baselines on the same 80%): the 1,948 of the 2,434 P2 images outside the frozen CP4 dev hold-out (cp4_dev_split.json, dev SHA-256 as recorded in the tagged CP4 gate file), from the same hashed per-image counts and code as phase_c_test and baselines. Ours: pooled edited IoU and F1 per seed with 95% image bootstrap CIs (10,000 resamples, seed 42) and the mean and sample SD over seeds 42 / 123 / 2026; TruFor (released weights, zero-shot) and ours - TruFor paired on the same images. The full-set rows in phase_c_test and baselines are secondary.',
     'ablation2_rest': tables.ablation2_rest_caption(PHASE_C.get('p2_rest')),
     'ablation2_trace': tables.ablation2_trace_caption(PHASE_C.get('ablation2_trace')),
+    'r2_deeplab': tables.r2_deeplab_caption(PHASE_C.get('r2')),
     'baselines_raw': 'R1, post hoc (ANALYSIS_PLAN amendment of 23 Dec 2026; notebook 24c, run 23 Dec 2026): NPR and AIDE with their released GenImage SD v1.4 weights, not retrained, on the raw files of the same 20,000 P1 images as the harmonized comparison. Mean accuracy over the eight generators with a 95% bootstrap CI (10,000 resamples, seed 42, image unit stratified by generator x label); ours - baseline paired on the same images for the detection-protocol model (like-for-like: trained on GenImage SD v1.4, on a 40,000 + 40,000 subset) and the unified model (seed 42; trained on more data). Descriptive: no tests. The rerun adapter checks passed (in the result file).',
     'ablation4': tables.ablation4_caption(ABL4),
     'p5_baselines': tables.p5_baselines_caption(SRCS['p5_baselines'], P5_SIZES),
@@ -261,6 +267,8 @@ if DRY:
     assert registry.is_pending(PHASE_C['ablation2_trace']['result'])
     assert all('pending' in r for r in PHASE_C['baselines_raw']['results'].values())
     assert all(registry.is_pending(r['value']) for t in ('ablation2_trace', 'baselines_raw') for r in ALL[t])
+    # R2 (post hoc): no notebook 30 blocks in the dry run, so every part stays PENDING
+    assert all(registry.is_pending(r['value']) for r in ALL['r2_deeplab']) and '0.927' in CAPTIONS['r2_deeplab']
     assert ALL['ablation4'] and not tables.pending_rows(ALL['ablation4'])   # the fake notebook 27 file and CSV
     assert 'PENDING' not in CAPTIONS['ablation4'] and 'mean L4 - T4' in CAPTIONS['ablation4']
     p5b = {(r['row'], r['metric']): r['value'] for r in ALL['p5_baselines']}

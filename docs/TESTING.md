@@ -5,6 +5,48 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR H: cross-dataset, baseline and cost results written from the existing tables — 2026-12-22
+
+**Text and tables only; no run.** The sources are the nb20 tables on Drive `runs/report/tables/` (read-only): `phase_c_test`, `p3b_postfreeze`, `p4_ours`, `baselines` and `efficiency`. Every source file behind them has its SHA-256 in the tagged `docs/RESULTS.md` (`v1.0-results`, `fc70eed`).
+
+**Hashes rechecked on Drive:**
+- `block_p3b_postfreeze.json`: b35d571d9396…
+- `block_timings.json`: fb83634ee1ae…
+- `cp6_reports_seed42.json`: 1a2e0aa69cee…
+
+**New in the manuscript:**
+- **Table `tab:loccross`.** Localization of the unified model against TruFor on P2, P3 BR-Gen (all and unseen methods) and P3b SID-Set:
+  - pooled edited IoU and pixel F1 with 95% image bootstrap intervals;
+  - paired Δ;
+  - pixel AUC as point values, with no comparison drawn (14 Dec amendment).
+- **Table `tab:p4base`.** P1 harmonized and P4 Chameleon accuracy at threshold 0.5 for both of our models, NPR and AIDE, with paired Δ. The detection-protocol model is the like-for-like comparison.
+- **Table `tab:cost`.** For each model: parameters (total and trainable), GFLOPs per image, and images/s, with hardware, precision and batch:
+  - ours: L4, bf16, batches of 32 tiles;
+  - NPR and AIDE: L4, fp32, batch 1 (one image per call in `npr.py` and `aide.py`);
+  - TruFor: L4, fp32, batch 1, full resolution (`make_nb24b.py`).
+- **Text paragraphs.** Cross-dataset localization, Chameleon (reported straight: both models drop from P1; the unified model calls most real images generated, with real recall 0.538), baselines (checkpoint file and upstream commit from `baselines/upstream.py`, released weights not retrained, protocols scored), and cost.
+
+**Post-hoc and post-freeze labels:**
+1. P3b (`tab:loccross` and the `fig:confusion` caption): "post-freeze P3b rerun, notebook 17d, run 4 Dec 2026, labelled and not part of the main run". The table values equal `block_p3b_postfreeze.json`, which is hashed in the tag. There is no bootstrap, so these are point values.
+2. NPR and AIDE on P5 (`fig:robustness` caption): "post hoc, added after our models' P5 results, ANALYSIS_PLAN amendment of 16 Dec 2026, run 16 Dec 2026". `p5_baselines.json` is hashed in the tag.
+
+**Left out (no tagged source):**
+- Training GPU-hours of the final models: only the ledger records them, from session time, and no hashed run record does.
+- LLM report-generation time: `cp6_reports_seed42.json` records 0.0 min for the grounded reports in its session (they ran in an earlier session) and 26.15 min for the image baseline only.
+
+Both stay as one Open item (`\PENDING`).
+
+**Also (Codex, on #160, optional):** the limitation now gives the human study's reason: "time and ethics; decided on 16 Dec 2026", as the ANALYSIS_PLAN amendment of 16 Dec records it.
+
+**Checks:**
+- Every new number reproduces from the table CSVs at its printed precision; the only exception is the confidence level "95%", which is declared.
+- Every new line carries a `% source` comment; no new untraced numbers.
+- No claim words.
+- Compile: 0 errors, 0 undefined references; the one overfull box is Table 4 (existing).
+- No figure changed and no BR-Gen pixels anywhere; the figure and licence lint pass in the full check.
+- `\PENDING` goes from 21 to 20.
+- Abstract unchanged: no headline claim changes.
+
 ## PR G: stale limitations, open items and conclusion brought up to date — 2026-12-22
 
 - **Seeds limitation** (was "Single seed … none carries an interval yet"):

@@ -1818,6 +1818,84 @@ def r2_deeplab_caption(r: Any) -> str:
     )
 
 
+# ------------------------------------------- error breakdown, ours and DeepLab v3+ (24 Dec 2026)
+ERR_TABLE = "errors"
+ERR_NOT_RUN = "error breakdown not computed (notebook 20 did not run reporting.errors)"
+ERR_SETS = {
+    "p2": "P2, 1,948 images outside the CP4 dev hold-out",
+    "p3": "P3, all 6,000 BR-Gen images",
+}
+
+
+def errors(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Localization error breakdown (descriptive; Dhanush, 24 Dec 2026): per subset the images,
+    each model's pooled IoU, missed share and false-mark ratio, and ours - DeepLab v3+ pooled IoU
+    paired with its 95% CI; then the pixel AUCs the blocks already store."""
+    e = stats.get("errors")
+    if e is None:
+        miss = registry.pending("reporting.errors", ERR_NOT_RUN)
+        return [_baseline_row(ERR_TABLE, "errors", "value", miss, {}, "-", "test")]
+    out: list[dict[str, Any]] = []
+    for kind, label in ERR_SETS.items():
+        part = e[kind]
+        if registry.is_pending(part):
+            out.append(_baseline_row(ERR_TABLE, label, "value", part, part, "-", "test"))
+            continue
+        ours_rec, dl_rec = _err_sources(e, kind)
+        for s in part:
+            row = f"{kind.upper()} {s['subset']}"
+            ver = f"{label}; unit: {s['unit']}; descriptive"
+            out.append(_baseline_row(ERR_TABLE, row, "images", s["n"], ours_rec, ver, "test"))
+            out += [
+                _baseline_row(ERR_TABLE, row, f"{who}_{m}", s[key][m], rec, ver, "test")
+                for who, key, rec in (("ours", "ours", ours_rec), ("deeplab", "deeplab", dl_rec))
+                for m in ("iou", "missed", "false_marks")
+            ]
+            diff = s["diff_iou"]
+            out += [
+                _baseline_row(ERR_TABLE, row, f"diff_iou_{c}", diff[c], dl_rec, ver, "test")
+                for c in CI
+            ]
+    for a in e["auc"]:
+        row = f"{a['set']} pixel AUC {a['part']}"
+        ver = "stored in the blocks; threshold-free; P2 parts are all 2,434 images"
+        for who in ("ours", "deeplab"):
+            rec = {"sha256": a[f"{who}_sha256"], "hardware": e["hardware"][who],
+                   "file": a[f"{who}_file"]}  # fmt: skip
+            out.append(_baseline_row(ERR_TABLE, row, f"{who}_auc_pixel", a[who], rec, ver, "test"))
+    return out
+
+
+def _err_sources(e: Mapping[str, Any], kind: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The input records of a set: our rescore CSV and DeepLab v3+'s CSV (P2) or log (P3)."""
+    from reporting import r2 as rmod
+
+    ours_name = e["ours_csv"].get(kind, f"rescore_counts_s42_{kind}.csv")
+    dl_name = "r2_counts_deeplab_p2.csv" if kind == "p2" else rmod.P3_LOG
+    rec, hw = e["inputs"], e["hardware"]
+    return (
+        {"sha256": (rec.get(ours_name) or {}).get("sha256", ""), "hardware": hw["ours"],
+         "file": ours_name},
+        {"sha256": (rec.get(dl_name) or {}).get("sha256", ""), "hardware": hw["deeplab"],
+         "file": dl_name},
+    )  # fmt: skip
+
+
+def errors_caption(e: Any) -> str:
+    """The caption of ``errors``."""
+    return (
+        "Localization error breakdown, ours (unified, seed 42) and DeepLab v3+ (R2, post hoc; "
+        "trained by us on our split), descriptive (Dhanush, 24 Dec 2026); no new inference, no "
+        "threshold or recipe change. Missed = FN / edited pixels; false marks = FP / edited "
+        "pixels (can exceed 1). P2: the 1,948 images outside the CP4 dev hold-out, by base type "
+        "and edited share (bins of phasec.SHARE_BINS, fixed for P3 before any result). P3: all "
+        "6,000 BR-Gen images, the unseen methods, by method and region. diff_iou = ours - "
+        "DeepLab v3+ pooled IoU on the same images, bootstrap 95% CI (10,000 resamples, seed 42; "
+        "P3 with the BR-Gen source image as the unit); no tests. Pixel AUC: only the values the "
+        "blocks already store, for parts stored for both models (P2 parts are all 2,434 images)."
+    )
+
+
 STATS_BUILDERS = {
     "baselines": baselines,
     "adapter_checks": adapter_checks,
@@ -1830,6 +1908,7 @@ STATS_BUILDERS = {
     "ablation2_trace": ablation2_trace,
     "baselines_raw": baselines_raw,
     "r2_deeplab": r2_deeplab,
+    "errors": errors,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

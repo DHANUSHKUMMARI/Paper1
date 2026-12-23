@@ -59,6 +59,22 @@ were known.
 - **Citation check (D3):** the repo cites the 0.927 as arXiv 2511.19111v3 and the 0.951 as v2;
   confirm both numbers in one version before v2 quotes them.
 
+### Error breakdown (Dhanush, 24 Dec 2026; table `errors`, descriptive)
+
+- **Record for v2 (Dhanush):** our P2 lead over DeepLab v3+ comes from AI-generated bases; on
+  real-photo bases DeepLab is ahead (pooled IoU 0.816 vs 0.765).
+- **Local cross-check (same code; ours − DeepLab, P2 on the 1,948, IoU):** AI-generated bases
+  +0.087 [+0.064, +0.108] (918 images); real-photo bases −0.051 [−0.067, −0.036] (1,030). By
+  edited share, DeepLab is ahead on 1–15% edits and we are ahead on edits over 40%.
+- **Error type:** on P2 we over-mark (false marks 0.39 × the edited area; DeepLab 0.11) and
+  DeepLab under-marks (it misses 0.45 of edited pixels; we miss 0.27). On P3 our errors are mostly
+  misses (about 0.55), worst on LaMa and BrushNet.
+- **Threshold-free (stored pixel AUC):** on P2 (all 2,434) DeepLab ranks pixels better (0.872 vs
+  0.830; real bases 0.978 vs 0.962). So our P2 IoU lead depends on the 0.5 threshold. On P3 we are
+  ahead (0.703 vs 0.633; unseen methods 0.704 vs 0.614). v2 states both.
+- **Not done (Dhanush, 24 Dec 2026):** no threshold, recipe or retraining change. The CP4
+  "no second fix" record stands; the validation-threshold check (Option B) is not run.
+
 ## Claims-Edit (C4)
 
 The first build failed its pre-registered drop rule (24 of 150 pairs dropped). A post-hoc rebuild

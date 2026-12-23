@@ -5,6 +5,38 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR R: error breakdown of localization, ours and DeepLab v3+ (CPU only; descriptive) — 2026-12-24
+
+**What changes**
+- `reporting/errors.py` (new; Dhanush's Option A, 24 Dec 2026):
+  - P2 on the 1,948 images by base type and edited share (`phasec.SHARE_BINS`);
+  - P3 on all 6,000 images, the unseen methods, by method and by region;
+  - per subset and model: images, pooled IoU, missed share (FN / edited) and false-mark ratio
+    (FP / edited), plus ours − DeepLab v3+ pooled IoU paired with a bootstrap 95% CI (P3 by
+    BR-Gen source image);
+  - pixel AUCs only where both models' blocks already store them.
+  - Inputs are checked as for R2: one run, each CSV and log recomputing its block, our rows as
+    Phase C accepted them, the dev list by hash.
+- `reporting/tables.py`: table `errors` and its caption; sources and hardware come from the
+  records. `reporting/integrity.py` knows the table.
+- `notebooks/20_report.ipynb` (generator `make_nb20.py`) runs it; the dry run asserts PENDING.
+- `docs/V2_NOTES.md`: the error-breakdown record (Dhanush's note, and the AUC caveat).
+
+**Checks run**
+- `pytest -q tests/test_reporting_errors.py`: 9 passed. They cover:
+  - the definitions of missed and false marks;
+  - the share bins are the P3 bins;
+  - the P2 and P3 subsets and the paired sign;
+  - P3 clusters, with the unseen methods excluding SDXL;
+  - PENDING on different images and without inputs;
+  - AUC only where both blocks store it;
+  - table sources and hashes, and the PENDING row.
+- On the real files (local), ours − DeepLab P2 IoU:
+  - AI-generated bases +0.087 [+0.064, +0.108];
+  - real-photo bases −0.051 [−0.067, −0.036];
+  - 123 table rows, all with sources; P3 PENDING locally (the 46 MB log is read in notebook 20).
+- Full check: ruff clean; 1,106 tests passed; 26 notebook dry runs passed, including 20.
+
 ## PR Q: R2 (DeepLab v3+) reporting (CPU only); log rows for notebook 20 and R2 — 2026-12-23
 
 **What changes**

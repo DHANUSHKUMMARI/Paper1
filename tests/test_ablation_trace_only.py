@@ -34,7 +34,8 @@ def test_trace_only_has_no_semantic_fusion_gate_and_keeps_the_laterals():
     assert not any(n.startswith(("semantic.", "fusion.")) for n in names)
     assert not hasattr(m, "semantic")
     assert not hasattr(m, "fusion")
-    assert m.decoder.lateral is True and m.decoder.top_alone is True
+    assert m.decoder.lateral is True
+    assert m.decoder.top_alone is True
     assert m.decoder.top[0].in_channels == m.d  # Z alone, d channels instead of 2d
     assert any(n.startswith("decoder.lat8") for n in names)
     assert any(n.startswith("decoder.lat4") for n in names)
@@ -152,7 +153,8 @@ def test_fused_decoder_is_unchanged_by_the_top_in_argument():
     a = MaskDecoder(8, c8=4, c4=4)
     torch.manual_seed(0)
     b = MaskDecoder(8, c8=4, c4=4, top_in=None)
-    assert a.top_alone is False and a.top[0].in_channels == 16
+    assert a.top_alone is False
+    assert a.top[0].in_channels == 16
     for k, v in a.state_dict().items():
         assert torch.equal(v, b.state_dict()[k]), k
 

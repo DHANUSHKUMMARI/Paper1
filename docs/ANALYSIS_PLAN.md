@@ -609,3 +609,67 @@ The context-crop fix was adopted on 18 Nov after the CP4 gates on that hold-out.
 - The fix itself came from validation evidence (notebook 08).
 - The 0.5 threshold was fixed in the spec before the gate; its sweep ran on validation only.
 - Checkpoint selection used validation; the tiling rule was fixed before the gate.
+
+### 23 Dec 2026 — three post-hoc runs: raw P1 baselines, ablation 2's trace-only arm, a trained localization baseline (Dhanush); written before any code or run
+
+**Why.** The pre-submission audit of 23 Dec 2026 found three weak points. Dhanush approved three runs the same day, with caps by balance counted from 62.33 CU.
+1. P1 compares NPR and AIDE with our models on harmonized files only, while the adapter check shows both reproduce their published raw GenImage accuracy.
+2. RQ1 (does fusing CLIP with forensic traces help?) is tested in one direction only: ablation 2's trace-only arm (Tranche 3) was not run (decided 16 Dec 2026, budget).
+3. The only localization baseline we scored is TruFor, zero-shot.
+
+All three runs are **post hoc**: decided after the main results, the ablation 2 result and the TruFor result were known. Each is labelled so wherever it is reported. No earlier rule, gate, threshold, number or verdict changes, and none of the runs can change one.
+
+**R1: NPR and AIDE on raw P1.** Cap 2.5 CU.
+- **Setup:** the same released checkpoints, pinned commits, hashes, adapters, batch size 1 and float32 as the harmonized run (notebook 24). Inputs are the raw files of the frozen P1 test subset (20,000 images, the same uids as the harmonized run).
+- **Metrics:** mean accuracy over the eight generators at each model's threshold of 0.5, and AP. Each has an image bootstrap 95% CI, stratified by generator × label, as in `reporting.baselines`.
+- **Paired differences:** ours − baseline on the same raw images, for the detection-protocol model (seed 42, like-for-like) and the unified model (seed 42).
+- **Status:** descriptive, no test or decision rule, as for the harmonized comparison.
+
+**T3: ablation 2's trace-only arm (the Tranche 3 run planned on 4 Dec 2026 as "the same as Tranche 2 for the trace-only variant"; its wiring is defined here, mirroring ablation 2's).** Cap 11.4 CU.
+- **Removed:** the semantic branch (CLIP ViT-L/14 and its LoRA adapters), the fusion (`BiFusion`: the cross blocks and the gate) and the RGB view. Only the trace view is used.
+- **Kept, unchanged:** the trace branch (EfficientNet-B0 on the trace view, projection to d = 512), the class head, the mask decoder's stride-8 and stride-4 trace laterals, the losses (BCE + Dice, L_att at 0.1, label smoothing 0.05) and the threshold 0.5.
+- **Wiring:**
+  - Z = the trace tokens (the stride-16 trace map on the 16 × 16 grid).
+  - The class head's class-token input is the mean of the trace tokens (there is no CLIP class token).
+  - The decoder's top layer reads Z alone (input channels d instead of 2d) and keeps both laterals.
+  - There is no gate, so evidence G1 is "not applicable".
+- **Training:** the final unified configuration (with the context crops), from scratch where the full model's weights were, with the full model's data, crops, schedule and optimiser, seed 42. The default `fused` model must stay bit-identical under the new switch; a test in the code PR checks this.
+- **Scoring:** P1, P2 and P3 with the same blocks and code as ablation 2 (notebook 26), with per-image rows and per-image TP / FP / FN / TN saved.
+- **Family (Holm, 5 comparisons, a separate family from ablation 2's):** full − trace-only on
+  - P1 mean accuracy (raw);
+  - P2 pooled edited IoU and pooled F1 on the 1,948 images outside the CP4 dev hold-out (the main P2 set since 23 Dec 2026); all 2,434 images are reported as a labelled secondary, outside the family;
+  - P3 pooled edited IoU and pooled F1 (unseen methods, the BR-Gen source image as unit).
+- **Statistics:** paired bootstrap 95% CI, 10,000 resamples, seed 42; p, Holm and the three-part rule exactly as for ablation 2 (amendment of 15 Dec 2026).
+- **2 × SD values:**
+  - P1 and P3: those fixed on 15 Dec 2026.
+  - P2: from the three seeds on the 1,948 images, IoU 0.00450314567 and F1 0.00389320784 (2 × the SDs in `p2_rest`).
+- **Labels:** the arm is single-seed, so the 2 × SD clause stands in for its own training variance, as before. Wherever it is reported it is labelled "run after the ablation 2 result (decided 23 Dec 2026)".
+
+**R2: a trained localization baseline, DeepLab v3+.** Cap 15 CU.
+- **Why this model:** the DiffSeg30k paper's binary baseline; 0.927 edited IoU on the Glide + Kolors hold-out (arXiv 2511.19111v3, Table 4).
+- **Model:** DeepLab v3+ with a ResNet-50 encoder, ImageNet weights, from `segmentation_models_pytorch` (version pinned in the notebook), with one output logit.
+- **Training data:** the DiffSeg30k images of our training split, read from our shards: edited only by the six training editors, plus the DiffSeg30k unedited images and the COCO negatives (all-zero masks). These are the localization images our unified model trains on.
+- **Training recipe:**
+  - random 512 × 512 crops (padded when smaller) with horizontal flip, no other augmentation;
+  - BCE loss;
+  - SGD, lr 0.01, momentum 0.9, weight decay 5e-4, poly decay (power 0.9);
+  - batch 8, 20,000 iterations, bfloat16 autocast, seed 42.
+- **Model choice:** the last iteration is the model. No selection on any validation or test set; the validation split is logged only.
+- **Inference:** sliding 512 × 512 windows, stride 384, at the original resolution, with logits averaged where windows overlap. A pixel is edited when sigmoid ≥ 0.5.
+- **Scoring:** the same per-image TP / FP / FN / TN, the same ground-truth reading and the same pooled metrics as our P2 and P3 rescore.
+  - P2 on the 1,948 images (main) and on all 2,434 (secondary);
+  - P3 on all 6,000 images and on the unseen methods.
+- **Comparison:** image bootstrap CIs and paired differences, ours (unified, seed 42) − DeepLab v3+, 10,000 resamples, seed 42. Descriptive, like TruFor.
+- **Labels:** "post hoc; trained by us on our training split; not the DiffSeg30k paper's checkpoint". The paper's 0.927 and 0.951 stay quoted with their source, as published numbers on their own split.
+- **Compute stop:** after the first 200 iterations the notebook projects the whole run (training plus scoring) at the measured rate. If the projection exceeds the cap it stops before training on and asks.
+
+**Compute rule (all three).** The cap is by balance, checked before each block. Inside a block a deadline stops it before the cap; finished work is kept and resumes in a later session within the same cap. A block that has not finished is reported as incomplete and its rows stay PENDING.
+
+**Reporting.** Dhanush, 23 Dec 2026:
+- The results of R1, T3 and R2, and the presentation fixes found by the audit, go into **manuscript version 2**. That covers the raw-P1 comparison, the published GenImage SD v1.4 baselines, DeepLab v3+ beside SegFormer, and the reason NFA-ViT is not run.
+- Version 2 is written fresh after all three runs have finished and been checked.
+- Version 1, the manuscript after PR J, is frozen in `paper/v1/` and not edited.
+
+**Not run, with reasons stated in the paper.**
+- NFA-ViT: its released weights are trained on BR-Gen (our P3), the download is Baidu-only and the licence is academic-only (COMPUTE_PLAN, 8 Dec 2026).
+- UnivFD and FatFormer: their only public weights are ProGAN-trained, so they appear as published SD v1.4-trained numbers only.

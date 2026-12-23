@@ -265,29 +265,39 @@ SECONDARY_WHEN_POST_TAG = {
 def matrix(
     all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str] | None = None
 ) -> list[dict[str, Any]]:
-    out = []
     extra = tuple(m for m in MATRIX_POST_TAG if outputs is not None and m[2] in outputs)
+    rows = []
     for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
-        if extra and experiment in SECONDARY_WHEN_POST_TAG:
-            experiment = SECONDARY_WHEN_POST_TAG[experiment]
-        if experiment in NOT_RUN:
-            out.append(_not_run(c, experiment, criterion))
-            continue
-        r = _find(all_rows, table, label, metric) if table else None
-        value = r["value"] if r else registry.pending(experiment, "no result file yet")
-        out.append(
-            {
-                "contribution": c,
-                "experiment": experiment,
-                "criterion": criterion,
-                "value": value,
-                "ci": _ci(all_rows, table, label, metric) if r else None,
-                "status": status(value),
-                "source": r["source"] if r else "",
-                "sha256": r["sha256"] if r else "",
-            }
-        )
-    return out
+        if extra:
+            experiment = SECONDARY_WHEN_POST_TAG.get(experiment, experiment)
+        rows.append(_matrix_row(all_rows, c, experiment, table, label, metric, criterion))
+    return rows
+
+
+def _matrix_row(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]],
+    c: str,
+    experiment: str,
+    table: str,
+    label: str,
+    metric: str,
+    criterion: str,
+) -> dict[str, Any]:
+    """One claims-matrix row: NOT RUN, the table value with its CI, or PENDING."""
+    if experiment in NOT_RUN:
+        return _not_run(c, experiment, criterion)
+    r = _find(all_rows, table, label, metric) if table else None
+    value = r["value"] if r else registry.pending(experiment, "no result file yet")
+    return {
+        "contribution": c,
+        "experiment": experiment,
+        "criterion": criterion,
+        "value": value,
+        "ci": _ci(all_rows, table, label, metric) if r else None,
+        "status": status(value),
+        "source": r["source"] if r else "",
+        "sha256": r["sha256"] if r else "",
+    }
 
 
 def _not_run(c: str, experiment: str, criterion: str) -> dict[str, Any]:

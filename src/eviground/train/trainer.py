@@ -56,7 +56,8 @@ def _context_share(cfg: Mapping[str, Any]) -> float:
 
 
 def _branches(cfg: Mapping[str, Any]) -> str:
-    """``model.branches`` (``fused`` = the full model; ``semantic_only`` = ablation 2)."""
+    """``model.branches`` (``fused`` = the full model; ``semantic_only`` and ``trace_only`` = the
+    two arms of ablation 2)."""
     return str((cfg.get("model") or {}).get("branches") or "fused")
 
 

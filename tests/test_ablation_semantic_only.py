@@ -204,7 +204,7 @@ def test_semantic_only_refuses_the_token_methods_and_bad_names():
     m = _build("semantic_only")
     image = torch.rand(1, 3, 256, 256)
     cls, patches = torch.zeros(1, 1, m.d), torch.zeros(1, 0, m.d)
-    bad_cfg = load_config("debug", ["model.branches=trace_only"]).model
+    bad_cfg = load_config("debug", ["model.branches=rgb_only"]).model
     z = t = torch.zeros(1, m.d, 4, 4)
     with pytest.raises(RuntimeError, match="fused"):
         m.branch_tokens(image)

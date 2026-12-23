@@ -23,14 +23,15 @@ are read from the result files the notebooks write to Drive.
 - `docs/V2_NOTES.md`: the error-breakdown record (Dhanush's note, and the AUC caveat).
 
 **Checks run**
-- `pytest -q tests/test_reporting_errors.py`: 9 passed. They cover:
+- `pytest -q tests/test_reporting_errors.py`: 10 passed. They cover:
   - the definitions of missed and false marks;
   - the share bins are the P3 bins;
   - the P2 and P3 subsets and the paired sign;
   - P3 clusters, with the unseen methods excluding SDXL;
   - PENDING on different images and without inputs;
   - AUC only where both blocks store it;
-  - table sources and hashes, and the PENDING row.
+  - table sources and hashes, and the PENDING row;
+  - the caption names a PENDING part with its reason.
 - On the real files (local), ours − DeepLab P2 IoU:
   - AI-generated bases +0.087 [+0.064, +0.108];
   - real-photo bases −0.051 [−0.067, −0.036];

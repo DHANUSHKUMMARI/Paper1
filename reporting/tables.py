@@ -1882,7 +1882,12 @@ def _err_sources(e: Mapping[str, Any], kind: str) -> tuple[dict[str, Any], dict[
 
 
 def errors_caption(e: Any) -> str:
-    """The caption of ``errors``."""
+    """The caption of ``errors``, naming any part that is PENDING and why."""
+    pending = "" if e is not None else f" PENDING: {ERR_NOT_RUN}."
+    for kind, label in ERR_SETS.items():
+        part = None if e is None else e.get(kind)
+        if part is not None and registry.is_pending(part):
+            pending += f" {label}: PENDING ({part['why']})."
     return (
         "Localization error breakdown, ours (unified, seed 42) and DeepLab v3+ (R2, post hoc; "
         "trained by us on our split), descriptive (Dhanush, 24 Dec 2026); no new inference, no "
@@ -1892,8 +1897,10 @@ def errors_caption(e: Any) -> str:
         "6,000 BR-Gen images, the unseen methods, by method and region. diff_iou = ours - "
         "DeepLab v3+ pooled IoU on the same images, bootstrap 95% CI (10,000 resamples, seed 42; "
         "P3 with the BR-Gen source image as the unit); no tests. Pixel AUC: only the values the "
-        "blocks already store, for parts stored for both models (P2 parts are all 2,434 images)."
-    )
+        "blocks already store, for parts stored for both models (P2 parts are all 2,434 images). "
+        "The P2 all and P3 all rows repeat estimates of the r2_deeplab table; their CIs can differ "
+        "in the last digit (another resampling order), and r2_deeplab is quoted for them."
+    ) + pending
 
 
 STATS_BUILDERS = {

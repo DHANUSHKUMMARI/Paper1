@@ -133,3 +133,10 @@ def test_table_not_run_and_caption():
     assert len(rows) == 1
     assert registry.is_pending(rows[0]["value"])
     assert "no new inference" in tables.errors_caption(None)
+
+
+def test_caption_names_pending_parts():
+    cap = tables.errors_caption(_result())
+    assert cap.endswith("P3, all 6,000 BR-Gen images: PENDING (missing).")
+    assert "PENDING" not in tables.errors_caption({**_result(), "p3": []})
+    assert tables.ERR_NOT_RUN in tables.errors_caption(None)

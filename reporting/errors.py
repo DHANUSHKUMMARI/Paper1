@@ -160,6 +160,54 @@ def _auc_parts(o: Mapping[str, Any], d: Mapping[str, Any]) -> list[tuple[str, fl
     return out
 
 
+def _hardware(main: Mapping[str, Any], dl: Mapping[str, Any]) -> dict[str, str]:
+    b2 = (dl.get("blocks") or {}).get("p2")
+    pending = b2 is None or registry.is_pending(b2)
+    return {
+        "ours": (main.get("hardware") or {}).get("hardware", registry.PENDING_TEXT),
+        "deeplab": registry.PENDING_TEXT if pending else bl.hardware_label(b2),
+    }
+
+
+def _ours_rows(
+    phase_c: Path,
+    main: Mapping[str, Any],
+    checkpoints: Path,
+    expected: str | None,
+    sizes: tuple[int, int, int] | None,
+) -> dict[str, Any]:
+    """Our P2 rows on the 1,948 images and our P3 rows, as the Phase C checks accepted them."""
+    dev = p2rest.load_dev(checkpoints, expected)
+    ours2 = bl.ours_rescore(phase_c, main, "p2")
+    if registry.is_pending(dev):
+        ours2 = dev
+    elif not registry.is_pending(ours2):
+        ours2 = p2rest.split_rows(ours2, dev["uids"], sizes)
+    return {"p2": ours2, "p3": bl.ours_rescore(phase_c, main, "p3")}
+
+
+def _ours_csvs(main: Mapping[str, Any], res: dict[str, Any]) -> None:
+    """Record our count CSVs with the hashes the Phase C checks accepted."""
+    res["ours_csv"] = {}
+    for kind in OURS_BLOCKS:
+        entry = (main.get("pixel_ci") or {}).get(f"s42_{kind}") or {}
+        name = None if registry.is_pending(entry) else entry.get("csv")
+        if name and name in (main.get("inputs") or {}):
+            res["inputs"][name] = main["inputs"][name]
+            res["ours_csv"][kind] = name
+
+
+def _part(kind: str, ours: Any, dl: Any, **boot: Any) -> Any:
+    if registry.is_pending(ours):
+        return ours
+    if registry.is_pending(dl):
+        return dl
+    if kind == "p2":
+        keep = {r["uid"] for r in ours}
+        dl = [r for r in dl if r["uid"] in keep]
+    return _compare(kind, ours, dl, **boot)
+
+
 def run(
     phase_c: Path,
     main: Mapping[str, Any],
@@ -169,39 +217,15 @@ def run(
     sizes: tuple[int, int, int] | None = (p2rest.P2_ALL, p2rest.P2_DEV, p2rest.P2_REST),
     **boot: Any,
 ) -> dict[str, Any]:
-    """``{"inputs", "p2", "p3", "auc"}``; ``p2`` and ``p3`` are lists of subsets or PENDING."""
+    """``{"inputs", "hardware", "ours_csv", "p2", "p3", "auc"}``; ``p2`` and ``p3`` are lists of
+    subsets or PENDING."""
     phase_c = Path(phase_c)
     res: dict[str, Any] = {"inputs": {}}
     dl = _deeplab(phase_c, res)
-    b2 = (dl.get("blocks") or {}).get("p2")
-    res["hardware"] = {
-        "ours": (main.get("hardware") or {}).get("hardware", registry.PENDING_TEXT),
-        "deeplab": registry.PENDING_TEXT
-        if b2 is None or registry.is_pending(b2)
-        else bl.hardware_label(b2),
-    }
-    dev = p2rest.load_dev(checkpoints, expected)
-    ours2 = bl.ours_rescore(phase_c, main, "p2")
-    if registry.is_pending(dev):
-        ours2 = dev
-    elif not registry.is_pending(ours2):
-        ours2 = p2rest.split_rows(ours2, dev["uids"], sizes)
-    ours3 = bl.ours_rescore(phase_c, main, "p3")
-    res["ours_csv"] = {}
-    for kind in OURS_BLOCKS:  # our count CSVs, as the Phase C checks accepted them (with hashes)
-        entry = (main.get("pixel_ci") or {}).get(f"s42_{kind}") or {}
-        name = None if registry.is_pending(entry) else entry.get("csv")
-        if name and name in (main.get("inputs") or {}):
-            res["inputs"][name] = main["inputs"][name]
-            res["ours_csv"][kind] = name
-    for kind, ours in (("p2", ours2), ("p3", ours3)):
-        d = dl[kind]
-        if registry.is_pending(ours) or registry.is_pending(d):
-            res[kind] = ours if registry.is_pending(ours) else d
-            continue
-        if kind == "p2":
-            keep = {r["uid"] for r in ours}
-            d = [r for r in d if r["uid"] in keep]
-        res[kind] = _compare(kind, ours, d, **boot)
+    res["hardware"] = _hardware(main, dl)
+    ours = _ours_rows(phase_c, main, checkpoints, expected, sizes)
+    _ours_csvs(main, res)
+    for kind in OURS_BLOCKS:
+        res[kind] = _part(kind, ours[kind], dl[kind], **boot)
     res["auc"] = _auc(phase_c, dl.get("blocks"))
     return res

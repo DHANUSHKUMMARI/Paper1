@@ -975,7 +975,7 @@ BASELINES_TABLE = "baselines"
 ADAPTER_TABLE = "adapter_checks"
 ADAPTER_TITLE = "Adapter fidelity checks, not results"
 BASELINE_PARTS = {"fidelity": "fidelity check", "p1h": "P1 harmonized", "p4": "P4",
-                  "p2": "P2", "p3": "P3", "p3b": "P3b"}  # fmt: skip
+                  "p2": "P2", "p3": "P3", "p3b": "P3b", "p1r": "P1 raw"}  # fmt: skip
 ADAPTER_METRICS = ("reference_source", "generators_compared", "reference_mean", "ours",
                    "difference", "tolerance", "pass", "sample_hash")  # fmt: skip
 
@@ -1018,36 +1018,37 @@ def baselines(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _baseline_rows(b: str, part: str, r: Mapping[str, Any], info: Any,
-                   bl: Mapping[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
+                   bl: Mapping[str, Any],
+                   table: str = BASELINES_TABLE) -> list[dict[str, Any]]:  # fmt: skip
     from reporting import baselines as bmod
 
     label = f"{b} {BASELINE_PARTS[part]}"
     if "pending" in r:
-        return [_baseline_row(BASELINES_TABLE, label, "value", r["pending"], info, "-", "test")]
+        return [_baseline_row(table, label, "value", r["pending"], info, "-", "test")]
     version = f"{r['label']}; src {r['code'][:7]}"
     split = "test" if r["images"] == r["n_total"] else \
         f"test, scored {r['images']} / {r['n_total']}"  # fmt: skip
     csv_rec = bl["inputs"].get(r["csv"]) or {}
     src = (f"runs/phase_c/{r['csv']}", csv_rec.get("sha256", ""))
-    out = [_baseline_row(BASELINES_TABLE, label, "images", r["images"], info, version, split,
+    out = [_baseline_row(table, label, "images", r["images"], info, version, split,
                          *src)]  # fmt: skip
     px_split = split
     if "pixel_images" in r:
         px_split = f"test, tampered pixel images {r['pixel_images']} / {r['images']} scored"
-        out.append(_baseline_row(BASELINES_TABLE, label, "pixel_images", r["pixel_images"], info,
+        out.append(_baseline_row(table, label, "pixel_images", r["pixel_images"], info,
                                  version, px_split, *src))  # fmt: skip
     for m, v in r["metrics"].items():
         ms = px_split if m.startswith("tampered_") else split
-        out.append(_baseline_row(BASELINES_TABLE, label, m, v["value"], info, version, ms))
+        out.append(_baseline_row(table, label, m, v["value"], info, version, ms))
         ci = v["ci"]
-        out += [_baseline_row(BASELINES_TABLE, label, f"{m}_ci_{c}",
+        out += [_baseline_row(table, label, f"{m}_ci_{c}",
                               ci if registry.is_pending(ci) else ci[c], info, version, ms,
                               *src) for c in ("lo", "hi")]  # fmt: skip
     for model, diffs in r["paired"].items():
         spec = bmod.OURS[model]
         plabel = _paired_label(spec, b, part)
         pversion = f"ours trained on {spec['training']}; {b}: {version}"
-        out += [_baseline_row(BASELINES_TABLE, plabel, f"diff_{m}_{c}",
+        out += [_baseline_row(table, plabel, f"diff_{m}_{c}",
                               d if registry.is_pending(d) else d[c], info, pversion,
                               px_split if m.startswith("tampered_") else split, *src)
                 for m, d in diffs.items() for c in CI]  # fmt: skip
@@ -1331,10 +1332,17 @@ def ablation2(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     return _ablation2_rows(stats.get("ablation2"), ABL2_TABLE)
 
 
-def _ablation2_rows(a2: Any, table: str, extra: tuple[str, ...] = ()) -> list[dict[str, Any]]:
-    """The rows of one ablation 2 family (``ablation2`` or ``ablation2_rest``)."""
+def _ablation2_rows(
+    a2: Any,
+    table: str,
+    extra: tuple[str, ...] = (),
+    first_block: str = "block_ablation_semantic_only_s42_p1.json",
+    not_run: str = ABL2_NOT_RUN,
+) -> list[dict[str, Any]]:
+    """The rows of one ablation 2 family (``ablation2``, ``ablation2_rest`` or
+    ``ablation2_trace``)."""
     if a2 is None:
-        missing = registry.pending("block_ablation_semantic_only_s42_p1.json", ABL2_NOT_RUN)
+        missing = registry.pending(first_block, not_run)
         return [_baseline_row(table, "family", "value", missing, missing, "-", "test")]
     r = a2["result"]
     if registry.is_pending(r):
@@ -1676,6 +1684,81 @@ BUILDERS = {
     "p3b_postfreeze": p3b_postfreeze,
 }
 # built from phase_c_stats.run() (+ baselines.run()), as phase_c_test: notebook 20 calls them
+# ------------------------------------------- post-hoc runs of 23 Dec 2026: T3 (trace-only), R1
+ABL2T_TABLE, RAW_TABLE = "ablation2_trace", "baselines_raw"
+ABL2T_NOT_RUN = (
+    "ablation 2 trace-only not computed (notebook 20 did not run reporting.ablation2_trace)"
+)
+RAW_NOT_RUN = "R1 not computed (notebook 20 did not run reporting.baselines_raw)"
+
+
+def ablation2_trace(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ablation 2's trace-only arm (Tranche 3, post hoc; ANALYSIS_PLAN amendment of 23 Dec 2026):
+    its own Holm family of 5 with P2 on the 1,948 images, the three-part rule, then the P2
+    comparisons on all 2,434 images as secondary rows (paired CIs; outside the family, no
+    verdict)."""
+    a2t = stats.get("ablation2_trace")
+    first = "block_ablation_trace_only_s42_p1.json"
+    out = _ablation2_rows(a2t, ABL2T_TABLE, (), first, ABL2T_NOT_RUN)
+    sec = None if a2t is None else a2t.get("secondary")
+    if sec is None or registry.is_pending(sec):
+        return out
+    info = a2t["blocks"]["p2"]
+    for c in sec["comparisons"]:
+        label = f"P2 {c['metric']} (all 2,434; secondary)"
+        version = (
+            f"seed 42 vs full model seed 42; src {info['code'][:7]}; unit: {c['unit']}; "
+            "outside the Holm family, no verdict"
+        )
+        out.append(_baseline_row(ABL2T_TABLE, label, "images", c["n"], info, version, "test"))
+        out += [
+            _baseline_row(ABL2T_TABLE, label, k, c[k], info, version, "test")
+            for k in ("full", "ablation")
+        ]
+        diff = c["diff"]
+        out.append(
+            _baseline_row(ABL2T_TABLE, label, "diff", diff["estimate"], info, version, "test")
+        )
+        out += [
+            _baseline_row(ABL2T_TABLE, label, f"diff_ci_{k}", diff[k], info, version, "test")
+            for k in ("lo", "hi")
+        ]
+    return out
+
+
+def ablation2_trace_caption(a2t: Any) -> str:
+    """The caption of ``ablation2_trace``."""
+    return (
+        "Ablation 2, trace-only arm (seed 42; post hoc: run after the semantic-only result, "
+        "ANALYSIS_PLAN amendment of 23 Dec 2026). diff = full model - trace-only; positive "
+        "means the full model (with the semantic branch) is better. Paired bootstrap, 10,000 "
+        "resamples, seed 42; Holm over this family of five, separate from the semantic-only "
+        "arm's. P2 on the 1,948 images outside the CP4 dev hold-out; the rows marked secondary "
+        "are all 2,434 images, outside the family. Verdict: real only if the CI excludes 0, the "
+        "Holm p < 0.05 and |diff| > two_sd (2 x the full model's 3-seed SD; for P2 on the same "
+        "1,948 images). A single seed: the arm's own training variance is not measured."
+    )
+
+
+def baselines_raw(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """R1 (post hoc; ANALYSIS_PLAN amendment of 23 Dec 2026): NPR and AIDE on raw P1, the same
+    20,000 images: mean accuracy with its 95% CI, then ours - baseline (detection-protocol model,
+    like-for-like, and unified model) with paired 95% CIs; descriptive, no tests."""
+    from reporting import baselines as bmod
+    from reporting import baselines_raw as rmod
+
+    br = stats.get("baselines_raw")
+    out: list[dict[str, Any]] = []
+    for b, low in bmod.T1B.items():
+        name = rmod.block_name(low)
+        if br is None:
+            miss = registry.pending(f"block_{name}.json", RAW_NOT_RUN)
+            out.append(_baseline_row(RAW_TABLE, f"{b} P1 raw", "value", miss, {}, "-", "test"))
+            continue
+        out += _baseline_rows(b, "p1r", br["results"][b], br["blocks"][name], br, RAW_TABLE)
+    return out
+
+
 STATS_BUILDERS = {
     "baselines": baselines,
     "adapter_checks": adapter_checks,
@@ -1685,6 +1768,8 @@ STATS_BUILDERS = {
     "ablation2": ablation2,
     "p2_rest": p2_rest,
     "ablation2_rest": ablation2_rest,
+    "ablation2_trace": ablation2_trace,
+    "baselines_raw": baselines_raw,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

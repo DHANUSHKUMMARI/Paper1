@@ -21,6 +21,7 @@ correction), from notebook 26's blocks and per-image CSVs, paired with the full 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,26 @@ SIGN = (
 REAL, NOT_DETECTED = "real", "no detectable difference"
 
 
+@dataclass(frozen=True)
+class Arm:
+    """One arm of ablation 2: its notebook's file tag, label, sign text and 2 x SD values. The
+    semantic-only arm (Tranche 2) is :data:`SEMANTIC`; the trace-only arm (Tranche 3) is in
+    ``reporting.ablation2_trace``."""
+
+    tag: str
+    label: str
+    sign: str
+    two_sd: Mapping[str, float]
+    name: str = "semantic-only"
+    blocks: Mapping[str, str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "blocks", {k: f"{self.tag}_{k}" for k in KINDS})
+
+
+SEMANTIC = Arm(TAG, LABEL, SIGN, TWO_SD)
+
+
 def _source(block: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "file": Path(block["_file"]).name,
@@ -76,8 +97,9 @@ def _source(block: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _provenance_problem(kind: str, block: Mapping[str, Any], main: Mapping[str, Any],
-                        full_block: Any) -> str | None:  # fmt: skip
+def _provenance_problem(
+    kind: str, block: Mapping[str, Any], main: Mapping[str, Any], full_block: Any
+) -> str | None:
     """Why notebook 26's block is not paired with the full model's seed 42, or None."""
     prov = block.get("_provenance") or {}
     hw = (main.get("hardware") or {}).get("hardware")
@@ -120,13 +142,13 @@ def _close(a: Any, b: Any) -> bool:
 
 
 def _headline_problem(
-    kind: str, rows: Sequence[Mapping[str, Any]], block: Mapping[str, Any]
+    kind: str, rows: Sequence[Mapping[str, Any]], block: Mapping[str, Any], arm: Arm = SEMANTIC
 ) -> str | None:
     """Why the CSV does not recompute the block's headline, or None."""
     if kind == "p1":
-        d = pcs.p1_rows(rows, TAG, "raw")
+        d = pcs.p1_rows(rows, arm.tag, "raw")
         got = stats.mean_over_groups(d["correct"], d["generator"])(np.arange(d["uid"].size))
-        want = (((block.get("table") or {}).get(TAG) or {}).get("raw") or {}).get("mean_acc")
+        want = (((block.get("table") or {}).get(arm.tag) or {}).get("raw") or {}).get("mean_acc")
         what = "P1 raw mean accuracy"
     else:
         part = "all" if kind == "p2" else "unseen_methods"
@@ -147,41 +169,43 @@ def _full_rows(phase_c: Path, main: Mapping[str, Any], kind: str) -> Any:
     return baselines.ours_rescore(phase_c, main, kind)
 
 
-def _p1_pair(full: Any, abl: Any) -> Any:
+def _p1_pair(full: Any, abl: Any, arm: Arm = SEMANTIC) -> Any:
     """P1 raw arrays of both models on the same images (same order), or PENDING."""
-    f, a = pcs.p1_rows(full, FULL_HEAD, "raw"), pcs.p1_rows(abl, TAG, "raw")
+    f, a = pcs.p1_rows(full, FULL_HEAD, "raw"), pcs.p1_rows(abl, arm.tag, "raw")
     fo, ao = np.argsort(f["uid"], kind="stable"), np.argsort(a["uid"], kind="stable")
     f, a = ({k: v[o] for k, v in d.items()} for d, o in ((f, fo), (a, ao)))
     if f["uid"].size != np.unique(f["uid"]).size or not np.array_equal(f["uid"], a["uid"]):
-        return registry.pending(f"{BLOCKS['p1']}.csv", "not the full model's P1 images")
+        return registry.pending(f"{arm.blocks['p1']}.csv", "not the full model's P1 images")
     if not (
         np.array_equal(f["generator"], a["generator"]) and np.array_equal(f["fake"], a["fake"])
     ):
         return registry.pending(
-            f"{BLOCKS['p1']}.csv", "generator or label differs from the full model's rows"
+            f"{arm.blocks['p1']}.csv", "generator or label differs from the full model's rows"
         )
     return f, a
 
 
-def _pixel_pair(kind: str, full: Any, abl: Any) -> Any:
+def _pixel_pair(kind: str, full: Any, abl: Any, arm: Arm = SEMANTIC) -> Any:
     """P2 rows (all) or P3 rows (unseen methods) of both models, aligned by uid, or PENDING."""
     if kind == "p3":
         full, abl = rescore.unseen(full), rescore.unseen(abl)
     fu, au = {r["uid"]: r for r in full}, {r["uid"]: r for r in abl}
     if len(fu) != len(full) or set(fu) != set(au) or len(au) != len(abl):
         return registry.pending(
-            f"{BLOCKS[kind]}.csv", f"not the full model's {kind.upper()} images"
+            f"{arm.blocks[kind]}.csv", f"not the full model's {kind.upper()} images"
         )
     uids = sorted(fu)
     f, a = [fu[u] for u in uids], [au[u] for u in uids]
     if kind == "p3" and any(x["cluster"] != y["cluster"] for x, y in zip(f, a, strict=True)):
         return registry.pending(
-            f"{BLOCKS[kind]}.csv", "BR-Gen source ids differ from the full model's"
+            f"{arm.blocks[kind]}.csv", "BR-Gen source ids differ from the full model's"
         )
     return f, a
 
 
-def _compare(cid: str, kind: str, metric: str, pair: Any, **boot: Any) -> dict[str, Any]:
+def _compare(
+    cid: str, kind: str, metric: str, pair: Any, arm: Arm = SEMANTIC, **boot: Any
+) -> dict[str, Any]:
     if kind == "p1":
         f, a = pair
         n = int(f["uid"].size)
@@ -195,9 +219,18 @@ def _compare(cid: str, kind: str, metric: str, pair: Any, **boot: Any) -> dict[s
         kw = {"clusters": [r["cluster"] for r in f]} if kind == "p3" else {}
     out, draws = stats.paired_bootstrap_draws(sa, sb, n, **kw, **boot)
     full_idx = np.arange(n)
-    return {"id": cid, "protocol": kind.upper(), "metric": metric, "n": n, "unit": UNIT[kind],
-            "full": sa(full_idx), "ablation": sb(full_idx), "diff": out, **stats.share_p(draws),
-            "two_sd": TWO_SD[cid]}  # fmt: skip
+    return {
+        "id": cid,
+        "protocol": kind.upper(),
+        "metric": metric,
+        "n": n,
+        "unit": UNIT[kind],
+        "full": sa(full_idx),
+        "ablation": sb(full_idx),
+        "diff": out,
+        **stats.share_p(draws),
+        "two_sd": arm.two_sd[cid],
+    }
 
 
 def decide(family: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -216,8 +249,15 @@ def decide(family: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return family
 
 
-def _pair(phase_c: Path, main: Mapping[str, Any], kind: str, blk: Any, full_block: Any,
-          res: dict[str, Any]) -> Any:  # fmt: skip
+def _pair(
+    phase_c: Path,
+    main: Mapping[str, Any],
+    kind: str,
+    blk: Any,
+    full_block: Any,
+    res: dict[str, Any],
+    arm: Arm = SEMANTIC,
+) -> Any:
     """Both models' rows for ``kind`` on the same images, or PENDING (records the source)."""
     why = None if registry.is_pending(blk) else _provenance_problem(kind, blk, main, full_block)
     if why:
@@ -228,41 +268,50 @@ def _pair(phase_c: Path, main: Mapping[str, Any], kind: str, blk: Any, full_bloc
     res["blocks"][kind] = _source(blk)
     abl = _rows(phase_c, blk, res)
     if not registry.is_pending(abl):
-        why = _headline_problem(kind, abl, blk)
+        why = _headline_problem(kind, abl, blk, arm)
         abl = registry.pending(blk["csv"], why) if why else abl
     if registry.is_pending(abl):
         return abl
     full = _full_rows(phase_c, main, kind)
     if registry.is_pending(full):
         return full
-    return _p1_pair(full, abl) if kind == "p1" else _pixel_pair(kind, full, abl)
+    return _p1_pair(full, abl, arm) if kind == "p1" else _pixel_pair(kind, full, abl, arm)
 
 
-def _one_model(blocks: Mapping[str, Any]) -> Any:
-    """PENDING unless the three blocks name one semantic-only checkpoint and one config."""
+def _one_model(blocks: Mapping[str, Any], arm: Arm = SEMANTIC) -> Any:
+    """PENDING unless the three blocks name one checkpoint of the arm and one config."""
     for key in ("checkpoint", "config"):
         vals = {(b.get("_provenance") or {}).get(key) for b in blocks.values()}
         if len(vals) != 1 or not next(iter(vals)):
             return registry.pending(
-                f"block_{BLOCKS['p1']}.json", f"blocks from different semantic-only {key}s"
+                f"block_{arm.blocks['p1']}.json", f"blocks from different {arm.name} {key}s"
             )
     return None
+
+
+def pairs_of(
+    phase_c: Path, main: Mapping[str, Any], res: dict[str, Any], arm: Arm = SEMANTIC
+) -> tuple[dict[str, Any], Any]:
+    """Both models' aligned rows per kind (or PENDING), and the first PENDING that blocks the
+    family (None when all three pairs and the one-model check are fine)."""
+    blocks = registry.phase_c_blocks(phase_c, arm.blocks.values())
+    full_blocks = registry.phase_c_blocks(phase_c, FULL_BLOCKS.values())
+    pairs = {
+        kind: _pair(phase_c, main, kind, blocks[name], full_blocks[FULL_BLOCKS[kind]], res, arm)
+        for kind, name in arm.blocks.items()
+    }
+    missing = [p for p in pairs.values() if registry.is_pending(p)]
+    if not missing and (mixed := _one_model(blocks, arm)):
+        missing = [mixed]
+    return pairs, (missing[0] if missing else None)
 
 
 def run(phase_c: Path, main: Mapping[str, Any], **boot: Any) -> dict[str, Any]:
     """``{"blocks": {kind: source or PENDING}, "result": family or PENDING, "inputs"}``."""
     res: dict[str, Any] = {"blocks": {}, "inputs": {}}
-    blocks = registry.phase_c_blocks(phase_c, BLOCKS.values())
-    full_blocks = registry.phase_c_blocks(phase_c, FULL_BLOCKS.values())
-    pairs = {
-        kind: _pair(phase_c, main, kind, blocks[name], full_blocks[FULL_BLOCKS[kind]], res)
-        for kind, name in BLOCKS.items()
-    }
-    missing = [p for p in pairs.values() if registry.is_pending(p)]
-    if not missing and (mixed := _one_model(blocks)):
-        missing = [mixed]
-    if missing:  # Holm needs all five: the family is never reported in part
-        res["result"] = missing[0]
+    pairs, blocked = pairs_of(phase_c, main, res)
+    if blocked:  # Holm needs all five: the family is never reported in part
+        res["result"] = blocked
         return res
     family = [_compare(cid, kind, m, pairs[kind], **boot) for cid, kind, m in FAMILY]
     res["result"] = {"label": LABEL, "family": decide(family), "sign": SIGN, "alpha": ALPHA}

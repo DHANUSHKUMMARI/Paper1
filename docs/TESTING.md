@@ -5,6 +5,39 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR O: reporting of the post-hoc runs R1 and T3 (CPU only); log rows; v2 notes — 2026-12-23
+
+**What changes**
+- `reporting/ablation2.py`: the analysis is parameterized by an `Arm` (tag, label, sign, 2 x SD).
+  The semantic-only arm is `SEMANTIC`, with the same values as before; `pairs_of()` is split out
+  of `run()`. Its outputs are unchanged (the existing ablation 2 tests pass unchanged).
+- `reporting/ablation2_trace.py` (new): T3, full − trace-only, as pre-registered. It is its own
+  Holm family of 5 (P1 raw mean accuracy; P2 IoU and F1 on the 1,948 images; P3 IoU and F1 on the
+  unseen methods), with the three-part rule and the amendment's 2 x SD. P2 on all 2,434 images is
+  in secondary rows, outside the family. The P2 split reuses `p2rest` (dev list by its pinned hash).
+- `reporting/baselines_raw.py` (new): R1, NPR and AIDE on raw P1. Each gets a 95% CI, and
+  ours − baseline is paired for the detection-protocol and unified models (descriptive). The
+  rerun adapter checks are recomputed. The CSV must match its block's hash and recompute its table.
+- `reporting/tables.py`: tables `ablation2_trace` and `baselines_raw`; `reporting/integrity.py`
+  knows both. `notebooks/20_report.ipynb` (generator `make_nb20.py`) runs both, with captions.
+  Its dry run asserts both stay PENDING without their blocks.
+- `docs/EXPERIMENT_LOG.md`: ledger rows for the CPU sessions 62.5 → 62.33, R1 (1.92 CU by balance)
+  and T3 (4.02 CU by balance; the trainer's `compute.cu_per_hour=1.7` bookkeeping noted; T3's
+  `clip_sha256` is the empty-input hash, CLIP not used).
+- `docs/V2_NOTES.md` (new): hand-written notes for manuscript version 2 (RESULTS.md is generated).
+
+**Checks run**
+- `pytest -q tests/test_reporting_t3_r1.py`: 18 passed (fake Phase C worlds). They cover: the T3
+  family on the rest (n 60 / 32 / 32 / 26 / 26), its 2 x SD, Holm, secondary rows without a verdict,
+  PENDING on a missing block or a wrong dev hash, and only the trace-only blocks read. For R1 they
+  cover: the CI brackets the block value, the paired sign (ours − baseline), PENDING on a CSV hash
+  or table mismatch, our rows PENDING stay PENDING, and the table rows and PENDING rows.
+- The semantic-only arm still passes its own tests unchanged.
+- Cross-check on the real hashed count CSVs (local, same code, 10,000 resamples, seed 42):
+  T3 P2 (1,948) IoU +0.1103 [+0.1003, +0.1204], F1 +0.1025 [+0.0932, +0.1118]; P3 unseen IoU
+  +0.1414 [+0.1304, +0.1516], F1 +0.1613 [+0.1509, +0.1715]. P1 is computed in notebook 20.
+- Full check: ruff clean; 1,080 tests passed; 26 notebook dry runs passed, including 20.
+
 ## PR N: R2, DeepLab v3+ trained on our DiffSeg30k split: module and notebook 30 — 2026-12-23
 
 The ANALYSIS_PLAN amendment of 23 Dec 2026 (R2, cap 15 CU from 62.33).

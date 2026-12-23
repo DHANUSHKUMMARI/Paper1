@@ -5,6 +5,23 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR L: notebook 24c, post-hoc run R1 (NPR and AIDE on raw P1) — 2026-12-23
+
+The ANALYSIS_PLAN amendment of 23 Dec 2026 (R1, cap 2.5 CU from 62.33).
+
+**What `tools/notebooks/make_nb24c.py` does:** it builds the notebook from notebook 24's cells (T1-b, tag v1.0-results) with only these changes:
+- The P1 harmonized and P4 blocks are replaced by one P1 **raw** block per model: every image of the frozen P1 subset as it is on disk, scored with `wholeimage.p1_pass` and summarized with `cp4.p1_table`.
+- Every output file starts with `r1_` or `block_r1_`, so no notebook 24 file is overwritten. The dry run asserts that no `t1b_`, `block_t1b_` or `fidelity_` file is written.
+- R1's caps apply.
+- The adapter fidelity check is rerun first on the same 1,000-image sample. Nothing is scored if either model is more than 5 points from its reference.
+
+**Unchanged from notebook 24:** pinned commits and weight hashes, adapters, batch 1, float32.
+
+**Checks:**
+- `make_nb24c.py --check`: identical;
+- dry run (`EVIGROUND_DRY_RUN=1`, fake world and fake upstream): passed, including the mount-drop retry, the fidelity stop path and the block reuse;
+- full check with notebook 24c added.
+
 ## PR K: manuscript version 1 frozen; three post-hoc runs pre-registered (docs only) — 2026-12-23
 
 **Why:** the pre-submission audit of 23 Dec 2026 compared every item of RESEARCH_SPEC section 10 with what ran and what the manuscript reports. It found:

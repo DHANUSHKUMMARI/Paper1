@@ -104,7 +104,7 @@ def run(
     blocks = {k: bl.load_block(phase_c, n, res) for k, n in BLOCKS.items()}
     if mixed := one_run(blocks):
         res["blocks"] = dict.fromkeys(blocks, mixed)
-        res["results"] = {k: mixed for k in ("p2_rest", "p2", "p3")}
+        res["results"] = dict.fromkeys(("p2_rest", "p2", "p3"), mixed)
         return res
     res["blocks"] = {k: _info(b) for k, b in blocks.items()}
     dev = p2rest.load_dev(checkpoints, expected)

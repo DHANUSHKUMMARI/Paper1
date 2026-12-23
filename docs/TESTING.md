@@ -5,6 +5,32 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR P: Claims-Edit (C4) post-hoc rebuild pre-registered (docs only) — 2026-12-23
+
+**What changes**
+- `docs/ANALYSIS_PLAN.md`: amendment "23 Dec 2026 — Claims-Edit (C4): post-hoc rebuild from COCO
+  train2017", written before any code or run. It covers:
+  - label and first-attempt reporting, and that Kolors is also P2's editor;
+  - eligibility before the draw: geometry, licence (no -ND, author via oEmbed), and a screen of
+    every image we use (COCO id and pHash ≤ 6, nearest distance logged, 7–10 sensitivity count);
+  - a seeded stratified draw of 30 per category (new salt), with the list hashed before generation;
+  - Kolors pinned as before;
+  - the 10% rule on non-visible edits (generation errors also count as drops);
+  - if it fails, STOP with both attempts reported and no third build;
+  - P7 metrics, the eye check and the order of work.
+- `docs/COMPUTE_PLAN.md`: the C4 rebuild row (3.5 CU, after R2); total approved caps 32.4.
+
+**Checks run**
+- Facts in the amendment checked against the repo:
+  - first build 24/150 with 21 planning drops (`ANALYSIS_PLAN.md`, 15 Dec);
+  - Kolors pins (`src/eviground/data/inpaint.py`);
+  - plan rules and drop rule (`src/eviground/data/claims_edit.py`: 2–40%, steps 25, guidance
+    6.0, dilation 8, MIN_VISIBLE 10);
+  - licence helpers (`reporting/figlicence.py`);
+  - CP1 pHash sources (`src/eviground/data/cp1.py`);
+  - cached test tars `p1_subset`, `p2`, `p3_brgen`, `p3b`, `p4`, `p5_subset`, `p6_cache`.
+- Docs only: no code, notebook or test changed.
+
 ## PR O: reporting of the post-hoc runs R1 and T3 (CPU only); log rows; v2 notes — 2026-12-23
 
 **What changes**

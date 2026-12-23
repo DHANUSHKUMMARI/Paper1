@@ -101,7 +101,8 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 | R1 | NPR and AIDE on raw P1 (20,000 images; notebook 24c) | 2.5 |
 | T3 | Ablation 2's trace-only arm (Tranche 3 design; notebook 26b) | 11.4 |
 | R2 | DeepLab v3+ trained on our DiffSeg30k split, scored on P2 and P3 (notebook 30) | 15.0 |
-| **Total** | | **28.9** |
+| C4 rebuild | Claims-Edit from COCO train2017, after R2 (ANALYSIS_PLAN amendment of 23 Dec 2026, C4 rebuild) | 3.5 |
+| **Total** | | **32.4** |
 
 Defined in the ANALYSIS_PLAN amendment of 23 Dec 2026, written before any code or run.
 - Tranche 3 was marked "not run" on 16 Dec 2026. It is now approved: the same run as Tranche 2 for the trace-only variant, with P2 on the 1,948 images.

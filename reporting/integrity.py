@@ -47,6 +47,8 @@ TABLE_NAMES = (
     "adapter_checks",
     "p2_rest",  # P2 on the other 80% (23 Dec 2026)
     "ablation2_rest",
+    "ablation2_trace",  # T3, post hoc (23 Dec 2026)
+    "baselines_raw",  # R1, post hoc (23 Dec 2026)
     "figures",  # notebook 29: every number a figure caption may print (PR E, 17 Dec 2026)
 )
 

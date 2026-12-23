@@ -569,3 +569,43 @@ Figures only; no rule, gate, threshold, test or reported number changes.
   - Reason: the first draw (BR-Gen n03887697_3655) had no E region (decoder map 0.35% above 0.5), so it cannot illustrate region citation.
   - The figure is illustrative; no statistic depends on it.
   - 39 of the 66 eligible images cite an E region.
+
+### 23 Dec 2026 — P2 reported on the other 80%; P5's DiffSeg30k part labelled (Dhanush)
+
+**What was found.** Codex's review of #162 found that every Phase C P2 test result includes the 486 images of the frozen CP4 development hold-out:
+- the P2 IoU and F1 for seeds 42, 123 and 2026;
+- the TruFor comparison;
+- ablation 2's P2 comparisons;
+- the localization figure;
+- the P2 part of the confusion figure.
+
+The context-crop fix was adopted on 18 Nov after the CP4 gates on that hold-out. The rule already existed. RESEARCH_SPEC (CP4 row, in revision 175 of 17 Nov, before the fix notebook was committed) says: "If no fix is used the paper reports the full test sets; if the fix is used, the other 80%, with baselines on the same 80%." The P2 test tar was built from all 2,434 `test_P2` rows (notebook 16), and the 80% rule was not applied when it was scored. No amendment ever overrode the rule. This entry applies it.
+
+**The dev list.**
+- `runs/checkpoints/cp4_dev_split.json`: seed 42, salt `cp4_dev_v1`, 20,486 uids (P1 20,000, P2 486).
+- Written 17 Nov 2026, 06:31 UTC, before the fix notebook was committed (15:31) and before the first gate file.
+- Its sorted-list SHA-256, `1e0792a8f474…`, recomputes exactly and is the value recorded in the tag-hashed CP4 gate file. `reporting/p2rest.py` refuses any other list.
+
+**P2: the 1,948 images become the main result.**
+- Recomputed from the per-image counts already hashed in the tag, with the same code:
+  - `phase_c_stats._pixel_ci` for ours (seeds 42 / 123 / 2026, then mean and SD);
+  - `baselines._p2_stats` / `_paired` for TruFor;
+  - `ablation2._compare` / `decide` for ablation 2: paired bootstrap, 10,000 resamples, seed 42; Holm over the family of 5; the three-part rule.
+- Sanity check: on all 2,434 images the same code reproduces every tagged number exactly (all three seeds, TruFor, ablation 2).
+- Ablation 2's 2 × SD bar for P2 uses the three seeds on the same 1,948 images; the 15 Dec value is kept as `two_sd_fixed`. No verdict changes under either bar.
+- Notebook 20 writes the tables `p2_rest` and `ablation2_rest`, and RESULTS.md gets one added C1 row. The full-set rows stay in `phase_c_test` and `baselines` as the labelled secondary.
+- Notebook 29 draws the localization figure, the confusion panel (b) and ablation panel (a) from the 1,948, after checking the dev list against the gate file.
+
+**Overlap with other protocols.**
+- P1 test subset, P4, P6, P6_mllm and P6_deletion contain no dev image.
+- P5's DiffSeg30k part contains 100 of its 500 images: P5 drew from all 2,434 P2 images; its GenImage part has none.
+
+**P5: kept on all 500 images, labelled.** The P5 per-image file keeps no pixel counts, so pooled IoU on the 400 non-dev images cannot be computed exactly, and it is not reconstructed from per-image shares.
+- Sensitivity check, exact only: edited-image recall per condition on the 400 non-dev images against all 500, from the hashed `p5_unified_seed42.csv`.
+- The largest absolute difference is 0.0105 (Gaussian noise 20), below the 0.02 stop rule. Table in docs/TESTING.md.
+- The robustness caption and text state the overlap and this bound.
+
+**Other choices made on the 486 images.** Only the decision to keep the context-crop fix (CP4 record, 18 Nov).
+- The fix itself came from validation evidence (notebook 08).
+- The 0.5 threshold was fixed in the spec before the gate; its sweep ran on validation only.
+- Checkpoint selection used validation; the tiling rule was fixed before the gate.

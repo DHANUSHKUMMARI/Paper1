@@ -5,6 +5,77 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR J: P2 on the other 80% (1,948 images); P5's DiffSeg30k part labelled — 2026-12-23
+
+Why: Codex found on #162 that the Phase C P2 test results include the 486 CP4 development images, and RESEARCH_SPEC's CP4 rule requires the other 80% once a fix is used. Dhanush chose option A, CPU only (ANALYSIS_PLAN amendment of 23 Dec 2026).
+
+**Provenance checks (read-only, before any change):**
+- **Dev list:** `cp4_dev_split.json`, written 17 Nov 06:31 UTC. Its uid list recomputes `1e0792a8f474…`, the value in the tag-hashed CP4 gate file (`d920ecab…`). RESEARCH_SPEC revision 175 (the rule) was committed at 10:21 that day, and notebook 11 (the fix) at 15:31.
+- **Hashes:** all five per-image files match the tag: `rescore_counts_s{42,123,2026}_p2.csv`, `counts_ablation_semantic_only_s42_p2.csv` (chained via its block) and `t1c_p2_trufor_counts.csv`.
+- **Overlap with the 486:** P1 test subset 0, P4 0, P6 0, P6_mllm 0, P6_deletion 0, P5 100 (all in its 500-image DiffSeg30k part).
+- **Other choices on the dev images:** only keeping the fix (CP4 record of 18 Nov). Threshold, checkpoint selection and tiling were not chosen on them.
+
+**Sanity check:** on all 2,434 images the same code reproduces every tagged number exactly: the three seeds' IoU and F1 with their CIs, the seed mean and SD, TruFor's metrics and paired differences, and ablation 2's P2 values.
+
+**Old vs new (seed 42 unless stated; 95% image bootstrap, 10,000 resamples, seed 42):**
+
+| P2 | All 2,434 (tagged) | Other 80% (1,948) |
+|---|---|---|
+| Ours IoU | 0.520 [0.509, 0.532] | 0.523 [0.510, 0.537] |
+| Ours F1 | 0.685 [0.674, 0.695] | 0.687 [0.675, 0.699] |
+| Ours IoU, three seeds | 0.520 (SD 0.002) | 0.522 (SD 0.002) |
+| TruFor IoU | 0.317 [0.299, 0.334] | 0.319 [0.299, 0.339] |
+| TruFor F1 | 0.481 [0.460, 0.501] | 0.484 [0.461, 0.507] |
+| TruFor image-level edited accuracy | 0.650 [0.631, 0.670] | 0.645 [0.624, 0.666] |
+| Ours − TruFor IoU | 0.204 [0.186, 0.221] | 0.204 [0.185, 0.224] |
+| Ours − TruFor F1 | 0.204 [0.185, 0.223] | 0.203 [0.182, 0.224] |
+| Ablation 2, full − semantic-only, IoU | 0.065 [0.057, 0.072], real | 0.069 [0.061, 0.076], real |
+| Ablation 2, full − semantic-only, F1 | 0.058 [0.052, 0.065], real | 0.062 [0.055, 0.069], real |
+
+No verdict changes: ablation 2's P2 results stay "real" with the 2 × SD bar from the 1,948 seeds and with the fixed 15 Dec bar.
+
+**P5 sensitivity:** edited-image recall, unified model, DiffSeg30k part, all 500 images vs the 400 non-dev images (from `p5_unified_seed42.csv`, SHA-256 `bb901c10…`, tag v1.0-results):
+
+| Condition | All 500 | 400 non-dev | Difference |
+|---|---|---|---|
+| clean | 0.9660 | 0.9675 | +0.0015 |
+| JPEG 95 | 0.9640 | 0.9650 | +0.0010 |
+| JPEG 75 | 0.9540 | 0.9550 | +0.0010 |
+| JPEG 50 | 0.9420 | 0.9500 | +0.0080 |
+| resize 0.5 | 0.9000 | 0.9000 | +0.0000 |
+| resize 0.75 | 0.9560 | 0.9575 | +0.0015 |
+| resize 1.5 | 0.9860 | 0.9850 | −0.0010 |
+| blur 1 | 0.9380 | 0.9475 | +0.0095 |
+| blur 2 | 0.9220 | 0.9275 | +0.0055 |
+| blur 3 | 0.9640 | 0.9625 | −0.0015 |
+| noise 5 | 0.9380 | 0.9450 | +0.0070 |
+| noise 10 | 0.8440 | 0.8500 | +0.0060 |
+| noise 20 | 0.6320 | 0.6425 | +0.0105 |
+
+The largest absolute difference is 0.0105 (noise 20), under the 0.02 stop rule. Pooled IoU is not reconstructed: the file keeps no pixel counts.
+
+**Code:**
+- `reporting/p2rest.py` checks the dev list's hash and the counts (2,434 / 486 / 1,948), then re-scores ours, TruFor and ablation 2 with the existing functions.
+- New tables `p2_rest` and `ablation2_rest`.
+- `results_md.MATRIX_POST_TAG` adds the 1,948 C1 row only when `p2_rest` is written, so notebook 29's line-for-line check against the tagged RESULTS.md still holds.
+- `integrity.TABLE_NAMES` gains both tables.
+- Notebooks 20 and 29 are regenerated:
+  - notebook 29 chains the dev list to the gate file;
+  - it draws the localization figure, the confusion panel (b) and ablation panel (a) from the 1,948;
+  - its dry run asserts that the dev rows are left out.
+- Tests: `tests/test_reporting_p2rest.py` (5): dev-list hash checks, exact counts, the same code on the rest, P1 and P3 unchanged, Holm rerun, tables and the matrix row, PENDING without the dev file.
+
+**Manuscript:** every P2 test number is now on the 1,948: abstract (IoU 0.52), protocol table, §5.2, the BR-Gen comparison, Table 10 (full set as one secondary row), and the localization, confusion and ablation captions. The P5 overlap and recall bound are in the robustness caption and text.
+
+**Runs (Dhanush, CPU, 23 Dec 2026, branch head 15eae77):**
+- **Notebook 20** wrote `p2_rest.csv` and `ablation2_rest.csv`. Every value equals the preview above: our three seeds, TruFor and ablation 2, each on 1,948 images.
+- **Notebook 29** re-rendered three figures; `figures_manifest.json` records `code_commit` 15eae77 and the dev list chained through the CP4 gate.
+  - localization: n = 1,948, 918 AI-base and 1,030 real-base images;
+  - confusion panel (b): the edited row sums to 1,948;
+  - ablation panel (a): P2 Δ IoU 0.069, F1 0.062.
+- **Committed:** `paper/figs/fig_{ablation,confusion,localization}.pdf`.
+- **Number trace** (notebook 25's check on the new tables, run locally): 0 untraced of 369 numbers. The open markers are the 12 author-only PENDING items.
+
 ## PR I: every marker that can be verified is cleared — 2026-12-23
 
 **Why notebook 25 reads `pass: false`:** it fails while any `\PENDING`, `\UV`, `\CITE` or `\VC` marker remains, even with 0 untraced numbers. This PR clears every marker that can be checked against the repository, the tag or the cited papers: from 20 `\PENDING`, 8 `\UV`, 1 `\CITE` and 1 `\VC` down to 12 `\PENDING`. All 12 are author-only items (email and back matter).

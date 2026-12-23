@@ -237,27 +237,67 @@ def _ci(
     return vals[0], vals[1]
 
 
-def matrix(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict[str, Any]]:
-    out = []
-    for c, experiment, table, label, metric, criterion in MATRIX:
-        if experiment in NOT_RUN:
-            out.append(_not_run(c, experiment, criterion))
-            continue
-        r = _find(all_rows, table, label, metric) if table else None
-        value = r["value"] if r else registry.pending(experiment, "no result file yet")
-        out.append(
-            {
-                "contribution": c,
-                "experiment": experiment,
-                "criterion": criterion,
-                "value": value,
-                "ci": _ci(all_rows, table, label, metric) if r else None,
-                "status": status(value),
-                "source": r["source"] if r else "",
-                "sha256": r["sha256"] if r else "",
-            }
-        )
-    return out
+# rows added after the results tag (v1.0-results), rendered only when their table is among the
+# written outputs, so a rebuild against the tagged RESULTS.md (notebook 29) stays line-for-line
+MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
+    (
+        "C1",
+        "P2 edit localization, unseen editors, test, other 80% (main P2 result)",
+        "p2_rest",
+        "P2 unified_s42 rest",
+        "iou_estimate",
+        "pooled edited IoU with CI on the 1,948 P2 images outside the CP4 dev hold-out, as the "
+        "RESEARCH_SPEC CP4 rule requires once a fix is used (ANALYSIS_PLAN 23 Dec 2026); the "
+        "full-set row above is secondary",
+    ),
+)
+
+
+# the tagged rows a post-tag row supersedes: relabelled (never removed) only when that row is shown
+SECONDARY_WHEN_POST_TAG = {
+    "P2 edit localization, unseen editors, test (Phase C)": (
+        "P2 edit localization, unseen editors, test, all 2,434 images including the CP4 dev "
+        "hold-out (secondary; the main P2 result is the other-80% row below)"
+    ),
+}
+
+
+def matrix(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
+    extra = tuple(m for m in MATRIX_POST_TAG if outputs is not None and m[2] in outputs)
+    rows = []
+    for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
+        if extra:
+            experiment = SECONDARY_WHEN_POST_TAG.get(experiment, experiment)
+        rows.append(_matrix_row(all_rows, c, experiment, table, label, metric, criterion))
+    return rows
+
+
+def _matrix_row(
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]],
+    c: str,
+    experiment: str,
+    table: str,
+    label: str,
+    metric: str,
+    criterion: str,
+) -> dict[str, Any]:
+    """One claims-matrix row: NOT RUN, the table value with its CI, or PENDING."""
+    if experiment in NOT_RUN:
+        return _not_run(c, experiment, criterion)
+    r = _find(all_rows, table, label, metric) if table else None
+    value = r["value"] if r else registry.pending(experiment, "no result file yet")
+    return {
+        "contribution": c,
+        "experiment": experiment,
+        "criterion": criterion,
+        "value": value,
+        "ci": _ci(all_rows, table, label, metric) if r else None,
+        "status": status(value),
+        "source": r["source"] if r else "",
+        "sha256": r["sha256"] if r else "",
+    }
 
 
 def _not_run(c: str, experiment: str, criterion: str) -> dict[str, Any]:
@@ -301,7 +341,7 @@ def render(
         "| Source (SHA-256) |",
         "|---|---|---|---|---|---|",
     ]
-    for m in matrix(all_rows):
+    for m in matrix(all_rows, outputs):
         src = f"`{m['source']}` ({m['sha256'][:12]})" if m["sha256"] else (m["source"] or "—")
         lines.append(
             f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'], m['ci'])} | "

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -206,6 +206,15 @@ def rescore_p2(n: int = 30) -> list[dict[str, str]]:
             }
         )
     return rows
+
+
+def dev_split(rescore: Sequence[Mapping[str, Any]], every: int = 5) -> dict[str, Any]:
+    """A CP4 dev split for the dry run: every ``every``-th P2 uid plus two P1-like uids, with its
+    sorted-list SHA-256 (``eviground.eval.devsplit.file_list_sha256``)."""
+    from eviground.eval.devsplit import file_list_sha256
+
+    uids = [r["uid"] for r in rescore][::every] + ["p1/dev-a", "p1/dev-b"]
+    return {"dev_uids": uids, "dev_sha256": file_list_sha256(uids)}
 
 
 def p3b_rows() -> list[dict[str, Any]]:

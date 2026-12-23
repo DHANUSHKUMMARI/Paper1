@@ -65,10 +65,12 @@ def test_crops_are_fixed_by_seed_and_index_and_padding_is_left_out():
     a, b = ds[3], dl.CropDataset(reader, dl.train_rows(rows), n=6, crop=512)[3]
     assert all(torch.equal(a[k], b[k]) for k in a)
     resumed = dl.CropDataset(reader, dl.train_rows(rows), n=6, crop=512, start=3)
-    assert len(resumed) == 3 and all(torch.equal(resumed[0][k], a[k]) for k in a)
+    assert len(resumed) == 3
+    assert all(torch.equal(resumed[0][k], a[k]) for k in a)
     for k in range(6):
         s = ds[k]
-        assert s["image"].shape == (3, 512, 512) and s["mask"].shape == (1, 512, 512)
+        assert s["image"].shape == (3, 512, 512)
+        assert s["mask"].shape == (1, 512, 512)
         assert set(torch.unique(s["valid"]).tolist()) <= {0.0, 1.0}
         assert float((s["mask"] * (1 - s["valid"])).sum()) == 0.0  # no mask on padding
     small = dl.crop_sample(
@@ -76,7 +78,8 @@ def test_crops_are_fixed_by_seed_and_index_and_padding_is_left_out():
         np.ones((300, 400), np.float32),
         np.random.default_rng(1),
     )
-    assert small[2].sum() == 300 * 400 and small[1].sum() == 300 * 400
+    assert small[2].sum() == 300 * 400
+    assert small[1].sum() == 300 * 400
 
 
 def test_loss_ignores_padded_pixels():
@@ -91,12 +94,14 @@ def test_loss_ignores_padded_pixels():
 
 
 def test_poly_lr_and_the_fixed_recipe():
-    assert dl.poly_lr(0) == dl.LR and dl.poly_lr(dl.ITERATIONS) == 0.0
+    assert dl.poly_lr(0) == dl.LR
+    assert dl.poly_lr(dl.ITERATIONS) == 0.0
     assert dl.poly_lr(10_000) == pytest.approx(0.01 * 0.5**0.9)
-    assert (
-        dl.RECIPE["iterations"] == 20_000 and dl.RECIPE["batch"] == 8 and dl.RECIPE["crop"] == 512
-    )
-    assert dl.RECIPE["seed"] == 42 and dl.RECIPE["threshold"] == 0.5
+    assert dl.RECIPE["iterations"] == 20_000
+    assert dl.RECIPE["batch"] == 8
+    assert dl.RECIPE["crop"] == 512
+    assert dl.RECIPE["seed"] == 42
+    assert dl.RECIPE["threshold"] == 0.5
 
 
 @pytest.mark.parametrize("n", [512, 513, 600, 896, 1000])
@@ -105,7 +110,9 @@ def test_windows_cover_the_side(n):
     covered = np.zeros(n, bool)
     for s in starts:
         covered[s : s + dl.CROP] = True
-    assert covered.all() and starts[-1] == n - dl.CROP and starts[0] == 0
+    assert covered.all()
+    assert starts[-1] == n - dl.CROP
+    assert starts[0] == 0
 
 
 def test_training_steps_resume_and_sliding_inference_on_cpu():
@@ -124,7 +131,9 @@ def test_training_steps_resume_and_sliding_inference_on_cpu():
         on_iteration=lambda it, loss: seen.append((it, loss)),
     )
     # 6 items with batch 8: one batch, then the data ends, so one iteration ran
-    assert nxt == 1 and seen[0][0] == 0 and np.isfinite(seen[0][1])
+    assert nxt == 1
+    assert seen[0][0] == 0
+    assert np.isfinite(seen[0][1])
     stop = dl.run_training(
         model,
         opt,
@@ -138,7 +147,8 @@ def test_training_steps_resume_and_sliding_inference_on_cpu():
     pred = dl.predictor(model, torch.device("cpu"))
     out = pred(np.zeros((300, 700, 3), np.uint8))
     assert out["prob_map"].shape == (300, 700)
-    assert out["label"] in ("edited", "real") and 0.0 <= out["probs"]["edited"] <= 1.0
+    assert out["label"] in ("edited", "real")
+    assert 0.0 <= out["probs"]["edited"] <= 1.0
 
 
 def test_projection_and_state_hash():

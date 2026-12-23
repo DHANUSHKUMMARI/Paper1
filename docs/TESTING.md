@@ -26,13 +26,15 @@ are read from the result files the notebooks write to Drive.
 - `docs/V2_NOTES.md`: the R2 section.
 
 **Checks run**
-- `pytest -q tests/test_reporting_r2.py`: 8 passed. They cover:
+- `pytest -q tests/test_reporting_r2.py`: 13 passed. They cover:
   - the main P2 set is the rest (32 of 40) and the secondary set is all of it;
   - P3 PENDING names its own log, not TruFor's;
   - a wrong dev hash leaves only the rest PENDING;
   - a CSV that does not recompute its block gives PENDING;
   - the table rows and caption, and the PENDING table;
-  - the TruFor rest still reads its own block.
+  - the TruFor rest still reads its own block;
+  - blocks from different runs (model, code, hardware or recipe differ) leave every result and
+    table row PENDING (Codex review); matching blocks pass.
 - On the real R2 P2 files (local): the module gives P2 on the 1,948 ours − DeepLab IoU
   +0.0258 [+0.0074, +0.0445] and F1 +0.0226 [+0.0064, +0.0393]. Both CSVs recompute their
   blocks. P3 is PENDING locally (the 46 MB log is read in notebook 20).

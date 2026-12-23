@@ -9,8 +9,9 @@ Descriptive, like TruFor (no tests, no decision rule):
   as the unit, and the paired differences.
 The same code paths as TruFor (``baselines.trufor_p2`` / ``trufor_p3``, ``p2rest._trufor``): each
 CSV and log must recompute its block, and our rows are read only as the Phase C checks accepted
-them. The DiffSeg30k paper's numbers are quoted as published, on their own split
-(``PUBLISHED``), never paired.
+them. Both blocks must come from one run (:func:`one_run`), or every result is PENDING. The
+DiffSeg30k paper's numbers are quoted as published, on their own split (``PUBLISHED``), never
+paired.
 """
 
 from __future__ import annotations
@@ -49,6 +50,27 @@ PUBLISHED = (
 )
 
 
+# provenance fields both blocks must share: one trained model, one code tree, one GPU / dtype
+SAME_RUN = ("model_sha256", "code", "hardware", "recipe")
+
+
+def one_run(blocks: Mapping[str, Any]) -> Any:
+    """PENDING unless the loaded blocks share :data:`SAME_RUN` (a block left from an earlier run of
+    notebook 30, e.g. after a code or model change, is never paired with a newer one); None when
+    they match or fewer than two are loaded."""
+    loaded = {k: b for k, b in blocks.items() if not registry.is_pending(b)}
+    if len(loaded) < 2:
+        return None
+    for key in SAME_RUN:
+        vals = [(b.get("_provenance") or {}).get(key) for b in loaded.values()]
+        if any(v is None for v in vals) or any(v != vals[0] for v in vals):
+            return registry.pending(
+                f"block_{BLOCKS['p3']}.json",
+                f"the R2 blocks are from different runs ({key} differs)",
+            )
+    return None
+
+
 def _info(block: Any) -> Any:
     if registry.is_pending(block):
         return block
@@ -80,6 +102,10 @@ def run(
     phase_c = Path(phase_c)
     res: dict[str, Any] = {"inputs": {}, "blocks": {}, "results": {}, "published": PUBLISHED}
     blocks = {k: bl.load_block(phase_c, n, res) for k, n in BLOCKS.items()}
+    if mixed := one_run(blocks):
+        res["blocks"] = dict.fromkeys(blocks, mixed)
+        res["results"] = {k: mixed for k in ("p2_rest", "p2", "p3")}
+        return res
     res["blocks"] = {k: _info(b) for k, b in blocks.items()}
     dev = p2rest.load_dev(checkpoints, expected)
     if registry.is_pending(dev):

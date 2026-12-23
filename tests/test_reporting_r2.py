@@ -20,6 +20,7 @@ def r2world(full):  # noqa: F811
     blk = json.loads((folder / f"block_{bl.P2_COUNTS_BLOCK}.json").read_text())
     blk["_provenance"]["protocol"] = "sliding 512 windows, stride 384, threshold 0.5"
     blk["_provenance"]["model_sha256"] = "d" * 64
+    blk["_provenance"]["recipe"] = {"iterations": 20000, "seed": 42}
     (folder / f"block_{r2.BLOCKS['p2']}.json").write_text(json.dumps(blk))
     pr = p2rest.run(folder, main, _dev_file(folder), expected=None, sizes=SIZES, **BOOT)
     return folder, main, pr["ours"][42]
@@ -107,3 +108,28 @@ def test_trufor_paths_unchanged(full):  # noqa: F811
     assert out["trufor"]["block"]["csv_sha256"] == registry.sha256(
         folder / "t1c_p2_trufor_counts.csv"
     )
+
+
+@pytest.mark.parametrize("key", r2.SAME_RUN)
+def test_blocks_from_different_runs_are_pending(r2world, key):
+    """A P3 block left from another run of notebook 30 is never paired with the P2 block."""
+    folder, main, ours42 = r2world
+    p2 = json.loads((folder / f"block_{r2.BLOCKS['p2']}.json").read_text())
+    other = {
+        "hardware": {"gpu": "Tesla T4", "dtype": "float16"},
+        "code": {"src": "e" * 40},
+    }.get(key, "other")
+    p3 = {**p2, "_provenance": {**p2["_provenance"], key: other}}
+    (folder / f"block_{r2.BLOCKS['p3']}.json").write_text(json.dumps(p3))
+    out = _run(folder, main, ours42)
+    assert all(registry.is_pending(v) for v in out["results"].values())
+    assert f"({key} differs)" in out["results"]["p2_rest"]["why"]
+    rows = tables.r2_deeplab({"r2": out})
+    assert all(registry.is_pending(r["value"]) for r in rows)
+
+
+def test_one_run_accepts_matching_blocks(r2world):
+    folder, _main, _ours42 = r2world
+    p2 = json.loads((folder / f"block_{r2.BLOCKS['p2']}.json").read_text())
+    assert r2.one_run({"p2": p2, "p3": {**p2, "csv": "other.csv"}}) is None
+    assert r2.one_run({"p2": p2, "p3": registry.pending("x")}) is None

@@ -1785,6 +1785,8 @@ def r2_deeplab(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
         out += _rest_rows(R2_TABLE, f"{rmod.NAME} P2 rest", rmod.NAME, rest, ver)
     for part, key in (("p2_all", "p2"), ("p3", "p3")):
         res = r["results"][key]
+        if registry.is_pending(res):  # one PENDING for the whole run (e.g. blocks from two runs)
+            res = {"pending": res}
         res = {**res, "label": rmod.LABEL} if "pending" not in res else res
         out += _baseline_rows(rmod.NAME, part, res, r["blocks"][key], r, R2_TABLE)
     return out

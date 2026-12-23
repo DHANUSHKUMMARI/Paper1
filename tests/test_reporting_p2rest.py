@@ -151,6 +151,12 @@ def test_tables_and_matrix_row(full):
     assert len(extra) == 1
     assert extra[0]["value"] == main["p2_rest"]["ours"][42]["iou"]["estimate"]
     assert not any("other 80%" in m["experiment"] for m in results_md.matrix(built))
+    shown = [m["experiment"] for m in results_md.matrix(built, {"p2_rest": "x"})]
+    assert any("(secondary;" in e for e in shown)  # the full-set row is relabelled, not dropped
+    assert "P2 edit localization, unseen editors, test (Phase C)" not in shown
+    assert "P2 edit localization, unseen editors, test (Phase C)" in [
+        m["experiment"] for m in results_md.matrix(built)
+    ]  # the tag render is unchanged
 
 
 def test_pending_without_dev_file(full):

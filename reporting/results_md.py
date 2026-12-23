@@ -253,12 +253,23 @@ MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
 )
 
 
+# the tagged rows a post-tag row supersedes: relabelled (never removed) only when that row is shown
+SECONDARY_WHEN_POST_TAG = {
+    "P2 edit localization, unseen editors, test (Phase C)": (
+        "P2 edit localization, unseen editors, test, all 2,434 images including the CP4 dev "
+        "hold-out (secondary; the main P2 result is the other-80% row below)"
+    ),
+}
+
+
 def matrix(
     all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str] | None = None
 ) -> list[dict[str, Any]]:
     out = []
     extra = tuple(m for m in MATRIX_POST_TAG if outputs is not None and m[2] in outputs)
     for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
+        if extra and experiment in SECONDARY_WHEN_POST_TAG:
+            experiment = SECONDARY_WHEN_POST_TAG[experiment]
         if experiment in NOT_RUN:
             out.append(_not_run(c, experiment, criterion))
             continue

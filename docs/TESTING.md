@@ -5,6 +5,48 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR N: R2, DeepLab v3+ trained on our DiffSeg30k split: module and notebook 30 — 2026-12-23
+
+The ANALYSIS_PLAN amendment of 23 Dec 2026 (R2, cap 15 CU from 62.33).
+
+**`src/eviground/baselines/deeplab.py`:**
+- **Model:** `segmentation_models_pytorch` 0.5.0 DeepLab v3+, ResNet-50 encoder, one logit.
+  - The ImageNet weights come from `smp-hub/resnet50.imagenet` at revision `00cb74e3…`.
+  - The encoder state's SHA-256 (`5aa23ec5…`, measured here on 23 Dec) is checked after loading; a different pin or hash stops the run.
+- **Training rows:** `train_rows` keeps our shards' training split for DiffSeg30k and COCO.
+- **Crops:** `CropDataset` gives item `k` fixed by (seed, k): the row, the 512 crop (zero-padded, padding left out of the loss) and the flip. A resume starts at item `start`.
+- **Recipe:** BCE; SGD 0.01, momentum 0.9, weight decay 5e-4; poly decay with power 0.9; batch 8; 20,000 iterations; bf16.
+- **Inference:** `slide_probs` uses 512 windows with stride 384 at full resolution, with logits averaged where windows overlap.
+- **Image label:** the DiffSeg30k paper's 1% rule, descriptive only.
+- **Cost check:** `projected_cu` gives the projection the notebook checks.
+
+**Tests:** `tests/test_baselines_deeplab.py` (11, CPU, random encoder). They check:
+- the training rows;
+- crops fixed by seed and index, and the resume start;
+- no mask on padding, and the loss ignoring padding;
+- poly lr and the fixed recipe;
+- window coverage of a side;
+- training steps with stop and resume;
+- sliding inference shapes;
+- the projection arithmetic and the state hash.
+
+CI installs `segmentation-models-pytorch==0.5.0` so these tests run there.
+
+**Notebook 30** (`make_nb30.py`):
+- **Before any GPU work:** caps from 62.33, staged shards and tars.
+- **Training:** a resume from `last.pt` (refused if the recipe, shard index, row count or encoder differs).
+- **Checkpoints and stops:** `last.pt` every 500 iterations and at the stop; the deadline stop; and the projection check after 200 iterations, which stops if R2's spend so far plus the projected rest passes 15 CU.
+- **The model:** `final.pt` once 20,000 iterations are done.
+- **Scoring:**
+  - P2 (all 2,434) and P3 with per-image logs (notebook 24b's `diagnosis_logged` / `score_logged`);
+  - P2 count rows `r2_counts_deeplab_p2.csv` that must pool to the block;
+  - P3 records `r2_deeplab_p3.csv`.
+
+**Checks:**
+- dry run (fake shards, CPU, 6 tiny iterations, then P2 and P3 scoring and block reuse): passed;
+- `make_nb30.py --check`: identical;
+- full check with notebooks 24c, 26b and 30.
+
 ## PR M: ablation 2's trace-only arm (Tranche 3): the model switch and notebook 26b — 2026-12-23
 
 The ANALYSIS_PLAN amendment of 23 Dec 2026 (T3, cap 11.4 CU from 62.33).

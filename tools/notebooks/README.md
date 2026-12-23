@@ -23,6 +23,7 @@ Never edit a generated `.ipynb` by hand.
 | `notebooks/24c_baselines_p1_raw.ipynb` | `make_nb24c.py` | new, 23 Dec 2026 (post-hoc run R1: NPR and AIDE on raw P1); built from notebook 24's cells with only the raw-P1 block, `r1_*` file names and R1's caps changed; L4 GPU metadata |
 | `notebooks/26_ablation_semantic_only.ipynb` | `make_nb26.py` | new, 15 Dec 2026 (Tranche 2); takes cell 1 (clone and install) from `make_nb24b.py`; L4 GPU metadata |
 | `notebooks/26b_ablation_trace_only.ipynb` | `make_nb26b.py` | new, 23 Dec 2026 (Tranche 3: ablation 2's trace-only arm, post hoc); notebook 26 with only the arm, the file names and the caps changed; L4 GPU metadata |
+| `notebooks/30_r2_deeplab.ipynb` | `make_nb30.py` | new, 23 Dec 2026 (post-hoc run R2: DeepLab v3+ trained on our DiffSeg30k split, then P2 and P3); cell 1 from `make_nb24b.py`; L4 GPU metadata |
 | `notebooks/27_ablation4_alpha.ipynb` | `make_nb27.py` | new, 16 Dec 2026 (ablation 4, inference only); cell 1 from `make_nb24b.py`; the dry world and P6 cache of notebook 15; L4 GPU metadata |
 | `notebooks/28_baselines_p5.ipynb` | `make_nb28.py` | new, 16 Dec 2026 (NPR / AIDE under P5, post hoc, and peak memory); cell 1 from `make_nb24b.py`; upstream checks and staging as notebook 24; L4 GPU metadata |
 | `notebooks/29_figures.ipynb` | `make_nb29.py` | new, 17 Dec 2026 (manuscript figures, PR E): tag-checked inputs, seeded image choice, exact-count P2 recompute (CPU bf16, L4 fallback); CPU runtime |

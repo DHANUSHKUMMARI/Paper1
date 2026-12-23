@@ -27,7 +27,7 @@ are read from the result files the notebooks write to Drive.
 - `docs/V2_NOTES.md` (new): hand-written notes for manuscript version 2 (RESULTS.md is generated).
 
 **Checks run**
-- `pytest -q tests/test_reporting_t3_r1.py`: 18 passed (fake Phase C worlds). They cover: the T3
+- `pytest -q tests/test_reporting_t3_r1.py`: 19 passed (fake Phase C worlds). They cover: the T3
   family on the rest (n 60 / 32 / 32 / 26 / 26), its 2 x SD, Holm, secondary rows without a verdict,
   PENDING on a missing block or a wrong dev hash, and only the trace-only blocks read. For R1 they
   cover: the CI brackets the block value, the paired sign (ours − baseline), PENDING on a CSV hash

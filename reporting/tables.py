@@ -1727,8 +1727,8 @@ def ablation2_trace(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def ablation2_trace_caption(a2t: Any) -> str:
-    """The caption of ``ablation2_trace``."""
-    return (
+    """The caption of ``ablation2_trace``; PENDING with its reason, or n per comparison."""
+    head = (
         "Ablation 2, trace-only arm (seed 42; post hoc: run after the semantic-only result, "
         "ANALYSIS_PLAN amendment of 23 Dec 2026). diff = full model - trace-only; positive "
         "means the full model (with the semantic branch) is better. Paired bootstrap, 10,000 "
@@ -1738,6 +1738,13 @@ def ablation2_trace_caption(a2t: Any) -> str:
         "Holm p < 0.05 and |diff| > two_sd (2 x the full model's 3-seed SD; for P2 on the same "
         "1,948 images). A single seed: the arm's own training variance is not measured."
     )
+    r = None if a2t is None else a2t["result"]
+    if r is None or registry.is_pending(r):
+        return head + " PENDING: " + (r.get("why") or r["PENDING"] if r else ABL2T_NOT_RUN) + "."
+    ns = "; ".join(
+        f"{c['protocol']} {c['metric']} n = {c['n']:,} ({c['unit']})" for c in r["family"]
+    )
+    return f"{head} Images per comparison: {ns}."
 
 
 def baselines_raw(stats: Mapping[str, Any]) -> list[dict[str, Any]]:

@@ -128,6 +128,17 @@ def test_t3_table_pending_when_not_run():
     assert registry.is_pending(rows[0]["value"])
 
 
+def test_t3_caption_states_n_or_pending(t3world):
+    folder, main, ck = t3world
+    res = a2t.run(folder, main, ck, expected=None, sizes=SIZES, **BOOT)
+    assert "P2 iou n = 32" in tables.ablation2_trace_caption(res)
+    assert "PENDING" not in tables.ablation2_trace_caption(res)
+    assert "PENDING: " + tables.ABL2T_NOT_RUN in tables.ablation2_trace_caption(None)
+    (folder / f"block_{a2t.ARM.blocks['p1']}.json").unlink()
+    gone = a2t.run(folder, main, ck, expected=None, sizes=SIZES, **BOOT)
+    assert "PENDING: " in tables.ablation2_trace_caption(gone)
+
+
 # ---- R1: NPR / AIDE on raw P1 ---------------------------------------------------------------
 def _ours_p1(folder, main, rng):
     """Both of our P1 CSVs, accepted the way phase_c_stats accepts them."""

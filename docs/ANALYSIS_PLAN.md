@@ -673,3 +673,72 @@ All three runs are **post hoc**: decided after the main results, the ablation 2 
 **Not run, with reasons stated in the paper.**
 - NFA-ViT: its released weights are trained on BR-Gen (our P3), the download is Baidu-only and the licence is academic-only (COMPUTE_PLAN, 8 Dec 2026).
 - UnivFD and FatFormer: their only public weights are ProGAN-trained, so they appear as published SD v1.4-trained numbers only.
+
+### 23 Dec 2026 — Claims-Edit (C4): post-hoc rebuild from COCO train2017 (Dhanush); written before any code or run
+
+**Status and label.** Post hoc. The first build failed its pre-registered drop rule (24/150 = 0.16
+> 0.10; 21 of the 24 drops came from planning, amendment of 15 Dec 2026). Every table, caption and
+the manuscript call this set "post hoc rebuild (23 Dec 2026) after the first build failed its
+pre-registered drop rule (24/150)" and report the first attempt beside it. Kolors is also P2's
+held-out editor, so the set is not independent of P2; v2 says so wherever Claims-Edit results are
+read. The run starts only after R2, within its own cap (below).
+
+**Why train2017.** The 150 photos CP1 reserved came from COCO val2017. The other val2017 photos are
+real negatives in our training data, so a new draw from val2017 would test on training photos.
+COCO train2017 is not in our training data as COCO; it may still appear inside other datasets
+(DiffSeg30k and BR-Gen are built on COCO photos), which the screen below removes.
+
+**Eligibility (all of it decided before the seeded draw).** A train2017 photo is eligible only if all
+of these hold:
+1. **Geometry.** Its planned instance exists: the largest non-crowd instance of car, couch, chair,
+   dining table or laptop whose area is 2–40% of the image (ties broken by a seeded hash, as in the
+   first build). The photo's category is that instance's category. This removes the first build's
+   planning drops by construction.
+2. **Licence.** The COCO licence allows derivatives (`reporting.figlicence.allows_derivatives`:
+   every -ND or unknown licence is excluded) and Flickr oEmbed returns an author for the photo
+   (`figlicence.oembed_author`); a photo without an author is excluded.
+3. **Screen against every image we use.** The photo is excluded if any of these match:
+   - **COCO id:** the same COCO image id as a source photo in a dataset that keeps one (BR-Gen's
+     `source = COCO` rows and their `source_id`);
+   - **near duplicate:** a pHash Hamming distance ≤ 6 (CP1's rule and hash, `eviground.data.hashing`)
+     to any reference image. The references are the CP1 manifest (GenImage SD v1.4, GenImage val,
+     DiffSeg30k all splits and their base photos, SID-Set, COCO val2017) plus every test set as
+     cached (P1, P2, P3 BR-Gen, P3b SID-Set, P4 Chameleon, P5, P6), hashed at screen time.
+   For every screened photo the record keeps its nearest distance and the reference it came from.
+   **Sensitivity count (reported, not a rule):** how many of the 150 drawn photos, and how many of
+   all screened photos, have a nearest distance of 7–10.
+
+**Seeded, stratified draw.** Per category (car, couch, chair, dining table, laptop): a seeded
+permutation (seed 42, salt `claims_edit_v2`) of the photos that pass rule 1, fixed before any licence
+or screen check is made. The permutation is walked in order and the first 30 photos passing rules
+2 and 3 are taken. Because the order is fixed first, this is the same as a uniform draw of 30 from
+the eligible photos, and the checks cannot change which photos come first. Each photo's edit
+follows the first build's plan rules with the new salt: damage from the same list (`broken glass`
+only for a car or a laptop), the same prompt and negative prompt, steps 25, guidance 6.0, dilation
+8 px, per-photo seed from the salted hash.
+
+**Frozen before generation.** The 150-photo list is written with its SHA-256 before Kolors is
+loaded. Each row holds the id, category, instance, area share, damage, seed, licence, author and
+nearest pHash distance. Generation refuses to start, or to resume, if the hash differs.
+
+**Editor.** Kolors inpainting, pinned as in the first build (`Kwai-Kolors/Kolors-Inpainting` @
+`3bb98b424c9a`, repo @ `038818d244ed`). It is not changed.
+
+**Drop rule (the 10% rule, restated for this build).** A pair is dropped if its edit is not visible:
+mean |edited − original| inside the dilated mask < 10 on the 0–255 scale (`claims_edit.keep_pair`).
+Planning drops cannot occur here (rule 1). A generation error is also counted as a drop: this is
+stricter, never looser. **Pass:** at most 15 of 150 pairs dropped (≤ 10%).
+
+**If it fails.** STOP. Claims-Edit is reported as failed, with both attempts and their drop counts.
+There is no third build and no change to the rule, the editor, the threshold or the photo pool.
+
+**If it passes.** The P7 metrics as pre-registered (ACC, pixel F1, HR-GT, CC), on the frozen seed-42
+unified model, with no tuning on the set. The 30-pair eye check is drawn as in the first build
+(`claims_edit.eye_check_sample`, seed 42) and read before the P7 numbers are looked at.
+
+**Compute.** Cap 3.5 CU by balance, after R2. The screen (hashing about 40,000 test images and the
+candidate photos) and the oEmbed lookups run on a CPU runtime; only generation and scoring use the
+GPU.
+
+**Order.** This amendment (docs) → a code PR with a test that the screen rejects a known DiffSeg30k
+and a known BR-Gen COCO photo → Dhanush's run.

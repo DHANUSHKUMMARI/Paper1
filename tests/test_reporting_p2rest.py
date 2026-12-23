@@ -96,7 +96,8 @@ def test_load_dev_checks_hashes(tmp_path):
 def test_split_rows_counts():
     rows = [{"uid": f"p2/{i}"} for i in range(40)]
     rest = p2rest.split_rows(rows, frozenset(DEV), SIZES)
-    assert len(rest) == 32 and not {r["uid"] for r in rest} & set(DEV)
+    assert len(rest) == 32
+    assert not {r["uid"] for r in rest} & set(DEV)
     assert registry.is_pending(p2rest.split_rows(rows, frozenset(DEV), (40, 9, 31)))
     assert registry.is_pending(p2rest.split_rows(rows + rows[:1], frozenset(DEV), SIZES))
     assert len(p2rest.split_rows(rows, frozenset(DEV), None)) == 32
@@ -112,7 +113,8 @@ def test_run_reproduces_the_same_code_on_the_rest(full):
     assert e["iou"]["estimate"] == pytest.approx(rescore.pooled_iou(rest))
     assert out["seeds"]["iou"]["n_seeds"] == 3
     t = out["trufor"]
-    assert t["images"] == 32 and not registry.is_pending(t)
+    assert not registry.is_pending(t)
+    assert t["images"] == 32
     assert t["paired"]["iou_edited"]["estimate"] > 0  # TruFor made worse
     fam = out["ablation2"]["result"]["family"]
     p2 = [c for c in fam if c["protocol"] == "P2"]
@@ -139,13 +141,15 @@ def test_tables_and_matrix_row(full):
     assert ("seeds p2_iou_rest", "mean") in names
     assert ("TruFor P2 rest", "iou_edited") in names
     a2r = tables.ablation2_rest(main)
-    assert {r["table"] for r in a2r} == {"ablation2_rest"} and not tables.pending_rows(a2r)
+    assert {r["table"] for r in a2r} == {"ablation2_rest"}
+    assert not tables.pending_rows(a2r)
     assert any(r["metric"] == "two_sd_fixed" for r in a2r)
     built = {"p2_rest": rows}
     extra = [
         m for m in results_md.matrix(built, {"p2_rest": "x"}) if "other 80%" in m["experiment"]
     ]
-    assert len(extra) == 1 and extra[0]["value"] == main["p2_rest"]["ours"][42]["iou"]["estimate"]
+    assert len(extra) == 1
+    assert extra[0]["value"] == main["p2_rest"]["ours"][42]["iou"]["estimate"]
     assert not any("other 80%" in m["experiment"] for m in results_md.matrix(built))
 
 

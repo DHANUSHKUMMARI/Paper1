@@ -1366,6 +1366,7 @@ def _ablation2_rows(a2: Any, table: str, extra: tuple[str, ...] = ()) -> list[di
 
 # ---------------------------------------------------------------- P2 on the other 80% (23 Dec 2026)
 P2R_TABLE, ABL2R_TABLE = "p2_rest", "ablation2_rest"
+TRUFOR_REST = "TruFor P2 rest"
 P2R_NOT_RUN = "P2 other 80% not computed (notebook 20 did not run reporting.p2rest)"
 
 
@@ -1432,7 +1433,7 @@ def p2_rest(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
         ]
     t = pr["trufor"]
     if registry.is_pending(t):
-        out.append(_baseline_row(P2R_TABLE, "TruFor P2 rest", "value", t, t, ver, "test"))
+        out.append(_baseline_row(P2R_TABLE, TRUFOR_REST, "value", t, t, ver, "test"))
         return out
     tinfo = {
         "sha256": t["block"]["csv_sha256"],
@@ -1441,13 +1442,13 @@ def p2_rest(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     }
     tver = f"released weights, zero-shot; {ver}"
     out.append(
-        _baseline_row(P2R_TABLE, "TruFor P2 rest", "images", t["images"], tinfo, tver, "test")
+        _baseline_row(P2R_TABLE, TRUFOR_REST, "images", t["images"], tinfo, tver, "test")
     )
     for m in ("image_acc_edited", "iou_edited", "f1_pooled"):
         out += [
             _baseline_row(
                 P2R_TABLE,
-                "TruFor P2 rest",
+                TRUFOR_REST,
                 f"{m}{'' if c == 'estimate' else '_ci_' + c}",
                 t["metrics"][m][c],
                 tinfo,

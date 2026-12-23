@@ -157,6 +157,48 @@ def _trufor(
     }
 
 
+_DECISION_KEYS = ("p_holm", "ci_excludes_0", "holm_below_alpha", "exceeds_two_sd", "verdict")
+
+
+def _first_pending(*items: Any) -> Any:
+    """The first PENDING item, or None."""
+    return next((x for x in items if registry.is_pending(x)), None)
+
+
+def _rest_pair(
+    phase_c: Path, pc: Mapping[str, Any], dev: frozenset[str], sizes: tuple[int, int, int] | None
+) -> Any:
+    """Both models' P2 rows on the rest, aligned by uid, or PENDING."""
+    res: dict[str, Any] = {"blocks": {}, "inputs": {}}
+    blk = registry.phase_c_blocks(phase_c, [a2.BLOCKS["p2"]])[a2.BLOCKS["p2"]]
+    abl = a2._rows(phase_c, blk, res)
+    full = a2._full_rows(phase_c, pc, "p2")
+    bad = _first_pending(abl, full)
+    if bad is not None:
+        return bad
+    f_rest, a_rest = split_rows(full, dev, sizes), split_rows(abl, dev, sizes)
+    bad = _first_pending(f_rest, a_rest)
+    return bad if bad is not None else a2._pixel_pair("p2", f_rest, a_rest)
+
+
+def _family_entry(
+    c: Mapping[str, Any], pair: Any, two_sd: Mapping[str, float], **boot: Any
+) -> dict[str, Any]:
+    """One comparison of the new family: P2 recomputed on the rest, P1 and P3 as they were."""
+    if c["protocol"] != "P2":
+        return {k: v for k, v in c.items() if k not in _DECISION_KEYS}
+    cid = next(i for i, k, m in a2.FAMILY if k == "p2" and m == c["metric"])
+    new = a2._compare(cid, "p2", c["metric"], pair, **boot)
+    new["two_sd_fixed"], new["two_sd"] = new["two_sd"], two_sd[cid]
+    return new
+
+
+def _verdict_fixed(c: Mapping[str, Any]) -> str:
+    """The verdict with the amendment's fixed full-set 2 x SD instead."""
+    real = c["ci_excludes_0"] and c["holm_below_alpha"]
+    return a2.REAL if real and abs(c["diff"]["estimate"]) > c["two_sd_fixed"] else a2.NOT_DETECTED
+
+
 def _ablation2(
     phase_c: Path,
     pc: Mapping[str, Any],
@@ -170,61 +212,22 @@ def _ablation2(
     base = pc.get("ablation2")
     if base is None or registry.is_pending(base.get("result")) or registry.is_pending(seeds):
         return registry.pending("ablation 2", "the full-set family or the seed summary is PENDING")
-    res: dict[str, Any] = {"blocks": {}, "inputs": {}}
-    blk = registry.phase_c_blocks(phase_c, [a2.BLOCKS["p2"]])[a2.BLOCKS["p2"]]
-    abl = a2._rows(phase_c, blk, res)
-    full = a2._full_rows(phase_c, pc, "p2")
-    if registry.is_pending(abl) or registry.is_pending(full):
-        return abl if registry.is_pending(abl) else full
-    f_rest, a_rest = split_rows(full, dev, sizes), split_rows(abl, dev, sizes)
-    if registry.is_pending(f_rest) or registry.is_pending(a_rest):
-        return f_rest if registry.is_pending(f_rest) else a_rest
-    pair = a2._pixel_pair("p2", f_rest, a_rest)
+    pair = _rest_pair(phase_c, pc, dev, sizes)
     if registry.is_pending(pair):
         return pair
     two_sd = {"p2_iou": 2 * seeds["iou"]["std"], "p2_f1": 2 * seeds["f1"]["std"]}
-    family = []
-    for c in base["result"]["family"]:
-        cid = next(i for i, k, m in a2.FAMILY if k == c["protocol"].lower() and m == c["metric"])
-        if c["protocol"] == "P2":
-            new = a2._compare(cid, "p2", c["metric"], pair, **boot)
-            new["two_sd_fixed"] = new["two_sd"]
-            new["two_sd"] = two_sd[cid]
-            family.append(new)
-        else:
-            family.append(
-                {
-                    k: v
-                    for k, v in c.items()
-                    if k
-                    not in (
-                        "p_holm",
-                        "ci_excludes_0",
-                        "holm_below_alpha",
-                        "exceeds_two_sd",
-                        "verdict",
-                    )
-                }
-            )
+    family = [_family_entry(c, pair, two_sd, **boot) for c in base["result"]["family"]]
     decided = a2.decide(family)
     for c in decided:
         if "two_sd_fixed" in c:
-            c["verdict_fixed_two_sd"] = (
-                a2.REAL
-                if c["ci_excludes_0"]
-                and c["holm_below_alpha"]
-                and abs(c["diff"]["estimate"]) > c["two_sd_fixed"]
-                else a2.NOT_DETECTED
-            )
-    return {
-        "blocks": base["blocks"],
-        "result": {
-            "label": f"{a2.LABEL}; P2 on the other 80%",
-            "family": decided,
-            "sign": a2.SIGN,
-            "alpha": a2.ALPHA,
-        },
+            c["verdict_fixed_two_sd"] = _verdict_fixed(c)
+    result = {
+        "label": f"{a2.LABEL}; P2 on the other 80%",
+        "family": decided,
+        "sign": a2.SIGN,
+        "alpha": a2.ALPHA,
     }
+    return {"blocks": base["blocks"], "result": result}
 
 
 def run(

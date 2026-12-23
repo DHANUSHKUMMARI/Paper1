@@ -13,6 +13,12 @@ score is 1 - P(real) (decision of 15 Nov 2026).
 (``"semantic_only"``; ANALYSIS_PLAN amendment of 15 Dec 2026): no trace branch, no fusion and no
 gate; the class head reads the semantic class token and patch tokens (Z = the semantic patch
 tokens), and the mask decoder runs without the trace laterals. Its output has no ``"gate"``.
+
+``"trace_only"`` is ablation 2's other arm (Tranche 3; ANALYSIS_PLAN amendment of 23 Dec 2026): no
+semantic branch (no CLIP, no LoRA), no RGB view, no fusion and no gate. Z = the trace tokens (the
+stride-16 trace map on the 16 x 16 token grid); the class head's class-token input is their mean;
+the mask decoder's top layer reads Z alone and keeps the stride-8 and stride-4 trace laterals.
+Its output has no ``"gate"``.
 """
 
 from __future__ import annotations
@@ -33,7 +39,8 @@ from eviground.models.views import ForensicViews
 
 EDITED = CLASSES.index("edited")
 REAL = CLASSES.index("real")
-BRANCHES = ("fused", "semantic_only")
+BRANCHES = ("fused", "semantic_only", "trace_only")
+TOKEN_GRID = 16  # CLIP ViT-L/14 at 224: the grid the trace-only arm pools its trace map to
 
 
 class EviGround(nn.Module):
@@ -57,6 +64,14 @@ class EviGround(nn.Module):
         fusion = dict(fusion or {})
         self.branches = branches
         self.views = ForensicViews(clip_size=clip_size)
+        if branches == "trace_only":  # ablation 2's trace-only arm: no SemanticBranch, no BiFusion
+            self.trace = TraceBranch(d=d, **trace)
+            self.cls_head = ClassHead(d, dropout=head_dropout)
+            c4, c8, _ = self.trace.channels
+            self.decoder = MaskDecoder(d, c8=c8, c4=c4, top_in=d)
+            self.d = d
+            self.edit_threshold = edit_threshold
+            return
         self.semantic = SemanticBranch(d=d, **semantic)
         if branches == "fused":  # the full model: modules built in the original order
             self.trace = TraceBranch(d=d, **trace)
@@ -74,6 +89,10 @@ class EviGround(nn.Module):
         """With ``probe``, the output also holds the plain frozen CLIP's features for the CLIP
         probe (``probe_cls``, ``probe_patches``) from the same pass (shared trunk)."""
         b, _, h, w = images.shape
+        if self.branches == "trace_only":
+            if probe:
+                raise RuntimeError("the trace-only arm has no CLIP: no probe features")
+            return self._trace_only_heads(self.views(images)["trace"], b, (h, w))
         if self.branches == "semantic_only":  # the trace view is not used: RGB view only
             v = {"rgb": self.views.rgb_view(images)}
         else:
@@ -112,6 +131,17 @@ class EviGround(nn.Module):
         logits, alpha = self.cls_head(s[:, 0], z)
         z_map = z.transpose(1, 2).reshape(b, self.d, grid, grid)
         mask_logits = self.decoder(z_map, None, None, None, size)
+        return {"logits": logits, "mask_logits": mask_logits, "alpha": alpha, "z": z}
+
+    def _trace_only_heads(
+        self, trace_view: torch.Tensor, b: int, size: tuple[int, int]
+    ) -> dict[str, torch.Tensor]:
+        """Trace-only arm: Z = the trace tokens; class token = their mean; decoder with laterals."""
+        tr = self.trace(trace_view)
+        z = _trace_tokens(tr["t16"], TOKEN_GRID)
+        logits, alpha = self.cls_head(z.mean(dim=1), z)
+        z_map = z.transpose(1, 2).reshape(b, self.d, TOKEN_GRID, TOKEN_GRID)
+        mask_logits = self.decoder(z_map, None, tr["s8"], tr["s4"], size)
         return {"logits": logits, "mask_logits": mask_logits, "alpha": alpha, "z": z}
 
     def _require_fused(self, what: str) -> None:
@@ -165,11 +195,12 @@ class EviGround(nn.Module):
 
     def param_groups(self, lr: float, lr_lora: float, weight_decay: float) -> list[dict[str, Any]]:
         """AdamW groups: LoRA at ``lr_lora``; projection, trace, fusion and heads at ``lr``."""
-        lora = {id(p) for p in self.semantic.lora_parameters()}
+        lora_params = self.semantic.lora_parameters() if hasattr(self, "semantic") else []
+        lora = {id(p) for p in lora_params}
         rest = [p for p in self.parameters() if p.requires_grad and id(p) not in lora]
         return [
             {
-                "params": self.semantic.lora_parameters(),
+                "params": lora_params,
                 "lr": lr_lora,
                 "weight_decay": weight_decay,
             },

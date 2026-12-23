@@ -11,6 +11,8 @@
   ``top`` reads Z alone (d channels), with no lateral inputs; the map is upsampled to the stride-8
   and then the stride-4 size of the input (``ceil(H / s)``, the sizes of the trace maps in the full
   model) and passed through ``fuse8`` and ``fuse4`` alone.
+- Trace-only (ablation 2's other arm; ANALYSIS_PLAN amendment of 23 Dec 2026): ``top_in = d``.
+  ``top`` reads Z (the trace tokens) alone; both trace laterals are kept, as in the full model.
 """
 
 from __future__ import annotations
@@ -58,13 +60,20 @@ def _conv(cin: int, cout: int) -> nn.Sequential:
 class MaskDecoder(nn.Module):
     """FPN-lite: (Z, T~) at the token grid -> + s8 -> + s4 -> logits -> input size."""
 
-    def __init__(self, d: int, c8: int | None, c4: int | None, width: int = 128) -> None:
+    def __init__(
+        self, d: int, c8: int | None, c4: int | None, width: int = 128, top_in: int | None = None
+    ) -> None:
         super().__init__()
         self.lateral = c8 is not None and c4 is not None
         if not self.lateral and (c8 is not None or c4 is not None):
             raise ValueError("give both trace channel counts (fused) or neither (semantic-only)")
+        if top_in not in (None, d) or (top_in is not None and not self.lateral):
+            raise ValueError(
+                "top_in = d is the trace-only decoder (laterals kept); else leave None"
+            )
+        self.top_alone = top_in is not None  # trace-only: top reads Z alone, laterals kept
         if self.lateral:  # the full model, in its original order
-            self.top = _conv(2 * d, width)
+            self.top = _conv(d if self.top_alone else 2 * d, width)
             self.lat8 = nn.Conv2d(c8, width, 1)
             self.lat4 = nn.Conv2d(c4, width, 1)
         else:
@@ -85,7 +94,12 @@ class MaskDecoder(nn.Module):
         Semantic-only: ``t``, ``s8`` and ``s4`` are None."""
         if not self.lateral:
             return self._forward_semantic_only(z, t, s8, s4, size)
-        x = self.top(torch.cat([z, t], dim=1))
+        if self.top_alone:
+            if t is not None:
+                raise ValueError("the trace-only decoder takes Z alone at the top")
+            x = self.top(z)
+        else:
+            x = self.top(torch.cat([z, t], dim=1))
         x = F.interpolate(x, size=s8.shape[-2:], mode="bilinear", align_corners=False)
         x = self.fuse8(x + self.lat8(s8))
         x = F.interpolate(x, size=s4.shape[-2:], mode="bilinear", align_corners=False)

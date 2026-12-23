@@ -5,6 +5,46 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR M: ablation 2's trace-only arm (Tranche 3): the model switch and notebook 26b — 2026-12-23
+
+The ANALYSIS_PLAN amendment of 23 Dec 2026 (T3, cap 11.4 CU from 62.33).
+
+**Code:**
+- **`model.branches: trace_only`** in `models/eviground.py`: no `SemanticBranch` (no CLIP, no LoRA), no `BiFusion`, no gate.
+  - Z = the trace tokens: the stride-16 trace map pooled to the 16 × 16 grid, as in the full model.
+  - The class head's class-token input is the mean of the trace tokens.
+  - `param_groups` gives an empty LoRA group.
+  - `probe=True` is refused.
+- **`MaskDecoder(..., top_in=d)`** in `models/heads.py`: the top layer reads Z alone and both trace laterals are kept. The default `top_in=None` leaves the fused decoder unchanged.
+- **Config:** `configs/ablation_trace_only.yaml` = `base.yaml` + `data.context_crop_share: 0.3333` + the switch.
+- The trainer docstring names the arm.
+
+**Tests:** `tests/test_ablation_trace_only.py` (12). They check:
+- no semantic, fusion or gate, and the laterals kept;
+- every other module kept, nothing new;
+- forward shapes at 256, 320 and 512, with no gate;
+- Z = the trace tokens and the class token = their mean;
+- it trains, and the only parameters without a gradient are trace backbone blocks 5–6, exactly the same set as the full model (those stages feed nothing there either);
+- an empty LoRA group is accepted by AdamW;
+- the checkpoint round trip works with no frozen CLIP (constant hash);
+- `predict_tiled` has no gate;
+- the probe and token methods are refused;
+- the fused decoder is unchanged by `top_in`;
+- the config = base + share + switch.
+
+In `test_ablation_semantic_only.py`, the "bad branch name" example changed from `trace_only` (now valid) to `rgb_only`. The full model's bit-identity tests (`test_ablation_semantic_only.py`, `test_models.py`) pass unchanged.
+
+**Notebook 26b** (`make_nb26b.py`) is notebook 26 with only these changes:
+- the arm and its file names (`ablation_trace_only_*`);
+- the caps (from 62.33);
+- the model check: no `semantic` and no `fusion`;
+- the dry-run parameter check: trainable = total, because there is no frozen CLIP.
+
+**Checks:**
+- dry runs of 26b and of 26 (unchanged) pass;
+- generator checks: identical;
+- full check with notebooks 24c and 26b.
+
 ## PR L: notebook 24c, post-hoc run R1 (NPR and AIDE on raw P1) — 2026-12-23
 
 The ANALYSIS_PLAN amendment of 23 Dec 2026 (R1, cap 2.5 CU from 62.33).

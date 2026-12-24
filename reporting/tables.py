@@ -702,7 +702,7 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
     wait for Phase C); FLOPs per image = FLOPs per tile x the P1 block's tiles / its images;
     throughput and peak memory from the Phase C ``timings`` block (L4). Baselines: parameters and
     FLOPs from notebook 20b's CPU count (:func:`baseline_flops`), throughput per block from
-    Tranche 1, peak memory not measured."""
+    Tranche 1; peak memory from notebooks 28 and 31 (the Tranche 1 blocks did not record it)."""
     out: list[dict[str, Any]] = []
     block = stats.get("timings") or registry.pending("block_timings.json")
     p1 = stats.get("p1_blocks") or {}
@@ -715,7 +715,10 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
         out += _per_image_rows(m, srcs["efficiency_flops"], p1.get(EFF_P1_BLOCK[m]))
     out += baseline_flops(srcs["efficiency_baseline_flops"])
     out += baseline_efficiency(stats.get("baselines"))
-    out += baseline_peak_memory(srcs.get("p5_baselines") or registry.pending("p5_baselines.json"))
+    out += baseline_peak_memory(
+        srcs.get("p5_baselines") or registry.pending("p5_baselines.json"),
+        srcs.get("trufor_memory") or registry.pending("trufor_peak_memory.json"),
+    )
     return out
 
 
@@ -724,13 +727,17 @@ EFF_MEM_HOW = (
     "on the GPU, the first 200 clean P1 images, batch 1, float32, whole image; ours (Phase C "
     "timings block, L4): reset per model, then a throughput run on a batch of 32 tiles of 256 x "
     "256 under bf16 autocast and tiled scoring of the first 200 P1 images. Batch size and "
-    "precision differ, so the two are not like for like; TruFor's peak memory was not measured"
+    "precision differ, so the two are not like for like. TruFor (notebook 31, L4): the same "
+    "measurement as notebook 28 on the first 200 P2 images within its pixel limit, batch 1, "
+    "float32, whole image. The Tranche 1 baseline blocks did not record peak memory; their cells "
+    "say so and point to these rows"
 )
+EFF_NOT_RECORDED = "not recorded in this run (see the separate peak-memory row)"
 
 
-def baseline_peak_memory(src: Any) -> list[dict[str, Any]]:
-    """NPR and AIDE peak GPU memory from notebook 28 (method: ``EFF_MEM_HOW``); TruFor not
-    measured."""
+def baseline_peak_memory(src: Any, trufor: Any = None) -> list[dict[str, Any]]:
+    """NPR and AIDE peak GPU memory from notebook 28, TruFor's from notebook 31 (method:
+    ``EFF_MEM_HOW``); each PENDING until its file exists."""
     out = []
     for n, name in P5B_MODELS.items():
         rec = (src["data"].get("peak_memory") or {}).get(n) if not registry.is_pending(src) else src
@@ -743,7 +750,17 @@ def baseline_peak_memory(src: Any) -> list[dict[str, Any]]:
             else:
                 v = rec[m]
             out.append(_row(EFF_TABLE, label, m, v, src, "-", "test"))
-    out.append(_row(EFF_TABLE, "TruFor", "peak_gpu_memory_gb", EFF_NOT_MEASURED, src, "-", "test"))
+    trufor = trufor if trufor is not None else registry.pending("trufor_peak_memory.json")
+    rec = trufor if registry.is_pending(trufor) else (trufor["data"].get("peak_memory") or {})
+    label = "TruFor (notebook 31: 200 P2 images, batch 1, float32)"
+    for m in ("peak_gpu_memory_gb", "images", "images_per_s"):
+        if registry.is_pending(rec):
+            v = rec
+        elif rec.get(m) is None:
+            v = registry.pending("trufor_peak_memory.json", f"TruFor {m} not measured")
+        else:
+            v = rec[m]
+        out.append(_row(EFF_TABLE, label, m, v, trufor, "-", "test"))
     return out
 
 
@@ -782,14 +799,14 @@ def baseline_flops(src: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-EFF_NOT_MEASURED = registry.pending("peak_gpu_memory", "not measured (needs GPU)")
 NOT_COMPUTED = "not computed"
 
 
 def baseline_efficiency(bl: Any) -> list[dict[str, Any]]:
     """Per baseline block: images, seconds and images per second this session
     (``phasec.throughput``; "not measured (resumed run)" when its sessions cannot be told apart);
-    peak memory not measured (needs GPU). Parameters and FLOPs: :func:`baseline_flops`."""
+    peak memory not recorded in those runs (``EFF_NOT_RECORDED``; the measurements are in
+    :func:`baseline_peak_memory`). Parameters and FLOPs: :func:`baseline_flops`."""
     from reporting import baselines as bmod
 
     out: list[dict[str, Any]] = []
@@ -813,7 +830,7 @@ def _baseline_eff_rows(b: str, part: str, bl: Any) -> list[dict[str, Any]]:
     for k in ("images", "seconds", "images_per_s", "resumed"):
         v = thr if registry.is_pending(thr) else thr[k]
         out.append(_baseline_row(EFF_TABLE, label, k, v, info, "-", "test"))
-    out.append(_baseline_row(EFF_TABLE, label, "peak_gpu_memory_gb", EFF_NOT_MEASURED, info, "-",
+    out.append(_baseline_row(EFF_TABLE, label, "peak_gpu_memory_gb", EFF_NOT_RECORDED, info, "-",
                              "test"))  # fmt: skip
     return out
 

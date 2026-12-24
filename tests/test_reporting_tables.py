@@ -264,11 +264,16 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
     assert by[("unified", "tiles_per_s")]["hardware"] == "L4 bf16"
     assert by[("detection", "gflops_per_tile")]["value"] == 0.002
     assert by[("detection", "gflops_per_tile")]["source"] == inputs.FILES["efficiency_flops"]
-    for b in tables.EFF_BASELINES:  # no baselines.run() result: every per-block row is PENDING
+    for b in tables.EFF_BASELINES:  # no baselines.run() result: every per-block row is PENDING,
+        # except peak memory, which those runs never recorded (a stated gap, not PENDING)
         rows_b = [r for r in rows if r["row"].startswith(f"{b} (") and "per image" not in r["row"]
-                  and "stated input" not in r["row"] and "notebook 28" not in r["row"]]  # fmt: skip
+                  and "stated input" not in r["row"] and "notebook 2" not in r["row"]
+                  and "notebook 31" not in r["row"]]  # fmt: skip
         assert rows_b
-        assert all(registry.is_pending(r["value"]) for r in rows_b)
+        mem = [r for r in rows_b if r["metric"] == "peak_gpu_memory_gb"]
+        assert mem
+        assert all(r["value"] == tables.EFF_NOT_RECORDED for r in mem)
+        assert all(registry.is_pending(r["value"]) for r in rows_b if r not in mem)
     assert registry.is_pending(by[("TruFor (P3b)", "images_per_s")]["value"])
     none = tables.efficiency(
         _drive(
@@ -276,7 +281,9 @@ def test_efficiency_reads_timings_and_flops_and_leaves_baselines_pending(tmp_pat
         ),
         {},
     )
-    assert all(registry.is_pending(r["value"]) for r in none)
+    assert all(
+        registry.is_pending(r["value"]) or r["value"] == tables.EFF_NOT_RECORDED for r in none
+    )
 
 
 def _p1_block(tmp_path, name, stats):

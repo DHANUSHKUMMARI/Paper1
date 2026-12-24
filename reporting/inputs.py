@@ -47,6 +47,8 @@ FILES: dict[str, str] = {
     "ablation4": "runs/ablation4/ablation4_seed42.json",
     # notebook 28 (L4): NPR and AIDE under P5 (post hoc) and their peak GPU memory
     "p5_baselines": "runs/phase_c/p5_baselines.json",
+    # notebook 31 (L4): TruFor's peak GPU memory, measured as notebook 28 measured NPR and AIDE
+    "trufor_memory": "runs/phase_c/trufor_peak_memory.json",
 }
 
 

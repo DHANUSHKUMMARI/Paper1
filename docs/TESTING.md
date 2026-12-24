@@ -5,6 +5,35 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+
+## PR AE: fixed "Notes for v2" section in RESULTS.md (Dhanush, 24 Dec 2026)
+
+**What changes**
+- `reporting/results_md.py`: RESULTS.md gains a fixed section after the claims matrix, items a–g:
+  - a. wording: "parameter-efficient", not "lightweight";
+  - b. P2 against DeepLab v3+, and P3 as the robust localization claim;
+  - c. region claims against the image-seeing MLLM, with the verdict share of the HR-GT gap;
+  - d. the verifier arm of ablation 5;
+  - e. P7 side by side, with no test pre-registered;
+  - f. the cap amendment;
+  - g. over-marking.
+- **Numbers:** the wording is fixed, but every number comes from a `{{table::row::metric::format}}`
+  placeholder, read from that table row when the file is rendered. A missing row prints PENDING
+  naming the row. `{{ci0::…}}` prints whether an interval includes 0.
+- **When it shows:** only when `p7_reports` is among the written outputs, so the rebuild against
+  the tagged RESULTS.md (notebook 29, `figinputs.check_tables`) is unchanged.
+- Notebook 20's dry run checks that the section is written.
+
+**Checks run**
+- Rendered against notebook 20's real tables from its run on `3fc227e` (ablation5, r2_deeplab,
+  errors, p7_reports, efficiency; copied from Drive, not committed): every placeholder filled,
+  0 PENDING.
+- `tests/test_reporting_p7.py`, 3 new tests (11 in the file):
+  - placeholders fill, and a missing row prints PENDING;
+  - the interval wording follows its ends;
+  - the section shows only with `p7_reports`, and the tagged render is unchanged.
+- Full check.
+
 ## PR AD: reporting the Claims-Edit rebuild (P7) and the multi-region check in notebook 20 — 2026-12-24
 
 **What changes**

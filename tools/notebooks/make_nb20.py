@@ -267,6 +267,7 @@ if DRY:
         assert len(ALL[t]) == n and not tables.pending_rows(ALL[t]), t
     assert 'CP8 Claims-Edit generation, first build' in text and 'P7 HR-GT, grounded reports on the Claims-Edit rebuild' in text
     assert 'P7 metrics on the first Claims-Edit build (not run' in text and '| C4 | P7 metrics on Claims-Edit (Phase C' not in text
+    assert '## Notes for v2 (fixed wording' in text and 'never "lightweight"' in text   # fixed v2 notes
     assert ALL['ablation5'] and not tables.pending_rows(ALL['ablation5'])   # the fake notebook 18c file
     assert 'PENDING' not in CAPTIONS['ablation5'] and 'images per comparison: no_verifier' in CAPTIONS['ablation5']
     eff = {(r['row'], r['metric']): r['value'] for r in ALL['efficiency']}

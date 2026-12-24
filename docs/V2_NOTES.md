@@ -141,13 +141,14 @@ Claims-Edit is reported as failed with both attempts.
   the report (notebook 20):
   - **ACC 0.774**: real 0.867 (20 of 150 called edited), edited 0.678 (47 of 146 called real).
     No image was called generated.
-  - **Pixel F1 (pooled) 0.583**, edited IoU 0.411, pixel AUC 0.890. About half of each edit's
-    pixels are missed (0.533), while false positives are few (1.9% of pixels).
+  - **Pixel F1 (pooled) 0.583**, edited IoU 0.411, pixel AUC 0.890. Pooled over the 146 edited
+    copies, 53.3% of all edited pixels are missed, while false positives are few (1.9% of pixels).
+    This is a pooled share, not a per-edit rate.
   - **Seam band (8 px) IoU 0.066**: the model does not localize the paste-in seam. It responds to
     the edited content.
   - **CC 0.332** (79 of 238 predicted regions; 0.338 on the edited copies).
 - **Reading:** the model transfers partly to realistic damage edits on real photos. It finds about
-  two thirds of the edited images and marks few wrong pixels, but under-segments. The edited IoU
+  two thirds of the edited images and marks few wrong pixels, but under-segments (pooled). The edited IoU
   (0.411) is below P2, consistent with the real-photo-base weakness. HR-GT (the grounded reports)
   is part 2.
 

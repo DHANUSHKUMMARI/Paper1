@@ -33,7 +33,7 @@ C00 = r"""# 33 · P7 on the Claims-Edit rebuild, part 1: scoring on an L4 (ACC, 
 - the checkpoint against the SHA-256 notebook 29 chains to tag `v1.0-results`;
 - the tar against its manifest and against notebook 19b's result (`21ab9a85…`), and the list SHA-256.
 
-**Cap:** the rebuild's 3.5 CU by balance, counted from `REBUILD_BALANCE_START` (52.73), so about 0.80 CU is left. The estimate is about 0.4 CU. A guard stops before the cap, counted from the runtime's start.
+**Cap:** the rebuild's cap by balance, counted from `REBUILD_BALANCE_START` (52.73): 3.5 CU, raised to **4.5 CU** for the P7 metrics (Dhanush, 24 Dec 2026, recorded before any P7 run). Generation used 2.70, so 1.80 CU is left for parts 1 and 2. This part is estimated at 0.55–0.85 CU (setup 6–9 min, scoring 6–9 min on the L4). A guard stops before the cap, counted from the runtime's start.
 
 **Results** (send to Claude): `Paper 1/runs/cp8_v2/p7_scoring_seed42.json`, `p7_records_seed42.csv`, `p7_cc_regions_seed42.csv`, `compute_p7_scoring.json`, and the balance."""
 
@@ -54,10 +54,10 @@ STEP = 'P7 on the Claims-Edit rebuild, part 1 (scoring; pre-registered 23 Dec 20
 LABEL = 'post hoc rebuild (23 Dec 2026) after the first build failed its pre-registered drop rule (24/150)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 REBUILD_BALANCE_START = 52.73  # the rebuild's start balance (notebook 19b); its cap covers generation and scoring
-CAP_CU = 3.5                   # Dhanush, 23 Dec 2026: the C4 rebuild, by balance
+CAP_CU = 4.5                   # the C4 rebuild, by balance: 3.5 (23 Dec 2026), raised for P7 (Dhanush, 24 Dec 2026)
 RESERVE_CU = 0.05
 RATE = session.CU_RATES['L4']
-EST_CU = 0.4                   # estimate by rate (header); not a measurement
+EST_CU = 0.7                   # estimate by rate (header: 0.55-0.85); not a measurement
 TAR_NAME = 'claims_edit_v2'
 EXPERIMENT = 'eviground_ctx'
 INDEX = 'index.parquet'

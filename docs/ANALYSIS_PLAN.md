@@ -763,3 +763,12 @@ image is edited in more than one place, do the predicted edit regions the report
   overall and per source. No test, no interval, no tuning, and no change to any model, threshold or
   pre-registered result.
 - **Compute:** CPU only, cap 0.1 CU by balance (notebook 32).
+
+### 24 Dec 2026 — Claims-Edit (C4): compute cap raised for the P7 metrics (Dhanush); before any P7 run
+
+The rebuild's cap rises from **3.5 to 4.5 CU by balance**, still counted from 52.73. Generation used
+2.70 CU (52.73 → 50.03) and passed its drop rule (4/150). The P7 metrics are estimated at 0.55–0.85
+CU for scoring on an L4 (notebook 33: ACC, pixel F1, seam band, CC) plus 0.3–0.5 CU for the grounded
+reports on a T4 (HR-GT, part 2). That is more than the 0.80 CU left. A compute cap is not a
+scientific setting: the metrics, the model, the threshold, the set and every rule stay as
+pre-registered on 23 Dec 2026, and no P7 number exists yet.

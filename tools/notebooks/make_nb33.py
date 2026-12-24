@@ -43,7 +43,7 @@ from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
 import numpy as np, torch
 from eviground.config import load_config
-from eviground.data import pack, testcache
+from eviground.data import claims_edit_v2 as v2, pack, testcache
 from eviground.env import get_paths, session_info
 from eviground.eval import cp8, phasec, runner
 from eviground.explain import cc, evidence
@@ -143,9 +143,10 @@ if DRY:
                          'source': 'claims_edit_v2', 'label': 'edited', 'category': 'car', 'damage': 'dents', 'pair': uid})
     _b = LOCAL / 'build'
     _man = testcache.publish(testcache.build(rows, TAR_NAME, _b), _b, CACHE, seed=SEED)
-    GEN_RESULT.write_text(json.dumps({'list_sha256': 'dry', 'full': {'drop_rule': {'pass': True},
+    _frozen = v2.freeze_list({c: [] for c in v2.ce.CATEGORIES}, {'dry': True})   # a list with a real SHA-256
+    LIST_FILE.write_text(json.dumps(_frozen))
+    GEN_RESULT.write_text(json.dumps({'list_sha256': _frozen['sha256'], 'full': {'drop_rule': {'pass': True},
                                       'tar': {'images': _man['images'], 'masks': _man['masks'], 'tar_sha256': _man['tar_sha256']}}}))
-    LIST_FILE.write_text(json.dumps({'sha256': 'dry'}))
     FIG_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     FIG_MANIFEST.write_text(json.dumps({'inputs': {'unified_s42_checkpoint': {'sha256': testcache.sha256_file(BEST)}}}))
 GPU = info.get('gpu_name')
@@ -176,6 +177,7 @@ C04 = r"""# Cell 4: the input gate (nothing is scored unless every check passes)
 GEN = json.loads(GEN_RESULT.read_text())
 FROZEN = json.loads(LIST_FILE.read_text())
 assert GEN['full'] and GEN['full']['drop_rule']['pass'], 'notebook 19b did not pass its drop rule: P7 is not run'
+assert v2.list_intact(FROZEN), 'the frozen list on Drive was changed (its SHA-256 does not match its contents): stop'
 assert GEN['list_sha256'] == FROZEN['sha256'], 'the frozen list differs from the one notebook 19b generated from: stop'
 CKPT_SHA = testcache.sha256_file(BEST)
 WANT = json.loads(FIG_MANIFEST.read_text())['inputs']['unified_s42_checkpoint']['sha256']
@@ -250,6 +252,7 @@ if DRY:
     assert RECORDS_CSV and len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == 5
     _bad = dict(GEN, full={**GEN['full'], 'tar': {**GEN['full']['tar'], 'tar_sha256': '0' * 64}})
     assert TAR_MAN['tar_sha256'] != _bad['full']['tar']['tar_sha256']   # a changed tar would fail cell 4's check
+    assert not v2.list_intact({**FROZEN, 'plans': [{'uid': 'changed'}]})   # an edited list fails, its stored hash unchanged
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

@@ -106,5 +106,6 @@ Claims-Edit is reported as failed with both attempts.
   - This includes one screen session on a T4, where the plan said a CPU runtime.
   - It also includes two attempts that generated nothing (a stale Colab tab; a Hugging Face
     download drop).
-- Next: the 30-pair eye check (Dhanush) before any P7 number. Then the P7 metrics as pre-registered
+- **30-pair eye check: passed** (Dhanush, 24 Dec 2026, read before any P7 number). All 30 pairs
+  show visible damage on the masked object, with nothing absurd. Next: the P7 metrics as pre-registered
   (ACC, pixel F1, HR-GT, CC) on the frozen seed-42 unified model, with no tuning on the set.

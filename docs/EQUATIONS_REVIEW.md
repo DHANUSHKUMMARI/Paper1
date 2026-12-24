@@ -154,10 +154,13 @@ Update the prose before it and the Notation entry for δ to match.
 **E10 HR-GT: B (precise it).** The code pools over images. Each report adds 1 verdict check plus 1 check per cited region **box**, and a missing report counts as 1 checkable, 1 wrong:
 ```latex
 \begin{equation}
-\mathrm{HR\text{-}GT}=\frac{\sum_{i}\bigl(\mathbf 1[v_i\ne y_i]+\sum_{b\in\mathcal B_i}\mathbf 1[|b\cap M_i|/|b|<0.1]\bigr)}{\sum_i\bigl(1+|\mathcal B_i|\bigr)},
+\mathrm{HR\text{-}GT}=\frac{\sum_{i}\bigl(\mathbf 1[v_i\ne y_i]+\sum_{b\in\mathcal B_i}\mathbf 1[\phi(b,M_i)<0.1]\bigr)}{\sum_i\bigl(1+|\mathcal B_i|\bigr)},
+\qquad
+\phi(b,M)=\begin{cases}|b\cap M|/|b|, & |b|>0,\\ 0, & |b|=0,\end{cases}
 \end{equation}
-where $v_i$ is the report's verdict, $y_i$ the true class, $\mathcal B_i$ the boxes of the edited-region claims of report $i$ (attribution and global claims are not checkable), and $M_i$ the true mask (empty for real and generated images).
+where $v_i$ is the report's verdict, $y_i$ the true class, $\mathcal B_i$ the boxes of the edited-region claims of report $i$ (attribution and global claims are not checkable), and $M_i$ the true mask (empty for real and generated images). $|b|$ is the box's full area: the part of a box outside the image counts as outside the mask. An edited-region claim that cites no region is scored on an empty box ($|b|=0$, so $\phi=0$) and always counts as wrong.
 ```
+*Updated 24 Dec 2026 (Codex on #187):* $\phi$ makes the empty-box case explicit, as `verifier.box_inside_fraction` returns 0 for it (`NO_REGION_BOX`). The working manuscript states this rule in words; v2 should use $\phi$ in the equation.
 
 **E11 GR / HR-E: B.** Make it explicit that HR-E = 1 − GR is over the **first-pass** claims (as the verifier text says).
 

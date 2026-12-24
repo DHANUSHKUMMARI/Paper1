@@ -92,28 +92,39 @@ def plan_edits(
         if not ok:
             dropped.append({"uid": uid, "reason": "no instance of the categories with 2-40% area"})
             continue
-        top = max(a["area"] for a in ok)
-        tied = sorted((a for a in ok if a["area"] == top), key=lambda a: a["id"])
-        ann = tied[_h(seed, salt, uid, "tie") % len(tied)]
-        cat = names[ann["category_id"]]
-        damages = [d for d in DAMAGES if d != "broken glass" or cat in GLASS_OK]
-        damage = damages[_h(seed, salt, uid, "damage") % len(damages)]
-        plans.append(
-            {
-                "uid": uid,
-                "image_id": iid,
-                "ann_id": int(ann["id"]),
-                "category": cat,
-                "area_share": round(ann["area"] / (w * h), 6),
-                "width": w,
-                "height": h,
-                "damage": damage,
-                "prompt": f"realistic {damage} on the {cat}, photo",
-                "gen_seed": _h(seed, salt, uid, "gen") % (2**31),
-            }
-        )
+        ann = planned_instance(ok, uid, seed, salt)
+        plans.append(plan_row(uid, iid, ann, names[ann["category_id"]], w, h, seed, salt))
     return {"seed": seed, "salt": salt, "settings": dict(SETTINGS), "plans": plans,
             "dropped": dropped}  # fmt: skip
+
+
+def planned_instance(
+    ok: Sequence[Mapping[str, Any]], uid: str, seed: int, salt: str
+) -> Mapping[str, Any]:
+    """The planned instance among those with 2-40% area: the largest, ties by a seeded hash."""
+    top = max(a["area"] for a in ok)
+    tied = sorted((a for a in ok if a["area"] == top), key=lambda a: a["id"])
+    return tied[_h(seed, salt, uid, "tie") % len(tied)]
+
+
+def plan_row(uid: str, iid: int, ann: Mapping[str, Any], cat: str, w: int, h: int, seed: int,
+             salt: str) -> dict[str, Any]:  # fmt: skip
+    """One planned edit: damage (``broken glass`` only for a car or a laptop), prompt and the
+    generation seed, all from seeded hashes of the uid."""
+    damages = [d for d in DAMAGES if d != "broken glass" or cat in GLASS_OK]
+    damage = damages[_h(seed, salt, uid, "damage") % len(damages)]
+    return {
+        "uid": uid,
+        "image_id": iid,
+        "ann_id": int(ann["id"]),
+        "category": cat,
+        "area_share": round(ann["area"] / (w * h), 6),
+        "width": w,
+        "height": h,
+        "damage": damage,
+        "prompt": f"realistic {damage} on the {cat}, photo",
+        "gen_seed": _h(seed, salt, uid, "gen") % (2**31),
+    }
 
 
 def plan_sha256(plan: Mapping[str, Any]) -> str:

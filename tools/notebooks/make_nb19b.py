@@ -187,6 +187,7 @@ CP1_MANIFEST = CK / 'cp1' / 'manifest_cp1.csv.gz'
 WEIGHTS = Path('/content/kolors_weights') if not DRY else None
 GPU = info.get('gpu_name')
 RATE = session.CU_RATES['T4' if MODE == 'generate' else 'cpu']
+ID_REASON = 'COCO id'   # the start of the screen's reason for a COCO-id match (claims_edit_v2.screen)
 
 def sha256_bytes(b):
     return hashlib.sha256(b).hexdigest()
@@ -209,8 +210,8 @@ if DRY:
         arr = (rng.random((8, 8, 3)) * 255).astype(np.uint8)
         Image.fromarray(arr).resize((w, h), Image.BILINEAR).save(FAKE_PHOTOS / f'{iid:012d}.jpg', quality=92)
         images.append({'id': iid, 'width': w, 'height': h, 'file_name': f'{iid:012d}.jpg',
-                       'license': 3 if k % 9 == 4 else 1, 'flickr_url': f'http://farm1.static.flickr.com/1/{5000 + k}_abc123_z.jpg',
-                       'coco_url': f'http://images.cocodataset.org/train2017/{iid:012d}.jpg'})
+                       'license': 3 if k % 9 == 4 else 1, 'flickr_url': f'https://farm1.static.flickr.com/1/{5000 + k}_abc123_z.jpg',
+                       'coco_url': f'https://images.cocodataset.org/train2017/{iid:012d}.jpg'})
         s = 40
         anns.append({'id': 9000 + k, 'image_id': iid, 'category_id': cats[k % 5]['id'], 'area': s * s, 'iscrowd': 0,
                      'segmentation': [[5, 5, 5 + s, 5, 5 + s, 5 + s, 5, 5 + s]], 'bbox': [5, 5, s, s]})
@@ -264,7 +265,10 @@ if MODE == 'generate' and not DRY:
     print(f'system RAM {RAM_GB:.1f} GB')
     if RAM_GB < MIN_RAM_GB:
         print(f'WARNING: {RAM_GB:.1f} GB < {MIN_RAM_GB} GB: Kolors may run out of memory while loading')
-EST_CU = 0.0 if DRY else (0.15 if MODE == 'screen' else (0.3 if SMOKE_ONLY else 3.0))
+EST = {'screen': 0.15, 'smoke': 0.3, 'generate': 3.0}   # estimates (CU); the smoke test measures the real rate
+EST_CU = 0.0
+if not DRY:
+    EST_CU = EST['screen'] if MODE == 'screen' else EST['smoke' if SMOKE_ONLY else 'generate']
 assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
 MODEL_LOG = inpaint.assert_not_training_editor(inpaint.KolorsInpainter.name)
 NEEDED = {'COCO annotations zip': COCO_ZIP}
@@ -350,14 +354,15 @@ if (MODE == 'screen' or DRY) and FROZEN is None:
     # train2017 must be excluded by its id, and a DiffSeg30k reference image by its pHash
     _br = next((i for i in sorted(COCO_IDS) if i in TRAIN_IDS), None)
     _dif = next((i for i, n in enumerate(REF_NAMES) if n.startswith('cp1:diffseg30k')), None)
+    _br_phash = None if _dif is None else REF_PH[_dif]
     SELF_CHECK = {
         'brgen_coco_id': _br,
-        'brgen': None if _br is None else v2.screen(None if _dif is None else REF_PH[_dif], _br, REF, REF_NAMES, frozenset(COCO_IDS)),
+        'brgen': None if _br is None else v2.screen(_br_phash, _br, REF, REF_NAMES, frozenset(COCO_IDS)),
         'diffseg_ref': None if _dif is None else REF_NAMES[_dif],
         'diffseg': None if _dif is None else v2.screen(REF_PH[_dif], -1, REF, REF_NAMES, frozenset(COCO_IDS)),
     }
     assert SELF_CHECK['diffseg'] is not None and SELF_CHECK['diffseg']['pass'] is False, 'the screen missed a DiffSeg30k image: stop'
-    assert SELF_CHECK['brgen'] is None or ('COCO id' in SELF_CHECK['brgen']['reason']), 'the screen missed a BR-Gen COCO id: stop'
+    assert SELF_CHECK['brgen'] is None or (ID_REASON in SELF_CHECK['brgen']['reason']), 'the screen missed a BR-Gen COCO id: stop'
     print('self-check:', {k: (v if not isinstance(v, dict) else v['reason']) for k, v in SELF_CHECK.items()})
     if DRY:   # the known photos through the full check (download, licence, screen, author), whatever the draw order
         _rows = {r['uid']: r for c in POOL for r in POOL[c]}
@@ -404,6 +409,10 @@ if MODE == 'generate' or DRY:
     GEN_FP = ce.generation_fingerprint(INP.name, FROZEN['sha256'], phasec.code_tree(REPO, GEN_CODE_PATHS))
     print('inpainter:', INP.name, '| fingerprint', GEN_FP[:12])
 
+    def stop(why):
+        print('STOP:', why)
+        return why
+
     def pair_paths(p):
         stem = Path(p['uid']).stem
         return PAIRS / f'{stem}_edited.png', PAIRS / f'{stem}_mask.png'
@@ -440,20 +449,17 @@ if MODE == 'generate' or DRY:
         for i, p in enumerate(todo):
             used = (time.time() - T0) / 3600 * RATE
             if not DRY and used >= CAP - RESERVE_CU:
-                STOPPED = f'cap: {used:.2f} CU used this session of {CAP} CU: stop; resume in a new session within the cap'
-                print('STOP:', STOPPED)
+                STOPPED = stop(f'cap: {used:.2f} CU used this session of {CAP} CU: stop; resume in a new session within the cap')
                 break
             rec = run_one(p)
             DONE[p['uid']] = rec
             fh.write(json.dumps(rec) + '\n'); fh.flush()
             print(f"  {i + 1}/{len(todo)} {p['uid']} {rec['reason']} {rec['seconds']} s")
             if rec['seconds'] > MAX_S_PER_IMAGE and not DRY:
-                STOPPED = f"{rec['seconds']} s for one image > {MAX_S_PER_IMAGE} s: stop and ask Dhanush"
-                print('STOP:', STOPPED)
+                STOPPED = stop(f"{rec['seconds']} s for one image > {MAX_S_PER_IMAGE} s: stop and ask Dhanush")
                 break
             if ce.consecutive_failures([DONE[q['uid']] for q in todo[:i + 1]]) >= MAX_FAILS:
-                STOPPED = f"{MAX_FAILS} generation failures in a row (last: {rec.get('error')}): stop and report"
-                print('STOP:', STOPPED)
+                STOPPED = stop(f"{MAX_FAILS} generation failures in a row (last: {rec.get('error')}): stop and report")
                 break"""
 
 C07 = r"""# Cell 7 (generate): the drop rule over all 150 pairs; if it passes, the tar and the eye-check list
@@ -503,10 +509,10 @@ COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=f'compute_claims_edit_v
 if DRY:
     known_dif, known_br = v2.uid_of(KNOWN_DIFFSEG), v2.uid_of(KNOWN_BRGEN)
     assert KNOWN[known_dif]['pass'] is False and KNOWN[known_dif]['nearest_ref'] == 'cp1:diffseg30k/train/known.png', KNOWN
-    assert KNOWN[known_br]['pass'] is False and 'COCO id' in KNOWN[known_br]['reason'], KNOWN
+    assert KNOWN[known_br]['pass'] is False and ID_REASON in KNOWN[known_br]['reason'], KNOWN
     assert KNOWN[v2.uid_of(1004)]['pass'] is False and 'licence' in KNOWN[v2.uid_of(1004)]['reason'], KNOWN   # -ND
     sc = FROZEN['screen']['self_check']
-    assert sc['brgen_coco_id'] == KNOWN_BRGEN and 'COCO id' in sc['brgen']['reason'] and sc['diffseg']['pass'] is False, sc
+    assert sc['brgen_coco_id'] == KNOWN_BRGEN and ID_REASON in sc['brgen']['reason'] and sc['diffseg']['pass'] is False, sc
     assert FROZEN['images'] == N_PAIRS and v2.list_intact(json.loads(LIST_FILE.read_text()))
     assert not {known_dif, known_br} & {p['uid'] for p in FROZEN['plans']}
     assert all(p['author'] == 'Fake Author' and p['photo_sha256'] for p in FROZEN['plans'])

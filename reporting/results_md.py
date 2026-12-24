@@ -281,21 +281,21 @@ MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
 )
 
 
-# the tagged rows a post-tag row supersedes: relabelled (never removed), and only when the table
-# of the post-tag row named second is among the written outputs
-SECONDARY_WHEN_POST_TAG: dict[str, tuple[str, str]] = {
+# the tagged rows a post-tag row supersedes: relabelled (never removed), and only when every table
+# the new label refers to is among the written outputs
+SECONDARY_WHEN_POST_TAG: dict[str, tuple[str, tuple[str, ...]]] = {
     "P2 edit localization, unseen editors, test (Phase C)": (
         "P2 edit localization, unseen editors, test, all 2,434 images including the CP4 dev "
         "hold-out (secondary; the main P2 result is the other-80% row below)",
-        "p2_rest",
+        ("p2_rest",),
     ),
     "CP8 Claims-Edit generation (P7 set)": (
         "CP8 Claims-Edit generation, first build (P7 set; failed, 15 Dec 2026)",
-        "p7_generation",
+        ("p7_generation",),
     ),
     C4_P7: (
         "P7 metrics on the first Claims-Edit build (not run; the rebuild's rows are below)",
-        "p7_generation",
+        ("p7_scoring", "p7_reports"),
     ),
 }
 
@@ -308,8 +308,8 @@ def matrix(
     rows = []
     for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
         r = _matrix_row(all_rows, c, experiment, table, label, metric, criterion)
-        new, needs = SECONDARY_WHEN_POST_TAG.get(experiment, (experiment, ""))
-        if needs in shown:
+        new, needs = SECONDARY_WHEN_POST_TAG.get(experiment, (experiment, ()))
+        if needs and shown.issuperset(needs):
             r["experiment"] = new
         rows.append(r)
     return rows

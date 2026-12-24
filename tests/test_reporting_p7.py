@@ -83,9 +83,26 @@ def test_relabels_depend_only_on_their_own_table(tmp_path):
     built = _built(tmp_path)
     p2 = {m["experiment"] for m in results_md.matrix(built, {"p2_rest": "x"})}
     assert results_md.C4_P7 in p2
-    p7 = {m["experiment"] for m in results_md.matrix(built, {"p7_generation": "x"})}
+    p7 = {m["experiment"] for m in results_md.matrix(built, dict.fromkeys(P7_TABLES, "x"))}
     assert "P2 edit localization, unseen editors, test (Phase C)" in p7
     assert results_md.C4_P7 not in p7
+
+
+def test_the_first_build_relabel_waits_for_the_metric_tables(tmp_path):
+    # Codex on #186: "the rebuild's rows are below" only once those rows are shown
+    built = _built(tmp_path)
+    gen_only = {m["experiment"] for m in results_md.matrix(built, {"p7_generation": "x"})}
+    assert results_md.C4_P7 in gen_only
+    assert "CP8 Claims-Edit generation, first build (P7 set; failed, 15 Dec 2026)" in gen_only
+    one_metric = {m["experiment"] for m in results_md.matrix(built, {"p7_scoring": "x"})}
+    assert results_md.C4_P7 in one_metric
+    metrics = {
+        m["experiment"] for m in results_md.matrix(built, {"p7_scoring": "x", "p7_reports": "x"})
+    }
+    assert results_md.C4_P7 not in metrics
+    assert (
+        "P7 HR-GT, grounded reports on the Claims-Edit rebuild (unified model, seed 42)" in metrics
+    )
 
 
 def test_the_tagged_rebuild_is_unchanged(tmp_path):

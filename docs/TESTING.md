@@ -22,15 +22,16 @@ are read from the result files the notebooks write to Drive.
 - `reporting/results_md.py`: the rebuild's drop rule and its ACC, pixel F1, HR-GT and CC are
   post-tag matrix rows, shown only when their table is written. Once they are, the first build's
   two rows are relabelled as the first build; they are never removed, and the "not run" reason of
-  15 Dec 2026 stays. A relabel now waits for its own table only, so the P2 relabel and the C4
-  relabel are independent. A rebuild against the tagged RESULTS.md (no outputs) is unchanged.
+  15 Dec 2026 stays. A relabel waits for every table its new label refers to (the first build's
+  P7 row for both p7_scoring and p7_reports; Codex on #186), so the P2 and C4 relabels are
+  independent. A rebuild against the tagged RESULTS.md (no outputs) is unchanged.
 - `reporting/fake.py`: fakes with the real files' schemas. Notebook 20 gains the captions, the
   header text and dry-run checks.
 
 **Checks run**
 - The four builders on the real result files (read from Drive into the scratchpad, not
   committed): 158 values, 0 PENDING.
-- `tests/test_reporting_p7.py` (7 tests): the values and their keys; source and hardware; missing
+- `tests/test_reporting_p7.py` (8 tests): the values and their keys; source and hardware; missing
   files read PENDING; the matrix without the rebuild (first build NOT RUN), with it (5 rows,
   drop rule PASS, the first build relabelled), the relabels' independence, and the tagged matrix
   unchanged.

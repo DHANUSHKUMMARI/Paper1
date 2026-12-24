@@ -513,6 +513,116 @@ def cp8_generation(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+# ------------------------------------- the Claims-Edit rebuild (C4; ANALYSIS_PLAN 23 Dec 2026)
+P7_ROW = "unified, seed 42"
+P7_VARIANTS = ("grounded_final", "no_verifier", "template")
+P7_SCOPES = ("all", "real", "edited")
+P7_CLASSES = ("real", "generated", "edited")
+
+
+def p7_generation(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 19b: the rebuild's drop rule, its tar and the screen's sensitivity count."""
+    t, src = "p7_generation", srcs["cp8_v2_generation"]
+    return [
+        row(t, "Claims-Edit rebuild", m, src, k, split="test")
+        for m, k in (
+            ("pairs", "full.drop_rule.pairs"),
+            ("dropped", "full.drop_rule.dropped"),
+            ("max_drops", "full.drop_rule.max_drops"),
+            ("drop_rule_pass", "full.drop_rule.pass"),
+            ("tar_images", "full.tar.images"),
+            ("tar_masks", "full.tar.masks"),
+            ("tar_sha256", "full.tar.tar_sha256"),
+            ("photos_screened", "screen.checked"),
+            ("sensitivity_drawn", "screen.sensitivity_7_10.drawn"),
+            ("sensitivity_screened", "screen.sensitivity_7_10.screened"),
+        )
+    ]
+
+
+P7_PIXEL = (
+    "f1_pooled",
+    "iou_edited",
+    "auc_pixel",
+    "mean_f1_per_image",
+    "fp_share_of_pixels",
+    "fn_share_of_edited",
+)
+P7_CC = (("cc", "p7.cc"), ("cc_edited_only", "cc_edited_only"))
+P7_HRGT = ("images", "hr_gt", "wrong_claims", "checkable_claims", "verdict_accuracy")
+
+
+def p7_scoring(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 33: P7 part 1 (ACC, the confusion counts, pixel F1 and IoU, CC) as computed."""
+    t, src = "p7_scoring", srcs["p7_scoring"]
+    keys = [(m, f"p7.{m}") for m in ("images", "acc", "acc_real", "acc_edited")]
+    keys += [
+        (f"{a}_called_{b}", f"p7.confusion.{a}.{b}") for a in ("real", "edited") for b in P7_CLASSES
+    ]
+    keys += [("pixel_images", "p7.pixel.images")] + [(m, f"p7.pixel.{m}") for m in P7_PIXEL]
+    keys.append(("band_iou_mean", "p7.band_iou_mean"))
+    for name, k in P7_CC:
+        keys += [
+            (name, f"{k}.cc"),
+            (f"{name}_regions", f"{k}.scored"),
+            (f"{name}_passed", f"{k}.passed"),
+        ]
+    return [row(t, P7_ROW, m, src, k, split="test") for m, k in keys]
+
+
+def p7_reports(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 34: P7 part 2. The first pass (GR, HR-E), then HR-GT and verdict accuracy for the
+    grounded final report, the first pass without the verifier and the template, on all images,
+    the real photos and the edited copies."""
+    t, src = "p7_reports", srcs["p7_reports"]
+    out = [
+        row(t, "first pass", m, src, f"first_pass.{m}", split="test")
+        for m in ("claims", "gr", "hr_e")
+    ]
+    out.append(
+        row(t, "grounded_final, all", "reports_retried", src, "reports_retried", split="test")
+    )
+    for v in P7_VARIANTS:
+        for s in P7_SCOPES:
+            label, k = f"{v}, {s}", f"hr_gt.{s}.{v}"
+            out += [row(t, label, m, src, f"{k}.{m}", split="test") for m in P7_HRGT]
+            for c in ("verdict", "region"):
+                out += [
+                    row(t, label, f"{c}_{m}", src, f"{k}.{c}_claims.{m}", split="test")
+                    for m in ("wrong", "checkable")
+                ]
+    return out
+
+
+MR_SOURCES = ("br-gen", "diffseg30k", "sidset")
+MR_COUNTS = ("masked", "excluded_flagged_or_shape", "one_region", "multi_region")
+MR_METRICS = (
+    "images",
+    "gt_regions",
+    "gt_found",
+    "images_all_found",
+    "images_none_found",
+    "mean_coverage",
+    "pred_e_regions",
+    "pred_on_edit",
+)
+
+
+def multiregion(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Notebook 32 (post hoc, descriptive): how many masked P6 images have two or more edited
+    regions, then, on the seeded sample, how many regions the predicted edit regions cover."""
+    t, src = "multiregion", srcs["multiregion"]
+    out = [row(t, "P6 masked images", m, src, f"counts.{m}", split="test") for m in MR_COUNTS]
+    for s in MR_SOURCES:
+        k = f"counts.multi_region_by_source.{s}"
+        out.append(row(t, f"P6 masked images, {s}", "multi_region", src, k, split="test"))
+    parts = [("sample, all", "summary.all")]
+    parts += [(f"sample, {s}", f"summary.by_source.{s}") for s in MR_SOURCES]
+    for label, key in parts:
+        out += [row(t, label, m, src, f"{key}.{m}", split="test") for m in MR_METRICS]
+    return out
+
+
 # --------------------------------------------------------------------- the failed T4 attempt
 def t4_gate_attempt(srcs: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The 1 Dec seed-42 gate on the T4 (FAIL on G3), in its own table only."""
@@ -1693,6 +1803,10 @@ BUILDERS = {
     "verifier": verifier,
     "ablation5": ablation5,
     "cp8_generation": cp8_generation,
+    "p7_generation": p7_generation,
+    "p7_scoring": p7_scoring,
+    "p7_reports": p7_reports,
+    "multiregion": multiregion,
     "t4_gate_attempt": t4_gate_attempt,
     "p3b_postfreeze": p3b_postfreeze,
 }

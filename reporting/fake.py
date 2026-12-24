@@ -235,7 +235,7 @@ def _ablation4() -> dict:
                 "verdict": "FAIL"} for o in ("decoder", "gradcam", "alpha")}  # fmt: skip
     return {
         "complete": True, "status": {"token_deletion": "complete"},
-        "hardware": {"gpu": "NVIDIA L4", "dtype": "bf16 autocast"},
+        "hardware": {"gpu": L4, "dtype": "bf16 autocast"},
         "token_deletion_l4": {
             "verdict": {"images": 6, "validity": {"mean_oracle_auc": mean["oracle"],
                         "mean_random_auc": mean["random"], "wilcoxon_p": 0.5, "valid": False},
@@ -267,6 +267,52 @@ P5_BASELINES = {
 # the P5 GenImage images' sizes (h, w) in the fake P1 tar: one below 64 px per side
 P5_SIZES = {"g/0": (48, 80), "g/1": (128, 96), "g/2": (300, 200), "d/0": (40, 40)}
 
+# the Claims-Edit rebuild (notebooks 19b, 33, 34) and the multi-region check (notebook 32): the
+# real files' schemas, toy values
+CP8_V2 = {
+    "full": {"drop_rule": {"pairs": 6, "dropped": 1, "max_drops": 1, "pass": True},
+             "tar": {"images": 11, "masks": 5, "tar_sha256": "f" * 64}},
+    "screen": {"checked": 9, "sensitivity_7_10": {"drawn": 1, "screened": 2}},
+    "session": {"gpu_name": L4},
+}  # fmt: skip
+_CC = {"regions": 8, "scored": 8, "unscored_no_tokens": 0, "passed": 3, "cc": 0.375}
+P7_SCORING = {
+    "p7": {"images": 11, "acc": 0.7272727, "acc_real": 0.8333333, "acc_edited": 0.6,
+           "confusion": {"real": {"real": 5, "generated": 0, "edited": 1},
+                         "edited": {"real": 2, "generated": 0, "edited": 3}},
+           "pixel": {"images": 5, "f1_pooled": 0.55, "iou_edited": 0.38, "auc_pixel": 0.88,
+                     "mean_f1_per_image": 0.5, "fp_share_of_pixels": 0.02,
+                     "fn_share_of_edited": 0.5},
+           "band_iou_mean": 0.07, "cc": _CC},
+    "cc_edited_only": {**_CC, "regions": 6, "scored": 6, "passed": 2, "cc": 0.3333333},
+    "session": {"gpu_name": L4},
+}  # fmt: skip
+
+
+def _hrgt(wrong: int) -> dict[str, object]:
+    return {"images": 4, "hr_gt": wrong / 8, "wrong_claims": wrong, "checkable_claims": 8,
+            "verdict_accuracy": 0.75, "claims_without_region": 0,
+            "verdict_claims": {"checkable": 4, "wrong": 1, "rate": 0.25},
+            "region_claims": {"checkable": 4, "wrong": wrong - 1,
+                              "rate": (wrong - 1) / 4}}  # fmt: skip
+
+
+P7_REPORTS = {
+    "first_pass": {"claims": 20, "passed": 19, "gr": 0.95, "hr_e": 0.05},
+    "hr_gt": {s: {"grounded_final": _hrgt(2), "no_verifier": _hrgt(3), "template": _hrgt(4)}
+              for s in ("all", "real", "edited")},
+    "reports_retried": 1,
+    "session": {"gpu_name": "Tesla T4"},
+}  # fmt: skip
+_MR = {"images": 2, "gt_regions": 5, "gt_found": 3, "images_all_found": 1, "images_none_found": 0,
+       "mean_coverage": 0.6, "pred_e_regions": 4, "pred_on_edit": 3}  # fmt: skip
+MULTIREGION = {
+    "counts": {"masked": 20, "excluded_flagged_or_shape": 1, "one_region": 12, "multi_region": 6,
+               "multi_region_by_source": {"br-gen": 2, "diffseg30k": 3, "sidset": 1}},
+    "summary": {"all": {**_MR, "images": 6, "gt_regions": 15, "gt_found": 9},
+                "by_source": {"br-gen": {**_MR}, "diffseg30k": {**_MR}, "sidset": {**_MR}}},
+}  # fmt: skip
+
 WORLD = {
     "cp1_integrity": CP1,
     "cp4_dev": CP4,
@@ -286,6 +332,10 @@ WORLD = {
     "ablation5": ABLATION5,
     "ablation4": ABLATION4,
     "p5_baselines": P5_BASELINES,
+    "cp8_v2_generation": CP8_V2,
+    "p7_scoring": P7_SCORING,
+    "p7_reports": P7_REPORTS,
+    "multiregion": MULTIREGION,
 }
 
 

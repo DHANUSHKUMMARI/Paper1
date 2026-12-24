@@ -49,6 +49,13 @@ FILES: dict[str, str] = {
     "p5_baselines": "runs/phase_c/p5_baselines.json",
     # notebook 31 (L4): TruFor's peak GPU memory, measured as notebook 28 measured NPR and AIDE
     "trufor_memory": "runs/phase_c/trufor_peak_memory.json",
+    # the Claims-Edit rebuild (C4; ANALYSIS_PLAN 23 Dec 2026): notebook 19b's generation, then the
+    # P7 metrics: notebook 33 (L4; ACC, pixel F1, CC) and notebook 34 (T4; reports, HR-GT)
+    "cp8_v2_generation": "runs/cp8_v2/claims_edit_v2_generate_seed42.json",
+    "p7_scoring": "runs/cp8_v2/p7_scoring_seed42.json",
+    "p7_reports": "runs/cp8_v2/p7_reports_seed42.json",
+    # notebook 32 (CPU): the multi-region check on P6 (post hoc, descriptive; 24 Dec 2026)
+    "multiregion": "runs/report/multi_region_check.json",
 }
 
 

@@ -51,6 +51,10 @@ TABLE_NAMES = (
     "baselines_raw",  # R1, post hoc (23 Dec 2026)
     "r2_deeplab",  # R2, post hoc (23 Dec 2026)
     "errors",  # error breakdown, descriptive (24 Dec 2026)
+    "p7_generation",  # the Claims-Edit rebuild (C4; 23 Dec 2026)
+    "p7_scoring",
+    "p7_reports",
+    "multiregion",  # multi-region check, post hoc (24 Dec 2026)
     "figures",  # notebook 29: every number a figure caption may print (PR E, 17 Dec 2026)
 )
 

@@ -6,6 +6,25 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AF: Notes for v2, items b, c and g from the overall plan (Dhanush, 25 Dec 2026)
+
+**What changes** (`reporting/results_md.py`, the fixed wording; numbers still come from table rows)
+- **b:** adds the base-type split from table `errors`. DeepLab v3+ is ahead on real-photo bases;
+  our P2 lead comes from AI-generated bases.
+- **c:** adds the region-claim counts, 53 of 405 against 21 of 115. They are cited to
+  `docs/CHECKPOINTS.md` (CP6), since no table notebook 20 writes holds them; their ratios equal the
+  table values 0.131 and 0.183. The plan's "0.816 vs 0.313" mixes two image sets: 0.816 is on all
+  1,474 images, 0.819 on the same 486 as the baseline. The note keeps 0.819 beside 0.313.
+- **g (new):** detection on raw files (R1), from table `baselines_raw`. The like-for-like model is
+  about 0.10 below NPR and 0.09 below AIDE; never claim state-of-the-art detection.
+- **h:** over-marking, formerly g; text unchanged.
+
+**Checks run**
+- Rendered against notebook 20's real tables from its run on `3fc227e` (`baselines_raw.csv` added,
+  copied from Drive, not committed): every placeholder filled, 0 PENDING.
+- `tests/test_reporting_p7.py`, 2 new tests (13 in the file); notebook 20 dry run.
+
+
 ## PR AE: fixed "Notes for v2" section in RESULTS.md (Dhanush, 24 Dec 2026)
 
 **What changes**

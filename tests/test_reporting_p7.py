@@ -147,3 +147,38 @@ def test_v2_notes_only_once_the_rebuild_report_table_is_written(tmp_path):
     without = results_md.render(built, {"p7_generation": "x", "p7_scoring": "x"}, "test")
     assert "## Notes for v2" not in without
     assert "## Notes for v2" not in results_md.render(built, {}, "test")
+
+
+def test_v2_note_b_names_the_real_photo_bases_where_deeplab_is_ahead():
+    real = "P2 base type real"
+    rows = {
+        "errors": [
+            {"row": real, "metric": "deeplab_iou", "value": 0.8158},
+            {"row": real, "metric": "ours_iou", "value": 0.7648},
+            {"row": real, "metric": "diff_iou_estimate", "value": -0.051},
+            {"row": real, "metric": "diff_iou_lo", "value": -0.0673},
+            {"row": real, "metric": "diff_iou_hi", "value": -0.0352},
+        ]
+    }
+    text = "\n".join(results_md.v2_notes(rows))
+    assert "DeepLab v3+ is ahead on real-photo bases: IoU 0.816 against 0.765" in text
+    assert "ours minus DeepLab -0.051 [-0.067, -0.035]" in text
+
+
+def test_v2_note_g_reads_raw_p1_from_the_r1_table():
+    lfl = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
+    npr = "ours: detection model, seed 42 - NPR, P1 raw" + lfl
+    rows = {
+        "baselines_raw": [
+            {"row": "NPR P1 raw", "metric": "mean_acc", "value": 0.8806},
+            {"row": "AIDE P1 raw", "metric": "mean_acc", "value": 0.8717},
+            {"row": npr, "metric": "diff_mean_acc_estimate", "value": -0.0981},
+            {"row": npr, "metric": "diff_mean_acc_lo", "value": -0.104},
+            {"row": npr, "metric": "diff_mean_acc_hi", "value": -0.092},
+        ]
+    }
+    text = "\n".join(results_md.v2_notes(rows))
+    assert "NPR reaches 0.881 and AIDE 0.872 mean accuracy" in text
+    assert "-0.098 [-0.104, -0.092] against NPR" in text
+    assert "Never claim state-of-the-art detection" in text
+    assert "PENDING (baselines_raw / ours: detection model, seed 42 - AIDE, P1 raw" in text

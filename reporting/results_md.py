@@ -377,6 +377,9 @@ _A5B = "ablation5::image_baseline on P6_mllm (level)"
 _A5D = "ablation5::image_shown on P6_mllm (descriptive)"
 _A5V = "ablation5::no_verifier on P6 (Holm family)"
 _R2P2 = "r2_deeplab::ours: unified model, seed 42 - DeepLab v3+, P2 rest"
+_LFL = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
+_RAWN = "baselines_raw::ours: detection model, seed 42 - NPR, P1 raw" + _LFL
+_RAWA = "baselines_raw::ours: detection model, seed 42 - AIDE, P1 raw" + _LFL
 _R2P3 = "r2_deeplab::ours: unified model, seed 42 - DeepLab v3+, P3"
 V2_NOTES: tuple[str, ...] = (
     "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)",
@@ -401,10 +404,20 @@ V2_NOTES: tuple[str, ...] = (
     + _R2P3
     + "::diff_iou_edited_all_hi::+.3f}}] "
     "and pixel AUC {{errors::P3 pixel AUC all::ours_auc_pixel::.3f}} against "
-    "{{errors::P3 pixel AUC all::deeplab_auc_pixel::.3f}}.",
+    "{{errors::P3 pixel AUC all::deeplab_auc_pixel::.3f}}. By base type (error breakdown, "
+    "descriptive), DeepLab v3+ is ahead on real-photo bases: IoU "
+    "{{errors::P2 base type real::deeplab_iou::.3f}} against "
+    "{{errors::P2 base type real::ours_iou::.3f}}, ours minus DeepLab "
+    "{{errors::P2 base type real::diff_iou_estimate::+.3f}} "
+    "[{{errors::P2 base type real::diff_iou_lo::+.3f}}, "
+    "{{errors::P2 base type real::diff_iou_hi::+.3f}}]; our P2 lead comes from AI-generated "
+    "bases ({{errors::P2 base type ai::diff_iou_estimate::+.3f}} "
+    "[{{errors::P2 base type ai::diff_iou_lo::+.3f}}, "
+    "{{errors::P2 base type ai::diff_iou_hi::+.3f}}]). Say so.",
     "- **c. Grounded reports against the image-seeing MLLM (P6_mllm, the same 486 images).** Lead "
     "with the region claims, the like-for-like part: error {{" + _A5 + "::region_claims::.3f}} for "
-    "the grounded reports and {{" + _A5B + "::region_claims::.3f}} for the baseline. The paired "
+    "the grounded reports and {{" + _A5B + "::region_claims::.3f}} for the baseline (53 of 405 "
+    "against 21 of 115 region claims; counts from `docs/CHECKPOINTS.md`, CP6). The paired "
     "difference is {{" + _A5D + "::diff_region_claims::+.3f}} "
     "[{{"
     + _A5D
@@ -445,7 +458,16 @@ V2_NOTES: tuple[str, ...] = (
     "amendment (ANALYSIS_PLAN, 24 Dec 2026; commit `3dd4234`, on main with #180 at 14:15 UTC, "
     "before notebook 33's result at 14:22 UTC). No deviation. The rebuild used 3.39 CU by balance "
     "(`docs/EXPERIMENT_LOG.md`), within the original 3.5.",
-    "- **g. Over-marking** is always FP / all pixels (`docs/EQUATIONS_REVIEW.md`, E14). The error "
+    "- **g. Detection on raw files (R1, post hoc).** On the raw P1 files NPR reaches "
+    "{{baselines_raw::NPR P1 raw::mean_acc::.3f}} and AIDE "
+    "{{baselines_raw::AIDE P1 raw::mean_acc::.3f}} mean accuracy; the like-for-like "
+    "detection-protocol model (RESULTS.md, C1 row) is "
+    "{{" + _RAWN + "::diff_mean_acc_estimate::+.3f}} [{{" + _RAWN + "::diff_mean_acc_lo::+.3f}}, "
+    "{{" + _RAWN + "::diff_mean_acc_hi::+.3f}}] against NPR and "
+    "{{" + _RAWA + "::diff_mean_acc_estimate::+.3f}} [{{" + _RAWA + "::diff_mean_acc_lo::+.3f}}, "
+    "{{" + _RAWA + "::diff_mean_acc_hi::+.3f}}] against AIDE. Never claim state-of-the-art "
+    "detection; the contribution is localization and grounded explanations.",
+    "- **h. Over-marking** is always FP / all pixels (`docs/EQUATIONS_REVIEW.md`, E14). The error "
     'table\'s "false marks" (FP / edited pixels) is a different measure and is never called '
     "over-marking.",
 )

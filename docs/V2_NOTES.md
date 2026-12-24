@@ -131,3 +131,27 @@ Claims-Edit is reported as failed with both attempts.
   more on unseen editors).
   - *Covered* is not *separately identified*: one `E` region can span several edited regions. For
     example, a DiffSeg30k image has 6 regions covered by 2 `E` regions.
+
+## P7 on the Claims-Edit rebuild, part 1: scoring (notebook 33, 24 Dec 2026)
+
+- Pre-registered metrics, frozen seed-42 model, no tuning on the set. Label: "post hoc rebuild (23
+  Dec 2026) after the first build failed its pre-registered drop rule (24/150)". Kolors is also
+  P2's editor, so the set is not independent of P2.
+- Results on 296 images (150 real COCO photos, 146 edited copies); confidence intervals come from
+  the report (notebook 20):
+  - **ACC 0.774**: real 0.867 (20 of 150 called edited), edited 0.678 (47 of 146 called real).
+    No image was called generated.
+  - **Pixel F1 (pooled) 0.583**, edited IoU 0.411, pixel AUC 0.890. About half of each edit's
+    pixels are missed (0.533), while false positives are few (1.9% of pixels).
+  - **Seam band (8 px) IoU 0.066**: the model does not localize the paste-in seam. It responds to
+    the edited content.
+  - **CC 0.332** (79 of 238 predicted regions; 0.338 on the edited copies).
+- **Reading:** the model transfers partly to realistic damage edits on real photos. It finds about
+  two thirds of the edited images and marks few wrong pixels, but under-segments. The edited IoU
+  (0.411) is below P2, consistent with the real-photo-base weakness. HR-GT (the grounded reports)
+  is part 2.
+
+## TruFor's peak GPU memory (notebook 31, 24 Dec 2026)
+
+- 1.442 GB, L4, float32, batch 1, the first 200 P2 images within its pixel limit (5.18 images/s).
+  This closes the efficiency table's TruFor memory cell.

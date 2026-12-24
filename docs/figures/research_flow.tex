@@ -1,0 +1,37 @@
+% Project record only, not a manuscript figure (Dhanush, 24 Dec 2026). Every box is checked against
+% docs/EXPERIMENT_LOG.md, docs/RESULTS.md, docs/CHECKPOINTS.md and docs/ANALYSIS_PLAN.md.
+\documentclass[border=6pt]{standalone}
+\usepackage{tikz}\usetikzlibrary{positioning,arrows.meta,calc}
+\begin{document}\sffamily\small\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{tikzpicture}[>=Stealth, node distance=5mm and 8mm,
+ s/.style={draw, rounded corners=2pt, align=center, fill=white, text width=#1, minimum height=8mm}, s/.default=6.4cm,
+ ok/.style={s=#1, fill=green!12}, no/.style={s=#1, fill=red!10}, ph/.style={s=#1, fill=gray!10}, ok/.default=6.4cm, no/.default=6.4cm, ph/.default=6.4cm,
+ note/.style={font=\scriptsize, align=left, text width=4.6cm}]
+\node[ph] (data) {\textbf{Data and protocols}\\train: GenImage SD v1.4; DiffSeg30k (6 training editors, no Glide or Kolors pixel); COCO real photos; SID-Set train subset\\test only: BR-Gen (P3), Chameleon (P4)};
+\node[ok, below=of data] (cp1) {\textbf{CP1 data integrity} (metadata-only classifier)\\PASS (run 5 accepted, 14 Nov)};
+\node[ph, below=of cp1] (train) {\textbf{Training} (seed 42; seeds 123 and 2026 for the seed checks)\\unified model: real / generated / edited + mask\\detection-protocol model: GenImage SD v1.4 only};
+\node[no, below=of train] (cp4) {\textbf{CP4 development gate}\\FAIL (G1 vs CLIP probe; G2 IoU $\ge$ 0.80)\\one localization fix after a validation diagnosis (context crops); gate still FAIL};
+\node[ph, below=of cp4] (pc) {\textbf{Phase C test} (1--4 Dec 2026)\\P1 detection, P2/P3/P3b localization, P4 Chameleon, P5 robustness};
+\node[no, below=of pc] (cp5) {\textbf{CP5 evidence faithfulness}\\validation: FAIL (Grad-CAM++ EPG 1.38$\times$ $<$ 1.5$\times$;\\decoder SSIM 0.545 $\ge$ 0.5; pixel deletion confounded)\\token deletion on P6: PASS (decoder primary)};
+\node[ph, below=of cp5] (expl) {\textbf{Explanations on P6} (1,500 images)\\evidence records $\rightarrow$ frozen LLM $\rightarrow$ verifier};
+\node[ok=3.05cm, below=of expl, xshift=-16.75mm] (cp6a) {\textbf{CP6 criterion 1}\\PASS: 0 failing final claims};
+\node[no=3.05cm, right=3mm of cp6a] (cp6b) {\textbf{CP6 criterion 2}\\FAIL: 7 of 30 read unsupported};
+\node[ph, anchor=north] (abl) at ($(cp6b.south -| expl.south)+(0,-6mm)$) {\textbf{Ablations and baselines}\\ablation 5 (verifier, template, image-seeing LLM), ablation 2 semantic-only, ablation 4; NPR, AIDE, TruFor};
+
+\node[no, below=of abl] (cp8) {\textbf{CP8 Claims-Edit, first build}\\FAIL drop rule (24 of 150) $\Rightarrow$ P7 not run};
+\node[ok, below=of cp8] (tag) {\textbf{Results frozen: tag v1.0-results} (17 Dec)\\manuscript v1};
+\node[ph, below=of tag] (ph) {\textbf{Post hoc, labelled} (amendments 23--24 Dec)\\R1 NPR/AIDE raw P1; T3 trace-only arm; R2 DeepLab v3+; error breakdown; multi-region check};
+\node[ok, below=of ph] (cp8b) {\textbf{Claims-Edit rebuild} (pre-registered 23 Dec)\\drop rule PASS (4 of 150 dropped, max 15); 30-pair eye check passed};
+\node[ok, below=of cp8b] (p7) {\textbf{P7 metrics} (296 images): ACC 0.774, pixel F1 0.583,\\HR-GT 0.265, CC 0.332};
+\node[ok, below=of p7] (res) {\textbf{RESULTS.md}: 0 PENDING (24 Dec) $\rightarrow$ manuscript v2};
+\foreach \a/\b in {data/cp1,cp1/train,train/cp4,cp4/pc,pc/cp5,cp5/expl,abl/cp8,cp8/tag,tag/ph,ph/cp8b,cp8b/p7,p7/res} \draw[->] (\a) -- (\b);
+\draw[->] (expl.south -| cp6a.north) -- (cp6a.north); \draw[->] (expl.south -| cp6b.north) -- (cp6b.north);
+\draw[->] (cp6a.south) -- (cp6a.south |- abl.north); \draw[->] (cp6b.south) -- (cp6b.south |- abl.north);
+% legend
+\node[ok=1.8cm, minimum height=5mm, right=8mm of data, yshift=4mm] (lg1) {pass};
+\node[no=1.8cm, minimum height=5mm, below=2mm of lg1] (lg2) {fail (reported)};
+\node[ph=1.8cm, minimum height=5mm, below=2mm of lg2] (lg3) {stage};
+\node[note, right=8mm of cp4] {Failed gates are reported as failed: no rerun, no tuning on test data.};
+\node[note, right=8mm of ph] {Post-hoc runs were decided after the pre-registered results and are labelled post hoc everywhere.};
+\end{tikzpicture}
+\end{document}

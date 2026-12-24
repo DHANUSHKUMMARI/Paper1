@@ -1,0 +1,42 @@
+% Architecture figure for manuscript v2 (approved by Dhanush, 24 Dec 2026). Every label is read from
+% the code: configs/base.yaml (CLIP ViT-L/14, LoRA r 8 on layers 20-23 q/v), models/eviground.py,
+% explain/evidence.py (PRED, G1-G3, E, A), explain/llm.py (QWEN25_AWQ), explain/verifier.py
+% (rules a, b, c, c'; MAX_RETRIES = 2). Build: pdflatex fig_architecture.tex
+\documentclass[border=6pt]{standalone}
+\usepackage{tikz}\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\begin{document}\sffamily\small\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{tikzpicture}[>=Stealth, node distance=6mm and 7mm,
+ b/.style={draw, rounded corners=2pt, align=center, fill=white, minimum height=9mm, text width=#1},
+ b/.default=3.1cm, frz/.style={b=#1, fill=blue!7}, trn/.style={b=#1, fill=orange!12}, rul/.style={b=#1, fill=green!10},
+ grp/.style={draw, dashed, rounded corners, inner sep=6pt, gray}, lab/.style={font=\scriptsize\itshape, gray!70!black}]
+% M1 views
+\node[b=2.9cm] (img) {Input image $I$\\(tiled $256\times256$, every pixel covered)};
+\node[b=3.6cm, right=of img, yshift=14mm] (rgb) {RGB view\\(CLIP input, $224\times224$)};
+\node[b=3.6cm, right=of img, yshift=-14mm] (tv) {Trace view $[R;F]$, 4 ch.\\$R$: SRM on grey, clip $\pm3$\\$F$: $8{\times}8$ DCT log-magnitude};
+% M2 / M3
+\node[frz=4.2cm, right=of rgb] (clip) {\textbf{M2 Semantic branch}\\CLIP ViT-L/14 (frozen)\\+ LoRA $r{=}8$, layers 20--23 (q,v)};
+\node[trn=4.2cm, right=of tv] (eff) {\textbf{M3 Trace branch}\\EfficientNet-B0\\maps at strides 4, 8, 16};
+% M4 fusion
+\node[trn=4.4cm, right=12mm of $(clip.east)!0.5!(eff.east)$] (fus) {\textbf{M4 Fusion}\\2 pre-norm cross-attention\\blocks each way, 8 heads, $d{=}512$\\gate $g$: one scalar per image\\$Z = g\,\tilde S + (1-g)\,\tilde T$};
+\node[trn=3.8cm, right=12mm of fus, yshift=15mm] (cls) {\textbf{Class head}\\attention pooling $\alpha$\\real / generated / edited};
+\node[trn=3.8cm, right=12mm of fus, yshift=-15mm] (dec) {\textbf{Mask decoder}\\FPN-lite, trace laterals\\stride 8 and 4 $\rightarrow$ mask $\hat M$};
+\draw[->] (img) |- (rgb); \draw[->] (img) |- (tv);
+\draw[->] (rgb) -- (clip); \draw[->] (tv) -- (eff);
+\draw[->] (clip) -| ([xshift=-5mm]fus.west) -- (fus.west); \draw[->] (eff) -| ([xshift=-5mm]fus.west);
+\draw[->] (fus.east) -- ++(5mm,0) |- (cls.west); \draw[->] (fus.east) -- ++(5mm,0) |- (dec.west);
+\draw[->, dashed] (eff.south east) to[bend right=12] node[lab, below]{laterals $S_8, S_4$} (dec.south west);
+% inference + evidence
+\node[rul=4.2cm, below=18mm of dec] (agg) {\textbf{Tile aggregation}\\P(real), P(gen): tile mean\\P(edited): tile maximum\\edited if P(edited) $\ge 0.5$};
+\draw[->] (cls.east) -- ++(4mm,0) |- (agg.east); \draw[->] (dec) -- (agg);
+\node[rul=5.0cm, left=of agg] (ev) {\textbf{M5 Evidence record} (JSON)\\PRED: class probabilities\\G1 branch reliance, G2 frequency\\anomaly, G3 noise anomaly\\E$k$: predicted edit regions (box, area, conf.)\\A$k$: attribution regions};
+\node[frz=4.0cm, left=of ev] (llm) {\textbf{M6 Frozen LLM}\\Qwen2.5-7B-Instruct-AWQ\\(pinned; never sees pixels)\\cites evidence IDs only};
+\node[rul=5.0cm, left=of llm] (ver) {\textbf{Rule-based verifier}\\schema; (a) every cited ID exists\\(b) numbers match, tol. $\max(0.01, 2\%)$\\(c) E region needs mask\_conf $\ge 0.6$\\(c$'$) A regions: attribution only};
+\node[b=3.8cm, below=9mm of ver] (rep) {\textbf{Final report}\\(failing claims: up to 2 retries,\\then dropped)};
+\draw[->] (agg) -- (ev); \draw[->] (ev) -- (llm); \draw[->] (llm) -- (ver); \draw[->] (ver) -- (rep);
+\draw[->, dashed] (ver.north) to[bend left=25] node[lab, above]{errors back to LLM} (llm.north);
+% legend
+\node[frz=2.2cm, minimum height=6mm, below=10mm of ev, xshift=-30mm] (l1) {frozen};
+\node[trn=3.4cm, minimum height=6mm, right=3mm of l1] (l2) {trained (19.5 M parameters)};
+\node[rul=2.6cm, minimum height=6mm, right=3mm of l2] (l3) {deterministic code};
+\end{tikzpicture}
+\end{document}

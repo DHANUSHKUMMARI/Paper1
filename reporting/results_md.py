@@ -22,6 +22,9 @@ A5_HOLM_RULE = "Holm over the 3 HR-GT comparisons; p = (k + 1) / (B + 1), B = 10
 
 # (contribution, experiment, table, row, metric, pre-registered criterion)
 C4_P7 = "P7 metrics on Claims-Edit (Phase C cp8 block)"
+C4_P7_RULE = (
+    "reported, no threshold; ACC, pixel F1, HR-GT, CC as pre-registered, no tuning on the set"
+)
 P4_RULE = "reported, no threshold (spec P4); image bootstrap 95% CI"
 
 MATRIX: tuple[tuple[str, str, str, str, str, str], ...] = (
@@ -250,14 +253,49 @@ MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
         "RESEARCH_SPEC CP4 rule requires once a fix is used (ANALYSIS_PLAN 23 Dec 2026); the "
         "full-set row above is secondary",
     ),
+    # the Claims-Edit rebuild (C4; ANALYSIS_PLAN 23 Dec 2026), after the first build failed
+    (
+        "C4",
+        "CP8 Claims-Edit rebuild generation (P7 set; pre-registered 23 Dec 2026)",
+        "p7_generation",
+        "Claims-Edit rebuild",
+        "drop_rule_pass",
+        "≤ 15 of the 150 pairs dropped (≤ 10%)",
+    ),
+    *(
+        (
+            "C4",
+            f"P7 {what} on the Claims-Edit rebuild (unified model, seed 42)",
+            table,
+            row,
+            metric,
+            C4_P7_RULE,
+        )
+        for what, table, row, metric in (
+            ("ACC", "p7_scoring", "unified, seed 42", "acc"),
+            ("pixel F1 (pooled)", "p7_scoring", "unified, seed 42", "f1_pooled"),
+            ("HR-GT, grounded reports", "p7_reports", "grounded_final, all", "hr_gt"),
+            ("CC", "p7_scoring", "unified, seed 42", "cc"),
+        )
+    ),  # fmt: skip
 )
 
 
-# the tagged rows a post-tag row supersedes: relabelled (never removed) only when that row is shown
-SECONDARY_WHEN_POST_TAG = {
+# the tagged rows a post-tag row supersedes: relabelled (never removed), and only when the table
+# of the post-tag row named second is among the written outputs
+SECONDARY_WHEN_POST_TAG: dict[str, tuple[str, str]] = {
     "P2 edit localization, unseen editors, test (Phase C)": (
         "P2 edit localization, unseen editors, test, all 2,434 images including the CP4 dev "
-        "hold-out (secondary; the main P2 result is the other-80% row below)"
+        "hold-out (secondary; the main P2 result is the other-80% row below)",
+        "p2_rest",
+    ),
+    "CP8 Claims-Edit generation (P7 set)": (
+        "CP8 Claims-Edit generation, first build (P7 set; failed, 15 Dec 2026)",
+        "p7_generation",
+    ),
+    C4_P7: (
+        "P7 metrics on the first Claims-Edit build (not run; the rebuild's rows are below)",
+        "p7_generation",
     ),
 }
 
@@ -265,12 +303,15 @@ SECONDARY_WHEN_POST_TAG = {
 def matrix(
     all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str] | None = None
 ) -> list[dict[str, Any]]:
-    extra = tuple(m for m in MATRIX_POST_TAG if outputs is not None and m[2] in outputs)
+    shown = set(outputs or ())
+    extra = tuple(m for m in MATRIX_POST_TAG if m[2] in shown)
     rows = []
     for c, experiment, table, label, metric, criterion in (*MATRIX, *extra):
-        if extra:
-            experiment = SECONDARY_WHEN_POST_TAG.get(experiment, experiment)
-        rows.append(_matrix_row(all_rows, c, experiment, table, label, metric, criterion))
+        r = _matrix_row(all_rows, c, experiment, table, label, metric, criterion)
+        new, needs = SECONDARY_WHEN_POST_TAG.get(experiment, (experiment, ""))
+        if needs in shown:
+            r["experiment"] = new
+        rows.append(r)
     return rows
 
 

@@ -5,6 +5,38 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR AD: reporting the Claims-Edit rebuild (P7) and the multi-region check in notebook 20 — 2026-12-24
+
+**What changes**
+- `reporting/inputs.py`: four new inputs, by exact path:
+  - notebook 19b's generation result;
+  - notebook 33's and notebook 34's P7 results;
+  - notebook 32's multi-region result.
+- `reporting/tables.py`: four tables, every value read by key from its file (never typed):
+  - **p7_generation:** the drop rule, the tar, the screen and its sensitivity count;
+  - **p7_scoring:** ACC, the confusion counts, pixel F1/IoU/AUC, the seam-band IoU, CC (all, and
+    edited copies only);
+  - **p7_reports:** the first pass's GR and HR-E, then HR-GT, verdict accuracy and the verdict and
+    region claim counts for 3 variants × 3 scopes;
+  - **multiregion:** the P6 counts and the sample's coverage, overall and per source.
+- `reporting/results_md.py`: the rebuild's drop rule and its ACC, pixel F1, HR-GT and CC are
+  post-tag matrix rows, shown only when their table is written. Once they are, the first build's
+  two rows are relabelled as the first build; they are never removed, and the "not run" reason of
+  15 Dec 2026 stays. A relabel now waits for its own table only, so the P2 relabel and the C4
+  relabel are independent. A rebuild against the tagged RESULTS.md (no outputs) is unchanged.
+- `reporting/fake.py`: fakes with the real files' schemas. Notebook 20 gains the captions, the
+  header text and dry-run checks.
+
+**Checks run**
+- The four builders on the real result files (read from Drive into the scratchpad, not
+  committed): 158 values, 0 PENDING.
+- `tests/test_reporting_p7.py` (7 tests): the values and their keys; source and hardware; missing
+  files read PENDING; the matrix without the rebuild (first build NOT RUN), with it (5 rows,
+  drop rule PASS, the first build relabelled), the relabels' independence, and the tagged matrix
+  unchanged.
+- Notebook 20 dry run passed: every value of the four tables comes from the fake files, and
+  RESULTS.md shows the relabelled first build and the rebuild's rows.
+
 ## PR AC: notebook 34, P7 reports and HR-GT on the Claims-Edit rebuild (part 2, T4) — 2026-12-24
 
 **What changes**

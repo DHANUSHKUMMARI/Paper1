@@ -272,10 +272,10 @@ MATRIX_POST_TAG: tuple[tuple[str, str, str, str, str, str], ...] = (
             C4_P7_RULE,
         )
         for what, table, row, metric in (
-            ("ACC", "p7_scoring", "unified, seed 42", "acc"),
-            ("pixel F1 (pooled)", "p7_scoring", "unified, seed 42", "f1_pooled"),
+            ("ACC", "p7_scoring", tables.P7_ROW, "acc"),
+            ("pixel F1 (pooled)", "p7_scoring", tables.P7_ROW, "f1_pooled"),
             ("HR-GT, grounded reports", "p7_reports", "grounded_final, all", "hr_gt"),
-            ("CC", "p7_scoring", "unified, seed 42", "cc"),
+            ("CC", "p7_scoring", tables.P7_ROW, "cc"),
         )
     ),  # fmt: skip
 )

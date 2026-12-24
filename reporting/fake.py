@@ -235,7 +235,7 @@ def _ablation4() -> dict:
                 "verdict": "FAIL"} for o in ("decoder", "gradcam", "alpha")}  # fmt: skip
     return {
         "complete": True, "status": {"token_deletion": "complete"},
-        "hardware": {"gpu": "NVIDIA L4", "dtype": "bf16 autocast"},
+        "hardware": {"gpu": L4, "dtype": "bf16 autocast"},
         "token_deletion_l4": {
             "verdict": {"images": 6, "validity": {"mean_oracle_auc": mean["oracle"],
                         "mean_random_auc": mean["random"], "wilcoxon_p": 0.5, "valid": False},
@@ -273,7 +273,7 @@ CP8_V2 = {
     "full": {"drop_rule": {"pairs": 6, "dropped": 1, "max_drops": 1, "pass": True},
              "tar": {"images": 11, "masks": 5, "tar_sha256": "f" * 64}},
     "screen": {"checked": 9, "sensitivity_7_10": {"drawn": 1, "screened": 2}},
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
 }  # fmt: skip
 _CC = {"regions": 8, "scored": 8, "unscored_no_tokens": 0, "passed": 3, "cc": 0.375}
 P7_SCORING = {
@@ -285,7 +285,7 @@ P7_SCORING = {
                      "fn_share_of_edited": 0.5},
            "band_iou_mean": 0.07, "cc": _CC},
     "cc_edited_only": {**_CC, "regions": 6, "scored": 6, "passed": 2, "cc": 0.3333333},
-    "session": {"gpu_name": "NVIDIA L4"},
+    "session": {"gpu_name": L4},
 }  # fmt: skip
 
 
@@ -310,7 +310,7 @@ MULTIREGION = {
     "counts": {"masked": 20, "excluded_flagged_or_shape": 1, "one_region": 12, "multi_region": 6,
                "multi_region_by_source": {"br-gen": 2, "diffseg30k": 3, "sidset": 1}},
     "summary": {"all": {**_MR, "images": 6, "gt_regions": 15, "gt_found": 9},
-                "by_source": {s: _MR for s in ("br-gen", "diffseg30k", "sidset")}},
+                "by_source": dict.fromkeys(("br-gen", "diffseg30k", "sidset"), _MR)},
 }  # fmt: skip
 
 WORLD = {

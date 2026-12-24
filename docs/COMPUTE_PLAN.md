@@ -102,9 +102,9 @@ Correction to the first version: the 1.405 h row was notebook 09 with P2 **off**
 | T3 | Ablation 2's trace-only arm (Tranche 3 design; notebook 26b) | 11.4 |
 | R2 | DeepLab v3+ trained on our DiffSeg30k split, scored on P2 and P3 (notebook 30) | 15.0 |
 | C4 rebuild | Claims-Edit from COCO train2017, after R2 (ANALYSIS_PLAN amendment of 23 Dec 2026, C4 rebuild); raised from 3.5 for the P7 metrics (24 Dec 2026, Dhanush) | 4.5 |
-| TruFor memory | TruFor's peak GPU memory for the efficiency table (notebook 31; Dhanush, 24 Dec 2026); raised from 0.2 after the first run stopped in setup | 0.5 |
+| TruFor memory | TruFor's peak GPU memory for the efficiency table (notebook 31; Dhanush, 24 Dec 2026). The first run (cap 0.2) stopped in setup: 0.12 by balance. The rerun's cap is 0.5 | 0.62 |
 | Multi-region check | P6 multi-region coverage, CPU only (notebook 32; post hoc, descriptive; Dhanush, 24 Dec 2026) | 0.1 |
-| **Total** | | **34.0** |
+| **Total** | | **34.12** |
 
 Defined in the ANALYSIS_PLAN amendment of 23 Dec 2026, written before any code or run.
 - Tranche 3 was marked "not run" on 16 Dec 2026. It is now approved: the same run as Tranche 2 for the trace-only variant, with P2 on the 1,948 images.

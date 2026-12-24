@@ -780,3 +780,6 @@ runtime's start (Codex's review of #173), 0.2 CU minus the 0.03 reserve allows a
 an L4. The clone, the installs, staging the P2 tar and building TruFor take longer than that. A
 realistic run is about 0.3–0.35 CU. The measurement (images, batch, precision, pixel limit) does
 not change. No value was measured in the first run.
+The cap applies to the rerun session (the notebook counts from its own runtime's start). The first run
+cost 0.12 CU by balance (49.86 → 49.74) and is recorded beside it, so notebook 31 can use at most
+0.62 CU in all.

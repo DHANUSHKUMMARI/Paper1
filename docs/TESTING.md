@@ -13,8 +13,9 @@ are read from the result files the notebooks write to Drive.
   (notebook 33's setup took about 4).
 
 **What changes**
-- `CAP_CU` 0.5 (was 0.2) and `EST_CU` 0.35 (was 0.15), recorded in ANALYSIS_PLAN and COMPUTE_PLAN
-  (total 34.0) before the rerun. Nothing else changes.
+- `CAP_CU` 0.5 (was 0.2) for the rerun session and `EST_CU` 0.35 (was 0.15), recorded in ANALYSIS_PLAN
+  and COMPUTE_PLAN before the rerun. The first run's 0.12 CU by balance is counted beside it
+  (row 0.62, total 34.12). Nothing else changes.
 
 **Checks run**
 - Notebook 31 dry run passed.

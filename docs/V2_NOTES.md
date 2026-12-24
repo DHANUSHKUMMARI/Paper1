@@ -156,3 +156,28 @@ Claims-Edit is reported as failed with both attempts.
 
 - 1.442 GB, L4, float32, batch 1, the first 200 P2 images within its pixel limit (5.18 images/s).
   This closes the efficiency table's TruFor memory cell.
+
+## P7 on the Claims-Edit rebuild, part 2: grounded reports and HR-GT (notebook 34, 24 Dec 2026)
+
+- Notebook 18's report pipeline unchanged (Qwen2.5-7B AWQ, the verifier with at most 2 retries, the
+  template) on notebook 33's 296 bundles. The image baseline was not run.
+- **First pass:** 842 claims, **GR 0.961, HR-E 0.039**. The reports rarely state what the evidence
+  does not support.
+- **HR-GT** (claims contradicted by the real edit masks):
+
+| Variant | All | Verdict claims wrong | Region claims wrong |
+|---|---|---|---|
+| Grounded final | **0.265** (113/427) | 67/296 | 46/131 (0.351) |
+| First pass (no verifier) | 0.267 (115/431) | 67/296 | 48/135 |
+| Template | 0.303 (159/525) | 67/296 | 92/229 |
+
+- **By image type** (grounded final): real photos 0.235, where all 20 region claims are wrong (the
+  20 real photos called edited); edited copies 0.284 (region claims 26/111).
+- **Reading for v2:**
+  - Most wrong claims are the detector's errors carried into the text. 67 of the 113 wrong claims
+    are verdicts, and verdict accuracy (0.774) equals the image accuracy of part 1.
+  - The verifier checks claims against the evidence, not against the truth. It keeps HR-E low but
+    barely changes HR-GT (0.265 vs 0.267): state this as a limitation.
+  - The grounded report beats the template (0.265 vs 0.303), mainly with fewer and better region
+    claims.
+- P7 in all: 0.69 CU (scoring 0.17, reports 0.52). The rebuild's total is 3.39 of 4.5 CU.

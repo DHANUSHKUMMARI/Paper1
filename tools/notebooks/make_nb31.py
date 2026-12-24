@@ -20,7 +20,7 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance
 
 C00 = r"""# 31 · TruFor's peak GPU memory (efficiency table), one short L4 session
 
-**Run it only after Dhanush's go-ahead.** Approved 24 Dec 2026: **cap 0.2 CU by balance.** It closes the last PENDING cells of RESULTS.md (the efficiency table); no result of the paper changes.
+**Run it only after Dhanush's go-ahead.** Approved 24 Dec 2026: **cap 0.5 CU by balance** (first 0.2 CU; the first run stopped at its guard during setup, because the clock counts from the runtime's start and setup alone takes about 4-6 minutes on the L4; raised by Dhanush before the rerun). It closes the last PENDING cells of RESULTS.md (the efficiency table); no result of the paper changes.
 
 **What it measures:** `torch.cuda.max_memory_allocated` after a reset, TruFor alone on the GPU (released weights, the pinned upstream commit and checked weights, as notebook 24b), batch 1, float32, whole image, over the **first 200 P2 images within TruFor's pixel limit** (the limit measured on the L4 in run 4, reused). This is the same measurement notebook 28 made for NPR and AIDE (there on 200 clean P1 images: TruFor is a localization model, so P2). The Tranche 1 blocks did not record peak memory; the efficiency table says so in their cells and points to this row.
 
@@ -54,11 +54,11 @@ STEP = "TruFor's peak GPU memory (efficiency table)"
 LABEL = 'released weights, zero-shot'
 BASELINES = ['trufor']
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
-CAP_CU = 0.2                   # Dhanush, 24 Dec 2026
+CAP_CU = 0.5                   # Dhanush, 24 Dec 2026: 0.2, raised to 0.5 after the first run stopped in setup
 RATE = 2.74                    # CU per hour on an L4 (planning rate)
 RESERVE_CU = 0.03              # the measurement stops before CAP_CU - RESERVE_CU
 MEM_IMAGES = 200               # as notebook 28 (and notebook 17's timings block)
-EST_CU = 0.15                  # pip, one tar staged, the model, 200 images (estimate)
+EST_CU = 0.35                  # from the runtime's start: clone, installs, the P2 tar, the model, 200 images (estimate)
 STAGE_TRIES = 3
 CALIBRATION = {'lo': 32, 'hi': 512, 'step': 4}   # dry run only: the real run reuses run 4's pixel limit
 info = session_info(cu_per_hour=RATE)

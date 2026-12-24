@@ -772,3 +772,11 @@ CU for scoring on an L4 (notebook 33: ACC, pixel F1, seam band, CC) plus 0.3–0
 reports on a T4 (HR-GT, part 2). That is more than the 0.80 CU left. A compute cap is not a
 scientific setting: the metrics, the model, the threshold, the set and every rule stay as
 pre-registered on 23 Dec 2026, and no P7 number exists yet.
+
+### 24 Dec 2026 — Notebook 31 (TruFor peak memory): cap raised from 0.2 to 0.5 CU (Dhanush); before the rerun
+
+The first run stopped at its cap guard before measuring anything. With the clock counted from the
+runtime's start (Codex's review of #173), 0.2 CU minus the 0.03 reserve allows about 3.7 minutes on
+an L4. The clone, the installs, staging the P2 tar and building TruFor take longer than that. A
+realistic run is about 0.3–0.35 CU. The measurement (images, batch, precision, pixel limit) does
+not change. No value was measured in the first run.

@@ -109,3 +109,25 @@ Claims-Edit is reported as failed with both attempts.
 - **30-pair eye check: passed** (Dhanush, 24 Dec 2026, read before any P7 number). All 30 pairs
   show visible damage on the masked object, with nothing absurd. Next: the P7 metrics as pre-registered
   (ACC, pixel F1, HR-GT, CC) on the frozen seed-42 unified model, with no tuning on the set.
+
+## Multi-region check on P6 (notebook 32; post hoc, descriptive; 24 Dec 2026)
+
+- Label: post hoc and descriptive, not in the pre-registered analysis (ANALYSIS_PLAN note, 24 Dec
+  2026). Counts only, with no test.
+- Multi-region edits are common in P6: 370 of the 1,174 analysable masked images have two or more
+  separate edited regions (DiffSeg30k 187, BR-Gen 131, SID-Set 52).
+- Seeded sample of 30 images, 83 regions:
+  - **54 of 83 regions (65%) covered** by the predicted `E` regions (at least half of each region);
+  - 15 of 30 images had all their regions covered, 17 had two or more, and 6 had none;
+  - 46 of 64 predicted `E` regions lie on an edit.
+- **By source** (small samples):
+  - DiffSeg30k 40 of 44 (12 of 15 images fully covered);
+  - BR-Gen 10 of 29 (5 of 11 images with none);
+  - SID-Set 4 of 10.
+  - This follows the P3 pattern: BR-Gen's editors are unseen in training.
+- Most misses are small regions near the 0.5% floor, or BR-Gen background edits.
+- **Wording for v2:** the method can localize several edited regions in one image (supported, mainly
+  on DiffSeg30k), but it does not reliably find all of them (35% of regions missed in this sample,
+  more on unseen editors).
+  - *Covered* is not *separately identified*: one `E` region can span several edited regions. For
+    example, a DiffSeg30k image has 6 regions covered by 2 `E` regions.

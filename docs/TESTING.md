@@ -5,6 +5,26 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR Z: multi-region check on P6, notebook 32 (post hoc, descriptive) — 2026-12-24
+
+**What changes**
+- `reporting/multiregion.py`: ground-truth regions (the predicted regions' 0.5% rule), the seeded
+  sample (seed 42, up to 30), each region's coverage by the predicted `E` regions, *found* at half its
+  pixels, and the summary overall and per source. Labelled post hoc and descriptive.
+- `tools/notebooks/make_nb32.py` → `notebooks/32_multi_region_check.ipynb` (CPU). The gate comes
+  first:
+  - the P6 tar is checked against its manifest and against the hash notebook 29 chains to the tag;
+  - all 4,500 bundle files must give notebook 29's folder SHA-256;
+  - each sampled bundle's region values are reproduced from its image (`claimflow.region_mismatches`).
+- Outputs: `runs/report/multi_region_check.json` and `.csv`. No image is shown or saved.
+- ANALYSIS_PLAN note (24 Dec 2026, before the run), a COMPUTE_PLAN row (0.1 CU, CPU) and a CI step.
+
+**Checks run**
+- `pytest -q tests/test_reporting_multiregion.py` (6 new).
+- Notebook 32 dry run: a fake P6 cache (3 two-region and 3 one-region masks, 1 real image) and fake
+  bundles. Each two-region image has 1 of 2 regions found, and a changed bundle folder stops the gate.
+- Full check: ruff clean, 1,142 tests passed, all 29 notebook dry runs passed (32 included).
+
 ## PR X: notebook 19b keeps the 22 pairs made under #175 — 2026-12-24
 
 **Why**

@@ -5,6 +5,33 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR AC: notebook 34, P7 reports and HR-GT on the Claims-Edit rebuild (part 2, T4) — 2026-12-24
+
+**What changes**
+- `tools/notebooks/make_nb34.py` → `notebooks/34_p7_claims_edit_reports.ipynb`. It runs notebook 18's
+  report pipeline unchanged on notebook 33's 296 evidence bundles:
+  - Qwen2.5-7B-Instruct AWQ (pinned) via vLLM 0.33.0 on a T4, temperature 0;
+  - the verifier with at most 2 retries, keeping the first pass and the final report;
+  - the fixed template.
+  Cell 1 is notebook 18's own, read from that notebook.
+- **HR-GT and verdict accuracy** for the grounded final report, the first pass (no verifier) and the
+  template, against the saved edit masks (real photos: no edited region). Split by all, real and
+  edited. GR and HR-E on the first pass. The image baseline is not run.
+- **Gate:** notebook 33's result is not a dry run; the tar against its manifest and notebook 33's
+  hash; a bundle for each of the 296 images (888 files, hashed into the result); each bundle's
+  region values reproduced from its image (`claimflow.region_mismatches`).
+- **Cap:** the rebuild's 4.5 CU from 52.73 (1.63 CU left after part 1), enforced from the
+  runtime's start. A dropped session resumes from the written reports, but only those with the same
+  fingerprint: the bundles' hash, the pinned model and the git hashes of the report code (Codex on
+  #184). Any other fingerprint stops the run.
+- CI step.
+
+**Checks run**
+- Notebook 34 dry run: a 5-image tar and its bundles, and a mock LLM whose second report quotes a
+  wrong number. All 5 reports written, the bad one retried, and HR-GT computed for 3 variants (real
+  3 and edited 2).
+- Full check: ruff clean, 1,144 tests passed, all 31 notebook dry runs passed (33 and 34 included).
+
 ## PR AB: notebook 31's cap raised to 0.5 CU (Dhanush) — 2026-12-24
 
 **Why**

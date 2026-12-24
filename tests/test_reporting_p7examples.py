@@ -29,8 +29,9 @@ def test_the_draw_does_not_depend_on_input_order():
 
 
 def test_too_few_images_stop():
+    labels = _labels(n_real=2)
     with pytest.raises(ValueError, match="only 2 real"):
-        px.select(_labels(n_real=2))
+        px.select(labels)
 
 
 def test_tally_counts_true_to_reported_cells():

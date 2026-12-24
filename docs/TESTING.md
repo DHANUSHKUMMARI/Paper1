@@ -5,6 +5,21 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR AB: notebook 31's cap raised to 0.5 CU (Dhanush) — 2026-12-24
+
+**Why**
+- The first run stopped at its cap guard during setup and measured nothing. 0.2 CU minus the
+  reserve is about 3.7 minutes from the runtime's start on an L4. Setup takes about 4–6 minutes
+  (notebook 33's setup took about 4).
+
+**What changes**
+- `CAP_CU` 0.5 (was 0.2) for the rerun session and `EST_CU` 0.35 (was 0.15), recorded in ANALYSIS_PLAN
+  and COMPUTE_PLAN before the rerun. The first run's 0.12 CU by balance is counted beside it
+  (row 0.62, total 34.12). Nothing else changes.
+
+**Checks run**
+- Notebook 31 dry run passed.
+
 ## PR AA: notebook 33, P7 scoring on the Claims-Edit rebuild (part 1, L4) — 2026-12-24
 
 **What changes**

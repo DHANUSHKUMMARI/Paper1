@@ -47,8 +47,26 @@ from eviground.utils import session
 from reporting import claimflow, multiregion as mr
 from reporting.figinputs import sha256_file
 
-T0 = time.time()
-info = session_info(cu_per_hour=session.CU_RATES['cpu'])
+def runtime_start():
+    # when this runtime started (Colab bills from then): now minus the VM's uptime, as notebooks 19b and 31
+    try:
+        return time.time() - float(Path('/proc/uptime').read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return time.time()
+
+
+T0 = time.time() if DRY else runtime_start()
+RATE = session.CU_RATES['cpu']
+info = session_info(cu_per_hour=RATE)
+
+
+def check_cap():
+    # the cap enforced during the run (Codex on #179): stop before CAP_CU, by rate from the runtime's start
+    used = (time.time() - T0) / 3600 * RATE
+    if used >= CAP_CU:
+        raise RuntimeError(f'cap: {used:.3f} CU used of {CAP_CU} CU: stop (nothing is saved; tell Claude)')
+    return used
+
 paths = get_paths()
 SEED, N_SAMPLE = mr.SEED, mr.N_SAMPLE
 if DRY:
@@ -120,7 +138,9 @@ def check_bundles(want):
     return sha, len(files)
 
 
+check_cap()
 BUNDLES_SHA, N_BUNDLE_FILES = check_bundles(FIG['evidence_bundles'])
+check_cap()
 INPUTS = {'p6_tar_sha256': P6M['tar_sha256'], 'bundles_sha256': BUNDLES_SHA, 'bundle_files': N_BUNDLE_FILES,
           'recorded_in': 'runs/figures/figures_manifest.json (notebook 29): p6_tar chained to v1.0-results; bundles post hoc, verified by reproduction'}
 print('inputs verified:', {k: (v[:16] if isinstance(v, str) else v) for k, v in INPUTS.items() if k != 'recorded_in'})"""
@@ -130,6 +150,7 @@ COUNTS = {'masked': 0, 'excluded_flagged_or_shape': 0, 'one_region': 0, 'no_regi
 MULTI = {}
 _masked = [u for u, rec in P6M['entries'].items() if 'mask' in rec]
 for a in p6cache.cached_arrays(_masked, P6M, CACHE_DIR):
+    check_cap()
     COUNTS['masked'] += 1
     if p6cache.is_aspect_mismatched(a['meta'], a['image'].shape) or a['mask'].shape != a['image'].shape[:2]:
         COUNTS['excluded_flagged_or_shape'] += 1
@@ -148,6 +169,7 @@ print('masked P6 images:', COUNTS)
 print(f'sample: {len(CHOSEN)} of {len(MULTI)} multi-region images (seed {SEED})')
 ROWS, BAD = [], []
 for a in p6cache.cached_arrays(CHOSEN, P6M, CACHE_DIR):
+    check_cap()
     b = evidence.load_bundle(BUNDLES, a['uid'])
     BAD += claimflow.region_mismatches(a['uid'], b['evidence'], b['regions'], a['image'])   # the bundle matches its image
     ROWS.append(mr.image_row(a['uid'], mr.gt_regions(a['mask']), b['regions']))
@@ -178,6 +200,15 @@ if DRY:
     assert COUNTS['masked'] == 6 and COUNTS['multi_region'] == 3 and COUNTS['one_region'] == 3, COUNTS
     assert len(ROWS) == 3 and all(r['gt_regions'] == 2 and r['found'] == 1 for r in ROWS), ROWS
     assert SUMMARY['all']['gt_found'] == 3 and SUMMARY['all']['images_all_found'] == 0, SUMMARY
+    _t0 = T0                                                         # the cap guard stops a run over the cap
+    T0 = time.time() - 2 * 3600 * CAP_CU / RATE
+    try:
+        check_cap()
+        raise RuntimeError('a run over the cap was not stopped')
+    except RuntimeError as e:
+        assert str(e).startswith('cap:'), e
+        print('dry run, cap guard stops:', str(e)[:50])
+    T0 = _t0
     try:                                                             # a changed bundle folder must stop the gate
         check_bundles({**FIG['evidence_bundles'], 'sha256': '0' * 64})
         raise RuntimeError('a changed bundle folder was not caught')

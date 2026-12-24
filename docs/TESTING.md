@@ -16,13 +16,16 @@ are read from the result files the notebooks write to Drive.
   - the P6 tar is checked against its manifest and against the hash notebook 29 chains to the tag;
   - all 4,500 bundle files must give notebook 29's folder SHA-256;
   - each sampled bundle's region values are reproduced from its image (`claimflow.region_mismatches`).
+  - the 0.1 CU cap is enforced during the run (Codex on #179): a guard before the bundle hash and
+    before each image stops at the cap, by rate from the runtime's start.
 - Outputs: `runs/report/multi_region_check.json` and `.csv`. No image is shown or saved.
 - ANALYSIS_PLAN note (24 Dec 2026, before the run), a COMPUTE_PLAN row (0.1 CU, CPU) and a CI step.
 
 **Checks run**
 - `pytest -q tests/test_reporting_multiregion.py` (6 new).
 - Notebook 32 dry run: a fake P6 cache (3 two-region and 3 one-region masks, 1 real image) and fake
-  bundles. Each two-region image has 1 of 2 regions found, and a changed bundle folder stops the gate.
+  bundles. Each two-region image has 1 of 2 regions found; a run over the cap and a changed bundle
+  folder both stop.
 - Full check: ruff clean, 1,142 tests passed, all 29 notebook dry runs passed (32 included).
 
 ## PR X: notebook 19b keeps the 22 pairs made under #175 — 2026-12-24

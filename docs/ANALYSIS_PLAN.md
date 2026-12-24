@@ -843,6 +843,12 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
 - **Metrics with the authors' code (their `test()` in `test.py`):** accuracy, cIoU, gIoU, their
   "F1" and their "AUC". Compared with Table 2 (overall accuracy 93.5) and Table 3 (tampered AUC
   87.3, F1 73.9, IoU 43.8), with the differences reported.
+- **Overall accuracy is the class mean.** Table 2's caption defines overall accuracy as the average
+  of the three per-class accuracies. The subset is 1,000 / 500 / 500, so its raw accuracy weights
+  tampered images twice. The value compared with 93.5 is therefore the mean of the per-class
+  accuracies (real, fully synthetic, tampered). The raw accuracy and the authors'-code accuracy
+  (`correct / total`) are reported beside it. The draw is unchanged: the tampered images carry the
+  localization metrics. (Codex review of #194, 25 Dec 2026.)
 - **What their code computes (read on 25 Dec 2026), reported beside the numbers:**
   - "IoU" is pooled intersection over union over tampered images, comparable to our pooled IoU;
   - "F1" is 2·IoU·accuracy / (IoU + accuracy), not a pixel F1;
@@ -850,7 +856,7 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
   - Our standard values on the same images are reported beside them: pooled pixel F1, IoU and
     pixel ROC AUC.
 - **Setup check, not a gate on results:** if the authors'-code IoU differs from 43.8 by more than
-  5 points, or accuracy from 93.5 by more than 3 points, the notebook stops before Part A and asks
+  5 points, or the class-mean accuracy from 93.5 by more than 3 points, the notebook stops before Part A and asks
   Dhanush. Nothing is changed to close a gap; the gap is reported either way.
 
 **2. Part A (main): localization and the three-class verdict, SIDA-7B.**

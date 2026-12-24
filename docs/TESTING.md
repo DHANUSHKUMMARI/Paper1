@@ -21,7 +21,9 @@ are read from the result files the notebooks write to Drive.
   hash; a bundle for each of the 296 images (888 files, hashed into the result); each bundle's
   region values reproduced from its image (`claimflow.region_mismatches`).
 - **Cap:** the rebuild's 4.5 CU from 52.73 (1.63 CU left after part 1), enforced from the
-  runtime's start. A dropped session resumes from the written reports.
+  runtime's start. A dropped session resumes from the written reports, but only those with the same
+  fingerprint: the bundles' hash, the pinned model and the git hashes of the report code (Codex on
+  #184). Any other fingerprint stops the run.
 - CI step.
 
 **Checks run**

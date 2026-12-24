@@ -169,8 +169,15 @@ _stems = {evidence._stem(r['uid']) for r in ROWS}
 _files = sorted((p for p in BUNDLES.iterdir() if p.name.split('.')[0] in _stems), key=lambda q: q.name)
 assert len(_files) == 3 * len(ROWS), f'{len(_files)} bundle files for {len(ROWS)} images'
 BUNDLES_SHA = hashlib.sha256(''.join(f'{p.name} {testcache.sha256_file(p)}\n' for p in _files).encode()).hexdigest()
+# what decides a report (Codex on #184): the bundles, the pinned model and the report code. A resumed report is
+# reused only under the same fingerprint; any other stops the run (nothing is mixed)
+REPORT_CODE = ('src/eviground/explain/prompts.py', 'src/eviground/explain/verifier.py', 'src/eviground/explain/llm.py',
+               'src/eviground/explain/variants.py')
+RESUME_FP = hashlib.sha256(json.dumps({'bundles': BUNDLES_SHA, 'model': list(llm.QWEN25_AWQ),
+                                       'code': phasec.code_tree(REPO, REPORT_CODE)}, sort_keys=True).encode()).hexdigest()
 INPUTS = {'tar_sha256': TAR_MAN['tar_sha256'], 'images': len(ROWS), 'by_label': dict(collections.Counter(LABEL_OF.values())),
-          'bundles_sha256': BUNDLES_SHA, 'bundle_files': len(_files), 'scoring_result': SCORING.name}
+          'bundles_sha256': BUNDLES_SHA, 'bundle_files': len(_files), 'scoring_result': SCORING.name,
+          'report_fingerprint': RESUME_FP}
 print('inputs verified:', {k: (v[:16] if isinstance(v, str) and len(v) == 64 else v) for k, v in INPUTS.items()})
 """
 
@@ -178,7 +185,11 @@ C05 = r"""# Cell 5: grounded reports (Qwen2.5-7B AWQ, evidence JSON only) with t
 UIDS = [r['uid'] for r in ROWS]
 done = set()
 if GROUNDED_JSONL.is_file():
-    done = {json.loads(l)['uid'] for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()}
+    _saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()]
+    _other = sorted(r['uid'] for r in _saved if r.get('fingerprint') != RESUME_FP)
+    assert not _other, (f'{len(_other)} saved reports were made from other bundles, model or report code (e.g. {_other[0]}): '
+                        f'move {GROUNDED_JSONL.name} aside and rerun; nothing is mixed')
+    done = {r['uid'] for r in _saved}
 todo = [u for u in UIDS if u not in done]
 print(f'grounded: {len(done)} done earlier, {len(todo)} to go')
 t = time.time()
@@ -195,7 +206,7 @@ if todo:
             check_cap()
             chunk = [(u, RECORDS[u]) for u in todo[i:i + BATCH]]
             for r in verifier.run_grounded(LM, chunk):
-                fh.write(json.dumps(r, default=str) + '\n')
+                fh.write(json.dumps({**r, 'fingerprint': RESUME_FP}, default=str) + '\n')
             fh.flush()
             print(f'  {min(i + BATCH, len(todo))}/{len(todo)} | {(time.time() - t) / 60:.1f} min')
     if not DRY:
@@ -245,6 +256,16 @@ if DRY:
     assert len(GROUNDED) == 5 and set(HRGT['all']) == {'grounded_final', 'no_verifier', 'template'}
     assert HRGT['edited']['grounded_final']['images'] == 2 and HRGT['real']['grounded_final']['images'] == 3
     assert FIRST['claims'] > 0 and N_RETRIED >= 1   # the mock's bad number forces a retry
+    assert all(r['fingerprint'] == RESUME_FP for r in GROUNDED.values())
+    _lines = GROUNDED_JSONL.read_text()   # a report from another input must stop a resume
+    GROUNDED_JSONL.write_text(_lines.replace(RESUME_FP, '0' * 64, 1))
+    try:
+        _saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()]
+        assert not [r for r in _saved if r.get('fingerprint') != RESUME_FP], 'mixed'
+        raise RuntimeError('a stale report was not caught')
+    except AssertionError:
+        print('dry run, a report from another input is caught')
+    GROUNDED_JSONL.write_text(_lines)
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

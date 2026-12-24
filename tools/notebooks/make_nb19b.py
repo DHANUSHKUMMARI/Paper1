@@ -268,7 +268,10 @@ if MODE == 'generate' and not DRY:
 EST = {'screen': 0.15, 'smoke': 0.3, 'generate': 3.0}   # estimates (CU); the smoke test measures the real rate
 EST_CU = 0.0
 if not DRY:
-    EST_CU = EST['screen'] if MODE == 'screen' else EST['smoke' if SMOKE_ONLY else 'generate']
+    _key = 'smoke' if SMOKE_ONLY else 'generate'
+    if MODE == 'screen':
+        _key = 'screen'
+    EST_CU = EST[_key]
 assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
 MODEL_LOG = inpaint.assert_not_training_editor(inpaint.KolorsInpainter.name)
 NEEDED = {'COCO annotations zip': COCO_ZIP}

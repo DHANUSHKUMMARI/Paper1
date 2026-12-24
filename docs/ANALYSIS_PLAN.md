@@ -742,3 +742,24 @@ GPU.
 
 **Order.** This amendment (docs) → a code PR with a test that the screen rejects a known DiffSeg30k
 and a known BR-Gen COCO photo → Dhanush's run.
+
+### 24 Dec 2026 — Multi-region check on P6 (post hoc, descriptive; Dhanush)
+
+Written before notebook 32 runs. **Not part of the pre-registered analysis.** The question: when an
+image is edited in more than one place, do the predicted edit regions the reports cite (`E1`, `E2`,
+...) cover each edited place?
+
+- **Data:** P6 images whose ground-truth mask has at least two separate regions. A region is a
+  4-connected part of the mask covering at least 0.5% of the image, the same rule as the predicted
+  regions. Images with a flagged mask (the HR-GT exclusion) are left out and counted.
+- **Sample:** up to 30 such images, ordered by a seeded hash (seed 42) of the uid, drawn before any
+  prediction is read. The number of multi-region images in all of P6 is reported beside it.
+- **Predictions:** notebook 14's evidence bundles (seed-42 unified model), checked against the folder
+  SHA-256 notebook 29 recorded. Only `E` regions (predicted edits) count; `A` (attribution) regions do
+  not.
+- **Found:** a ground-truth region is found when the `E` regions cover at least half of its pixels.
+  Each region's coverage is reported, so the cut can be read.
+- **Reported:** counts only (regions found, images with all regions found, `E` regions on an edit),
+  overall and per source. No test, no interval, no tuning, and no change to any model, threshold or
+  pre-registered result.
+- **Compute:** CPU only, cap 0.1 CU by balance (notebook 32).

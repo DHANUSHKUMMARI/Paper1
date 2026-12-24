@@ -174,6 +174,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/31_trufor_peak_memory.ipynb
 
+      - name: Notebook 32 dry run (multi-region check on P6; fake cache and bundles; a changed bundle folder must stop)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/32_multi_region_check.ipynb
+
       - name: Notebook 26 dry run (Tranche 2, semantic-only; deadline stop and resume of training and of a block)
         env:
           EVIGROUND_DRY_RUN: "1"

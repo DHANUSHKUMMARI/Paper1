@@ -915,9 +915,8 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
   resamples, seed 42) come from the ablation 5 machinery. Descriptive.
 
 **Compute rule.**
-- **Cap: 15 CU by balance** (Dhanush's choice), counted from the balance read at the start of R3's
-  first session. If Dhanush keeps 10 CU, only this line changes; the fallbacks below then apply
-  sooner.
+- **Cap: 15 CU by balance** (confirmed by Dhanush, 25 Dec 2026), counted from the balance read at
+  the start of R3's first session.
 - Throughput is measured on the first 50 images of each block. After those 50 and after each
   block, the rest of R3 is projected at the measured rate.
 - **If the projection exceeds the cap**, the fallbacks apply in this order, each decided before the

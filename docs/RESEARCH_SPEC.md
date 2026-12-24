@@ -329,11 +329,34 @@ A claim is one entry of the report's `claims` list. **HR-E** (against the eviden
 | --- | --- | --- | --- | --- |
 | FakeShield (ICLR 2025) | Fine-tuned multimodal LLM looking at the image | Yes | No: text compared with GPT-4o reference descriptions | Yes |
 | SIDA (CVPR 2025) | Fine-tuned large multimodal model (13B) looking at the image | Yes | No: explanations are not verified against detector evidence | Yes |
-| REVEAL (2026) | MLLM reasoning over chains of evidence from expert models | Yes: expert-grounded reinforcement learning | Evidence-grounded training | No: labels and text only |
-| FORGE (EMNLP 2026 Findings) | MLLM with an added forensic vision encoder; region-level explanations of faces | Yes: trains adapters in two stages | Region-specific evaluation and a human study | Face regions |
+| REVEAL (ECCV 2026) | MLLM that sees the image and writes a chain of evidence; eight expert models are used only offline to build the training traces | Yes: SFT, then GRPO with an LLM-agent reward | No: the agent reward scores consistency with expert evidence during training only | No: labels and text only |
+| FORGE (EMNLP 2026 Findings) | MLLM that sees the image, plus a DINOv2 patch stream; region-referential text for faces and fully synthetic images | Yes: adapter, then adapter + LLM | No: human study, GPT-4o judge, hallucination rates against attribute labels | No masks; partial inpainting is out of scope |
 | ACM MM 2026 Explainable Deepfake Detection Challenge (top entries) | DINOv3 or similar detector + Qwen3-VL explainer | Yes: preference learning with evidence-grounded rewards | Scored by an LLM judge | No |
 | TriDF (CVPR 2026) | Benchmark, not a detector: measures MLLM hallucination | n/a | Measures it, does not fix it | n/a |
+| FakeXplain (ICLR 2026) | MLLM that sees the image; boxes and captions for artifacts of fully generated images | Yes: SFT, then progressive GRPO (label, IoU and format rewards) | No: IoU and n-gram overlap with human boxes and captions; human preference | Boxes, fully generated images only |
+| Defake-o3 (ACM MM 2026) | MLLM that sees the image and zooms into regions; boxed local evidence | Yes: SFT, then GRPO with a learned Evidence Verifier (an MLLM classifier) as reward | No: the learned verifier scores evidence validity during training; evaluation by IoU, n-gram overlap and an MLLM judge | Boxes; real vs fake only |
+| EviDet (arXiv, Nov 2026) | LoRA-tuned LLM that does not see the image: reads the frozen detector's features, its class and a patch evidence map E | Yes: projector + LoRA, evidence-null contrastive training and decoding | Partly: E is trained to be decision-relevant (keep/drop interventions); the text is not checked claim by claim; hallucination by TriDF CHAIR against human artifact labels | Yes: real / fully synthetic / tampered; E upsampled to masks (SID-Set) |
 | **EviGround (ours)** | **Frozen LLM that never sees the image; cites only ID-tagged detector evidence** | **No** | **Yes: rule-based verifier + GR / HR / CC against masks** | **Yes, with fully synthetic detection in one model** |
+
+**Positioning check (24 Dec 2026, after reading REVEAL, FORGE, FakeXplain, Defake-o3 and EviDet; notes in `docs/LITERATURE_NOTES.md`).**
+
+- **Differentiators 1, 2 and 4 hold against all five.**
+  - All five train or fine-tune their language model; EviDet trains LoRA adapters and a projector.
+  - None checks each final claim with deterministic rules at inference. Defake-o3's "Evidence
+    Verifier" is a learned MLLM reward model used in training, so v2 must say **rule-based, at
+    inference** whenever it says "verifier".
+  - None measures report hallucination against edit masks. EviDet uses human artifact labels
+    (TriDF CHAIR); FORGE uses attribute labels; the others use n-gram overlap, IoU or LLM judges.
+- **Differentiator 3 is no longer unique.** EviDet also handles real, fully synthetic and tampered
+  images in one model and localizes edits (SID-Set), on two consumer GPUs. v2 states it as shared,
+  not as a contribution.
+- **"The LLM never sees the image" is shared with EviDet.** v2's contrast is the combination:
+  - a frozen, swappable LLM;
+  - an ID-tagged evidence record;
+  - a deterministic per-claim verifier;
+  - HR-GT against edit masks.
+- **EviDet's keep/drop sufficiency and comprehensiveness test is a close analogue of our CC.** Cite
+  it in the faithfulness section.
 
 **Four differentiators to state in the Introduction and defend in the experiments**
 

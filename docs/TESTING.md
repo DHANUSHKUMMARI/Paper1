@@ -5,6 +5,30 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR AA: notebook 33, P7 scoring on the Claims-Edit rebuild (part 1, L4) — 2026-12-24
+
+**What changes**
+- `tools/notebooks/make_nb33.py` → `notebooks/33_p7_claims_edit_scoring.ipynb`. It runs notebook 17's
+  `cp8` block unchanged (`cp8.score_item`, `cc.region_cc`, `cp8.cp8_summary`) on the frozen seed-42
+  unified model, on an L4 in bf16 as Phase C.
+  - Outputs: verdict and probabilities, pixel counts against the mask and its 8 px seam band, the
+    evidence bundle per image, and CC on every predicted `E` region.
+  - Results: `runs/cp8_v2/p7_scoring_seed42.json`, `p7_records_seed42.csv` and
+    `p7_cc_regions_seed42.csv`.
+- **Gate:**
+  - the checkpoint against the SHA-256 notebook 29 chains to the tag;
+  - the tar against its manifest and notebook 19b's `tar_sha256`;
+  - the frozen list's SHA-256 against notebook 19b's;
+  - the drop rule must have passed.
+- **Cap:** the rebuild's, by balance from 52.73: 3.5 raised to 4.5 CU for P7 (ANALYSIS_PLAN note
+  of 24 Dec 2026, before any P7 run). Enforced during the run from the runtime's start.
+- COMPUTE_PLAN: C4 rebuild 4.5 (total 33.7). CI step.
+
+**Checks run**
+- Notebook 33 dry run: a tiny unified model trained in the fake CP1 world, and a 5-image tar
+  (3 real, 2 edited, one pair dropped). All 5 were scored with pixel metrics on the edited copies,
+  and 5 bundles were saved.
+
 ## PR Z: multi-region check on P6, notebook 32 (post hoc, descriptive) — 2026-12-24
 
 **What changes**

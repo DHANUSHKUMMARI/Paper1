@@ -279,13 +279,27 @@ if MODE == 'generate' and not DRY:
     print(f'system RAM {RAM_GB:.1f} GB')
     if RAM_GB < MIN_RAM_GB:
         print(f'WARNING: {RAM_GB:.1f} GB < {MIN_RAM_GB} GB: Kolors may run out of memory while loading')
-EST = {'screen': 0.15, 'smoke': 0.3, 'generate': 3.0}   # estimates (CU); the smoke test measures the real rate
+EST = {'screen': 0.15, 'smoke': 0.3}   # planning estimates (CU); the full run's comes from the smoke test
+
+
+def read_records(path):
+    return [json.loads(l) for l in path.read_text().splitlines() if l.strip()] if path.is_file() else []
+
+
+SMOKE_ARCHIVE = OUT / 'smoke_archive'
+SMOKE_RECORDS = read_records(RECORDS_FILE)[:N_SMOKE] or [r for f in sorted(SMOKE_ARCHIVE.glob('*/pairs_records.jsonl'))
+                                                         for r in read_records(f)][-N_SMOKE:]
 EST_CU = 0.0
 if not DRY:
-    _key = 'smoke' if SMOKE_ONLY else 'generate'
     if MODE == 'screen':
-        _key = 'screen'
-    EST_CU = EST[_key]
+        EST_CU = EST['screen']
+    elif SMOKE_ONLY:
+        EST_CU = EST['smoke']
+    else:   # measured: the pairs still to make (smoke records alone count as all), x 1.5, plus setup
+        LEFT = v2.pairs_left(read_records(RECORDS_FILE), N_PAIRS, N_SMOKE)
+        EST_CU = v2.generate_estimate(SMOKE_RECORDS, LEFT, RATE) if LEFT else 0.0   # 0: all made, nothing to run
+        assert EST_CU is not None, 'no timed smoke record: run SMOKE_ONLY = True first'
+        print(f'estimate from the smoke test: {EST_CU} CU ({LEFT} pairs to make)')
 assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
 MODEL_LOG = inpaint.assert_not_training_editor(inpaint.KolorsInpainter.name)
 NEEDED = {'COCO annotations zip': COCO_ZIP}
@@ -429,7 +443,7 @@ if (MODE == 'screen' or DRY) and FROZEN is None:
     print('list frozen:', FROZEN['sha256'], '| images', FROZEN['images'], '| sensitivity 7-10', SCREEN['sensitivity_7_10'])"""
 
 C06 = r"""# Cell 6 (generate): the list and the photos checked, Kolors (pinned, as the first build), each pair generated once
-STOPPED, DONE, INP, GEN_FP, PLANS = None, {}, None, None, []
+STOPPED, DONE, INP, GEN_FP, PLANS, ARCHIVED = None, {}, None, None, [], None
 if MODE == 'generate' or DRY:
     assert FROZEN is not None and v2.list_intact(FROZEN), 'no intact frozen list: run the screen session first'
     PLANS = FROZEN['plans']
@@ -475,9 +489,25 @@ if MODE == 'generate' or DRY:
             Image.fromarray(mask.astype(np.uint8) * 255).save(m_path)
         return rec
 
-    if RECORDS_FILE.is_file():
-        DONE = {r['uid']: r for r in (json.loads(l) for l in RECORDS_FILE.read_text().splitlines() if l.strip())}
-        ce.check_resume(DONE.values(), GEN_FP)   # stops rather than mix generations
+    if DRY:   # the archive path: smoke records from an earlier notebook version are kept apart, never mixed
+        RECORDS_FILE.write_text(''.join(json.dumps({'uid': p['uid'], 'kept': True, 'reason': 'kept', 'seconds': 1.0,
+                                                    'fingerprint': 'an earlier notebook'}) + '\n' for p in PLANS[:N_SMOKE]))
+    _saved = read_records(RECORDS_FILE)
+    if v2.smoke_to_archive(_saved, GEN_FP, [p['uid'] for p in PLANS[:N_SMOKE]]):
+        # only the smoke pairs, made before the notebook changed: kept apart and reported, never mixed;
+        # the full run makes every pair once under this fingerprint
+        _dest = SMOKE_ARCHIVE / _saved[0]['fingerprint'][:12]
+        _dest.mkdir(parents=True, exist_ok=True)
+        for _p in PLANS[:N_SMOKE]:
+            for _f in pair_paths(_p):
+                if _f.is_file():
+                    shutil.move(str(_f), str(_dest / _f.name))
+        shutil.move(str(RECORDS_FILE), str(_dest / RECORDS_FILE.name))
+        ARCHIVED = {'folder': str(_dest), 'fingerprint': _saved[0]['fingerprint'], 'records': _saved}
+        print(f'smoke records made under fingerprint {_saved[0]["fingerprint"][:12]} archived to {_dest}')
+        _saved = []
+    DONE = {r['uid']: r for r in _saved}
+    ce.check_resume(DONE.values(), GEN_FP)   # stops rather than mix generations
     targets = PLANS[:N_SMOKE] if SMOKE_ONLY else PLANS
     todo = [p for p in targets if p['uid'] not in DONE]   # once each: a recorded failure is a drop, never retried
     print(f'{len(targets)} targets, {len(todo)} to generate')
@@ -532,6 +562,7 @@ RESULT_DATA = {
     'screen': None if FROZEN is None else FROZEN['screen'], 'model': None if INP is None else INP.name,
     'model_check': MODEL_LOG, 'pins': {'weights': inpaint.KOLORS_WEIGHTS_REV, 'repo': inpaint.KOLORS_REPO_REV},
     'generation_fingerprint': GEN_FP, 'smoke_only': SMOKE_ONLY, 'stopped': STOPPED,
+    'smoke_archived': ARCHIVED, 'estimate_cu': EST_CU,
     'records': {'done': len(DONE), 'kept': sum(1 for r in DONE.values() if r['kept'])}, 'full': FULL,
     'caps': {'cap_cu': CAP_CU, 'rebuild_balance_start': REBUILD_BALANCE_START, 'balance_start': CU_BALANCE_START,
              'cap_this_session_cu': CAP},
@@ -549,6 +580,8 @@ if DRY:
     assert KNOWN[v2.uid_of(1004)]['pass'] is False and 'licence' in KNOWN[v2.uid_of(1004)]['reason'], KNOWN   # -ND
     assert REFS['counts']['p6'] == 1 and all(REFS['counts'][t] == 1 for t in TEST_TARS), REFS['counts']   # P6 hashed too
     sc = FROZEN['screen']['self_check']
+    assert ARCHIVED is not None and len(ARCHIVED['records']) == N_SMOKE, ARCHIVED   # archived, then all pairs regenerated
+    assert all(r['fingerprint'] == GEN_FP for r in DONE.values()) and len(DONE) == N_PAIRS
     assert sc['brgen_coco_id'] == KNOWN_BRGEN and ID_REASON in sc['brgen']['reason'] and sc['diffseg']['pass'] is False, sc
     assert FROZEN['images'] == N_PAIRS and v2.list_intact(json.loads(LIST_FILE.read_text()))
     assert not {known_dif, known_br} & {p['uid'] for p in FROZEN['plans']}

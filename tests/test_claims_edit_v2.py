@@ -224,3 +224,38 @@ def test_brgen_coco_id():
 
 def test_drop_rule_dry_world_sizes():
     assert v2.drop_rule([True, True, False], n_pairs=3, max_drops=1)["pass"] is True
+
+
+def test_generate_estimate_from_the_smoke_test():
+    smoke = [{"seconds": 22.57}, {"seconds": 22.55}]
+    # 150 x 22.56 s x 1.5 / 3600 x 1.28 CU/h + 0.25 setup
+    expected = round(150 * 22.56 * 1.5 / 3600 * 1.28 + 0.25, 3)
+    assert v2.generate_estimate(smoke, 150, 1.28) == expected
+    assert v2.generate_estimate(smoke, 150, 1.28) < 2.96  # fits what was left of the cap on 24 Dec
+
+
+def test_generate_estimate_needs_a_timed_smoke_record():
+    assert v2.generate_estimate([], 150, 1.28) is None
+    assert v2.generate_estimate([{"seconds": None}], 150, 1.28) is None
+
+
+def test_smoke_records_archived_only_when_they_are_the_smoke_pairs():
+    smoke_uids = ["a", "b"]
+    old = [{"uid": "a", "fingerprint": "old"}, {"uid": "b", "fingerprint": "old"}]
+    assert v2.smoke_to_archive(old, "new", smoke_uids) is True
+    # the same fingerprint: resumed as before
+    assert v2.smoke_to_archive(old, "old", smoke_uids) is False
+    assert v2.smoke_to_archive([], "new", smoke_uids) is False
+    # more than the smoke pairs, or other pairs: never archived (check_resume stops instead)
+    other = {"uid": "c", "fingerprint": "old"}
+    assert v2.smoke_to_archive(old + [other], "new", smoke_uids) is False
+    assert v2.smoke_to_archive([other], "new", smoke_uids) is False
+
+
+def test_pairs_left_counts_only_unfinished_pairs_when_resuming():
+    smoke = [{"uid": "a"}, {"uid": "b"}]
+    assert v2.pairs_left([], 150, 2) == 150
+    assert v2.pairs_left(smoke, 150, 2) == 150  # smoke records alone: they may be regenerated
+    resumed = [{"uid": str(i)} for i in range(90)]
+    assert v2.pairs_left(resumed, 150, 2) == 60
+    assert v2.pairs_left([{"uid": str(i)} for i in range(150)], 150, 2) == 0

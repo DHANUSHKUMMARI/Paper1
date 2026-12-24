@@ -310,7 +310,7 @@ MULTIREGION = {
     "counts": {"masked": 20, "excluded_flagged_or_shape": 1, "one_region": 12, "multi_region": 6,
                "multi_region_by_source": {"br-gen": 2, "diffseg30k": 3, "sidset": 1}},
     "summary": {"all": {**_MR, "images": 6, "gt_regions": 15, "gt_found": 9},
-                "by_source": dict.fromkeys(("br-gen", "diffseg30k", "sidset"), _MR)},
+                "by_source": {"br-gen": {**_MR}, "diffseg30k": {**_MR}, "sidset": {**_MR}}},
 }  # fmt: skip
 
 WORLD = {

@@ -88,7 +88,8 @@ cfg = load_config(CONFIG, OVERRIDES)
 if not DRY:
     assert torch.cuda.is_available(), 'needs a GPU runtime (L4)'
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-AMP = lambda: runner.autocast(DEVICE)  # noqa: E731  (bf16 on the L4, as Phase C)
+# bf16 on the L4, as Phase C
+AMP = lambda: runner.autocast(DEVICE)  # noqa: E731
 CK = paths.runs / 'checkpoints'
 CP1_MANIFEST = CK / 'cp1' / 'manifest_cp1.csv.gz'
 RUN = paths.runs / f'{EXPERIMENT}_unified_seed{SEED}'

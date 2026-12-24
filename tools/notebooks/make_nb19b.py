@@ -23,7 +23,7 @@ C00 = r"""# 19b · Claims-Edit (C4), post-hoc rebuild from COCO train2017: scree
 **Run it only after Dhanush's go-ahead, after R2.** Approved 23 Dec 2026: **cap 3.5 CU by balance**, counted from the balance when the rebuild's first session starts (type it into `REBUILD_BALANCE_START`; the same on every session). Pre-registered in `docs/ANALYSIS_PLAN.md` (amendment of 23 Dec 2026), written before this notebook. **Post hoc:** the first build failed its drop rule (24/150); every report labels this set "post hoc rebuild (23 Dec 2026) after the first build failed its pre-registered drop rule (24/150)", reports the first attempt beside it, and states that Kolors is also P2's held-out editor, so the set is not independent of P2.
 
 **Session 1, `MODE = 'screen'` (cell 1), on a CPU runtime:**
-1. **References:** the CP1 manifest (its SHA-256 must be the one the training runs record) and every cached test set (P1, P2, P3 BR-Gen, P3b, P4, P5, P6), each image's pHash computed here; the COCO ids of BR-Gen's COCO sources.
+1. **References:** the CP1 manifest (its SHA-256 must be the one the training runs record) and every cached test set: notebook 16's tars P1, P2, P3 BR-Gen, P3b, P4 (P5 is drawn from P1 and P2, so these tars hold it) and notebook 15's P6 image cache (checked against its manifest); each image's pHash computed here; the COCO ids of BR-Gen's COCO sources.
 2. **Eligibility, before the draw:** (1) the largest non-crowd car / couch / chair / dining table / laptop instance with 2-40% area; (2) a licence that allows derivatives, then (3) the screen: no COCO-id match and no pHash within distance 6 of any reference, then a Flickr author from oEmbed. Every checked photo is logged with its nearest distance and reference.
 3. **Seeded draw:** per category an order fixed by a seeded hash (seed 42, salt `claims_edit_v2`) before any check; the first 30 eligible photos are taken. The list of 150 is written with its SHA-256 (`claims_edit_v2_list.json`) before Kolors is loaded; the photos are saved with their SHA-256. A second screen session only verifies the frozen list.
 
@@ -143,7 +143,9 @@ MAX_FAILS = 3                # failures in a row: stop and report (each failed p
 MIN_RAM_GB = 12
 RESERVE_CU = 0.1             # a pair starts only if the cap minus this is not reached
 CP1_MANIFEST_SHA256 = 'ef4f4f127b83510bc261ed3c57809746060fc8d5c954f6c7eecc324da031093f'  # as the training runs record
-TEST_TARS = ('p1_subset', 'p2', 'p3_brgen', 'p3b', 'p4', 'p5_subset', 'p6_cache')
+# the cached test sets (notebook 16's tars); P5 has no tar of its own: it is drawn from the P1 subset and the P2
+# images, so these tars hold every P5 image. P6 is notebook 15's image cache (P6_TAR, its own manifest).
+TEST_TARS = ('p1_subset', 'p2', 'p3_brgen', 'p3b', 'p4')
 GEN_CODE_PATHS = ('src/eviground/data/claims_edit.py', 'src/eviground/data/claims_edit_v2.py',
                   'src/eviground/data/inpaint.py', 'notebooks/19b_claims_edit_v2.ipynb')
 import collections, datetime, hashlib, json, os, shutil, tempfile, time, urllib.request, zipfile
@@ -154,7 +156,7 @@ from eviground.data import claims_edit as ce, claims_edit_v2 as v2, hashing, inp
 from eviground.data.cp1 import _read_csv_gz, _write_csv_gz
 from eviground.data.registry import REGISTRY
 from eviground.env import get_paths, session_info
-from eviground.eval import phasec
+from eviground.eval import p6cache, p6data, phasec
 from eviground.utils import session
 from reporting import figlicence
 
@@ -184,6 +186,7 @@ SCREEN_LOG = OUT / 'claims_edit_v2_screen_log.jsonl'
 RECORDS_FILE = OUT / 'pairs_records.jsonl'
 COCO_ZIP = paths.datasets / REGISTRY['coco_val2017'].folder / 'annotations_trainval2017.zip'
 CP1_MANIFEST = CK / 'cp1' / 'manifest_cp1.csv.gz'
+P6_TAR, P6_MAN = paths.runs / 'cache' / 'p6_images.tar', paths.runs / 'cache' / 'p6_images_manifest.json'
 WEIGHTS = Path('/content/kolors_weights') if not DRY else None
 GPU = info.get('gpu_name')
 RATE = session.CU_RATES['T4' if MODE == 'generate' else 'cpu']
@@ -235,6 +238,8 @@ if DRY:
                else f'{t}/image0.png')
         _b = paths.local_data / 'build' / t
         testcache.publish(testcache.build([{'uid': uid, 'path': str(p), 'label': 'real', 'source': t}], t, _b), _b, CACHE, seed=SEED)
+    from eviground.eval.tiled import Item
+    p6data.write_cache([Item('sidset/p6/image0.png', (rng.random((48, 48, 3)) * 255).astype(np.uint8))], P6_TAR, P6_MAN)
 
 def fetch_bytes(row):
     # the photo's bytes: COCO's own server (http, as the COCO download), three tries; the dry run reads its fake files
@@ -276,7 +281,8 @@ assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the ca
 MODEL_LOG = inpaint.assert_not_training_editor(inpaint.KolorsInpainter.name)
 NEEDED = {'COCO annotations zip': COCO_ZIP}
 if MODE == 'screen' or DRY:
-    NEEDED.update({'CP1 manifest': CP1_MANIFEST, **{f'tar {t}': testcache.paths(CACHE, t)[0] for t in TEST_TARS}})
+    NEEDED.update({'CP1 manifest': CP1_MANIFEST, 'P6 image cache': P6_TAR, 'P6 cache manifest': P6_MAN,
+                   **{f'tar {t}': testcache.paths(CACHE, t)[0] for t in TEST_TARS}})
 PREFLIGHT = session.preflight(
     {'notebook': '19b Claims-Edit rebuild (post hoc)', 'mode': MODE, 'gpu': GPU, 'model': inpaint.KolorsInpainter.name,
      'smoke only': SMOKE_ONLY, 'cap this session (CU)': CAP, 'list file': LIST_FILE},
@@ -313,6 +319,24 @@ if (MODE == 'screen' or DRY) and FROZEN is None:
         COUNTS[t] = n
         shutil.rmtree(where, ignore_errors=True)
         print(f'{t}: {n} images hashed')
+    # P6: notebook 15's cache, the tar and every member checked against its manifest (p6cache.read_cache)
+    where = LOCAL / 'p6'
+    P6 = p6cache.read_cache(P6_TAR, P6_MAN, where)
+    n = 0
+    for uid, rec in P6['entries'].items():
+        cid = v2.brgen_coco_id(uid)
+        if cid is not None:
+            COCO_IDS.add(cid)
+        try:
+            ph = hashing.phash(Image.open(where / rec['image']))
+        except Exception as e:   # noqa: BLE001 - counted and reported
+            UNREADABLE.append({'tar': 'p6', 'uid': uid, 'error': type(e).__name__})
+            continue
+        REF_NAMES.append(f'p6:{uid}'); REF_PH.append(ph); n += 1
+    COUNTS['p6'] = n
+    COUNTS['p5'] = 'in p1_subset and p2 (no tar of its own)'
+    shutil.rmtree(where, ignore_errors=True)
+    print(f'p6: {n} images hashed (cache tar {P6["tar_sha256"][:12]})')
     REF = hashing.as_uint64(REF_PH)
     _canon = json.dumps({'refs': sorted(zip(REF_NAMES, [int(x) for x in REF])), 'coco_ids': sorted(COCO_IDS)})
     REFS = {'counts': COUNTS, 'total': len(REF_NAMES), 'brgen_coco_ids': len(COCO_IDS), 'unreadable': UNREADABLE,
@@ -514,6 +538,7 @@ if DRY:
     assert KNOWN[known_dif]['pass'] is False and KNOWN[known_dif]['nearest_ref'] == 'cp1:diffseg30k/train/known.png', KNOWN
     assert KNOWN[known_br]['pass'] is False and ID_REASON in KNOWN[known_br]['reason'], KNOWN
     assert KNOWN[v2.uid_of(1004)]['pass'] is False and 'licence' in KNOWN[v2.uid_of(1004)]['reason'], KNOWN   # -ND
+    assert REFS['counts']['p6'] == 1 and all(REFS['counts'][t] == 1 for t in TEST_TARS), REFS['counts']   # P6 hashed too
     sc = FROZEN['screen']['self_check']
     assert sc['brgen_coco_id'] == KNOWN_BRGEN and ID_REASON in sc['brgen']['reason'] and sc['diffseg']['pass'] is False, sc
     assert FROZEN['images'] == N_PAIRS and v2.list_intact(json.loads(LIST_FILE.read_text()))

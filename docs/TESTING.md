@@ -21,7 +21,8 @@ are read from the result files the notebooks write to Drive.
   `plan_edits`, so both builds share the plan rules. The first build's tests are unchanged.
 - `tools/notebooks/make_nb19b.py` → `notebooks/19b_claims_edit_v2.ipynb`, in two modes:
   - **screen** (CPU runtime): the CP1 manifest pinned by the hash the training runs record, and
-    every cached test set hashed; a self-check that a real BR-Gen COCO id and a real DiffSeg30k
+    every cached test set hashed (notebook 16's tars P1, P2, P3 BR-Gen, P3b, P4, which hold P5, plus
+    notebook 15's P6 image cache checked against its manifest; Codex review); a self-check that a real BR-Gen COCO id and a real DiffSeg30k
     reference are excluded; the eligibility and the draw; the list of 150 frozen with its
     SHA-256 and the photos saved with their SHA-256;
   - **generate** (T4, Kolors pinned as the first build): the list and photos are checked first;

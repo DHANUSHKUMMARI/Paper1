@@ -27,6 +27,8 @@ C00 = r"""# 19b · Claims-Edit (C4), post-hoc rebuild from COCO train2017: scree
 2. **Eligibility, before the draw:** (1) the largest non-crowd car / couch / chair / dining table / laptop instance with 2-40% area; (2) a licence that allows derivatives, then (3) the screen: no COCO-id match and no pHash within distance 6 of any reference, then a Flickr author from oEmbed. Every checked photo is logged with its nearest distance and reference.
 3. **Seeded draw:** per category an order fixed by a seeded hash (seed 42, salt `claims_edit_v2`) before any check; the first 30 eligible photos are taken. The list of 150 is written with its SHA-256 (`claims_edit_v2_list.json`) before Kolors is loaded; the photos are saved with their SHA-256. A second screen session only verifies the frozen list.
 
+**Every session: open the notebook in a new tab from the GitHub link** (a tab opened before a merge keeps its old cells; from notebook version `NB_REV` on, cell 2 stops such a tab).
+
 **Session 2, `MODE = 'generate'`, on a T4 (as the first build, fp16):** Kolors-Inpainting pinned as in the first build; the list and each photo's SHA-256 are checked first. `SMOKE_ONLY = True` makes the first 2 planned pairs and stops; `False` (Dhanush's word only) makes all 150. **Each pair is generated once:** a pair whose generation fails is a drop and is not retried. Stops: one image over 120 s, 3 failures in a row, or the cap.
 
 **Drop rule (pre-registered):** a pair is dropped if its edit is not visible (mean change < 10 inside the mask) or its generation failed. **Pass: at most 15 of 150.** If it fails: STOP; Claims-Edit is reported as failed with both attempts; no third build, no change of rule, editor or pool. If it passes: the tar `claims_edit_v2` and the 30-pair eye-check list; the P7 metrics come in a later notebook.
@@ -142,6 +144,13 @@ N_SMOKE = 2
 MAX_S_PER_IMAGE = 120        # as notebook 19 (Dhanush, 27 Nov)
 MAX_FAILS = 3                # failures in a row: stop and report (each failed pair stays a drop)
 DOWNLOAD_TRIES = 8           # the Kolors weights (about 20 GB): a dropped connection is resumed, not restarted
+# Generation fingerprints whose pairs are kept as made: the same generation code as this notebook, checked commit by
+# commit (docs/TESTING.md, PR X). Only these; any other fingerprint still stops (claims_edit.check_resume).
+EQUIVALENT_FPS = {
+    'bd2f502222abf5b3198cf4f4214f4ffab0309fb6479ab3abd60f187b339d9fa4': 'main 5a577df (#175): claims_edit.py, claims_edit_v2.py and inpaint.py byte-identical to now; the notebook '
+        'differs only in the version guard, the download retries and the Drive flush (#176). Its pairs were each made once '
+        'and are kept, not regenerated.',
+}
 MIN_RAM_GB = 12
 RESERVE_CU = 0.1             # a pair starts only if the cap minus this is not reached
 CP1_MANIFEST_SHA256 = 'ef4f4f127b83510bc261ed3c57809746060fc8d5c954f6c7eecc324da031093f'  # as the training runs record
@@ -450,7 +459,7 @@ if (MODE == 'screen' or DRY) and FROZEN is None:
     print('list frozen:', FROZEN['sha256'], '| images', FROZEN['images'], '| sensitivity 7-10', SCREEN['sensitivity_7_10'])"""
 
 C06 = r"""# Cell 6 (generate): the list and the photos checked, Kolors (pinned, as the first build), each pair generated once
-STOPPED, DONE, INP, GEN_FP, PLANS, ARCHIVED = None, {}, None, None, [], None
+STOPPED, DONE, INP, GEN_FP, PLANS, ARCHIVED, KEPT_FROM = None, {}, None, None, [], None, {}
 if MODE == 'generate' or DRY:
     assert FROZEN is not None and v2.list_intact(FROZEN), 'no intact frozen list: run the screen session first'
     PLANS = FROZEN['plans']
@@ -525,7 +534,9 @@ if MODE == 'generate' or DRY:
         print(f'smoke records made under fingerprint {_saved[0]["fingerprint"][:12]} archived to {_dest}')
         _saved = []
     DONE = {r['uid']: r for r in _saved}
-    ce.check_resume(DONE.values(), GEN_FP)   # stops rather than mix generations
+    ce.check_resume([r for r in DONE.values() if r['fingerprint'] not in EQUIVALENT_FPS], GEN_FP)   # never mixes others
+    KEPT_FROM = dict(collections.Counter(r['fingerprint'][:12] for r in DONE.values()))
+    print('saved pairs kept, by generation fingerprint:', KEPT_FROM or 'none')
     targets = PLANS[:N_SMOKE] if SMOKE_ONLY else PLANS
     todo = [p for p in targets if p['uid'] not in DONE]   # once each: a recorded failure is a drop, never retried
     print(f'{len(targets)} targets, {len(todo)} to generate')
@@ -580,7 +591,8 @@ RESULT_DATA = {
     'screen': None if FROZEN is None else FROZEN['screen'], 'model': None if INP is None else INP.name,
     'model_check': MODEL_LOG, 'pins': {'weights': inpaint.KOLORS_WEIGHTS_REV, 'repo': inpaint.KOLORS_REPO_REV},
     'generation_fingerprint': GEN_FP, 'smoke_only': SMOKE_ONLY, 'stopped': STOPPED,
-    'smoke_archived': ARCHIVED, 'estimate_cu': EST_CU,
+    'smoke_archived': ARCHIVED, 'estimate_cu': EST_CU, 'equivalent_fingerprints': EQUIVALENT_FPS,
+    'pairs_by_fingerprint': dict(collections.Counter(r['fingerprint'] for r in DONE.values())),
     'records': {'done': len(DONE), 'kept': sum(1 for r in DONE.values() if r['kept'])}, 'full': FULL,
     'caps': {'cap_cu': CAP_CU, 'rebuild_balance_start': REBUILD_BALANCE_START, 'balance_start': CU_BALANCE_START,
              'cap_this_session_cu': CAP},

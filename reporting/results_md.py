@@ -8,6 +8,7 @@ or PENDING when the input does not exist yet. Nothing is decided here.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -366,6 +367,114 @@ def _value_text(v: Any, ci: tuple[Any, Any] | str | None = None) -> str:
     return text
 
 
+# Notes for v2 (Dhanush, 24 Dec 2026): the wording is fixed here; every number is read from the
+# table row named in its placeholder, {{table::row::metric::format}}, or PENDING if that row is
+# missing. {{ci0::table::row::lo::hi}} prints whether that interval includes 0. Shown only once the
+# Claims-Edit rebuild's report table is written, so the tagged RESULTS.md rebuild is unchanged.
+V2_NOTES_NEEDS = "p7_reports"
+_A5 = "ablation5::grounded_final on P6_mllm (level)"
+_A5B = "ablation5::image_baseline on P6_mllm (level)"
+_A5D = "ablation5::image_shown on P6_mllm (descriptive)"
+_A5V = "ablation5::no_verifier on P6 (Holm family)"
+_R2P2 = "r2_deeplab::ours: unified model, seed 42 - DeepLab v3+, P2 rest"
+_R2P3 = "r2_deeplab::ours: unified model, seed 42 - DeepLab v3+, P3"
+V2_NOTES: tuple[str, ...] = (
+    "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)",
+    "",
+    "Wording rules and readings for manuscript v2. The wording is fixed in "
+    "`reporting/results_md.py`; every number below is read from the table row it names.",
+    "",
+    '- **a. Wording.** Write "parameter-efficient ({{efficiency::unified::params_trainable::M}} M '
+    "trainable parameters on a frozen CLIP encoder; {{efficiency::unified::params_total::M}} M in "
+    'all)", never "lightweight".',
+    "- **b. P2 against DeepLab v3+ (R2, post hoc).** At the 0.5 threshold our pooled P2 IoU leads "
+    "on the 1,948 images by {{" + _R2P2 + "::diff_iou_edited_estimate::+.3f}} "
+    "[{{" + _R2P2 + "::diff_iou_edited_lo::+.3f}}, {{" + _R2P2 + "::diff_iou_edited_hi::+.3f}}], "
+    "but the threshold-free pixel AUC favours DeepLab v3+ "
+    "({{errors::P2 pixel AUC all::deeplab_auc_pixel::.3f}} against "
+    "{{errors::P2 pixel AUC all::ours_auc_pixel::.3f}}, all 2,434 images). State the P2 lead as "
+    "threshold-dependent. The robust localization claim is P3 (BR-Gen): IoU lead "
+    "{{" + _R2P3 + "::diff_iou_edited_all_estimate::+.3f}} "
+    "[{{"
+    + _R2P3
+    + "::diff_iou_edited_all_lo::+.3f}}, {{"
+    + _R2P3
+    + "::diff_iou_edited_all_hi::+.3f}}] "
+    "and pixel AUC {{errors::P3 pixel AUC all::ours_auc_pixel::.3f}} against "
+    "{{errors::P3 pixel AUC all::deeplab_auc_pixel::.3f}}.",
+    "- **c. Grounded reports against the image-seeing MLLM (P6_mllm, the same 486 images).** Lead "
+    "with the region claims, the like-for-like part: error {{" + _A5 + "::region_claims::.3f}} for "
+    "the grounded reports and {{" + _A5B + "::region_claims::.3f}} for the baseline. The paired "
+    "difference is {{" + _A5D + "::diff_region_claims::+.3f}} "
+    "[{{"
+    + _A5D
+    + "::ci_lo_region_claims::+.3f}}, {{"
+    + _A5D
+    + "::ci_hi_region_claims::+.3f}}]; its "
+    "interval {{ci0::" + _A5D + "::ci_lo_region_claims::ci_hi_region_claims}}, so it is reported "
+    "as a smaller error with no significance claim. The total HR-GT gap "
+    "({{"
+    + _A5
+    + "::hr_gt::.3f}} against {{"
+    + _A5B
+    + "::hr_gt::.3f}}) is largely verdict accuracy "
+    "({{" + _A5 + "::verdict_accuracy::.3f}} against {{" + _A5B + "::verdict_accuracy::.3f}}); "
+    "verdict claims are wrong {{" + _A5 + "::verdict_claims::.3f}} against "
+    "{{" + _A5B + "::verdict_claims::.3f}}. On all 1,474 scorable images the grounded verdict "
+    "accuracy is {{ablation5::grounded_final on P6 (level)::verdict_accuracy::.3f}}; quote the "
+    "486-image value beside the baseline.",
+    "- **d. Ablation 5, the verifier arm.** HR-GT, grounded final minus no verifier "
+    "{{"
+    + _A5V
+    + "::diff_hr_gt::+.4f}} [{{"
+    + _A5V
+    + "::ci_lo::+.4f}}, {{"
+    + _A5V
+    + "::ci_hi::+.4f}}], "
+    "Holm p {{"
+    + _A5V
+    + "::p_holm::.4f}} (family of 3): statistically detectable but negligible in "
+    "size. Say so whichever way it is read; the verifier is not the source of the "
+    "hallucination gain.",
+    "- **e. P7, grounded report against the template.** HR-GT {{p7_reports::grounded_final, "
+    "all::hr_gt::.3f}} against {{p7_reports::template, all::hr_gt::.3f}}. No comparison test was "
+    "pre-registered for P7 (RESEARCH_SPEC, P7 row; ANALYSIS_PLAN, 23 Dec 2026), so the two are "
+    'reported side by side with no "better" claim. The spec\'s P7 deliverables also list six '
+    "example reports, not yet produced.",
+    "- **f. Claims-Edit compute cap, 3.5 to 4.5 CU.** Approved before any P7 run by the dated "
+    "amendment (ANALYSIS_PLAN, 24 Dec 2026; commit `3dd4234`, on main with #180 at 14:15 UTC, "
+    "before notebook 33's result at 14:22 UTC). No deviation. The rebuild used 3.39 CU by balance "
+    "(`docs/EXPERIMENT_LOG.md`), within the original 3.5.",
+    "- **g. Over-marking** is always FP / all pixels (`docs/EQUATIONS_REVIEW.md`, E14). The error "
+    'table\'s "false marks" (FP / edited pixels) is a different measure and is never called '
+    "over-marking.",
+)
+_PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
+
+
+def _note_value(all_rows: Mapping[str, Sequence[Mapping[str, Any]]], spec: str) -> str:
+    parts = spec.split("::")
+    if parts[0] == "ci0":
+        _, table, label, lo_m, hi_m = parts
+        lo, hi = (_find(all_rows, table, label, m) for m in (lo_m, hi_m))
+        if not lo or not hi or registry.is_pending(lo["value"]) or registry.is_pending(hi["value"]):
+            return f"PENDING ({table} / {label})"
+        return "includes 0" if float(lo["value"]) <= 0 <= float(hi["value"]) else "excludes 0"
+    table, label, metric, fmt = parts
+    r = _find(all_rows, table, label, metric)
+    if r is None or registry.is_pending(r["value"]):
+        return f"PENDING ({table} / {label} / {metric})"
+    v = float(r["value"])
+    return f"{v / 1e6:.1f}" if fmt == "M" else format(v, fmt)
+
+
+def v2_notes(all_rows: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[str]:
+    """The fixed v2 notes, each placeholder filled from its table row (or PENDING)."""
+    return [
+        _PLACEHOLDER.sub(lambda m: _note_value(all_rows, m.group(1)), line) for line in V2_NOTES
+    ]
+
+
 def render(
     all_rows: Mapping[str, Sequence[Mapping[str, Any]]], outputs: Mapping[str, str], generated: str
 ) -> str:
@@ -388,6 +497,8 @@ def render(
             f"| {m['contribution']} | {m['experiment']} | {_value_text(m['value'], m['ci'])} | "
             f"{m['criterion']} | **{m['status']}** | {src} |"
         )
+    if V2_NOTES_NEEDS in outputs:
+        lines += ["", *v2_notes(all_rows)]
     lines += _outputs_section(all_rows, outputs)
     return "\n".join(lines)
 

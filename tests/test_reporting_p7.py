@@ -109,3 +109,41 @@ def test_the_tagged_rebuild_is_unchanged(tmp_path):
     # no outputs (a rebuild against the tagged RESULTS.md): the tagged rows only, as tagged
     rows = results_md.matrix(_built(tmp_path))
     assert [m["experiment"] for m in rows] == [m[1] for m in results_md.MATRIX]
+
+
+def _note_rows():
+    a5 = "grounded_final on P6_mllm (level)"
+    d = "image_shown on P6_mllm (descriptive)"
+    rows = [
+        {"row": "unified", "metric": "params_trainable", "value": 19526433},
+        {"row": a5, "metric": "region_claims", "value": 0.1308},
+        {"row": d, "metric": "ci_lo_region_claims", "value": -0.13},
+        {"row": d, "metric": "ci_hi_region_claims", "value": 0.026},
+    ]
+    return {"efficiency": rows[:1], "ablation5": rows[1:]}
+
+
+def test_v2_notes_fill_from_table_rows_and_mark_missing_ones_pending():
+    text = "\n".join(results_md.v2_notes(_note_rows()))
+    assert "parameter-efficient (19.5 M trainable parameters" in text
+    assert "error 0.131 for the grounded reports" in text
+    assert "its interval includes 0" in text
+    assert "PENDING (r2_deeplab / ours: unified model, seed 42 - DeepLab v3+, P2 rest /" in text
+    assert 'lightweight", never' not in text  # the rule names the banned word once, as banned
+    assert text.count('never "lightweight"') == 1
+
+
+def test_v2_notes_ci_reads_an_interval_that_excludes_0():
+    rows = _note_rows()
+    rows["ablation5"][1]["value"] = 0.01  # ci_lo above 0
+    assert "its interval excludes 0" in "\n".join(results_md.v2_notes(rows))
+
+
+def test_v2_notes_only_once_the_rebuild_report_table_is_written(tmp_path):
+    built = _built(tmp_path)
+    with_notes = results_md.render(built, dict.fromkeys(P7_TABLES, "x"), "test")
+    assert "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)" in with_notes
+    assert with_notes.index("## Notes for v2") < with_notes.index("## Outputs and their sources")
+    without = results_md.render(built, {"p7_generation": "x", "p7_scoring": "x"}, "test")
+    assert "## Notes for v2" not in without
+    assert "## Notes for v2" not in results_md.render(built, {}, "test")

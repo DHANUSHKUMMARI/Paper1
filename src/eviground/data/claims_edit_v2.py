@@ -232,3 +232,35 @@ def make_check(
         }
 
     return check
+
+
+ESTIMATE_MARGIN = 1.5  # the measured seconds per pair, times this, for the full-run estimate
+SETUP_CU = 0.25  # clone, Kolors install and weights download, before the first pair
+
+
+def generate_estimate(
+    smoke: Iterable[Mapping[str, Any]],
+    n_pairs: int,
+    rate: float,
+    margin: float = ESTIMATE_MARGIN,
+    setup: float = SETUP_CU,
+) -> float | None:
+    """The full run's estimate (CU) from the smoke test's measured seconds per pair: n_pairs x
+    mean seconds x margin, at ``rate`` CU/h, plus setup. None without a timed smoke record, so the
+    full run cannot start before the smoke test has measured the rate."""
+    secs = [float(r["seconds"]) for r in smoke if r.get("seconds") is not None]
+    if not secs:
+        return None
+    return round(n_pairs * (sum(secs) / len(secs)) * margin / 3600 * rate + setup, 3)
+
+
+def smoke_to_archive(
+    records: Sequence[Mapping[str, Any]], fingerprint: str, smoke_uids: Sequence[str]
+) -> bool:
+    """True when the saved records are only the smoke test's pairs, made under another generation
+    fingerprint (the notebook changed after the smoke test). They are then archived, not mixed, and
+    the full run generates every pair once under one fingerprint. Anything else (more records than
+    the smoke test, or other uids) is never archived: ``ce.check_resume`` stops as before."""
+    if not records or all(r.get("fingerprint") == fingerprint for r in records):
+        return False
+    return len(records) <= len(smoke_uids) and {r["uid"] for r in records} <= set(smoke_uids)

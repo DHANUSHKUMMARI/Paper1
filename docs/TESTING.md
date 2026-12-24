@@ -5,6 +5,31 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR V: notebook 19b's full-run estimate comes from the smoke test — 2026-12-24
+
+**Why**
+- The full run stopped at its pre-flight: a fixed planning estimate of 3.0 CU was above what was
+  left of the 3.5 CU cap (2.96 CU). The smoke test had measured 22.6 s per pair, which is about 1.2 CU
+  for 150 pairs. No pair was generated, and the cap itself is unchanged.
+
+**What changes**
+- `claims_edit_v2.generate_estimate`: the full run's estimate is 150 pairs x the smoke test's mean
+  seconds x 1.5, at 1.28 CU/h, plus 0.25 CU setup. On the real smoke records that is 2.055 CU. With
+  no timed smoke record, the full run refuses to start.
+- `claims_edit_v2.smoke_to_archive`: the change to the notebook changes the generation
+  fingerprint, so the 2 smoke pairs cannot be resumed. If the only saved records are the smoke
+  pairs, they are moved (with their images) to `runs/cp8_v2/smoke_archive/<fingerprint>/` and
+  reported in the result file (`smoke_archived`). The full run then makes all 150 pairs once,
+  under one fingerprint, with the same per-pair seeds. Any other mix still stops (`check_resume`).
+- The result file also records `estimate_cu`.
+- `docs/EXPERIMENT_LOG.md`: rows for the screen session (0.43 CU) and the smoke test (0.11 CU).
+
+**Checks run**
+- `pytest -q tests/test_claims_edit_v2.py` (23 passed, 3 new).
+- The real-run estimate branch run on the real smoke records: 2.055 CU, below 2.96.
+- Notebook 19b dry run passed. It now writes 2 smoke records under an older fingerprint, and asserts
+  that they are archived and that all pairs are then made under the new fingerprint.
+
 ## PR U: notebook 19b's cap clock starts when the runtime started — 2026-12-24
 
 **What changes**

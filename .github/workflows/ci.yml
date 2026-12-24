@@ -179,6 +179,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/32_multi_region_check.ipynb
 
+      - name: Notebook 33 dry run (P7 scoring on the Claims-Edit rebuild; tiny model and tar)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/33_p7_claims_edit_scoring.ipynb
+
       - name: Notebook 26 dry run (Tranche 2, semantic-only; deadline stop and resume of training and of a block)
         env:
           EVIGROUND_DRY_RUN: "1"

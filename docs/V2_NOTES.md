@@ -82,3 +82,30 @@ from COCO train2017 is approved (23 Dec 2026, cap 3.5 CU, after R2); its pre-reg
 first. v2 must report the first attempt, label the rebuild post hoc, and state that Kolors is also
 P2's held-out editor, so the set is not independent of P2. If the rebuild fails the same rule,
 Claims-Edit is reported as failed with both attempts.
+
+## Claims-Edit (C4) post-hoc rebuild: result (24 Dec 2026)
+
+- Label in every report: "post hoc rebuild (23 Dec 2026) after the first build failed its
+  pre-registered drop rule (24/150)". Report the first attempt beside it. Kolors is also P2's
+  held-out editor, so the set is not independent of P2.
+- Screen: 318 COCO train2017 photos checked for 150 taken (30 per category). 84 were rejected for a
+  -ND licence and 47 for no Flickr author. 36 were near-duplicates of images we already use (20
+  DiffSeg30k, 16 SID-Set; 16 at pHash distance 0), and 1 was a BR-Gen COCO id. COCO train2017
+  photos are inside our training and test data, and the screen caught them: worth one sentence.
+- Sensitivity (pre-registered): nearest reference at pHash distance 7-10 for 10 of the 150 drawn
+  photos and for 15 of the 318 screened photos.
+- Generation: Kolors as pinned. The final 150 records come from one generation each, with 0 errors.
+  - Generation history: the 2 smoke-test pairs (fingerprint `7c941bba6413`, both kept) were
+    archived, not mixed. They were then generated again in the full run, so those 2 planned pairs
+    had two generation calls in total. The archived pair is reported beside each.
+  - 22 pairs were made under main 5a577df and 128 under 69c3265. The generation code is
+    byte-identical between them; the record is in TESTING, PR X.
+- **Drop rule PASS: 4 of 150 dropped** (all "edit not visible": 3 chairs, 1 couch).
+- Tar `claims_edit_v2`: 150 real and 146 edited images, 146 masks.
+- Compute: 2.70 CU by balance, within the 3.5 CU cap.
+  - This includes one screen session on a T4, where the plan said a CPU runtime.
+  - It also includes two attempts that generated nothing (a stale Colab tab; a Hugging Face
+    download drop).
+- **30-pair eye check: passed** (Dhanush, 24 Dec 2026, read before any P7 number). All 30 pairs
+  show visible damage on the masked object, with nothing absurd. Next: the P7 metrics as pre-registered
+  (ACC, pixel F1, HR-GT, CC) on the frozen seed-42 unified model, with no tuning on the set.

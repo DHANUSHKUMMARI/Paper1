@@ -5,6 +5,43 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR X: notebook 19b keeps the 22 pairs made under #175 — 2026-12-24
+
+**Why**
+- The run on #176 stopped at `check_resume`: 22 saved pairs carry the generation fingerprint
+  `bd2f502222ab`. They are pairs 1-22 of the plan, in order, all kept (mean change 13.7 or more,
+  9.4-27.7 s each). They were made by the #175 version (main `5a577df`) when cell 6 was run again
+  after the download drop. The new fingerprint `cc7413de2e93` differs only because the notebook
+  file is part of it.
+
+**Evidence (fingerprints recomputed from git, per commit)**
+
+| commit | fingerprint | claims_edit.py | claims_edit_v2.py | inpaint.py | notebook |
+|---|---|---|---|---|---|
+| d1d2f25 (smoke) | 7c941bba6413 | 3a5af444 | f1c1ceb3 | 327b994e | 4c77f6ed |
+| 5a577df (#175, the 22 pairs) | bd2f502222ab | 3a5af444 | 751232bc | 327b994e | 5c5ecffb |
+| 90e997a (#176) | cc7413de2e93 | 3a5af444 | 751232bc | 327b994e | 7e6117ab |
+
+- The diff 5a577df..90e997a touches only the notebook: the `NB_REV` guard, the download retry loop
+  and the Drive flush. It changes nothing in generation (seeds, steps, guidance, mask, composite,
+  drop rule, Kolors pins).
+
+**What changes**
+- Cell 2: `EQUIVALENT_FPS` lists `bd2f502222ab…` with this reason. Records under it are kept as
+  made. Any other foreign fingerprint still stops (`check_resume`). The result file records
+  `equivalent_fingerprints` and `pairs_by_fingerprint`.
+- Keeping the 22 pairs follows "each pair generated once". Making them again would be a second
+  generation of pairs that were already made and all kept.
+- Header: every session opens the notebook in a new tab from the GitHub link (Codex on #176).
+
+**Checks run**
+- Cell 6's resume, run on the real 22 records: kept by fingerprint `{bd2f502222ab: 22}`, none
+  archived, 128 to generate. A record under any other fingerprint still stops.
+- Cell 3's estimate on the real records: 1.669 CU for 128 pairs. It starts at a balance of 51.30
+  (cap left 2.07) and at 51.02 (1.79).
+- The 22 pairs' edited images and masks are on Drive (09:47-09:55 UTC).
+- Full check: ruff clean, 1,135 tests passed, all 28 notebook dry runs passed (19b included).
+
 ## PR W: notebook 19b audited before the full run — 2026-12-24
 
 **Why**

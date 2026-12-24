@@ -105,6 +105,108 @@ doi:10.18653/2026.findings-emnlp.2054; arXiv 2503.15867.
 - **Evaluation:** n-gram overlap and human preference.
 - **Scope:** fully generated images; boxes.
 
+## Added 25 Dec 2026 (overall plan, step D)
+
+Read in full text via alphaXiv on 25 Dec 2026. Each published version was found on Crossref,
+OpenAIRE or OpenAlex, and the venue is the one the record shows.
+
+### So-Fake / So-Fake-R1 (SIDA's authors)
+
+**Citation:** Huang, Z., Li, X., Yang, X., Peng, B., Huang, X., Wu, B., Tao, D., Yang, M.-H. and
+Cheng, G. So-Fake: Benchmarking Social-Media Image Forgery Detection. arXiv 2505.18660 (v5,
+31 Jul 2026). Preprint only: no published version found. The v1 author list on OpenAIRE differs, so
+cite v5.
+
+- **Model:** So-Fake-R1. A Visual Observer (an MLLM that sees the image) and a Forensic Evidence
+  Provider (frozen visual features, two evidence heads, five topology descriptors) each write a
+  record.
+- **The deterministic part:** a **deterministic evidence gate** (their Algorithm 1). It accepts a
+  case directly when the two records agree and are supported, and otherwise routes it to a Decision
+  Maker. The Decision Maker is an MLLM that sees the image and the records, trained by SFT and then
+  GRPO, and writes the final label, box and explanation.
+- **LLM trained?** Yes: two LoRA adapters plus FETA, 81 M trainable on a frozen 7B.
+- **Claims checked?** No per-claim check of the final text. The gate decides routing from the two
+  records' labels and support.
+- **Localization:** tampered boxes, converted to masks by SAM2 for scoring.
+- **Evaluation:** ROUGE-L and CSS against rationales written by an LLM and revised by humans; a
+  500-sample human preference study.
+- **For v2:** the closest design to ours in having a deterministic component. Our verifier checks
+  every claim of the final report against the evidence record, at inference. Their gate routes
+  cases between records. Say exactly this; do not claim we are the only system with a deterministic
+  step.
+
+### LEGION
+
+**Citation:** Kang, H., Wen, S., Wen, Z., Ye, J., Li, W., Feng, P., Zhou, B., Wang, B., Lin, D.,
+Zhang, L. and He, C., 2025. LEGION: Learning to Ground and Explain for Synthetic Image Detection.
+ICCV 2025, doi:10.1109/ICCV51701.2025.01760 (arXiv 2503.15264).
+
+- **Model:** a GLaMM-based MLLM that sees the image, LoRA fine-tuned, with a SAM-style pixel
+  decoder after each `<SEG>`.
+- **Scope:** artifact masks and explanations for **fully synthetic** images (SynthScars), not
+  local edits.
+- **Evaluation:** ROUGE-L and CSS; mIoU and F1 for the masks.
+
+### FakeVLM ("Spot the Fake")
+
+**Citation:** Wen, S., Ye, J., Feng, P., Kang, H., Wen, Z., Chen, Y., Wu, J., Wu, W., He, C. and
+Li, W., 2025. Spot the Fake: Large Multimodal Model-Based Synthetic Image Detection with Artifact
+Explanation. NeurIPS 2025, doi:10.52202/085713-1974 (arXiv 2503.14905).
+
+- **Model:** LLaVA-1.5-7B with full-parameter fine-tuning; it sees the image.
+- **Scope:** real vs fake with text artifact explanations; no localization.
+- **Evaluation:** ROUGE-L and CSS (FakeClue, LOKI).
+
+### AIGI-Holmes
+
+**Citation:** Zhou, Z., Luo, Y., Wu, Y., Sun, K., Ji, J., Yan, K., Ding, S., Sun, X., Wu, Y. and
+Ji, R., 2025. AIGI-Holmes: Towards Explainable and Generalizable AI-Generated Image Detection via
+Multimodal Large Language Models. ICCV 2025, doi:10.1109/ICCV51701.2025.01742 (arXiv 2507.02664).
+
+- **Model:** LLaVA plus an NPR visual expert, trained by SFT and then DPO (LoRA). At inference,
+  collaborative decoding mixes the expert's logits into the real/fake tokens.
+- **Scope:** fully generated images only; no localization.
+- **Evaluation:** BLEU, ROUGE, METEOR, CIDEr; MLLM-as-judge; human ELO.
+
+### Localization baselines and statistics (verified 25 Dec 2026)
+
+| Reference | Venue | DOI or id |
+| --- | --- | --- |
+| PSCC-Net (Liu et al., 2022) | IEEE TCSVT | 10.1109/TCSVT.2022.3189545 |
+| MVSS-Net (Dong et al., 2023) | IEEE TPAMI | 10.1109/TPAMI.2022.3180556 |
+| HiFi-Net (Guo et al., 2023) | CVPR 2023 | 10.1109/CVPR52729.2023.00308 |
+| DeepLab v3+ (Chen et al., 2018) | ECCV 2018 | 10.1007/978-3-030-01234-2_49 |
+| SegFormer (Xie et al., 2021) | NeurIPS 2021 (no DOI; arXiv 2105.15203) | 10.48550/arXiv.2105.15203 |
+| Holm (1979) | Scandinavian Journal of Statistics 6(2) | no DOI on OpenAlex (W2121044470) |
+| Efron (1979) | Annals of Statistics | 10.1214/aos/1176344552 |
+
+### Publication status of four v1 entries (checked 25 Dec 2026)
+
+- **b39 ForgeryVCR:** ACM MM 2026, doi:10.1145/3767308.3836185, resolves. Published.
+- **b40 Agentic tool-augmented reasoning:** ACM MM 2026, doi:10.1145/3767308.3836203, resolves.
+  Published.
+- **b41 VRAG-DFD:** CVPR 2026 Findings, doi:10.1109/CVPRF71909.2026.00915, resolves. Published.
+- **b42 VIGIL:** arXiv 2603.21526 only; no published version found. Stays a preprint.
+- **FakeXplain:** ICLR 2026, confirmed on OpenAlex (W7236542955) with its proceedings PDF; the
+  earlier arXiv 2506.07045 is the same work.
+
+### SID-Set: published numbers on SID-Set's own split (for the v2 row; not comparable with ours)
+
+| System | Three-class accuracy | Tampered localization | Source |
+| --- | --- | --- | --- |
+| SIDA-7B | 93.5 | AUC 87.3, F1 73.9, IoU 43.8 | SIDA paper (v3), Tables 2 and 3 |
+| EviDet | 99.4 | AUC 99.1, F1 75.0, IoU 64.2 | EviDet (arXiv 2611.41218), Table 1 and App. F.3 |
+
+- **Notes:**
+  - EviDet's localization comes from its 32 × 32 evidence map upsampled to mask size; it has no
+    segmentation head.
+  - EviDet's Table 1 lists SIDA-7B tampered accuracy as 91.2, where the SIDA paper says 92.7.
+  - SIDA's released `test.py` computes "F1" as 2·IoU·Acc/(IoU+Acc) and "AUC" as mean precision ×
+    mean recall (R3 amendment, 25 Dec 2026). Whether Table 3 used it is not stated.
+- **For v2:** both systems are higher than our P3b on SID-Set. Say so plainly. Our P3b tampered
+  class is unseen in our training; it is SID-Set validation, not the official test split. R3 gives
+  the same-image SIDA comparison.
+
 ## What changes for v2
 
 - **Keep as core contributions:**
@@ -115,8 +217,11 @@ doi:10.18653/2026.findings-emnlp.2054; arXiv 2503.15867.
 - **State as shared, not novel:**
   - one model for real / fully generated / edited images with localization (EviDet, SIDA);
   - an explainer that does not see pixels (EviDet).
-- **Wording:** "verifier" always qualified as rule-based and used at inference (against
-  Defake-o3's learned verifier).
+- **Wording:** "verifier" always written as "rule-based verifier at inference" (against
+  Defake-o3's learned verifier and So-Fake-R1's deterministic routing gate).
+- **SIDA** is "the closest prior system", never a base paper.
+- **Preprints:** prefer published versions; keep preprints to about a quarter of the references or
+  fewer.
 - **Cite:**
   - EviDet's keep/drop test beside our CC;
   - TriDF (b5, already cited) as the hallucination benchmark EviDet uses.

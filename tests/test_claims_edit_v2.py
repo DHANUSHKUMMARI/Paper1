@@ -250,3 +250,12 @@ def test_smoke_records_archived_only_when_they_are_the_smoke_pairs():
     other = {"uid": "c", "fingerprint": "old"}
     assert v2.smoke_to_archive(old + [other], "new", smoke_uids) is False
     assert v2.smoke_to_archive([other], "new", smoke_uids) is False
+
+
+def test_pairs_left_counts_only_unfinished_pairs_when_resuming():
+    smoke = [{"uid": "a"}, {"uid": "b"}]
+    assert v2.pairs_left([], 150, 2) == 150
+    assert v2.pairs_left(smoke, 150, 2) == 150  # smoke records alone: they may be regenerated
+    resumed = [{"uid": str(i)} for i in range(90)]
+    assert v2.pairs_left(resumed, 150, 2) == 60
+    assert v2.pairs_left([{"uid": str(i)} for i in range(150)], 150, 2) == 0

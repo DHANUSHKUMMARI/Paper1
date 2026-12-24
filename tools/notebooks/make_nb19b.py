@@ -295,10 +295,11 @@ if not DRY:
         EST_CU = EST['screen']
     elif SMOKE_ONLY:
         EST_CU = EST['smoke']
-    else:   # measured: every pair (a changed notebook regenerates the smoke pairs too), x 1.5, plus setup
-        EST_CU = v2.generate_estimate(SMOKE_RECORDS, N_PAIRS, RATE)
+    else:   # measured: the pairs still to make (smoke records alone count as all), x 1.5, plus setup
+        LEFT = v2.pairs_left(read_records(RECORDS_FILE), N_PAIRS, N_SMOKE)
+        EST_CU = v2.generate_estimate(SMOKE_RECORDS, LEFT, RATE) if LEFT else 0.0   # 0: all made, nothing to run
         assert EST_CU is not None, 'no timed smoke record: run SMOKE_ONLY = True first'
-        print(f'estimate from the smoke test: {EST_CU} CU ({N_PAIRS} pairs)')
+        print(f'estimate from the smoke test: {EST_CU} CU ({LEFT} pairs to make)')
 assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
 MODEL_LOG = inpaint.assert_not_training_editor(inpaint.KolorsInpainter.name)
 NEEDED = {'COCO annotations zip': COCO_ZIP}

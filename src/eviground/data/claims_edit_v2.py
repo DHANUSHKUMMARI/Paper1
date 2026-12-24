@@ -264,3 +264,11 @@ def smoke_to_archive(
     if not records or all(r.get("fingerprint") == fingerprint for r in records):
         return False
     return len(records) <= len(smoke_uids) and {r["uid"] for r in records} <= set(smoke_uids)
+
+
+def pairs_left(saved: Sequence[Mapping[str, Any]], n_pairs: int, n_smoke: int) -> int:
+    """Pairs a generate session still has to make, for its estimate. Records beyond the smoke
+    test's are a full run being resumed: only the unfinished pairs are counted (Codex review of
+    PR V). Smoke records alone may be archived and regenerated, so all n_pairs are counted."""
+    done = {r["uid"] for r in saved}
+    return n_pairs if len(done) <= n_smoke else max(n_pairs - len(done), 0)

@@ -16,6 +16,8 @@ are read from the result files the notebooks write to Drive.
 - `claims_edit_v2.generate_estimate`: the full run's estimate is 150 pairs x the smoke test's mean
   seconds x 1.5, at 1.28 CU/h, plus 0.25 CU setup. On the real smoke records that is 2.055 CU. With
   no timed smoke record, the full run refuses to start.
+- `claims_edit_v2.pairs_left` (Codex review): a resumed full run estimates only its unfinished
+  pairs (90 made: 0.972 CU), and a finished run estimates 0. Smoke records alone count as all 150.
 - `claims_edit_v2.smoke_to_archive`: the change to the notebook changes the generation
   fingerprint, so the 2 smoke pairs cannot be resumed. If the only saved records are the smoke
   pairs, they are moved (with their images) to `runs/cp8_v2/smoke_archive/<fingerprint>/` and
@@ -25,8 +27,9 @@ are read from the result files the notebooks write to Drive.
 - `docs/EXPERIMENT_LOG.md`: rows for the screen session (0.43 CU) and the smoke test (0.11 CU).
 
 **Checks run**
-- `pytest -q tests/test_claims_edit_v2.py` (23 passed, 3 new).
-- The real-run estimate branch run on the real smoke records: 2.055 CU, below 2.96.
+- `pytest -q tests/test_claims_edit_v2.py` (24 passed, 4 new).
+- The real-run estimate branch run on the real smoke records: 2.055 CU, below 2.96; with 90 pairs
+  made, 0.972 CU.
 - Notebook 19b dry run passed. It now writes 2 smoke records under an older fingerprint, and asserts
   that they are archived and that all pairs are then made under the new fingerprint.
 

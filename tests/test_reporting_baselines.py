@@ -630,7 +630,7 @@ def test_throughput_lists_the_resumed_run_and_keeps_the_others(tmp_path):
         (r["row"], r["metric"]): r["value"] for r in tables.baseline_efficiency(main["baselines"])
     }
     assert eff[("TruFor (P3b)", "images_per_s")] == 2.4
-    assert eff[("NPR (P4)", "peak_gpu_memory_gb")]["why"] == "not measured (needs GPU)"
+    assert eff[("NPR (P4)", "peak_gpu_memory_gb")] == tables.EFF_NOT_RECORDED
     assert ("NPR (P4)", "params_total") not in eff  # parameters and FLOPs: tables.baseline_flops
 
 

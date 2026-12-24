@@ -114,6 +114,35 @@ def test_peak_memory_rows(root):
     v = {(r["row"].split()[0], r["metric"]): r["value"] for r in rows}
     assert v[("NPR", "peak_gpu_memory_gb")] == 0.026
     assert v[("AIDE", "peak_gpu_memory_gb")] == 3.804
-    assert registry.is_pending(v[("TruFor", "peak_gpu_memory_gb")])
+    assert registry.is_pending(v[("TruFor", "peak_gpu_memory_gb")])  # no notebook 31 file
     pend = tables.baseline_peak_memory(registry.pending("p5_baselines.json"))
     assert all(registry.is_pending(r["value"]) for r in pend)
+
+
+def test_trufor_peak_memory_from_notebook_31(root, tmp_path):
+    f = tmp_path / inputs.FILES["trufor_memory"]
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(
+        json.dumps(
+            {
+                "session": {"gpu_name": "NVIDIA L4"},
+                "peak_memory": {"peak_gpu_memory_gb": 2.5, "images": 200, "images_per_s": 9.1},
+            }
+        )
+    )
+    rows = tables.baseline_peak_memory(
+        inputs.load(root, "p5_baselines"), inputs.load(tmp_path, "trufor_memory")
+    )
+    v = {(r["row"].split()[0], r["metric"]): r for r in rows}
+    assert v[("TruFor", "peak_gpu_memory_gb")]["value"] == 2.5
+    assert v[("TruFor", "images")]["value"] == 200
+    assert v[("TruFor", "peak_gpu_memory_gb")]["hardware"] == "NVIDIA L4"
+    assert v[("TruFor", "peak_gpu_memory_gb")]["sha256"]
+
+
+def test_block_cells_say_not_recorded():
+    rows = tables.baseline_efficiency(None)
+    mem = [r for r in rows if r["metric"] == "peak_gpu_memory_gb"]
+    assert len(mem) == 9  # NPR x 3, AIDE x 3, TruFor x 3
+    assert all(r["value"] == tables.EFF_NOT_RECORDED for r in mem)
+    assert not any(registry.is_pending(r["value"]) for r in mem)

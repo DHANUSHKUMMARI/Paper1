@@ -5,6 +5,34 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR T: the 10 PENDING efficiency cells: labelled gaps and TruFor's peak memory (notebook 31) — 2026-12-24
+
+**What changes** (Dhanush, 24 Dec 2026: label NPR / AIDE "see notebook 28" and measure TruFor, cap 0.2 CU)
+- `reporting/tables.py`: the 9 per-block peak-memory cells of the Tranche 1 baseline blocks (NPR ×3,
+  AIDE ×3, TruFor ×3) are now `EFF_NOT_RECORDED` ("not recorded in this run (see the separate
+  peak-memory row)"), a stated gap rather than PENDING. Those runs never recorded it.
+- TruFor's own row reads `runs/phase_c/trufor_peak_memory.json` (new in `reporting/inputs.py`)
+  through `baseline_peak_memory`, and stays PENDING until that file exists. `EFF_MEM_HOW` (the
+  caption) describes TruFor's measurement and the gap.
+- `tools/notebooks/make_nb31.py` → `notebooks/31_trufor_peak_memory.ipynb` (L4). Cells 1 and 4 are
+  notebook 24b's: clone and install; pinned upstream code, checked weights and P2 staging.
+  - It measures `torch.cuda.max_memory_allocated` after a reset, with TruFor alone on the GPU,
+    batch 1, float32, whole image, over the first 200 P2 images within the reused run-4 pixel
+    limit. This is the same measurement notebook 28 made for NPR and AIDE.
+  - It stops before 0.2 − 0.03 CU.
+- Notebook 20: the caption sentence "peak memory not measured" is removed (the caption now
+  explains the gap), and the dry-run assertions are updated.
+- CI dry-run step, README row, and the COMPUTE_PLAN cap row (0.2 CU; total 32.6).
+
+**Checks run**
+- Reporting tests: 208 passed. They include:
+  - TruFor's row is filled from a notebook 31 file (value, images, hardware, hash);
+  - the 9 block cells say "not recorded" and none is PENDING;
+  - the two older tests now expect the gap instead of PENDING.
+- Notebook 31 dry run (fake TruFor repository and P2 tar): 3 images measured; the result file is
+  written.
+- Full check: ruff clean; 1,131 tests passed; 28 notebook dry runs passed, including 20 and 31.
+
 ## PR S: Claims-Edit (C4) post-hoc rebuild: code and notebook 19b, as pre-registered — 2026-12-24
 
 **What changes**

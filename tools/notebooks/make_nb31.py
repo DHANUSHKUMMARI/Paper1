@@ -29,6 +29,16 @@ C00 = r"""# 31 · TruFor's peak GPU memory (efficiency table), one short L4 sess
 C02 = r"""# Cell 2: settings (type CU_BALANCE_START first), then TruFor's dependencies
 import csv, datetime, hashlib, json, logging, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
+
+def runtime_start():
+    # when this runtime started (Colab bills from then): now minus the VM's uptime, so cell 1's clone and
+    # install and the pip below count against the cap (Codex review); the dry run counts from now
+    try:
+        return time.time() - float(Path('/proc/uptime').read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return time.time()
+
+T0 = time.time() if DRY else runtime_start()
 os.environ.setdefault('PYTORCH_CUDA_ALLOC_CONF', 'expandable_segments:True')   # before the first CUDA allocation
 logging.basicConfig(level=logging.INFO, force=True)
 if not DRY:   # TruFor's pinned config library (as notebook 24b); timm comes with Colab
@@ -51,7 +61,6 @@ MEM_IMAGES = 200               # as notebook 28 (and notebook 17's timings block
 EST_CU = 0.15                  # pip, one tar staged, the model, 200 images (estimate)
 STAGE_TRIES = 3
 CALIBRATION = {'lo': 32, 'hi': 512, 'step': 4}   # dry run only: the real run reuses run 4's pixel limit
-T0 = time.time()
 info = session_info(cu_per_hour=RATE)
 paths = get_paths()
 if DRY:
@@ -76,7 +85,8 @@ LIMIT_FILE = OUT / 'trufor_pixel_limit.json'
 OUT.mkdir(parents=True, exist_ok=True); LOCAL.mkdir(parents=True, exist_ok=True)
 HARDWARE = {'gpu': info.get('gpu_name'), 'dtype': 'float32 (the upstream test code; no autocast)',
             'cudnn': 'as trufor_ph3.yaml sets it (enabled false)'}
-print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| estimate', EST_CU, 'CU')"""
+print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| estimate', EST_CU, 'CU',
+      f'| {(time.time() - T0) / 60:.1f} min since the runtime started')"""
 
 C03 = r"""# Cell 3: in the dry run, a fake P2 tar; then the cap and the pre-flight
 if DRY:

@@ -92,8 +92,12 @@ Claims-Edit is reported as failed with both attempts.
   -ND licence and 47 for no Flickr author. 36 were near-duplicates of images we already use (20
   DiffSeg30k, 16 SID-Set; 16 at pHash distance 0), and 1 was a BR-Gen COCO id. COCO train2017
   photos are inside our training and test data, and the screen caught them: worth one sentence.
-- Sensitivity: 10 of the 150 drawn photos have their nearest reference at distance 7-10.
-- Generation: Kolors as pinned. 150 pairs, each generated once, 0 errors.
+- Sensitivity (pre-registered): nearest reference at pHash distance 7-10 for 10 of the 150 drawn
+  photos and for 15 of the 318 screened photos.
+- Generation: Kolors as pinned. The final 150 records come from one generation each, with 0 errors.
+  - Generation history: the 2 smoke-test pairs (fingerprint `7c941bba6413`, both kept) were
+    archived, not mixed. They were then generated again in the full run, so those 2 planned pairs
+    had two generation calls in total. The archived pair is reported beside each.
   - 22 pairs were made under main 5a577df and 128 under 69c3265. The generation code is
     byte-identical between them; the record is in TESTING, PR X.
 - **Drop rule PASS: 4 of 150 dropped** (all "edit not visible": 3 chairs, 1 couch).

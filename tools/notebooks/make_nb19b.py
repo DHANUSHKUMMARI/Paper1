@@ -150,6 +150,16 @@ GEN_CODE_PATHS = ('src/eviground/data/claims_edit.py', 'src/eviground/data/claim
                   'src/eviground/data/inpaint.py', 'notebooks/19b_claims_edit_v2.ipynb')
 import collections, datetime, hashlib, json, os, shutil, tempfile, time, urllib.request, zipfile
 from pathlib import Path
+
+def runtime_start():
+    # when this runtime started (Colab bills from then): now minus the VM's uptime, so cell 1's clone and the
+    # Kolors install count against the cap (Codex review of notebook 31); the dry run counts from now
+    try:
+        return time.time() - float(Path('/proc/uptime').read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return time.time()
+
+T0 = time.time() if DRY else runtime_start()
 import numpy as np
 from PIL import Image
 from eviground.data import claims_edit as ce, claims_edit_v2 as v2, hashing, inpaint, testcache
@@ -160,7 +170,6 @@ from eviground.eval import p6cache, p6data, phasec
 from eviground.utils import session
 from reporting import figlicence
 
-T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['T4' if MODE == 'generate' else 'cpu'])
 paths = get_paths()
 N_PER_CAT, N_PAIRS, MAX_DROPS = v2.PER_CATEGORY, v2.N_PAIRS, v2.MAX_DROPS

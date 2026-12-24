@@ -5,6 +5,19 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR U: notebook 19b's cap clock starts when the runtime started — 2026-12-24
+
+**What changes**
+- `tools/notebooks/make_nb19b.py`: `T0` is the runtime's start (now minus `/proc/uptime`), as in
+  notebook 31 (Codex's finding on #173). Cell 1's clone and the Kolors install now count against
+  the 3.5 CU cap, in the generation loop's cap check and in the compute record. Before, the
+  clock started in cell 2, after the install. The dry run counts from now. Nothing else changes.
+
+**Checks run**
+- The real-run branch was run directly (it is not reached by the dry run): `T0` is set before
+  now by the container's uptime, in both 19b and 31.
+- Notebook 19b dry run passed.
+
 ## PR T: the 10 PENDING efficiency cells: labelled gaps and TruFor's peak memory (notebook 31) — 2026-12-24
 
 **What changes** (Dhanush, 24 Dec 2026: label NPR / AIDE "see notebook 28" and measure TruFor, cap 0.2 CU)

@@ -5,6 +5,49 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR W: notebook 19b audited before the full run — 2026-12-24
+
+**Why**
+- Two full-run attempts generated nothing. The first: a Colab tab opened before #175 ran the old
+  cells, which stopped at `check_resume`. The second: Hugging Face broke the Kolors weights download
+  (`ChunkedEncodingError`, IncompleteRead), which the pinned hub 0.23.4 does not retry (its
+  `http_get` retries only `ConnectionError` and `ReadTimeout`). Dhanush asked for every cell and
+  path to be checked before the next run.
+
+**What changes**
+- Cell 1 carries `NB_REV`, a hash of every cell's source written by the generator. Cell 2 compares it
+  with the cloned repo's copy and stops with instructions if they differ, so a stale tab stops in
+  about a minute, before the install or the weights download.
+- Cell 6: the weights download is retried up to 8 times (20 s, 40 s, ... between tries, 4 workers).
+  Checked in hub 0.23.4's source: with a commit-pinned revision, finished files are skipped
+  (local metadata) and a partial file is resumed (`.incomplete`, HTTP Range).
+- Cell 8: `drive.flush_and_unmount()` before the runtime is released, so the records, pairs, tar and
+  result are uploaded first.
+- `docs/EXPERIMENT_LOG.md`: a row for the two attempts (0.23 CU by balance for the first).
+
+**Audit (every cell, real run)**
+- Cell 1: a fresh runtime clones `main`; the Kolors pins reinstall huggingface-hub 0.23.4 after
+  `pip install -e` (nothing imports it before), and a torch change asks for a restart. Unchanged.
+- Cells 2-3: cap 3.5 from 52.73; at 51.80 the cap left is 2.57 CU, above the 2.055 CU estimate.
+  The full run starts while the balance is at least 51.29.
+- Cells 4-5: a frozen, intact list is only checked; the screen is skipped in generate mode.
+- Cell 6: the 150 photo hashes are checked; the real smoke records (the first two planned uids) are
+  archived with their 4 images; then 150 pairs to generate. Each pair's images are written before
+  its record, so a disconnect never leaves a record without images. Stops: cap minus 0.1 CU from
+  runtime start, one image over 120 s, 3 generation failures in a row.
+- Cell 7: the drop rule counts not visible and generation failed as drops; it passes only with all
+  150 recorded and at most 15 dropped. The tar and the 30-pair eye-check list follow only on a pass.
+- Cell 8: the result file, the compute record, the Drive flush, the release.
+
+**Checks run**
+- The real-run branches the dry run skips, run directly:
+  - the version check passes with the repo copy and stops a stale tab;
+  - the download loop resumes after 2 drops and raises after 8;
+  - the estimate and the archive run on the real Drive records and list: 2.055 CU of 2.57, two
+    pairs archived, 150 to generate.
+- `pytest -q tests/test_claims_edit_v2.py tests/test_claims_edit.py` passed.
+- Full check: ruff clean, 1,135 tests passed, and all 28 notebook dry runs passed, including 19b.
+
 ## PR V: notebook 19b's full-run estimate comes from the smoke test — 2026-12-24
 
 **Why**

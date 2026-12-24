@@ -37,6 +37,7 @@ C01 = r"""# Cell 1: mount Drive, get the code, install it (the Kolors pins only 
 import os, subprocess, sys
 
 MODE = 'screen'   # 'screen' first (CPU runtime): references, licence, draw, frozen list; then 'generate' (T4)
+NB_REV = '@@NB_REV@@'   # this notebook's version: cell 2 stops if the repo's copy differs (a Colab tab opened before a merge)
 
 DRY = os.environ.get('EVIGROUND_DRY_RUN') == '1'   # CI / local test: fake sources, temp folders
 REPO_URL = 'github.com/DHANUSHKUMMARI/Paper1.git'
@@ -140,6 +141,7 @@ SEED = 42
 N_SMOKE = 2
 MAX_S_PER_IMAGE = 120        # as notebook 19 (Dhanush, 27 Nov)
 MAX_FAILS = 3                # failures in a row: stop and report (each failed pair stays a drop)
+DOWNLOAD_TRIES = 8           # the Kolors weights (about 20 GB): a dropped connection is resumed, not restarted
 MIN_RAM_GB = 12
 RESERVE_CU = 0.1             # a pair starts only if the cap minus this is not reached
 CP1_MANIFEST_SHA256 = 'ef4f4f127b83510bc261ed3c57809746060fc8d5c954f6c7eecc324da031093f'  # as the training runs record
@@ -148,8 +150,13 @@ CP1_MANIFEST_SHA256 = 'ef4f4f127b83510bc261ed3c57809746060fc8d5c954f6c7eecc324da
 TEST_TARS = ('p1_subset', 'p2', 'p3_brgen', 'p3b', 'p4')
 GEN_CODE_PATHS = ('src/eviground/data/claims_edit.py', 'src/eviground/data/claims_edit_v2.py',
                   'src/eviground/data/inpaint.py', 'notebooks/19b_claims_edit_v2.ipynb')
-import collections, datetime, hashlib, json, os, shutil, tempfile, time, urllib.request, zipfile
+import collections, datetime, hashlib, json, os, re, shutil, tempfile, time, urllib.request, zipfile
 from pathlib import Path
+
+_repo_rev = re.search(r"NB_REV = '([0-9a-f]{12})'", (Path(REPO) / 'notebooks' / '19b_claims_edit_v2.ipynb').read_text())
+assert _repo_rev and _repo_rev.group(1) == NB_REV, (
+    f"this tab runs notebook version {NB_REV}, the repo has {_repo_rev and _repo_rev.group(1)}: the tab is an old copy. "
+    'Runtime -> Disconnect and delete runtime, close this tab, open the notebook again from the GitHub link')
 
 def runtime_start():
     # when this runtime started (Colab bills from then): now minus the VM's uptime, so cell 1's clone and the
@@ -454,7 +461,18 @@ if MODE == 'generate' or DRY:
         INP = inpaint.MockInpainter()
     else:
         from huggingface_hub import snapshot_download
-        snapshot_download(inpaint.KOLORS_WEIGHTS, revision=inpaint.KOLORS_WEIGHTS_REV, local_dir=WEIGHTS)
+        # Hugging Face drops connections on long downloads (24 Dec: ChunkedEncodingError, IncompleteRead), and hub
+        # 0.23.4 does not retry those: try again; finished files are kept (commit-pinned) and partial ones resumed
+        for _attempt in range(1, DOWNLOAD_TRIES + 1):
+            try:
+                snapshot_download(inpaint.KOLORS_WEIGHTS, revision=inpaint.KOLORS_WEIGHTS_REV, local_dir=WEIGHTS,
+                                  max_workers=4)
+                break
+            except Exception as e:   # noqa: BLE001 - a network drop; the last try raises
+                if _attempt == DOWNLOAD_TRIES:
+                    raise
+                print(f'weights download try {_attempt} of {DOWNLOAD_TRIES} failed ({type(e).__name__}): resuming in {20 * _attempt} s')
+                time.sleep(20 * _attempt)
         INP = inpaint.KolorsInpainter(WEIGHTS, prompts=[p['prompt'] for p in PLANS], negative=ce.NEGATIVE)
     GEN_FP = ce.generation_fingerprint(INP.name, FROZEN['sha256'], phasec.code_tree(REPO, GEN_CODE_PATHS))
     print('inpainter:', INP.name, '| fingerprint', GEN_FP[:12])
@@ -588,6 +606,9 @@ if DRY:
     assert all(p['author'] == 'Fake Author' and p['photo_sha256'] for p in FROZEN['plans'])
     assert FULL['drop_rule']['pass'] and FULL['tar']['masks'] == N_PAIRS and INP.calls == N_PAIRS
     assert testcache.is_ready(CACHE, 'claims_edit_v2') and len(FULL['eye_check_uids']) == N_PAIRS
+if not DRY:   # every Drive write (records, pairs, tar, result) uploaded before the runtime goes
+    from google.colab import drive as _drive
+    _drive.flush_and_unmount()
 RELEASED = session.release(DRY)
 if DRY:
     assert RELEASED == 'dry', RELEASED"""
@@ -604,6 +625,18 @@ CELLS = [
     code("c08", C08),
 ]
 
+
+def _stamp(cells):
+    import hashlib
+    import json as _json
+
+    rev = hashlib.sha256(_json.dumps([c["source"] for c in cells]).encode()).hexdigest()[:12]
+    for c in cells:
+        c["source"] = [line.replace("@@NB_REV@@", rev) for line in c["source"]]
+    return cells
+
+
+CELLS = _stamp(CELLS)
 
 if __name__ == "__main__":
     sys.exit(main(TARGET, CELLS, metadata=META))

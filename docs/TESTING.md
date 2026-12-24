@@ -5,6 +5,49 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR S: Claims-Edit (C4) post-hoc rebuild: code and notebook 19b, as pre-registered — 2026-12-24
+
+**What changes**
+- `src/eviground/data/claims_edit_v2.py` (new), the rules of the ANALYSIS_PLAN amendment of 23 Dec 2026:
+  - `geometry_pool` (rule 1: the largest non-crowd instance of the five categories with 2-40% area);
+  - `make_check` (rules 2 and 3 in a fixed order: licence with no network, then the screen, which
+    downloads the photo, then the Flickr author);
+  - `screen` (COCO-id match, or pHash distance ≤ 6; nearest distance and reference logged);
+  - `seeded_order` and `walk` (per category, an order fixed before any check; the first 30
+    eligible are taken);
+  - `sensitivity` (nearest distance 7-10), `freeze_list` / `list_intact` (SHA-256),
+    `drop_rule` (at most 15 of 150) and `brgen_coco_id`.
+- `src/eviground/data/claims_edit.py`: `planned_instance` and `plan_row` factored out of
+  `plan_edits`, so both builds share the plan rules. The first build's tests are unchanged.
+- `tools/notebooks/make_nb19b.py` → `notebooks/19b_claims_edit_v2.ipynb`, in two modes:
+  - **screen** (CPU runtime): the CP1 manifest pinned by the hash the training runs record, and
+    every cached test set hashed; a self-check that a real BR-Gen COCO id and a real DiffSeg30k
+    reference are excluded; the eligibility and the draw; the list of 150 frozen with its
+    SHA-256 and the photos saved with their SHA-256;
+  - **generate** (T4, Kolors pinned as the first build): the list and photos are checked first;
+    each pair is generated once (a failure is a drop, never retried); stops at 120 s per image,
+    3 failures in a row, or the cap (3.5 CU from the rebuild's first balance); then the drop
+    rule, and on a pass the tar and the eye-check list.
+- CI runs notebook 19b's dry run. README row added.
+- `docs/EXPERIMENT_LOG.md`: the 0.32 CU row of notebook 20 after #170.
+
+**Checks run**
+- `pytest -q tests/test_claims_edit_v2.py`: 20 passed. They cover:
+  - **the screen rejects a known DiffSeg30k photo** (a re-encoded copy, by pHash) **and a known
+    BR-Gen COCO photo** (by id, with unrelated pixels), and keeps an unrelated photo;
+  - an unreadable photo is excluded; the sensitivity count is 7-10;
+  - the geometry rule and categories; the seeded order is fixed and independent of the checks;
+    `walk` stops at n;
+  - the check order: an -ND photo is never downloaded, and a screened-out photo gets no oEmbed
+    query; an author is required; the list carries the check fields;
+  - the frozen-list hash detects a change; the drop rule passes at 15 and fails at 16 or with
+    149 pairs; a generation error is a drop.
+- The first build's Claims-Edit tests pass unchanged (30).
+- Notebook 19b dry run (fake world). The known DiffSeg30k photo, the known BR-Gen COCO photo and
+  an -ND photo all fail the full check; the self-check fires; the list is intact; the 10
+  mock pairs pass the drop rule; the tar is ready.
+- Full check: ruff clean; 1,128 tests passed; 27 notebook dry runs passed, including 19b.
+
 ## PR R: error breakdown of localization, ours and DeepLab v3+ (CPU only; descriptive) — 2026-12-24
 
 **What changes**

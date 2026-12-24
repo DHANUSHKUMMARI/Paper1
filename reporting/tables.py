@@ -717,7 +717,7 @@ def efficiency(srcs: Mapping[str, Any], stats: Mapping[str, Any]) -> list[dict[s
     out += baseline_efficiency(stats.get("baselines"))
     out += baseline_peak_memory(
         srcs.get("p5_baselines") or registry.pending("p5_baselines.json"),
-        srcs.get("trufor_memory") or registry.pending("trufor_peak_memory.json"),
+        srcs.get("trufor_memory") or registry.pending(TRUFOR_MEM_FILE),
     )
     return out
 
@@ -735,32 +735,35 @@ EFF_MEM_HOW = (
 EFF_NOT_RECORDED = "not recorded in this run (see the separate peak-memory row)"
 
 
+EFF_MEM_METRICS = ("peak_gpu_memory_gb", "images", "images_per_s")
+TRUFOR_MEM_FILE = "trufor_peak_memory.json"
+
+
 def baseline_peak_memory(src: Any, trufor: Any = None) -> list[dict[str, Any]]:
     """NPR and AIDE peak GPU memory from notebook 28, TruFor's from notebook 31 (method:
     ``EFF_MEM_HOW``); each PENDING until its file exists."""
     out = []
     for n, name in P5B_MODELS.items():
-        rec = (src["data"].get("peak_memory") or {}).get(n) if not registry.is_pending(src) else src
+        rec = src if registry.is_pending(src) else (src["data"].get("peak_memory") or {}).get(n)
         label = f"{name} (notebook 28: 200 clean P1 images, batch 1, float32)"
-        for m in ("peak_gpu_memory_gb", "images", "images_per_s"):
-            if registry.is_pending(rec):
-                v = rec
-            elif not rec or rec.get(m) is None:
-                v = registry.pending("p5_baselines.json", f"{name} {m} not measured")
-            else:
-                v = rec[m]
-            out.append(_row(EFF_TABLE, label, m, v, src, "-", "test"))
-    trufor = trufor if trufor is not None else registry.pending("trufor_peak_memory.json")
+        out += _mem_rows(label, name, rec, src, "p5_baselines.json")
+    trufor = trufor if trufor is not None else registry.pending(TRUFOR_MEM_FILE)
     rec = trufor if registry.is_pending(trufor) else (trufor["data"].get("peak_memory") or {})
     label = "TruFor (notebook 31: 200 P2 images, batch 1, float32)"
-    for m in ("peak_gpu_memory_gb", "images", "images_per_s"):
+    return out + _mem_rows(label, "TruFor", rec, trufor, TRUFOR_MEM_FILE)
+
+
+def _mem_rows(label: str, name: str, rec: Any, src: Any, file: str) -> list[dict[str, Any]]:
+    """One model's peak-memory rows: PENDING (the file's), a metric not measured, or the value."""
+    out = []
+    for m in EFF_MEM_METRICS:
         if registry.is_pending(rec):
             v = rec
-        elif rec.get(m) is None:
-            v = registry.pending("trufor_peak_memory.json", f"TruFor {m} not measured")
+        elif not rec or rec.get(m) is None:
+            v = registry.pending(file, f"{name} {m} not measured")
         else:
             v = rec[m]
-        out.append(_row(EFF_TABLE, label, m, v, trufor, "-", "test"))
+        out.append(_row(EFF_TABLE, label, m, v, src, "-", "test"))
     return out
 
 

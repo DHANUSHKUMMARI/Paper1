@@ -183,13 +183,17 @@ print('inputs verified:', {k: (v[:16] if isinstance(v, str) and len(v) == 64 els
 
 C05 = r"""# Cell 5: grounded reports (Qwen2.5-7B AWQ, evidence JSON only) with the verifier; first pass and final kept. Resumes.
 UIDS = [r['uid'] for r in ROWS]
-done = set()
-if GROUNDED_JSONL.is_file():
-    _saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()]
-    _other = sorted(r['uid'] for r in _saved if r.get('fingerprint') != RESUME_FP)
-    assert not _other, (f'{len(_other)} saved reports were made from other bundles, model or report code (e.g. {_other[0]}): '
-                        f'move {GROUNDED_JSONL.name} aside and rerun; nothing is mixed')
-    done = {r['uid'] for r in _saved}
+def saved_reports():
+    # the reports written earlier; any made from other bundles, model or report code stops the run (nothing is mixed)
+    saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()] if GROUNDED_JSONL.is_file() else []
+    other = sorted(r['uid'] for r in saved if r.get('fingerprint') != RESUME_FP)
+    if other:
+        raise RuntimeError(f'{len(other)} saved reports were made from other bundles, model or report code '
+                           f'(e.g. {other[0]}): move {GROUNDED_JSONL.name} aside and rerun')
+    return saved
+
+
+done = {r['uid'] for r in saved_reports()}
 todo = [u for u in UIDS if u not in done]
 print(f'grounded: {len(done)} done earlier, {len(todo)} to go')
 t = time.time()
@@ -257,15 +261,17 @@ if DRY:
     assert HRGT['edited']['grounded_final']['images'] == 2 and HRGT['real']['grounded_final']['images'] == 3
     assert FIRST['claims'] > 0 and N_RETRIED >= 1   # the mock's bad number forces a retry
     assert all(r['fingerprint'] == RESUME_FP for r in GROUNDED.values())
-    _lines = GROUNDED_JSONL.read_text()   # a report from another input must stop a resume
+    _lines = GROUNDED_JSONL.read_text()   # a report from another input must stop a resume (cell 5's own check)
     GROUNDED_JSONL.write_text(_lines.replace(RESUME_FP, '0' * 64, 1))
+    _caught = None
     try:
-        _saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()]
-        assert not [r for r in _saved if r.get('fingerprint') != RESUME_FP], 'mixed'
-        raise RuntimeError('a stale report was not caught')
-    except AssertionError:
-        print('dry run, a report from another input is caught')
+        saved_reports()
+    except RuntimeError as e:
+        _caught = str(e)
     GROUNDED_JSONL.write_text(_lines)
+    if _caught is None:
+        raise RuntimeError('a report from another input was not caught')
+    print('dry run, a report from another input is caught:', _caught[:50])
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

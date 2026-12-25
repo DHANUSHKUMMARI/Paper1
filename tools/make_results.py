@@ -1,11 +1,16 @@
 """One command for the reviewer tables and figures in ``results/`` (PR B, 25 Dec 2026).
 
-    python tools/make_results.py --tables <runs>/report/tables --out results [--nb29 <runs>/figures]
+    python tools/make_results.py [--no-tex]
+
+Paths come from ``eviground.env.get_paths()`` (Drive on Colab; set EVIGROUND_DRIVE_ROOT
+elsewhere): notebook 20's tables in ``runs/report/tables``, notebook 29's figures in
+``runs/figures``, output in ``runs/results`` (copied into the repository's ``results/`` after a
+check).
 
 - Tables (``reporting.pubtables`` / ``pubrender``): LaTeX, Markdown and one HTML page, every cell
   read from notebook 20's table CSVs by exact key; each .tex is compiled alone with pdflatex.
 - Figures (``reporting.pubfigs``): drawn from the same CSV rows, PDF + SVG + 300-dpi PNG.
-- ``--nb29``: notebook 29's eight data figures are copied in (PDF, SVG, PNG); the two figures that
+- Notebook 29's eight data figures are copied in (PDF, SVG, PNG); the two figures that
   print dataset pixels (``localization_examples``, ``record_example``) are never copied.
 - ``results/MANIFEST.md``: each input's SHA-256, the colormap per quantity, the model colours and
   marks, the colour-vision check, the LaTeX build, warnings and pending cells.
@@ -140,44 +145,41 @@ def _copy_nb29(src_dir: Path, f_dir: Path, warnings: list[str]) -> dict[str, str
     return copied
 
 
-def manifest(rep: dict) -> str:
+SEP3 = "| --- | --- | --- |"
+WHERE = {
+    "row_share": "confusion matrices",
+    "iou": "IoU shading (tables), error breakdown",
+    "cost": "efficiency shading",
+    "paired_difference": "paired-difference shading",
+    "attribution": "explanation maps (faithfulness figure)",
+    "accuracy": "accuracy shading",
+    "f1": "F1 shading",
+}
+
+
+def _inputs(rep: dict) -> list[str]:
     src = rep["src"]
-    lines = [
-        "# results/: manifest",
-        "",
-        f"Built {dt.datetime.now(dt.UTC).strftime('%Y-%m-%d %H:%M UTC')} from commit "
-        f"`{_commit()}` by `tools/make_results.py`. Presentation only: every number is read "
-        "from the inputs below; none is computed here.",
-        "",
-        "## Inputs (SHA-256)",
-        "",
-        "| File | SHA-256 | Used |",
-        "| --- | --- | --- |",
-    ]
-    for f, sha in sorted(src.sha256.items()):
-        lines.append(f"| `{f}` | `{sha}` | {'yes' if f in src.used else 'no'} |")
-    for f, sha in sorted(rep["copied"].items()):
-        lines.append(f"| `{f}` (notebook 29) | `{sha}` | copied |")
+    lines = ["## Inputs (SHA-256)", "", "| File | SHA-256 | Used |", SEP3]
     lines += [
-        "",
+        f"| `{f}` | `{sha}` | {'yes' if f in src.used else 'no'} |"
+        for f, sha in sorted(src.sha256.items())
+    ]
+    lines += [
+        f"| `{f}` (notebook 29) | `{sha}` | copied |" for f, sha in sorted(rep["copied"].items())
+    ]
+    return lines
+
+
+def _colour() -> list[str]:
+    lines = [
         "## Colour",
         "",
         "One colormap per quantity (same quantity, same map):",
         "",
         "| Quantity | Colormap | Where |",
-        "| --- | --- | --- |",
+        SEP3,
     ]
-    where = {
-        "row_share": "confusion matrices",
-        "iou": "IoU shading (tables), error breakdown",
-        "cost": "efficiency shading",
-        "paired_difference": "paired-difference shading",
-        "attribution": "explanation maps (faithfulness figure)",
-        "accuracy": "accuracy shading",
-        "f1": "F1 shading",
-    }
-    for q, cm in style.QUANTITY_CMAPS.items():
-        lines.append(f"| {q} | `{cm}` | {where.get(q, '-')} |")
+    lines += [f"| {q} | `{cm}` | {WHERE.get(q, '-')} |" for q, cm in style.QUANTITY_CMAPS.items()]
     lines += [
         "",
         "Model colours and marks (the same in every figure):",
@@ -186,10 +188,13 @@ def manifest(rep: dict) -> str:
         "| --- | --- | --- | --- | --- |",
     ]
     for m, c in style.MODEL_COLOURS.items():
-        mk, ls, filled = style.MODEL_MARKS.get(m, ("-", "-", True))
+        mk, ls, filled = style.MODEL_MARKS[m]
         lines.append(f"| {m} | `{c}` | `{mk}` | `{ls}` | {'yes' if filled else 'no (baseline)'} |")
-    lines += [
-        "",
+    return lines
+
+
+def _cvd(rep: dict) -> list[str]:
+    lines = [
         "## Colour-vision check (protanopia, deuteranopia, grayscale)",
         "",
         f"Pairs closer than ΔE {cvdcheck.MIN_DE:g} (OKLab × 100) under a view:",
@@ -198,47 +203,65 @@ def manifest(rep: dict) -> str:
     for scope, found in [*rep["groups"].items(), *rep["cvd"].items()]:
         if not found:
             lines.append(f"- {scope}: none")
-            continue
         for f in found:
             sep = (
                 "told apart by marker / line style"
                 if f["told_apart_by_marker_or_line"]
-                else ("NOT told apart: fix")
+                else "NOT told apart: fix"
             )
             lines.append(
                 f"- {scope}: {f['pair'][0]} / {f['pair'][1]}, {f['view']}, ΔE {f['delta_e']}: {sep}"
             )
-    lines += ["", "## Tables", "", "| Table | LaTeX build | Pending cells |", "| --- | --- | --- |"]
+    return lines
+
+
+def _outputs(rep: dict) -> list[str]:
+    lines = ["## Tables", "", "| Table | LaTeX build | Pending cells |", SEP3]
     for name, t in rep["tables"].items():
         b = rep["built"][name]
         lines.append(f"| `{name}` | {'compiles' if b is None else b} | {len(t.pending())} |")
     lines += ["", "## Figures", ""]
-    for name in rep["figures"]:
-        lines.append(f"- `{name}`: drawn here (PDF, SVG, PNG at {style.PREVIEW_DPI} dpi)")
-    for name in DATA_FIGURES:
-        if f"{name}.pdf" in rep["copied"]:
-            lines.append(f"- `{name}`: notebook 29")
+    lines += [
+        f"- `{n}`: drawn here (PDF, SVG, PNG at {style.PREVIEW_DPI} dpi)" for n in rep["figures"]
+    ]
+    lines += [f"- `{n}`: notebook 29" for n in DATA_FIGURES if f"{n}.pdf" in rep["copied"]]
     lines.append(f"- never copied (dataset pixels): {', '.join(PIXEL_FIGURES)}")
-    lines += ["", "## Warnings and pending", ""]
     pend = pubrender.pending_cells(list(rep["tables"].values()))
+    lines += ["", "## Warnings and pending", ""]
     lines += [f"- {w}" for w in rep["warnings"]] + [f"- pending: {p}" for p in pend]
     if not rep["warnings"] and not pend:
         lines.append("- none")
-    return "\n".join(lines) + "\n"
+    return lines
+
+
+def manifest(rep: dict) -> str:
+    head = [
+        "# results/: manifest",
+        "",
+        f"Built {dt.datetime.now(dt.UTC).strftime('%Y-%m-%d %H:%M UTC')} from commit "
+        f"`{_commit()}` by `tools/make_results.py`. Presentation only: every number is read "
+        "from the inputs below; none is computed here.",
+        "",
+    ]
+    parts = [head, _inputs(rep), [""], _colour(), [""], _cvd(rep), [""], _outputs(rep)]
+    return "\n".join(line for part in parts for line in part) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Paths come from ``eviground.env.get_paths()`` (Drive on Colab; the EVIGROUND_DRIVE_ROOT
+    folder elsewhere), never from the command line: tables from ``runs/report/tables``, notebook
+    29's figures from ``runs/figures``, output to ``runs/results``."""
+    from eviground.env import get_paths
+
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tables", required=True, type=Path, help="notebook 20's tables folder")
-    ap.add_argument("--out", default=REPO / "results", type=Path)
-    ap.add_argument("--nb29", type=Path, help="notebook 29's figures folder (runs/figures)")
     ap.add_argument("--no-tex", action="store_true", help="skip the pdflatex build check")
     a = ap.parse_args(argv)
-    rep = make(a.tables, a.out, a.nb29, tex=not a.no_tex)
+    runs = get_paths().runs
+    rep = make(runs / "report" / "tables", runs / "results", runs / "figures", tex=not a.no_tex)
     bad = [n for n, b in rep["built"].items() if b not in (None, "not checked")]
     print(
         f"tables: {len(rep['tables'])}, figures drawn: {len(rep['figures'])}, "
-        f"copied: {len(rep['copied'])}, warnings: {len(rep['warnings'])}"
+        f"copied: {len(rep['copied'])}, warnings: {len(rep['warnings'])} -> {runs / 'results'}"
     )
     for w in rep["warnings"]:
         print(" warning:", w)

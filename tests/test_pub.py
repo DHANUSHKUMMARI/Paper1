@@ -90,7 +90,8 @@ def test_bold_only_when_the_paired_ci_excludes_zero():
 
 def test_direction_lower_is_better():
     a, b = _table({("A", "B"): (0.05, 0.15)}, better="lower")  # A - B > 0: B (lowest) wins
-    assert b.cells["m"].mark.startswith("bold") and a.cells["m"].mark == ""
+    assert b.cells["m"].mark.startswith("bold")
+    assert a.cells["m"].mark == ""
     a, b = _table({("B", "A"): (-0.15, 0.01)}, better="lower")
     assert b.cells["m"].mark.strip() == pubtables.NS
 
@@ -134,22 +135,29 @@ def test_source_lookup_is_exact(tmp_path):
     ]
     tables.write_csv(rows, tmp_path / "t.csv")
     src = pubtables.Source(tmp_path, ["t", "missing"])
-    assert src.get("t", "r", "m", "harm") == 0.6 and src.get("t", "r", "m", "raw") == 0.5
+    assert src.get("t", "r", "m", "harm") == 0.6
+    assert src.get("t", "r", "m", "raw") == 0.5
     with pytest.raises(LookupError):
         src.get("t", "r", "m")  # two rows match
     with pytest.raises(LookupError):
         src.get("t", "r", "other")
-    assert not src.has("missing") and "t.csv" in src.used and len(src.sha256["t.csv"]) == 64
+    assert not src.has("missing")
+    assert "t.csv" in src.used
+    assert len(src.sha256["t.csv"]) == 64
 
 
 def test_latex_markdown_html():
     t = pubtables.localization(Spy(TEXT))
     tex = pubrender.to_latex(t)
-    assert "S[table-format=1.3]" in tex and r"\toprule" in tex and r"\cmidrule" in tex
+    assert "S[table-format=1.3]" in tex
+    assert r"\toprule" in tex
+    assert r"\cmidrule" in tex
     md = pubrender.to_markdown(t)
-    assert md.count("|") > 20 and "95% CI" in md
+    assert md.count("|") > 20
+    assert "95% CI" in md
     html = pubrender.to_html(t)
-    assert "background:#" in html and "color:" in html
+    assert "background:#" in html
+    assert "color:" in html
     assert (
         pubrender._html_number(Col("p", "p", "", "p"), "2.6e-44") == "2.6 × 10<sup>\u221244</sup>"
     )
@@ -196,7 +204,8 @@ def test_save_writes_pdf_svg_and_300_dpi_png(tmp_path):
     fig, ax = plt.subplots(figsize=(2, 1))
     ax.plot([0, 1], [0, 1])
     png = style.save(fig, tmp_path / "f.pdf")
-    assert (tmp_path / "f.svg").is_file() and (tmp_path / "f.pdf").is_file()
+    assert (tmp_path / "f.svg").is_file()
+    assert (tmp_path / "f.pdf").is_file()
     assert style.PREVIEW_DPI >= 300
     assert round(Image.open(png).info["dpi"][0]) == style.PREVIEW_DPI
 
@@ -209,7 +218,8 @@ def test_cvd_check():
             "b": {"colour": "#d55e01", "marker": "s", "linestyle": "--"},
         }
     )
-    assert near and all(f["told_apart_by_marker_or_line"] for f in near)
+    assert near
+    assert all(f["told_apart_by_marker_or_line"] for f in near)
     far = cvdcheck.check({"a": {"colour": "#000000"}, "b": {"colour": "#ffffff"}})
     assert far == []
     g = cvdcheck.view(cvdcheck.to_rgb("#0072b2"), "gray")
@@ -223,7 +233,8 @@ def test_figures_draw_and_pass_figlint(name):
     import matplotlib.pyplot as plt
 
     fig, caps = pubfigs.FIGURES[name](Spy(TEXT))
-    assert caps and all(isinstance(c["value"], float) for c in caps)
+    assert caps
+    assert all(isinstance(c["value"], float) for c in caps)
     assert figlint.lint(fig, pubfigs.LETTERS[name]) == []
     plt.close(fig)
 
@@ -240,7 +251,9 @@ def test_make_results_end_to_end(tmp_path):
     empty.mkdir()
     rep = mod.make(empty, tmp_path / "out", None, tex=False)
     man = (tmp_path / "out" / "MANIFEST.md").read_text()
-    assert rep["tables"] == {} and "not built" in man and "never copied" in man
+    assert rep["tables"] == {}
+    assert "not built" in man
+    assert "never copied" in man
     nb29 = tmp_path / "fig"
     (nb29 / "previews").mkdir(parents=True)
     for n in ("robustness", "localization_examples"):
@@ -249,3 +262,17 @@ def test_make_results_end_to_end(tmp_path):
     rep = mod.make(empty, tmp_path / "out2", nb29, tex=False)
     assert "robustness.pdf" in rep["copied"]
     assert not (tmp_path / "out2" / "figures" / "localization_examples.pdf").exists()
+
+
+def test_main_takes_paths_from_get_paths(tmp_path, monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_results", Path(__file__).resolve().parents[1] / "tools" / "make_results.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setenv("EVIGROUND_DRIVE_ROOT", str(tmp_path))
+    (tmp_path / "runs" / "report" / "tables").mkdir(parents=True)
+    assert mod.main(["--no-tex"]) == 0
+    assert (tmp_path / "runs" / "results" / "MANIFEST.md").is_file()

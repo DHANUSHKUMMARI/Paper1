@@ -28,7 +28,8 @@ are read from the result files the notebooks write to Drive.
   - the confusion matrices use the row-share map, with text colour per cell;
   - the explanation maps use the attribution map;
   - NPR and AIDE get their own marker and dash.
-- `tools/make_results.py`: the one command. It writes `results/tables`, `results/figures` and
+- `tools/make_results.py`: the one command (paths from `eviground.env.get_paths()`, none on the
+  command line). It writes `results/tables`, `results/figures` and
   `results/MANIFEST.md`, and never copies the two figures that print dataset pixels.
 - Notebook 29 (generator): moves the SVGs; cell 6b runs the one command on Drive.
 - `reporting/published.py`: EviDet's SID-Set numbers as printed.

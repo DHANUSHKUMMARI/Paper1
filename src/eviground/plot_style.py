@@ -111,7 +111,8 @@ def cmap(quantity: str) -> str:
 
 def colormap(quantity: str) -> Any:
     """The matplotlib colormap object of a quantity (seaborn's maps are registered on import)."""
-    import seaborn  # noqa: F401  (registers mako, crest, flare, vlag, ...)
+    # importing seaborn registers its maps (mako, crest, flare, vlag, ...)
+    import seaborn  # noqa: F401
 
     return mpl.colormaps[cmap(quantity)]
 

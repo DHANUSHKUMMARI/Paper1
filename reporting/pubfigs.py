@@ -18,7 +18,7 @@ from eviground import plot_style as style
 from reporting.pubtables import POST_HOC, Source, is_num
 
 LFL = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
-SETS = (("P2 rest", "P2"), ("P3", "P3 all"), ("P3u", "P3 unseen"))
+P3_ALL, P3_UNSEEN = "P3 all", "P3 unseen"
 
 
 def minus(text: str) -> str:
@@ -50,14 +50,14 @@ def forest_rows(src: Source) -> dict[str, list[dict[str, Any]]]:
         d3 = f"ours: unified model, seed 42 - {b}, P3"
         iou.append(_row(src, tab2, d2, "diff_iou_edited", f"P2 · {b}{ph}", b))
         f1.append(_row(src, tab2, d2, "diff_f1_pooled", f"P2 · {b}{ph}", b))
-        for part, name in (("all", "P3 all"), ("unseen_methods", "P3 unseen")):
+        for part, name in (("all", P3_ALL), ("unseen_methods", P3_UNSEEN)):
             iou.append(_row(src, tab3, d3, f"diff_iou_edited_{part}", f"{name} · {b}{ph}", b))
             f1.append(_row(src, tab3, d3, f"diff_f1_pooled_{part}", f"{name} · {b}{ph}", b))
     if src.has("r3_sida"):
         for part, name in (
             ("P2 rest, 1,948", "P2"),
-            ("P3 BR-Gen, all 6,000", "P3 all"),
-            ("P3 BR-Gen, unseen editors (4,800)", "P3 unseen"),
+            ("P3 BR-Gen, all 6,000", P3_ALL),
+            ("P3 BR-Gen, unseen editors (4,800)", P3_UNSEEN),
         ):
             for reading, tag in (("gated", "gated"), ("mask always", "upper bound")):
                 iou.append(
@@ -176,103 +176,103 @@ def forest(src: Source) -> tuple[Any, list[dict[str, Any]]]:
     return fig, caps
 
 
-def r3_summary(src: Source) -> tuple[Any, list[dict[str, Any]]]:
-    import matplotlib.pyplot as plt
+R3_PARTS = (
+    ("P3 BR-Gen, all 6,000", "BR-Gen, 6,000"),
+    ("P3 BR-Gen, unseen editors (4,800)", "BR-Gen unseen, 4,800"),
+    ("P2 rest, 1,948", "P2, 1,948"),
+)
+R3_PANELS = (
+    ("gated", "Gated by each model's own verdict (main)"),
+    ("mask always", "Mask always (SIDA: upper bound)"),
+)
+R3_WHO = (("EviGround", "ours_iou_edited"), ("SIDA-7B", "sida_iou_edited"))
+HATCH = "////"
+
+
+def _r3_records(src: Source, reading: str, caps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    recs = []
+    for row, name in R3_PARTS:
+        for who, metric in R3_WHO:
+            v = src.get("r3_sida", f"{row}: {reading}", metric)
+            recs.append({"set": name, "model": who, "iou": v})
+            caps.append(
+                {
+                    "figure": "fig_r3_summary",
+                    "label": f"{reading} · {name} · {who}",
+                    "value": v,
+                    "source": "r3_sida.csv",
+                    "sha256": src.sha256.get("r3_sida.csv", ""),
+                }
+            )
+    return recs
+
+
+def _r3_panel(ax: Any, src: Source, reading: str, recs: list[dict[str, Any]], pal: dict) -> None:
     import pandas as pd
     import seaborn as sns
 
-    style.apply_style()
-    parts = (
-        ("P3 BR-Gen, all 6,000", "BR-Gen, 6,000"),
-        ("P3 BR-Gen, unseen editors (4,800)", "BR-Gen unseen, 4,800"),
-        ("P2 rest, 1,948", "P2, 1,948"),
+    sns.barplot(
+        data=pd.DataFrame(recs),
+        y="set",
+        x="iou",
+        hue="model",
+        ax=ax,
+        palette=pal,
+        errorbar=None,
+        orient="h",
+        width=0.72,
+        edgecolor="white",
+        linewidth=1.5,
+        hue_order=[w for w, _ in R3_WHO],
+        saturation=1.0,
+        legend=False,
     )
-    fig, axes = plt.subplots(1, 2, figsize=style.figsize("double", 62), sharey=True)
-    caps = []
-    for letter, ax, (reading, title) in zip(
-        "ab",
-        axes,
-        (
-            ("gated", "Gated by each model's own verdict (main)"),
-            ("mask always", "Mask always (SIDA: upper bound)"),
-        ),
-        strict=True,
-    ):
-        recs = []
-        for row, name in parts:
-            r = f"{row}: {reading}"
-            for who, metric in (
-                (f"EviGround{'' if reading == 'gated' else ''}", "ours_iou_edited"),
-                ("SIDA-7B", "sida_iou_edited"),
-            ):
-                v = src.get("r3_sida", r, metric)
-                recs.append({"set": name, "model": who, "iou": v})
-                caps.append(
-                    {
-                        "figure": "fig_r3_summary",
-                        "label": f"{reading} · {name} · {who}",
-                        "value": v,
-                        "source": "r3_sida.csv",
-                        "sha256": src.sha256.get("r3_sida.csv", ""),
-                    }
-                )
-        df = pd.DataFrame(recs)
-        pal = {
-            "EviGround": style.MODEL_COLOURS["unified"],
-            "SIDA-7B": style.MODEL_COLOURS["SIDA-7B"],
-        }
-        sns.barplot(
-            data=df,
-            y="set",
-            x="iou",
-            hue="model",
-            ax=ax,
-            palette=pal,
-            errorbar=None,
-            orient="h",
-            width=0.72,
-            edgecolor="white",
-            linewidth=1.5,
-            hue_order=["EviGround", "SIDA-7B"],
-            saturation=1.0,  # the exact model colours
-            legend=False,
+    n = len(R3_PARTS)
+    for bar in ax.patches[n : 2 * n]:  # the second hue: SIDA-7B, hatched (a baseline)
+        bar.set_hatch(HATCH)
+        bar.set_edgecolor("white")
+    for c in ax.containers:
+        ax.bar_label(c, fmt="%.3f", padding=2, fontsize=7)
+    for i, (row, _) in enumerate(R3_PARTS):
+        d, lo, hi = (
+            src.get("r3_sida", f"{row}: {reading}", f"diff_iou_edited_{k}")
+            for k in ("estimate", "lo", "hi")
         )
-        for bar, model in zip(ax.patches, ["EviGround"] * 3 + ["SIDA-7B"] * 3, strict=False):
-            if model == "SIDA-7B":
-                bar.set_hatch("////")
-                bar.set_edgecolor("white")
-        for c in ax.containers:
-            ax.bar_label(c, fmt="%.3f", padding=2, fontsize=7)
-        for i, (row, _) in enumerate(parts):
-            r = f"{row}: {reading}"
-            d, lo, hi = (
-                src.get("r3_sida", r, f"diff_iou_edited_{k}") for k in ("estimate", "lo", "hi")
-            )
-            ax.text(
-                0.98,
-                i,
-                f"Δ {d:+.3f}\n[{lo:+.3f}, {hi:+.3f}]",
-                transform=ax.get_yaxis_transform(),
-                ha="right",
-                va="center",
-                fontsize=7,
-                color="#333333",
-            )
-        ax.set_xlim(0, 1.0)  # the right quarter holds the differences
-        ax.set_xticks([0, 0.2, 0.4, 0.6])
-        ax.set_xlabel("Pooled edited IoU")
-        ax.set_ylabel("")
-        ax.set_title(title, fontsize=8)
-        ax.grid(axis="y", visible=False)
-        style.panel_label(ax, letter, dx=-0.05 if letter == "b" else -0.34)
+        ax.text(
+            0.98,
+            i,
+            minus(f"Δ {d:+.3f}\n[{lo:+.3f}, {hi:+.3f}]"),
+            transform=ax.get_yaxis_transform(),
+            ha="right",
+            va="center",
+            fontsize=7,
+            color="#333333",
+        )
+    ax.set_xlim(0, 1.0)  # the right quarter holds the differences
+    ax.set_xticks([0, 0.2, 0.4, 0.6])
+    ax.set_xlabel("Pooled edited IoU (Δ: ours − SIDA, paired 95% CI)")
+    ax.set_ylabel("")
+    ax.grid(axis="y", visible=False)
+
+
+def r3_summary(src: Source) -> tuple[Any, list[dict[str, Any]]]:
+    import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
+    style.apply_style()
+    pal = {"EviGround": style.MODEL_COLOURS["unified"], "SIDA-7B": style.MODEL_COLOURS["SIDA-7B"]}
+    fig, axes = plt.subplots(1, 2, figsize=style.figsize("double", 62), sharey=True)
+    caps: list[dict[str, Any]] = []
+    for letter, ax, (reading, title) in zip("ab", axes, R3_PANELS, strict=True):
+        _r3_panel(ax, src, reading, _r3_records(src, reading, caps), pal)
+        ax.set_title(title, fontsize=8)
+        style.panel_label(ax, letter, dx=-0.05 if letter == "b" else -0.34)
     handles = [
         Patch(facecolor=pal["EviGround"], edgecolor="white", label="EviGround (unified, seed 42)"),
         Patch(
             facecolor=pal["SIDA-7B"],
             edgecolor="white",
-            hatch="////",
+            hatch=HATCH,
             label=f"SIDA-7B{POST_HOC} (released weights)",
         ),
     ]

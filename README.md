@@ -56,7 +56,7 @@ tests/        CPU tests on synthetic data (run in CI)
 docs/         implementation brief, testing and experiment logs
 results/      reviewer tables (LaTeX, Markdown, HTML) and data figures (PDF, SVG, 300-dpi PNG),
               rebuilt by one command from notebook 20's table CSVs and notebook 29's figures:
-              python tools/make_results.py --tables <runs>/report/tables --nb29 <runs>/figures
+              python tools/make_results.py (paths from eviground.env.get_paths())
 ```
 
 ## Citation

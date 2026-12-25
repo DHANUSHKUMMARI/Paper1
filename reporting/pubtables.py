@@ -31,6 +31,7 @@ PENDING_MARK = "—ᵖ"
 POST_HOC = "†"
 NS = "n.s."
 OURS = "EviGround"
+CI_HEAD = "95% CI"
 
 
 # ---------------------------------------------------------------- the source rows
@@ -143,21 +144,23 @@ def highlight(t: Table) -> None:
         if c.better is None:
             continue
         for b in t.blocks:
-            if not b.compare:
-                continue
-            vals = [(r, r.cells[c.key]) for r in b.rows if c.key in r.cells]
-            nums = [(r, cell) for r, cell in vals if is_num(cell.value)]
-            if len(nums) < 2:
-                continue
-            pick = max if c.better == "higher" else min
-            best_row, best = pick(nums, key=lambda rc: rc[1].value)
-            verdicts = [
-                _pair_verdict(t, c, best_row.label, r.label) for r, _ in nums if r is not best_row
-            ]
-            if all(v == "wins" for v in verdicts):
-                best.mark = "bold" + best.mark
-            elif any(v == "includes 0" for v in verdicts):
-                best.mark = best.mark + " " + NS
+            if b.compare:
+                _mark_best(t, c, b)
+
+
+def _mark_best(t: Table, c: Col, b: Block) -> None:
+    nums = [
+        (r, r.cells[c.key]) for r in b.rows if c.key in r.cells and is_num(r.cells[c.key].value)
+    ]
+    if len(nums) < 2:
+        return
+    pick = max if c.better == "higher" else min
+    best_row, best = pick(nums, key=lambda rc: rc[1].value)
+    verdicts = [_pair_verdict(t, c, best_row.label, r.label) for r, _ in nums if r is not best_row]
+    if all(v == "wins" for v in verdicts):
+        best.mark = "bold" + best.mark
+    elif "includes 0" in verdicts:
+        best.mark = best.mark + " " + NS
 
 
 def _pair_verdict(t: Table, c: Col, best: str, other: str) -> str:
@@ -177,39 +180,47 @@ def _pair_verdict(t: Table, c: Col, best: str, other: str) -> str:
 
 
 # ---------------------------------------------------------------- number formatting
+NUMBER_FORMATS = {
+    "f3": "{:.3f}",
+    "d3": "{:+.3f}",
+    "f2": "{:.2f}",
+    "cu": "{:.2f}",
+    "f1": "{:.1f}",
+}
+
+
+def _interval(v: Any, signed: bool) -> str:
+    lo, hi = v
+    if not (is_num(lo) and is_num(hi)):
+        return "—"
+    return f"[{lo:+.3f}, {hi:+.3f}]" if signed else f"[{lo:.3f}, {hi:.3f}]"
+
+
+def _p_text(v: float) -> str:
+    if v == 0:  # no bootstrap draw crossed 0: the p is below 1 / B
+        return f"< {1 / stats.N_BOOT:.1e}"
+    return f"{v:.1e}" if v < 1e-3 else f"{v:.3f}"
+
+
 def fmt(v: Any, how: str) -> str:
-    """Plain-text formatting (Markdown / HTML); LaTeX uses ``tex_cell``."""
+    """Plain-text formatting (Markdown / HTML); LaTeX starts from the same text."""
     if v is None:
         return "—"
     if registry.is_pending(v):
         return PENDING_MARK
     if isinstance(v, bool):
         return "yes" if v else "no"
-    if how == "ci":
-        lo, hi = v
-        return f"[{lo:.3f}, {hi:.3f}]" if is_num(lo) and is_num(hi) else "—"
-    if how == "dci":
-        lo, hi = v
-        return f"[{lo:+.3f}, {hi:+.3f}]" if is_num(lo) and is_num(hi) else "—"
+    if how in ("ci", "dci"):
+        return _interval(v, signed=how == "dci")
     if not isinstance(v, float):
         return str(v)
-    if how == "f3":
-        return f"{v:.3f}"
-    if how == "d3":
-        return f"{v:+.3f}"
-    if how == "f2" or how == "cu":
-        return f"{v:.2f}"
-    if how == "f1":
-        return f"{v:.1f}"
+    if how in NUMBER_FORMATS:
+        return NUMBER_FORMATS[how].format(v)
     if how == "pct1":
         return f"{100 * v:.1f}"
     if how == "int":
         return f"{round(v):,}"
-    if how == "p":
-        if v == 0:  # no bootstrap draw crossed 0: the p is below 1 / B
-            return f"< {1 / stats.N_BOOT:.1e}"
-        return f"{v:.1e}" if v < 1e-3 else f"{v:.3f}"
-    return str(v)
+    return _p_text(v) if how == "p" else str(v)
 
 
 # ---------------------------------------------------------------- builders
@@ -229,7 +240,7 @@ def localization(src: Source) -> Table:
     for k, name in sets:
         cols += [
             Col(f"{k}_iou", "IoU", name, "f3", "higher", "iou"),
-            Col(f"{k}_ci", "95% CI", name, "ci"),
+            Col(f"{k}_ci", CI_HEAD, name, "ci"),
         ]
     pairs: dict[str, dict] = {f"{k}_iou": {} for k, _ in sets}
     ours: dict[str, Cell] = {}
@@ -362,10 +373,10 @@ def sid_set(src: Source) -> Table:
     the same images; published numbers on SID-Set's own test split in a separate block."""
     cols = [
         Col("acc", "Accuracy", "Three-class", "f3", "higher", "accuracy"),
-        Col("acc_ci", "95% CI", "Three-class", "ci"),
+        Col("acc_ci", CI_HEAD, "Three-class", "ci"),
         Col("f1", "Macro F1", "Three-class", "f3", "higher", "f1"),
         Col("iou", "IoU", "Tampered pixels", "f3", "higher", "iou"),
-        Col("iou_ci", "95% CI", "Tampered pixels", "ci"),
+        Col("iou_ci", CI_HEAD, "Tampered pixels", "ci"),
     ]
     ours = {
         "acc": _val(src, "p3b_postfreeze", "3-class", "acc"),
@@ -455,6 +466,46 @@ def _pub(row: str, metric: str) -> float:
     raise LookupError(f"published / {row} / {metric}")
 
 
+LFL = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
+P1_VERSIONS = (("raw", "raw"), ("har", "harmonized"))
+
+
+def _ours_p1(src: Source, row: str) -> tuple[dict[str, Cell], dict[str, Cell]]:
+    """Our P1 cells and the CLIP probe's on the same model's features, raw and harmonized."""
+    t = "phase_c_test"
+    cells: dict[str, Cell] = {}
+    probe: dict[str, Cell] = {}
+    for k, ver in P1_VERSIONS:
+        cells[k] = _val(src, t, row, "mean_acc_estimate", ver)
+        cells[f"{k}_ci"] = Cell(_ci(src, t, row, "mean_acc_lo", "mean_acc_hi", ver))
+        cells[f"{k}_p"] = _val(src, t, row, "vs_probe_p_holm", ver)
+        probe[k] = _val(src, t, row, "probe_mean_acc_estimate", ver)
+        probe[f"{k}_ci"] = Cell(_ci(src, t, row, "probe_mean_acc_lo", "probe_mean_acc_hi", ver))
+    return cells, probe
+
+
+def _baseline_p1(src: Source, b: str) -> dict[str, Cell]:
+    raw, har = f"{b} P1 raw", f"{b} P1 harmonized"
+    return {
+        "raw": _val(src, "baselines_raw", raw, "mean_acc"),
+        "raw_ci": Cell(_ci(src, "baselines_raw", raw, "mean_acc_ci_lo", "mean_acc_ci_hi")),
+        "har": _val(src, "baselines", har, "mean_acc"),
+        "har_ci": Cell(_ci(src, "baselines", har, "mean_acc_ci_lo", "mean_acc_ci_hi")),
+    }
+
+
+def _p1_pairs(src: Source, b: str, label: str, ours: dict[str, str], pairs: dict) -> None:
+    """ours - baseline paired CIs (both our models), raw files and harmonized."""
+    for k, tab, part in (("raw", "baselines_raw", "P1 raw"), ("har", "baselines", "P1 harmonized")):
+        for model, ours_l in ours.items():
+            d = f"ours: {model} model, seed 42 - {b}, {part}" + (
+                LFL if model == "detection" else ""
+            )
+            lo, hi = src.get(tab, d, "diff_mean_acc_lo"), src.get(tab, d, "diff_mean_acc_hi")
+            if is_num(lo) and is_num(hi):
+                pairs[k][(ours_l, label)] = (lo, hi)
+
+
 def detection(src: Source) -> Table:
     """T1: mean accuracy over the eight P1 generators (raw files and harmonized), ours, the CLIP
     probe on our features (Holm-adjusted McNemar p, pre-registered) and NPR / AIDE (released
@@ -463,55 +514,21 @@ def detection(src: Source) -> Table:
     for k, name in (("raw", "P1 raw files"), ("har", "P1 harmonized")):
         cols += [
             Col(f"{k}", "Mean acc.", name, "f3", "higher", "accuracy"),
-            Col(f"{k}_ci", "95% CI", name, "ci"),
+            Col(f"{k}_ci", CI_HEAD, name, "ci"),
             Col(f"{k}_p", "Holm p vs probe", name, "p"),
         ]
     rows, pairs = [], {"raw": {}, "har": {}}
-    for model, label, row in (
-        ("detection", f"{OURS} (detection protocol)", "P1 detection"),
-        ("unified", f"{OURS} (unified, seed 42)", "P1 unified_s42"),
-    ):
-        cells: dict[str, Cell] = {}
-        probe: dict[str, Cell] = {}
-        for k, ver in (("raw", "raw"), ("har", "harmonized")):
-            cells[k] = _val(src, "phase_c_test", row, "mean_acc_estimate", ver)
-            cells[f"{k}_ci"] = Cell(
-                _ci(src, "phase_c_test", row, "mean_acc_lo", "mean_acc_hi", ver)
-            )
-            cells[f"{k}_p"] = _val(src, "phase_c_test", row, "vs_probe_p_holm", ver)
-            probe[k] = _val(src, "phase_c_test", row, "probe_mean_acc_estimate", ver)
-            probe[f"{k}_ci"] = Cell(
-                _ci(src, "phase_c_test", row, "probe_mean_acc_lo", "probe_mean_acc_hi", ver)
-            )
+    ours = {"detection": f"{OURS} (detection protocol)", "unified": f"{OURS} (unified, seed 42)"}
+    for model, row in (("detection", "P1 detection"), ("unified", "P1 unified_s42")):
+        cells, probe = _ours_p1(src, row)
         rows += [
-            Row(label, cells, ours=True),
+            Row(ours[model], cells, ours=True),
             Row(f"CLIP probe on the {model} model's features", probe),
         ]
-    lfl = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
     for b in ("NPR", "AIDE"):
-        cells = {
-            "raw": _val(src, "baselines_raw", f"{b} P1 raw", "mean_acc"),
-            "raw_ci": Cell(
-                _ci(src, "baselines_raw", f"{b} P1 raw", "mean_acc_ci_lo", "mean_acc_ci_hi")
-            ),
-            "har": _val(src, "baselines", f"{b} P1 harmonized", "mean_acc"),
-            "har_ci": Cell(
-                _ci(src, "baselines", f"{b} P1 harmonized", "mean_acc_ci_lo", "mean_acc_ci_hi")
-            ),
-        }
         label = f"{b} (released weights; raw files{POST_HOC})"
-        rows.append(Row(label, cells))
-        for k, tab, part in (
-            ("raw", "baselines_raw", "P1 raw"),
-            ("har", "baselines", "P1 harmonized"),
-        ):
-            for model, ours_l in (("detection", rows[0].label), ("unified", rows[2].label)):
-                d = f"ours: {model} model, seed 42 - {b}, {part}" + (
-                    lfl if model == "detection" else ""
-                )
-                lo, hi = src.get(tab, d, "diff_mean_acc_lo"), src.get(tab, d, "diff_mean_acc_hi")
-                if is_num(lo) and is_num(hi):
-                    pairs[k][(ours_l, label)] = (lo, hi)
+        rows.append(Row(label, _baseline_p1(src, b)))
+        _p1_pairs(src, b, label, ours, pairs)
     t = Table(
         "t1_detection",
         "Detection on P1 (eight GenImage generators)",
@@ -535,7 +552,7 @@ def ablation2(src: Source) -> Table:
         Col("full", "Full model", "", "f3"),
         Col("abl", "Ablation", "", "f3"),
         Col("d", "Δ full − ablation", "", "d3"),
-        Col("ci", "95% CI", "", "dci"),
+        Col("ci", CI_HEAD, "", "dci"),
         Col("p", "Holm p", "", "p"),
         Col("verdict", "Pre-registered reading", "", "text"),
     ]
@@ -595,7 +612,7 @@ def robustness(src: Source) -> Table:
     )
     cols = [
         Col("det", "Accuracy", f"{OURS} detection", "f3", None, "accuracy"),
-        Col("det_ci", "95% CI", f"{OURS} detection", "ci"),
+        Col("det_ci", CI_HEAD, f"{OURS} detection", "ci"),
         Col("npr", "Accuracy", "NPR", "f3", None, "accuracy"),
         Col("aide", "Accuracy", "AIDE", "f3", None, "accuracy"),
         Col("iou", "Edited IoU", f"{OURS} unified", "f3", None, "iou"),

@@ -731,8 +731,9 @@ C05B = r"""# Cell 6b: results/ for the reviewers (PR B, 25 Dec 2026; presentatio
 # notebook 20's table CSVs and the data figures above, with a manifest (SHA-256, colormaps, colour-vision check).
 # Written to Drive runs/results; Claude compiles the LaTeX and commits results/ after checking it.
 RESULTS = paths.runs / 'results'
-_mk = subprocess.run([sys.executable, os.path.join(REPO, 'tools', 'make_results.py'), '--tables', str(TABLES),
-                      '--nb29', str(OUT), '--out', str(RESULTS), '--no-tex'], capture_output=True, text=True)
+assert TABLES == paths.runs / 'report' / 'tables' and OUT == paths.runs / 'figures'   # the folders it reads
+_mk = subprocess.run([sys.executable, os.path.join(REPO, 'tools', 'make_results.py'), '--no-tex'],
+                     capture_output=True, text=True, env={**os.environ, 'EVIGROUND_DRIVE_ROOT': str(paths.root)})
 print(_mk.stdout[-3000:], _mk.stderr[-3000:])
 assert _mk.returncode == 0, 'STOP: make_results failed (see above)'
 assert (RESULTS / 'MANIFEST.md').is_file() and not any(RESULTS.glob('figures/localization_examples*'))

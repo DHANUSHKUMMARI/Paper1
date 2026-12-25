@@ -1952,6 +1952,161 @@ def r2_deeplab_caption(r: Any) -> str:
     )
 
 
+# ------------------------------------------- R3: SIDA-7B on our images (post hoc, 25 Dec 2026)
+R3_TABLE = "r3_sida"
+R3_NOT_RUN = "R3 not computed (notebook 20 did not run reporting.r3)"
+R3_COMPARISONS = {
+    "gated": "gated (main: SIDA's mask counts only when it answers tampered; ours only when it "
+    "answers edited)",
+    "mask always": "mask always (SIDA upper bound: told the image is tampered; ours as "
+    "pre-registered, the mask whatever the verdict)",
+}
+
+
+def _r3_info(r: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """A source record (file, SHA-256, hardware) for a file of ``runs/r3``, or {} if not loaded."""
+    rec = r["inputs"].get(name)
+    if rec is None:
+        return {}
+    return {"file": name, "sha256": rec["sha256"], "hardware": r["hardware"]}
+
+
+def _r3_row(label: str, metric: str, value: Any, info: Mapping[str, Any], ver: str) -> dict:
+    src = f"runs/r3/{info['file']}" if info else None
+    return _baseline_row(R3_TABLE, label, metric, value, info, ver, "test", source=src)
+
+
+def r3_sida(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """R3 (post hoc; ANALYSIS_PLAN amendments of 25 Dec 2026): SIDA-7B, released weights, on our
+    images. The fidelity check, P3 (all, unseen editors) and P2 (the 1,948) pooled IoU of both
+    models with ours - SIDA paired, gated (main) and mask always; the share of edited images each
+    model calls edited; SIDA on P3b; Part B's status. Descriptive. Each part is PENDING on its
+    own; a budget-fallback subset is labelled as such (``r3.part_label``)."""
+    from reporting import r3 as rmod
+
+    r = stats.get("r3")
+    if r is None:
+        miss = registry.pending(rmod.RESULT, R3_NOT_RUN)
+        return [_baseline_row(R3_TABLE, rmod.NAME, "value", miss, {}, "-", "test")]
+    out = _r3_fidelity_rows(r)
+    for kind in ("p3", "p2"):
+        out += _r3_localization_rows(r, kind)
+    return out + _r3_p3b_rows(r) + _r3_partb_rows(r)
+
+
+def _r3_fidelity_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    fid, info = r["fidelity"], _r3_info(r, rmod.RESULT)
+    if registry.is_pending(fid):
+        return [_r3_row("fidelity", "value", fid, info, "-")]
+    ver = f"{rmod.LABEL}; SID-Set test subset, {fid['images']:,} images"
+    if fid["carried_over"]:
+        ver += f"; {fid['carried_over']}"
+    label = "fidelity: the authors' test code against the SIDA paper"
+    metrics = (
+        "ciou",
+        "ciou_published",
+        "ciou_diff",
+        "ciou_tolerance",
+        "class_mean_accuracy",
+        "accuracy_published",
+        "accuracy_diff",
+        "accuracy_tolerance",
+        "pass",
+    )
+    return [_r3_row(label, m, fid[m], info, ver) for m in metrics]
+
+
+def _r3_localization_rows(r: Mapping[str, Any], kind: str) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    res = r["results"][kind]
+    info = _r3_info(r, f"block_{rmod.BLOCKS[kind]}.json")
+    if registry.is_pending(res):
+        return [_r3_row(f"{rmod.NAME} {kind.upper()}", "value", res, info, "-")]
+    out: list[dict[str, Any]] = []
+    for part, comps in res["parts"].items():
+        for comp, v in comps.items():
+            label = f"{res['labels'][part]}: {comp}"
+            ver = f"{rmod.LABEL}; {R3_COMPARISONS[comp]}; unit: {v['unit']}; descriptive"
+            vals = {
+                "images": v["images"],
+                "ours_iou_edited": v["ours"],
+                "sida_iou_edited": v["sida"],
+                **{f"diff_iou_edited_{c}": v["diff"][c] for c in CI},
+            }
+            out += [_r3_row(label, m, x, info, ver) for m, x in vals.items()]
+    label = f"{res['labels'][kind]}: share called edited"
+    ver = f"{rmod.LABEL}; every image in this set is edited; descriptive"
+    return out + [
+        _r3_row(label, m, res["called"][m], info, ver) for m in ("images", "ours", "sida")
+    ]
+
+
+def _r3_p3b_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    p3b, info = r["p3b"], _r3_info(r, rmod.RESULT)
+    if registry.is_pending(p3b):
+        return [_r3_row("P3b SID-Set", "value", p3b, info, "-")]
+    ver = f"{rmod.LABEL}; SIDA's own training distribution; ours is not paired here"
+    metrics = (
+        "images",
+        "acc",
+        "macro_f1",
+        "tampered_images",
+        "tampered_iou_gated",
+        "tampered_iou_mask_always",
+    )
+    return [_r3_row("P3b SID-Set, SIDA-7B", m, p3b[m], info, ver) for m in metrics]
+
+
+def _r3_partb_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    pb, info = r["partb"], _r3_info(r, rmod.PARTB)
+    if registry.is_pending(pb):
+        return [_r3_row("Part B (explanations)", "status", pb, info, "-")]
+    ver = f"{rmod.LABEL}; stopped by its pre-registered projection rule"
+    metrics = (
+        "status",
+        "images",
+        "described",
+        "seconds_per_image",
+        "projected_r3_total_cu",
+        "cap_cu",
+    )
+    return [_r3_row("Part B (explanations)", m, pb[m], info, ver) for m in metrics]
+
+
+def r3_sida_caption(r: Any) -> str:
+    """The caption of ``r3_sida``."""
+    hw = "" if r is None else f" Hardware: {r['hardware']}."
+    return (
+        "R3, post hoc (ANALYSIS_PLAN amendments of 25 Dec 2026; notebooks 35 and 35b): SIDA-7B "
+        "with its released weights, not retrained. SIDA's mask is read with a fixed 'tampered' "
+        "answer for every image. Gated (main): SIDA's mask counts only when its verdict is "
+        "tampered, ours only when our verdict is edited. Mask always: SIDA's upper bound (as if "
+        "told the image is tampered) against ours as pre-registered (the mask whatever the "
+        "verdict). Pooled edited IoU on the same images; ours (unified, seed 42) - SIDA paired, "
+        "95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source "
+        "image). P3 unseen editors leaves out SDXL, one of our training editors. The P3 CSVs "
+        "store per-image IoU and area shares, not counts: counts are rebuilt with our image "
+        "sizes and must reproduce the block's pooled IoU within "
+        f"{_r3_tol()}. Descriptive: no tests. P3b is SIDA's own training distribution; our "
+        "P3b numbers are in p3b_postfreeze and are not paired with SIDA's. Part B (SIDA's "
+        "explanations) was not run: its projected cost passed the 15 CU cap after 20 images, as "
+        f"pre-registered.{hw}"
+    )
+
+
+def _r3_tol() -> str:
+    from reporting import r3 as rmod
+
+    return f"{rmod.REBUILD_TOL:g}"
+
+
 # ------------------------------------------- error breakdown, ours and DeepLab v3+ (24 Dec 2026)
 ERR_TABLE = "errors"
 ERR_NOT_RUN = "error breakdown not computed (notebook 20 did not run reporting.errors)"
@@ -2050,6 +2205,7 @@ STATS_BUILDERS = {
     "baselines_raw": baselines_raw,
     "r2_deeplab": r2_deeplab,
     "errors": errors,
+    "r3_sida": r3_sida,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

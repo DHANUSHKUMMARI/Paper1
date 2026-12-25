@@ -6,6 +6,34 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AL: R3 in notebook 20 (the r3_sida table, its caption and v2 note i) (25 Dec 2026)
+
+**What changes**
+- `reporting/r3.py` (new): reads notebook 35 / 35b's files in `runs/r3` and builds:
+  - the fidelity record, with its carry-over label;
+  - P3 (all 6,000; unseen editors 4,800, without SDXL) and P2 (the 1,948): pooled edited IoU of
+    SIDA-7B and ours (seed 42, as the Phase C checks accepted our rows), gated (main) and mask
+    always, ours - SIDA paired (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source
+    image);
+  - the share of edited images each model calls edited; SIDA on P3b; Part B's status.
+  - A per-image CSV is used only if it reproduces its block: P2 exactly from its counts; P3 within
+    2e-4 from counts rebuilt out of per-image IoU and area shares with our image sizes (that CSV
+    stores no counts). Each CSV is the one its block names.
+- `reporting/tables.py`: the `r3_sida` table and caption.
+- `reporting/results_md.py`: v2 note i (gated main reading; mask always only as an upper bound;
+  SIDA leads on SID-Set; no explanation comparison, since Part B was not run).
+- Notebook 20 (generator): calls `reporting.r3`; the dry run asserts every R3 row is PENDING (no
+  notebook 35 files).
+
+**How it was checked**
+- `tests/test_r3_reporting.py` (7 tests, fake files): pooled values and pairing, the SDXL-free
+  part, counts rebuilt exactly, a CSV that does not reproduce its block is PENDING, missing rows
+  or files are PENDING, table rows carry `runs/r3/...` sources and SHA-256.
+- On the real Drive files (read-only): every value equals the R3 report already reviewed (e.g.
+  BR-Gen gated +0.335 [+0.316, +0.351], P2 gated +0.425 [+0.408, +0.441]); hardware read from the
+  record: NVIDIA L4 bf16.
+- Notebook 20 dry run; full test suite.
+
 ## PR AK: R3 Part B, notebook 35b (SIDA-7B-description, extraction, audit sheet) (25 Dec 2026)
 
 **What changes**

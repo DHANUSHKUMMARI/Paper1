@@ -67,6 +67,31 @@ def write_queue(path: Path | str, rows: Sequence[Mapping[str, Any]]) -> Path:
 
 
 # --------------------------------------------------------------------------- the worker
+WORKER_FLAGS = ("--cpu-test", "--fake-fidelity")  # settings without a value
+
+
+def worker_settings(args: Sequence[str]) -> dict[str, Any]:
+    """``["--sida-dir", d, "--cpu-test", ...]`` → ``{"sida_dir": d, "cpu_test": True, ...}``, the
+    worker's ``worker.json`` settings (the worker checks names, types and choices)."""
+    out: dict[str, Any] = {}
+    items = list(args)
+    i = 0
+    while i < len(items):
+        key = items[i]
+        if not key.startswith("--"):
+            raise ValueError(f"worker setting {key!r}: expected --name")
+        name = key[2:].replace("-", "_")
+        if key in WORKER_FLAGS:
+            out[name] = True
+            i += 1
+        else:
+            if i + 1 >= len(items):
+                raise ValueError(f"worker setting {key}: no value")
+            out[name] = items[i + 1]
+            i += 2
+    return out
+
+
 class WorkerError(RuntimeError):
     """The worker exited with an error; its log tail is in the message."""
 
@@ -90,10 +115,17 @@ class Worker:
         (self.out.parent if self.out_file else self.out).mkdir(parents=True, exist_ok=True)
         self.stop_file.unlink(missing_ok=True)
         self.log.parent.mkdir(parents=True, exist_ok=True)
-        cmd = [self.python, str(WORKER), self.mode, "--queue", str(queue), "--out",
-               str(self.out), "--stop-file", str(self.stop_file), *self.args]  # fmt: skip
+        # the worker takes no command-line arguments: its settings go in worker.json, in the
+        # directory it is started in
+        run_dir = self.out.with_name(self.out.name + ".run") if self.out_file else self.out
+        run_dir.mkdir(parents=True, exist_ok=True)
+        config = {"mode": self.mode, "queue": str(Path(queue).resolve()),
+                  "out": str(self.out.resolve()), "stop_file": str(self.stop_file.resolve()),
+                  **worker_settings(self.args)}  # fmt: skip
+        (run_dir / "worker.json").write_text(json.dumps(config, indent=1))
         self._fh = open(self.log, "a")  # noqa: SIM115  (closed in _finish)
-        self.proc = subprocess.Popen(cmd, stdout=self._fh, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen([self.python, str(WORKER)], cwd=run_dir, stdout=self._fh,
+                                     stderr=subprocess.STDOUT)  # fmt: skip
 
     def _lines(self) -> list[dict[str, Any]]:
         path = self.out / "done.jsonl"

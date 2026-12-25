@@ -10,7 +10,9 @@ are read from the result files the notebooks write to Drive.
 
 **What changes**
 - `src/eviground/baselines/sida_worker.py` runs SIDA in the authors' Python 3.10 environment and
-  never imports `eviground`. Modes:
+  never imports `eviground`. It takes no command-line arguments: `sida_run.Worker` writes its
+  settings to `worker.json` in the folder it starts in, and every path must lie inside `root`.
+  Modes:
   - `fixed`: SIDA's own dataset code and `collate_fn`, class 2 for every image, the label tensor
     at the original size;
   - `fidelity`: SIDA's own `test()`;
@@ -41,8 +43,9 @@ are read from the result files the notebooks write to Drive.
   - the orchestrator scores both heads from the real worker's outputs.
 - **From SIDA-7B's weight index:** 594 `visual_model` tensors (SAM included, so no SAM download)
   and no LoRA tensors (merged).
-- `tests/test_sida_run.py`: 8 tests (fake worker; replay; stop file; failure log; fidelity file;
-  both heads and gating; P2 records; environment commands). `tests/test_sida.py`: 19.
+- `tests/test_sida_run.py`: 11 tests (fake worker; replay; stop file; failure log; fidelity file;
+  both heads and gating; P2 records; environment commands; a path outside the root refused; the
+  `worker.json` settings and an unknown setting refused). `tests/test_sida.py`: 19.
 - Dry runs of notebooks 35a and 35. The full check also runs.
 
 

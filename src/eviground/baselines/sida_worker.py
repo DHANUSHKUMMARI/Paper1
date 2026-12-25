@@ -17,7 +17,11 @@ Three modes (``fake`` is for the dry run only):
   true answer as input text, as released; its returned metrics and printed lines are saved.
 
 - ``fake`` (dry run and tests only): no SIDA, no torch; the same files and protocol as ``fixed``
-  (or ``fidelity`` with ``--fake-fidelity``), with outputs drawn from each uid's hash.
+  (or ``fidelity`` with ``fake_fidelity``), with outputs drawn from each uid's hash.
+
+Settings come from ``worker.json`` in the directory the worker is started in, written by
+``sida_run.Worker``; the worker takes no command-line arguments, and every path it reads or writes
+must lie inside the ``root`` setting.
 
 The model is set up as ``test.py``'s ``main()`` sets it up: tokenizer tokens, ``from_pretrained``,
 the vision modules, a fresh LoRA wrapper (its B matrices start at zero, so it does not change the
@@ -26,7 +30,6 @@ outputs) and the embedding resize. CLIP is passed as a local directory at the pi
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import hashlib
 import io
@@ -38,6 +41,7 @@ import time
 import types
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 
 def _key(uid: str) -> str:
@@ -318,25 +322,40 @@ def run_fidelity(env, args) -> None:
     Path(args.out).write_text(json.dumps(rec, indent=1))
 
 
-def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("mode", choices=("fixed", "fidelity", "fake"))
-    ap.add_argument("--sida-dir", required=True)
-    ap.add_argument("--model-dir", required=True)
-    ap.add_argument("--clip-dir", required=True)
-    ap.add_argument("--precision", default="bf16", choices=("bf16", "fp16", "fp32"))
-    ap.add_argument("--image-size", type=int, default=1024)
-    ap.add_argument("--queue", help="fixed: JSONL of {uid, path, height, width}")
-    ap.add_argument("--out", required=True, help="fixed: output directory; fidelity: JSON file")
-    ap.add_argument("--stop-file", default=None)
-    ap.add_argument("--dataset-dir", help="fidelity: a directory with test/{real,full_synthetic,"
-                    "tampered,masks}")  # fmt: skip
-    ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--root", required=True, help="every path must lie inside this directory")
-    ap.add_argument("--cpu-test", action="store_true", help="test only: run on the CPU")
-    ap.add_argument("--fake-fidelity", action="store_true", help="fake mode: write a fidelity JSON")
-    ap.add_argument("--fake-delay", type=float, default=0.0, help="fake mode: seconds per image")
-    args = ap.parse_args(argv)
+CONFIG = "worker.json"  # read from the directory the worker is started in (sida_run writes it)
+OPTIONS: dict[str, tuple[type, Any]] = {  # name: (type, default); None default = required or unset
+    "mode": (str, None), "sida_dir": (str, None), "model_dir": (str, None),
+    "clip_dir": (str, None), "precision": (str, "bf16"), "image_size": (int, 1024),
+    "queue": (str, None), "out": (str, None), "stop_file": (str, None),
+    "dataset_dir": (str, None), "workers": (int, 2), "root": (str, None),
+    "cpu_test": (bool, False), "fake_fidelity": (bool, False), "fake_delay": (float, 0.0),
+}  # fmt: skip
+REQUIRED = ("mode", "sida_dir", "model_dir", "clip_dir", "out", "root")
+CHOICES = {"mode": ("fixed", "fidelity", "fake"), "precision": ("bf16", "fp16", "fp32")}
+FLAGS = ("cpu_test", "fake_fidelity")
+
+
+def load_config(path: str = CONFIG) -> types.SimpleNamespace:
+    """The worker's settings, from a JSON file written by ``sida_run.Worker`` (no command-line
+    arguments: every path comes from our own notebook). Unknown, missing or out-of-range settings
+    are refused."""
+    raw = json.loads(Path(path).read_text())
+    unknown = sorted(set(raw) - set(OPTIONS))
+    missing = [k for k in REQUIRED if raw.get(k) in (None, "")]
+    if unknown or missing:
+        raise ValueError(f"{path}: unknown settings {unknown}, missing {missing}")
+    args = types.SimpleNamespace()
+    for k, (kind, default) in OPTIONS.items():
+        v = raw.get(k)
+        setattr(args, k, default if v is None else kind(v))
+    for k, allowed in CHOICES.items():
+        if getattr(args, k) not in allowed:
+            raise ValueError(f"{path}: {k} must be one of {allowed}")
+    return args
+
+
+def main(config: str = CONFIG) -> None:
+    args = load_config(config)
     ROOT[:] = [str(Path(args.root).resolve())]
     for name in ("sida_dir", "model_dir", "clip_dir", "queue", "out", "stop_file", "dataset_dir"):
         if getattr(args, name):  # resolved, inside --root, before the chdir below

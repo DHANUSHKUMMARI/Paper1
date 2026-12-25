@@ -143,3 +143,24 @@ def test_the_worker_refuses_a_path_outside_its_root(tmp_path):
     w.start(q)
     with pytest.raises(sida_run.WorkerError, match="outside --root"):
         list(w.entries(poll=0.02))
+
+
+def test_worker_settings_become_the_workers_json_config():
+    s = sida_run.worker_settings(["--sida-dir", "/a", "--cpu-test", "--workers", "3"])
+    assert s == {"sida_dir": "/a", "cpu_test": True, "workers": "3"}
+    with pytest.raises(ValueError, match="no value"):
+        sida_run.worker_settings(["--sida-dir"])
+    with pytest.raises(ValueError, match="expected --name"):
+        sida_run.worker_settings(["sida-dir", "/a"])
+
+
+def test_the_worker_takes_its_settings_from_worker_json_and_refuses_unknown_ones(tmp_path):
+    rows, q = _queue(tmp_path)
+    w = sida_run.Worker(sida_run.this_python(), "fake", tmp_path / "out",
+                        [*_args(tmp_path), "--bogus", "1"], tmp_path / "worker.log")  # fmt: skip
+    w.start(q)
+    with pytest.raises(sida_run.WorkerError, match="unknown settings"):
+        list(w.entries(poll=0.02))
+    cfg = json.loads((tmp_path / "out" / "worker.json").read_text())
+    assert cfg["mode"] == "fake"
+    assert cfg["root"] == str(tmp_path)

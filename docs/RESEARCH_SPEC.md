@@ -336,9 +336,31 @@ A claim is one entry of the report's `claims` list. **HR-E** (against the eviden
 | FakeXplain (ICLR 2026) | MLLM that sees the image; boxes and captions for artifacts of fully generated images | Yes: SFT, then progressive GRPO (label, IoU and format rewards) | No: IoU and n-gram overlap with human boxes and captions; human preference | Boxes, fully generated images only |
 | Defake-o3 (ACM MM 2026) | MLLM that sees the image and zooms into regions; boxed local evidence | Yes: SFT, then GRPO with a learned Evidence Verifier (an MLLM classifier) as reward | No: the learned verifier scores evidence validity during training; evaluation by IoU, n-gram overlap and an MLLM judge | Boxes; real vs fake only |
 | EviDet (arXiv, Nov 2026) | LoRA-tuned LLM that does not see the image: reads the frozen detector's features, its class and a patch evidence map E | Yes: projector + LoRA, evidence-null contrastive training and decoding | Partly: E is trained to be decision-relevant (keep/drop interventions); the text is not checked claim by claim; hallucination by TriDF CHAIR against human artifact labels | Yes: real / fully synthetic / tampered; E upsampled to masks (SID-Set) |
+| So-Fake-R1 (arXiv v5, Jul 2026; SIDA's authors) | MLLM Decision Maker that sees the image and two evidence records (a visual observer, and a forensic provider with topology descriptors) | Yes: two LoRA adapters plus FETA; SFT, then GRPO | No per-claim check: a deterministic evidence gate routes cases by the records' agreement and support; explanations scored by ROUGE-L / CSS and a human study | Boxes, converted to masks by SAM2 |
+| LEGION (ICCV 2025) | GLaMM-based MLLM that sees the image | Yes: LoRA | No: ROUGE-L / CSS against reference text | Artifact masks in fully synthetic images, not local edits |
+| FakeVLM (NeurIPS 2025) | LLaVA-1.5-7B that sees the image | Yes: full fine-tuning | No: ROUGE-L / CSS | No |
+| AIGI-Holmes (ICCV 2025) | LLaVA plus an NPR visual expert; sees the image | Yes: SFT, then DPO (LoRA) | No: BLEU / ROUGE / METEOR / CIDEr, MLLM judge, human ELO | No (fully generated images only) |
+| IFDL baselines: PSCC-Net (TCSVT 2022), MVSS-Net (TPAMI 2023), HiFi-Net (CVPR 2023), TruFor (CVPR 2023) | None: no text explanation | No LLM | n/a | Yes (masks) |
 | **EviGround (ours)** | **Frozen LLM that never sees the image; cites only ID-tagged detector evidence** | **No** | **Yes: rule-based verifier + GR / HR / CC against masks** | **Yes, with fully synthetic detection in one model** |
 
 **Positioning check (24 Dec 2026, after reading REVEAL, FORGE, FakeXplain, Defake-o3 and EviDet; notes in `docs/LITERATURE_NOTES.md`).**
+
+**Update (25 Dec 2026, after reading So-Fake, LEGION, FakeVLM and AIGI-Holmes; notes in
+`docs/LITERATURE_NOTES.md`).**
+
+- Differentiators 1, 2 and 4 still hold.
+  - All four train or fine-tune their MLLM.
+  - None checks each final claim at inference.
+  - None measures hallucination against edit masks.
+- **So-Fake-R1 has a deterministic evidence gate.** It routes cases between two evidence records;
+  it does not check the claims of the final text. Differentiator 2 is therefore stated as "a
+  rule-based verifier at inference checks every claim of the final report against the evidence
+  record", never as "the only deterministic step".
+- **Published SID-Set numbers (own split and protocol):** SIDA-7B, accuracy 93.5 and IoU 43.8;
+  EviDet, accuracy 99.4 and IoU 64.2. Both are above our P3b; v2 says so. R3 (amendment of
+  25 Dec 2026) is the same-image comparison with SIDA.
+
+**Earlier check (24 Dec 2026).**
 
 - **Differentiators 1, 2 and 4 hold against all five.**
   - All five train or fine-tune their language model; EviDet trains LoRA adapters and a projector.
@@ -362,7 +384,7 @@ A claim is one entry of the report's `claims` list. **HR-E** (against the eviden
 
 1. **Training-free explanation:** no (M)LLM fine-tuning or reinforcement learning; the LLM is frozen and swappable.
 2. **Deterministic verification:** a rule-based verifier, not an LLM judge, decides whether each claim is supported.
-3. **One lightweight model** for fully generated detection and AI-edit localization, at Colab-scale compute.
+3. **One parameter-efficient model** (19.5 M trainable parameters on a frozen CLIP encoder) for fully generated detection and AI-edit localization, at Colab-scale compute. Shared with EviDet and SIDA, so stated as a design, not a novelty (24 Dec 2026).
 4. **Faithfulness measured against ground truth:** energy pointing game and counterfactual consistency use real edit masks, not reference text.
 
 **Contributions (use as the numbered list in your Introduction)**
@@ -373,6 +395,8 @@ A claim is one entry of the report's `claims` list. **HR-E** (against the eviden
 4. Cross-generator, cross-dataset, robustness and ablation experiments on five public benchmarks plus an insurance-claim case study, with released code.
 
 Every contribution is tested by a protocol in section 10: C1 by P1–P5, C2 and C3 by P6 and ablation 5, C4 by the full experiment set including P7. Re-check arXiv and Google Scholar monthly for new evidence-grounded forensic explainers, and add them here before submission.
+
+**Wording rule for v2 (Dhanush, 24–25 Dec 2026):** wherever this spec says "lightweight", v2 writes "parameter-efficient (19.5 M trainable parameters on a frozen CLIP encoder)". The original text above is kept as written in November. Detection is never claimed as state of the art: on raw P1, NPR and AIDE are ahead (R1).
 
 **Positioning (keep the claims honest).** The novelty of the paper is the evidence-grounded explanation module and its evaluation protocol (C2, C3). The detector (C1) is claimed to be lightweight, unified and competitive, not state of the art: strong specialised models exist for each task (for example SegFormer trained on DiffSeg30k reaches 0.951 mIoU on unseen editors). Report every gap openly; reviewers accept a competitive detector with a new, well-tested explanation method far more readily than an unsupported state-of-the-art claim.
 

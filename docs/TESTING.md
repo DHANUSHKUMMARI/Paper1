@@ -6,6 +6,50 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AK: R3 Part B, notebook 35b (SIDA-7B-description, extraction, audit sheet) (25 Dec 2026)
+
+**What changes**
+- `baselines/sida_partb.py` (new):
+  - the training question, and the pre-registered extraction prompt verbatim (a test compares it
+    word for word with ANALYSIS_PLAN);
+  - claim parsing that refuses anything malformed;
+  - the report rule (the text's first verdict, else SIDA's class; one boxed region claim per mask
+    component, min share 0.005);
+  - the seeded 30-item audit draw;
+  - a mock extractor for the dry run.
+- `sida_worker.py`: modes `describe` (SIDA-7B-description set up as `chat_description.py`, through
+  its own `evaluate()`) and `fake_describe`.
+  - The class is read with a forward hook on the class head.
+  - The extracted text is SIDA's answer only; the full decode is kept.
+- `sida_run.load_description`; `llm.VLLMBackend.generate_with_system`.
+- `make_nb35b.py` → `notebooks/35b_r3_sida_description.ipynb` (L4):
+  - the 486 images, with the list hash written first;
+  - the description weights checked;
+  - the projection after 20 images ("not run (budget)" if R3 would pass 15 CU);
+  - the extraction, the reports, the audit sheet;
+  - no HR-GT.
+- ANALYSIS_PLAN: dated Part B clarification. CI: a notebook 35b dry-run step.
+
+**Checks run**
+- **In the authors' Python 3.10 environment**, on a tiny random SIDA-7B-description built with
+  SIDA's own `SIDA_description` class and its real tokenizer at the pinned revision (vocabulary
+  32,006):
+  - `describe` runs through `sida_run.Worker` and `worker.json`;
+  - with generation and the class head forced in a scratch harness (not committed), the hook reads
+    class 2, the mask comes back at each image's original size, and the text is the answer only.
+  - This found and fixed one problem before any run: `evaluate()`'s ids include the prompt, so the
+    first decode carried the question into the text.
+- `tests/test_sida_partb.py` (7):
+  - the prompt word for word;
+  - the worker's question;
+  - the parsing and its refusals;
+  - the report rule;
+  - the audit draw and the "more than 3" rule;
+  - the system message;
+  - the `describe` protocol round trip.
+- Dry run of notebook 35b: the flagged mask left out, extraction, reports with a boxed claim, the
+  audit sheet, and a rerun that redoes nothing.
+
 ## PR AJ: R3 fallback label fix, the carried-over fidelity block, old logs set aside (25 Dec 2026)
 
 **What changes**

@@ -48,6 +48,10 @@ def _key(uid: str) -> str:
     return hashlib.sha256(uid.encode()).hexdigest()[:40]
 
 
+CLS_TOKEN, SEG_TOKEN = "[CLS]", "[SEG]"
+DONE_FILE, ENV_FILE = "done.jsonl", "env.json"
+STOP_MSG = "stop file found: stopping before"
+
 ROOT: list[str] = []  # set by main(): every path read or written must lie inside it
 
 
@@ -81,10 +85,10 @@ def setup(args):
         args.model_dir, cache_dir=None, model_max_length=512, padding_side="right", use_fast=False
     )
     tokenizer.pad_token = tokenizer.unk_token
-    tokenizer.add_tokens("[CLS]")
-    tokenizer.add_tokens("[SEG]")
-    cls_idx = tokenizer("[CLS]", add_special_tokens=False).input_ids[0]
-    seg_idx = tokenizer("[SEG]", add_special_tokens=False).input_ids[0]
+    tokenizer.add_tokens(CLS_TOKEN)
+    tokenizer.add_tokens(SEG_TOKEN)
+    cls_idx = tokenizer(CLS_TOKEN, add_special_tokens=False).input_ids[0]
+    seg_idx = tokenizer(SEG_TOKEN, add_special_tokens=False).input_ids[0]
     tokenizer.add_tokens([DEFAULT_IM_START_TOKEN, DEFAULT_IM_END_TOKEN], special_tokens=True)
     dtype = {"bf16": torch.bfloat16, "fp16": torch.half, "fp32": torch.float32}[args.precision]
     model_args = {
@@ -195,13 +199,13 @@ def run_fixed(env, args) -> None:
     torch = env.torch
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    done_path = out / "done.jsonl"
+    done_path = out / DONE_FILE
     done = set()
     if done_path.is_file():
         for line in done_path.read_text().splitlines():
             with contextlib.suppress(json.JSONDecodeError):
                 done.add(json.loads(line)["uid"])
-    (out / "env.json").write_text(json.dumps(env_record(env, args), indent=1))
+    (out / ENV_FILE).write_text(json.dumps(env_record(env, args), indent=1))
     empty = out / "_no_masks"
     empty.mkdir(exist_ok=True)
     ds = _dataset(env, args, str(empty))
@@ -212,7 +216,7 @@ def run_fixed(env, args) -> None:
         if q["uid"] in done:
             continue
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         t = time.time()
         batch = _to_device(
@@ -236,6 +240,198 @@ def run_fixed(env, args) -> None:
             os.fsync(fh.fileno())
 
 
+# the question SIDA-7B-description was trained on (utils/SID_Set_description.py at the pinned
+# commit); a test keeps it equal to eviground.baselines.sida_partb.QUESTION (this file cannot import
+# eviground)
+DESCRIBE_QUESTION = (
+    "Can you identify if this image is real, full synthetic, or tampered image? Please mask the "
+    "tampered regions if it is tampered and answer why."
+)
+DESCRIBE_MAX_NEW_TOKENS = 512  # chat_description.py's value
+
+
+def setup_describe(args):
+    """SIDA-7B-description, set up as ``chat_description.py``'s ``main()`` sets it up (its
+    tokenizer, ``from_pretrained``, the vision modules, the conversation and image transforms)."""
+    sys.path.insert(0, args.sida_dir)
+    import torch
+    from chat_description import preprocess, remove_repeated_tags
+    from model.llava import conversation as conversation_lib
+    from model.llava.mm_utils import tokenizer_image_token
+    from model.segment_anything.utils.transforms import ResizeLongestSide
+    from model.SIDA_description import SIDAForCausalLM
+    from transformers import AutoTokenizer, CLIPImageProcessor
+    from utils.utils import (
+        DEFAULT_IM_END_TOKEN,
+        DEFAULT_IM_START_TOKEN,
+        DEFAULT_IMAGE_TOKEN,
+        IMAGE_TOKEN_INDEX,
+    )
+
+    if args.cpu_test:
+        _patch_cpu(torch)
+    tokenizer = AutoTokenizer.from_pretrained(
+        args.model_dir, cache_dir=None, model_max_length=1024, padding_side="right", use_fast=False
+    )
+    tokenizer.pad_token = tokenizer.unk_token
+    tokenizer.add_tokens("[END]")
+    seg_idx = tokenizer(SEG_TOKEN, add_special_tokens=False).input_ids[0]
+    cls_idx = tokenizer(CLS_TOKEN, add_special_tokens=False).input_ids[0]
+    dtype = {"bf16": torch.bfloat16, "fp16": torch.half, "fp32": torch.float32}[args.precision]
+    model = SIDAForCausalLM.from_pretrained(
+        args.model_dir, low_cpu_mem_usage=True, vision_tower=args.clip_dir,
+        seg_token_idx=seg_idx, cls_token_idx=cls_idx, torch_dtype=dtype,
+    )  # fmt: skip
+    model.config.eos_token_id = tokenizer.eos_token_id
+    model.config.bos_token_id = tokenizer.bos_token_id
+    model.config.pad_token_id = tokenizer.pad_token_id
+    device = "cpu" if args.cpu_test else "cuda"
+    model = model.to(device)
+    model.get_model().initialize_vision_modules(model.get_model().config)
+    model.get_model().get_vision_tower().to(dtype=dtype, device=device)
+    model = model.to(dtype=dtype, device=device).eval()
+    clip_processor = CLIPImageProcessor.from_pretrained(model.config.vision_tower)
+    conv = conversation_lib.conv_templates["llava_v1"].copy()
+    conv.messages = []
+    prompt = DEFAULT_IMAGE_TOKEN + "\n" + DESCRIBE_QUESTION
+    prompt = prompt.replace(
+        DEFAULT_IMAGE_TOKEN, DEFAULT_IM_START_TOKEN + DEFAULT_IMAGE_TOKEN + DEFAULT_IM_END_TOKEN
+    )  # use_mm_start_end, as chat_description.py's default
+    conv.append_message(conv.roles[0], prompt)
+    conv.append_message(conv.roles[1], "")
+    return types.SimpleNamespace(
+        torch=torch, model=model, tokenizer=tokenizer, dtype=dtype, device=device,
+        cls_idx=cls_idx, seg_idx=seg_idx, clip=clip_processor, resize=ResizeLongestSide(1024),
+        preprocess=preprocess, clean=remove_repeated_tags, prompt=conv.get_prompt(),
+        image_token_index=IMAGE_TOKEN_INDEX, tokenize=tokenizer_image_token,
+    )  # fmt: skip
+
+
+def describe_one(env, path: str) -> dict:
+    """One image through SIDA-7B-description's own ``evaluate()``, as ``chat_description.py``
+    runs it. The class is read with a forward hook on ``cls_head[0]``, applying ``evaluate()``'s
+    own [CLS]-position rule to the ids it returns; ``evaluate()`` is not changed."""
+    import cv2
+    import numpy as np
+
+    torch, dev = env.torch, env.device
+    image_np = cv2.cvtColor(cv2.imread(path), cv2.COLOR_BGR2RGB)
+    original_size_list = [image_np.shape[:2]]
+    image_clip = env.clip.preprocess(image_np, return_tensors="pt")["pixel_values"][0]
+    image_clip = image_clip.unsqueeze(0).to(dev, dtype=env.dtype)
+    image = env.resize.apply_image(image_np)
+    resize_list = [image.shape[:2]]
+    image = env.preprocess(torch.from_numpy(image).permute(2, 0, 1).contiguous())
+    image = image.unsqueeze(0).to(dev, dtype=env.dtype)
+    input_ids = env.tokenize(env.prompt, env.tokenizer, return_tensors="pt").unsqueeze(0).to(dev)
+    captured: dict = {}
+    hook = env.model.model.cls_head[0].register_forward_hook(
+        lambda _m, _i, o: captured.__setitem__("cls", o)
+    )
+    try:
+        output_ids, pred_masks = env.model.evaluate(
+            image_clip, image, input_ids, resize_list, original_size_list,
+            max_new_tokens=DESCRIBE_MAX_NEW_TOKENS, tokenizer=env.tokenizer,
+        )  # fmt: skip
+    finally:
+        hook.remove()
+    cls_mask = output_ids[:, 1:] == env.cls_idx  # evaluate()'s rule
+    cls_mask = torch.cat([torch.zeros((cls_mask.shape[0], 255)).bool().to(dev), cls_mask], dim=1)
+    cls_rows = captured["cls"][cls_mask] if "cls" in captured else captured.get("cls")
+    logits = None if cls_rows is None or cls_rows.shape[0] == 0 else cls_rows[-1].float().cpu()
+    ids = output_ids[0][output_ids[0] != env.image_token_index]
+    raw = env.tokenizer.decode(ids, skip_special_tokens=False)  # chat_description.py's print
+    # SIDA's answer: the tokens generated after the prompt (generate() returns prompt + answer),
+    # cleaned as chat_description.py cleans its output; this is the text the extraction reads
+    new = output_ids[0][input_ids.shape[1] :]
+    answer = env.tokenizer.decode(new, skip_special_tokens=False)
+    text = env.clean(answer.replace("\n", "").replace("  ", " ")).strip()
+    masks = [m.detach().float().cpu().numpy()[0] > 0 for m in pred_masks if m.shape[0] > 0]
+    mask = np.logical_or.reduce(masks) if masks else None
+    if mask is not None and mask.shape != tuple(original_size_list[0]):
+        raise RuntimeError(f"mask {mask.shape} for image {original_size_list[0]}")
+    return {
+        "text": text, "text_raw": raw,
+        "cls_logits": None if logits is None else logits.numpy().astype("float32"),
+        "sida_class": None if logits is None else int(logits.argmax()),
+        "mask": mask, "n_masks": len(masks), "new_tokens": int(new.shape[0]),
+    }  # fmt: skip
+
+
+def _write_describe(out: Path, uid: str, res: dict, seconds: float) -> None:
+    import numpy as np
+
+    key = _key(uid)
+    tmp = out / f"{key}.tmp.npz"
+    mask = res["mask"]
+    np.savez_compressed(
+        tmp,
+        cls_logits=np.asarray([] if res["cls_logits"] is None else res["cls_logits"], np.float32),
+        mask_bits=np.packbits(mask) if mask is not None else np.zeros(0, np.uint8),
+        mask_shape=np.asarray(mask.shape if mask is not None else (0, 0), np.int64),
+    )
+    os.replace(tmp, out / f"{key}.npz")
+    line = {"uid": uid, "file": f"{key}.npz", "seconds": round(seconds, 3), "text": res["text"],
+            "text_raw": res["text_raw"], "sida_class": res["sida_class"],
+            "n_masks": res["n_masks"], "new_tokens": res["new_tokens"]}  # fmt: skip
+    with open(out / DONE_FILE, "a") as fh:
+        fh.write(json.dumps(line) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _queue_todo(args) -> tuple[Path, list, Path | None]:
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    done = set()
+    if (out / DONE_FILE).is_file():
+        for line in (out / DONE_FILE).read_text().splitlines():
+            with contextlib.suppress(json.JSONDecodeError):
+                done.add(json.loads(line)["uid"])
+    with open(args.queue) as fh:
+        queue = [json.loads(line) for line in fh if line.strip()]
+    stop = Path(args.stop_file) if args.stop_file else None
+    return out, [q for q in queue if q["uid"] not in done], stop
+
+
+def run_describe(env, args) -> None:
+    out, todo, stop = _queue_todo(args)
+    (out / ENV_FILE).write_text(json.dumps(env_record(env, args), indent=1))
+    for q in todo:
+        if stop is not None and stop.exists():
+            print(STOP_MSG, q["uid"], flush=True)
+            return
+        t = time.time()
+        res = describe_one(env, _safe(q["path"]))
+        _write_describe(out, q["uid"], res, time.time() - t)
+
+
+def run_fake_describe(args) -> None:
+    """Dry run only: the ``describe`` protocol with texts and masks drawn from each uid's hash."""
+    import numpy as np
+
+    out, todo, stop = _queue_todo(args)
+    (out / ENV_FILE).write_text(json.dumps({"fake": True, "python": platform.python_version()}))
+    words = ("The image is real.", "The image is full synthetic.", "The image is tampered.")
+    for q in todo:
+        if stop is not None and stop.exists():
+            print(STOP_MSG, q["uid"], flush=True)
+            return
+        rng = np.random.default_rng(int(_key(q["uid"])[:8], 16))
+        cls = int(rng.integers(0, 3))
+        h, w = int(q["height"]), int(q["width"])
+        mask = None
+        if cls == 2:
+            mask = np.zeros((h, w), bool)
+            mask[h // 4 : h // 2, w // 4 : w // 2] = True
+        text = f"{words[cls]} The lighting looks consistent."
+        res = {"text": text, "text_raw": text, "cls_logits": np.eye(3, dtype=np.float32)[cls],
+               "sida_class": cls, "mask": mask, "n_masks": int(mask is not None),
+               "new_tokens": 12}  # fmt: skip
+        _write_describe(out, q["uid"], res, 0.01)
+        time.sleep(args.fake_delay)
+
+
 def run_fake(args) -> None:
     """Dry run only: the ``fixed`` protocol (or a fidelity JSON) without SIDA or torch."""
     import numpy as np
@@ -254,13 +450,13 @@ def run_fake(args) -> None:
         return
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    done_path = out / "done.jsonl"
+    done_path = out / DONE_FILE
     done = set()
     if done_path.is_file():
         for line in done_path.read_text().splitlines():
             with contextlib.suppress(json.JSONDecodeError):
                 done.add(json.loads(line)["uid"])
-    (out / "env.json").write_text(json.dumps({"fake": True, "python": platform.python_version()}))
+    (out / ENV_FILE).write_text(json.dumps({"fake": True, "python": platform.python_version()}))
     stop = Path(args.stop_file) if args.stop_file else None
     with open(args.queue) as fh:
         queue = [json.loads(line) for line in fh if line.strip()]
@@ -268,7 +464,7 @@ def run_fake(args) -> None:
         if q["uid"] in done:
             continue
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         seed = int(_key(q["uid"])[:8], 16)
         rng = np.random.default_rng(seed)
@@ -363,7 +559,10 @@ OPTIONS: dict[str, tuple[type, Any]] = {  # name: (type, default); None default 
     "cpu_test": (bool, False), "fake_fidelity": (bool, False), "fake_delay": (float, 0.0),
 }  # fmt: skip
 REQUIRED = ("mode", "sida_dir", "model_dir", "clip_dir", "out", "root")
-CHOICES = {"mode": ("fixed", "fidelity", "fake"), "precision": ("bf16", "fp16", "fp32")}
+CHOICES = {
+    "mode": ("fixed", "fidelity", "fake", "describe", "fake_describe"),
+    "precision": ("bf16", "fp16", "fp32"),
+}
 FLAGS = ("cpu_test", "fake_fidelity")
 
 
@@ -395,7 +594,13 @@ def main(config: str = CONFIG) -> None:
     if args.mode == "fake":
         run_fake(args)
         return
+    if args.mode == "fake_describe":
+        run_fake_describe(args)
+        return
     os.chdir(args.sida_dir)  # SIDA's modules import each other relative to the repository root
+    if args.mode == "describe":
+        run_describe(setup_describe(args), args)
+        return
     env = setup(args)
     if args.mode == "fixed":
         run_fixed(env, args)

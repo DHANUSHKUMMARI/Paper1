@@ -349,9 +349,8 @@ def _image_log(block, h):
     try:
         return wholeimage.ImageLog(path, header)
     except ValueError:
-        if block == 'fidelity':
-            raise
-        # a Part A log written under other code (Dhanush, 25 Dec 2026): kept as *.superseded.jsonl, never used
+        # a log written under other code or inputs (Dhanush, 25 Dec 2026): kept as *.superseded.jsonl, never used.
+        # The fidelity logs reach here only when the block reruns (its carry-over was refused).
         k, dest = 0, path.with_name(path.stem + '.superseded.jsonl')
         while dest.exists():
             k += 1; dest = path.with_name(f'{path.stem}.superseded{k}.jsonl')
@@ -463,6 +462,11 @@ if RESULTS['r3_fidelity'] is not None:
     LOG.setdefault('blocks', {})['r3_fidelity'] = {'status': 'carried_over', 'label': RESULTS['r3_fidelity']['carried_over']['label']}
     print(RESULTS['r3_fidelity']['carried_over']['label'])
 else:
+    _old_block = OUT / 'block_r3_fidelity.json'
+    if _old_block.is_file() and json.loads(_old_block.read_text()).get('_provenance') != prov('fidelity'):
+        # the block reruns: its earlier result is kept beside it, never used (its logs are set aside on opening)
+        shutil.copyfile(_old_block, OUT / 'block_r3_fidelity.superseded.json')
+        SUPERSEDED.append('block_r3_fidelity.superseded.json')
     RESULTS['r3_fidelity'] = phasec.run_block('r3_fidelity', EST['r3_fidelity'], fidelity_block, out_dir=OUT, log=LOG,
                                               t0=T0, cu_cap=CAP, rate=RATE, provenance=prov('fidelity'))
 FIDELITY_OK = bool(RESULTS['r3_fidelity'] and RESULTS['r3_fidelity']['setup_check']['pass'])
@@ -521,6 +525,13 @@ if DRY:
     assert _c['setup_check'] == RESULTS['r3_fidelity']['setup_check']
     # ... but not when anything else differs (it then reruns)
     assert carry_over_fidelity(dict(_cur, sida_commit='x')) is None
+    # a fidelity log written under other inputs is set aside when the block reruns (Codex review of #200)
+    _fl = OUT / 'r3_fidelity_sida_images.jsonl'
+    _fkeep = _fl.read_text()
+    _fl.write_text(json.dumps({'header': {'provenance': 'other inputs'}}) + '\n')
+    _LOGS.pop('fidelity', None)
+    assert len(open_logs('fidelity')['sida'].records) == 0 and 'superseded' in SUPERSEDED[-1]
+    _fl.write_text(_fkeep); _LOGS.pop('fidelity', None)
     # a Part A log written under other code is set aside, never used
     _old = OUT / 'r3_p3_sida_images.jsonl'
     _keep = _old.read_text()

@@ -452,8 +452,8 @@ V2_NOTES: tuple[str, ...] = (
     "- **e. P7, grounded report against the template.** HR-GT {{p7_reports::grounded_final, "
     "all::hr_gt::.3f}} against {{p7_reports::template, all::hr_gt::.3f}}. No comparison test was "
     "pre-registered for P7 (RESEARCH_SPEC, P7 row; ANALYSIS_PLAN, 23 Dec 2026), so the two are "
-    'reported side by side with no "better" claim. The spec\'s P7 deliverables also list six '
-    "example reports, not yet produced.",
+    'reported side by side with no "better" claim. The six example reports the spec lists are '
+    "in `docs/P7_EXAMPLES.md`, drawn by a fixed seeded rule.",
     "- **f. Claims-Edit compute cap, 3.5 to 4.5 CU.** Approved before any P7 run by the dated "
     "amendment (ANALYSIS_PLAN, 24 Dec 2026; commit `3dd4234`, on main with #180 at 14:15 UTC, "
     "before notebook 33's result at 14:22 UTC). No deviation. The rebuild used 3.39 CU by balance "

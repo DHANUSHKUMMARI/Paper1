@@ -46,23 +46,31 @@ def plain(x: Any) -> Any:
     return json.loads(json.dumps(x, default=float))
 
 
+def _dict_differences(a: dict, b: dict, path: str) -> list[str]:
+    out: list[str] = []
+    for k in sorted(set(a) | set(b)):
+        if k not in a or k not in b:
+            out.append(f"{path}/{k}: only in {'recorded' if k in a else 'recomputed'}")
+        else:
+            out += differences(a[k], b[k], f"{path}/{k}")
+    return out
+
+
+def _list_differences(a: list, b: list, path: str) -> list[str]:
+    if len(a) != len(b):
+        return [f"{path}: length {len(a)} != {len(b)}"]
+    out: list[str] = []
+    for i, (x, y) in enumerate(zip(a, b, strict=True)):
+        out += differences(x, y, f"{path}[{i}]")
+    return out
+
+
 def differences(a: Any, b: Any, path: str = "") -> list[str]:
     """Paths where two JSON-like values differ (empty: identical)."""
     if isinstance(a, dict) and isinstance(b, dict):
-        out: list[str] = []
-        for k in sorted(set(a) | set(b)):
-            if k not in a or k not in b:
-                out.append(f"{path}/{k}: only in {'recorded' if k in a else 'recomputed'}")
-            else:
-                out += differences(a[k], b[k], f"{path}/{k}")
-        return out
+        return _dict_differences(a, b, path)
     if isinstance(a, list) and isinstance(b, list):
-        if len(a) != len(b):
-            return [f"{path}: length {len(a)} != {len(b)}"]
-        out = []
-        for i, (x, y) in enumerate(zip(a, b, strict=True)):
-            out += differences(x, y, f"{path}[{i}]")
-        return out
+        return _list_differences(a, b, path)
     return [] if a == b else [f"{path}: {a!r} != {b!r}"]
 
 

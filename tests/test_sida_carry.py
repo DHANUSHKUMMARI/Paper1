@@ -68,7 +68,8 @@ def test_carry_over_only_when_everything_but_the_code_hash_matches():
     env = {"python": "3.10.22", "freeze": ["torch==1.13.1", "transformers==4.31.0", "certifi==1"]}
     cur = dict(saved["_provenance"], code={"src": "b"})
     ok = sida_carry.checks(saved, cur, man, env, env)
-    assert ok["ok"] and ok["provenance_differs_in"] == ["code"]
+    assert ok["ok"]
+    assert ok["provenance_differs_in"] == ["code"]
     # an unpinned package may differ; a pinned one, python, the weights, the list or the zip may not
     assert sida_carry.checks(saved, cur, man, env, dict(env, freeze=["torch==1.13.1",
                              "transformers==4.31.0", "certifi==2"]))["ok"]  # fmt: skip

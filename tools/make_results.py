@@ -242,7 +242,7 @@ def manifest(rep: dict) -> str:
     head = [
         "# results/: manifest",
         "",
-        f"Built {dt.datetime.now(dt.UTC).strftime('%Y-%m-%d %H:%M UTC')} from commit "
+        f"Built {dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} from commit "
         f"`{_commit()}` by `tools/make_results.py`. Presentation only: every number is read "
         "from the inputs below; none is computed here.",
         "",

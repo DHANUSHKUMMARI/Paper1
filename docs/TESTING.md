@@ -6,6 +6,39 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AJ: R3 fallback label fix, the carried-over fidelity block, old logs set aside (25 Dec 2026)
+
+**What changes**
+- `sida.p3b_subset` reads the P3b rows' stored labels (real / generated / edited) as SIDA's classes.
+  The salt is unchanged.
+- `sida.SIDSET_TEST_ZIP` carries the SHA-256 that notebook 35a recorded.
+- `baselines/sida_carry.py` (new) holds:
+  - the carry-over checks (everything but the code hash; the subset list, `test.zip`, Python and
+    the pinned package versions);
+  - the CPU re-check, which recomputes the fidelity metrics by `fidelity_block`'s formulas from the
+    stored files and stops on any difference;
+  - the label.
+- Notebook 35:
+  - carries the fidelity block over when those checks pass; otherwise `run_block` reruns it;
+  - sets aside a Part A log written under other code as `*.superseded.jsonl`;
+  - lists the superseded logs in `r3_sida.json`;
+  - gives the fake P3b rows our labels and the fake fidelity manifest its `zip` hash, as in the
+    real files.
+  - `fidelity_block` is not changed.
+
+**Checks run**
+- The CPU re-check on the real files from Drive (`block_r3_fidelity.json`,
+  `r3_fidelity_authors.json`, the 2,000 records of `r3_fidelity_sida_images.jsonl`): identical.
+- `tests/test_sida_carry.py` (4):
+  - an identical re-check;
+  - a stop on a one-pixel change or a changed authors' cIoU;
+  - the carry-over refused for changed weights, list, zip, Python or a pinned package (an unpinned
+    package may differ);
+  - logs read whatever their header.
+- `tests/test_sida.py`: the subset from the labels as stored equals the subset from SIDA's names.
+- Dry run of notebook 35: the subset on the stored labels; the carry-over accepted (code hash only)
+  and refused (SIDA commit changed); an old Part A log set aside. Dry run of 35a.
+
 ## PR AI: R3 fidelity mode, the process group SIDA's test() needs (25 Dec 2026)
 
 **What changed**

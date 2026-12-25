@@ -84,7 +84,12 @@ WEIGHTS: dict[str, dict[str, Any]] = {
 CLIP = {"repo": "openai/clip-vit-large-patch14",
         "revision": "32bd64288804d66eefd0ccbe215aa642df71cc41"}  # fmt: skip
 SIDSET_LICENCE = "CC BY 4.0"
-SIDSET_TEST_ZIP = {"drive_id": "1_ivsEV5e14efuv93tJgXjWOondYnEC2G", "bytes": 36_517_886_323}
+SIDSET_TEST_ZIP = {
+    "drive_id": "1_ivsEV5e14efuv93tJgXjWOondYnEC2G",
+    "bytes": 36_517_886_323,
+    # recorded by notebook 35a's run (25 Dec 2026), from the file's bytes
+    "sha256": "6d76403131364cb742fc52fc70061ca83f6c8f3427390accb13fb277601c66e5",
+}
 
 # The authors' versions (their requirements.txt at the pinned commit), installed in a separate
 # Python 3.10 environment. Only what inference and their test() import is installed; gradio,
@@ -244,10 +249,15 @@ def fidelity_subset(by_class: Mapping[str, Iterable[str]]) -> dict[str, list[str
 
 
 def p3b_subset(rows: Iterable[Mapping[str, Any]]) -> list[str]:
-    """Fallback a: 1,000 images of each P3b class (``label`` real / full_synthetic / tampered)."""
+    """Fallback a: 1,000 images of each P3b class. The P3b rows carry our labels (real /
+    generated / edited, as stored in the test tars); they are read as SIDA's classes (real /
+    full_synthetic / tampered) through ``TO_OURS``. SIDA's own names are accepted too. The draw's
+    salt keeps SIDA's class names, as pre-registered."""
+    from_ours = {v: k for k, v in TO_OURS.items()}
     by: dict[str, list[str]] = defaultdict(list)
     for r in rows:
-        by[str(r["label"])].append(str(r["uid"]))
+        lab = str(r["label"])
+        by[from_ours.get(lab, lab)].append(str(r["uid"]))
     out: list[str] = []
     for c, n in P3B_FALLBACK.items():
         out += draw(by.get(c, []), n, f"{P3B_SALT}|{c}")

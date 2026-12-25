@@ -243,3 +243,16 @@ def test_p3_subset_refuses_a_non_canonical_method_name():
             for r in rows]  # fmt: skip
     with pytest.raises(sida.SidaError, match="not the 5 methods"):
         sida.p3_subset(rows)
+
+
+def test_p3b_subset_accepts_the_p3b_labels_exactly_as_stored():
+    # the P3b tars store our labels (real / generated / edited); the draw must be the same as for
+    # SIDA's class names, since the salt keeps SIDA's names (bug found in notebook 35, 25 Dec 2026)
+    ours = {"real": "real", "full_synthetic": "generated", "tampered": "edited"}
+    stored = [{"uid": f"sidset/validation/{c}/{i}", "label": ours[c]} for c in sida.CLASSES
+              for i in range(2000)]  # fmt: skip
+    sidas = [{"uid": r["uid"], "label": r["uid"].split("/")[2]} for r in stored]
+    out = sida.p3b_subset(stored)
+    assert len(out) == 3000
+    assert out == sida.p3b_subset(sidas)
+    assert all(sum(u.split("/")[2] == c for u in out) == 1000 for c in sida.CLASSES)

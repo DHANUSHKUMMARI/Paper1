@@ -179,10 +179,8 @@ def test_colormaps_one_per_quantity():
         assert style.colormap(q).N > 2  # every map exists (seaborn's registered on import)
     with pytest.raises(KeyError):
         style.cmap("unknown")
-    assert (
-        style.text_on((0.05, 0.05, 0.2, 1)) == "white"
-        and style.text_on((0.95, 0.95, 0.9)) == "black"
-    )
+    assert style.text_on((0.05, 0.05, 0.2, 1)) == "white"
+    assert style.text_on((0.95, 0.95, 0.9)) == "black"
 
 
 def test_model_marks_and_colours():
@@ -276,3 +274,25 @@ def test_main_takes_paths_from_get_paths(tmp_path, monkeypatch):
     (tmp_path / "runs" / "report" / "tables").mkdir(parents=True)
     assert mod.main(["--no-tex"]) == 0
     assert (tmp_path / "runs" / "results" / "MANIFEST.md").is_file()
+
+
+class PendingR3(Spy):
+    """notebook 20 wrote r3_sida with its parts PENDING: every R3 row key is missing."""
+
+    def get(self, table, row, metric, version=None):
+        if table == "r3_sida":
+            raise LookupError(f"{table} / {row} / {metric}: 0 rows")
+        return super().get(table, row, metric, version)
+
+
+def test_pending_r3_rows_are_left_out_and_said_so():
+    src = PendingR3(TEXT)
+    t2 = pubtables.localization(src)
+    assert not any("SIDA" in r.label for b in t2.blocks for r in b.rows)
+    assert any(pubtables.R3_PENDING in n for n in t2.notes)
+    t3 = pubtables.sid_set(src)
+    assert not any("SIDA-7B†" in r.label for b in t3.blocks for r in b.rows)
+    assert any(pubtables.R3_PENDING in n for n in t3.notes)
+    assert not any("SIDA" in r["label"] for r in pubfigs.forest_rows(src)["IoU"])
+    with pytest.raises(LookupError):
+        pubtables.r3_fidelity(src)  # build_all reports this as a warning, not a crash

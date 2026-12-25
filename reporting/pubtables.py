@@ -32,6 +32,7 @@ POST_HOC = "†"
 NS = "n.s."
 OURS = "EviGround"
 CI_HEAD = "95% CI"
+R3_PENDING = "pending in notebook 20's r3_sida table"
 
 
 # ---------------------------------------------------------------- the source rows
@@ -298,7 +299,10 @@ def localization(src: Source) -> Table:
         "pixel limit; its paired difference uses those images.",
     ]
     if src.has("r3_sida"):
-        _sida_rows(src, rows, blocks, pairs, notes)
+        try:
+            _sida_rows(src, rows, blocks, pairs, notes)
+        except LookupError as e:  # an R3 part notebook 20 wrote as PENDING: left out, said so
+            notes.append(f"SIDA-7B (R3) rows not shown: {R3_PENDING} ({e}).")
     t = Table(
         "t2_localization", "Localization of edited pixels", notes[0], cols, blocks, pairs, notes[1:]
     )
@@ -401,24 +405,15 @@ def sid_set(src: Source) -> Table:
         if is_num(lo) and is_num(hi):
             pairs[key][(ours_l, tru_l)] = (lo, hi)
     rows = [Row(ours_l, ours, ours=True), Row(tru_l, tru)]
+    notes = [
+        "Our P3b values are point values: the post-freeze rerun records no CI.",
+        "Published F1 is the paper's overall F1 as printed (SIDA: Table 2).",
+    ]
     if src.has("r3_sida"):
-        s = "P3b SID-Set, SIDA-7B"
-        rows.append(
-            Row(
-                f"SIDA-7B{POST_HOC} (main reading: gated)",
-                {
-                    "acc": _val(src, "r3_sida", s, "acc"),
-                    "f1": _val(src, "r3_sida", s, "macro_f1"),
-                    "iou": _val(src, "r3_sida", s, "tampered_iou_gated"),
-                },
-            )
-        )
-        rows.append(
-            Row(
-                f"SIDA-7B{POST_HOC}, upper bound (told the image is tampered)",
-                {"iou": _val(src, "r3_sida", s, "tampered_iou_mask_always")},
-            )
-        )
+        try:
+            rows += _sida_p3b_rows(src)
+        except LookupError as e:  # an R3 part notebook 20 wrote as PENDING: left out, said so
+            notes.append(f"SIDA-7B (R3) rows not shown: {R3_PENDING} ({e}).")
     pub = [
         Row(
             f"SIDA-7B ({published.SIDA})",
@@ -450,13 +445,24 @@ def sid_set(src: Source) -> Table:
             Block("Published: own split and protocol (not compared)", pub, compare=False),
         ],
         pairs,
-        notes=[
-            "Our P3b values are point values: the post-freeze rerun records no CI.",
-            "Published F1 is the paper's overall F1 as printed (SIDA: Table 2).",
-        ],
+        notes=notes,
     )
     highlight(t)
     return t
+
+
+def _sida_p3b_rows(src: Source) -> list[Row]:
+    s = "P3b SID-Set, SIDA-7B"
+    gated = {
+        "acc": _val(src, "r3_sida", s, "acc"),
+        "f1": _val(src, "r3_sida", s, "macro_f1"),
+        "iou": _val(src, "r3_sida", s, "tampered_iou_gated"),
+    }
+    upper = {"iou": _val(src, "r3_sida", s, "tampered_iou_mask_always")}
+    return [
+        Row(f"SIDA-7B{POST_HOC} (main reading: gated)", gated),
+        Row(f"SIDA-7B{POST_HOC}, upper bound (told the image is tampered)", upper),
+    ]
 
 
 def _pub(row: str, metric: str) -> float:
@@ -834,7 +840,10 @@ def build_all(tables_dir: Path) -> tuple[dict[str, Table], Source, list[str]]:
         if missing:
             warn.append(f"{name}: not built, missing {', '.join(m + '.csv' for m in missing)}")
             continue
-        out[name] = fn(src)
+        try:
+            out[name] = fn(src)
+        except LookupError as e:  # a row notebook 20 did not write: reported, not built
+            warn.append(f"{name}: not built, {e}")
     if not src.has("r3_sida"):
         warn.append("r3_sida.csv missing: SIDA-7B rows left out of t2 and t3 (rerun notebook 20)")
     return out, src, warn

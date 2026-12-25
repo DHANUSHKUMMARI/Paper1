@@ -54,22 +54,10 @@ def forest_rows(src: Source) -> dict[str, list[dict[str, Any]]]:
             iou.append(_row(src, tab3, d3, f"diff_iou_edited_{part}", f"{name} · {b}{ph}", b))
             f1.append(_row(src, tab3, d3, f"diff_f1_pooled_{part}", f"{name} · {b}{ph}", b))
     if src.has("r3_sida"):
-        for part, name in (
-            ("P2 rest, 1,948", "P2"),
-            ("P3 BR-Gen, all 6,000", P3_ALL),
-            ("P3 BR-Gen, unseen editors (4,800)", P3_UNSEEN),
-        ):
-            for reading, tag in (("gated", "gated"), ("mask always", "upper bound")):
-                iou.append(
-                    _row(
-                        src,
-                        "r3_sida",
-                        f"{part}: {reading}",
-                        "diff_iou_edited",
-                        f"{name} · SIDA-7B{POST_HOC} ({tag})",
-                        "SIDA-7B",
-                    )
-                )
+        try:
+            iou += _sida_forest_rows(src)
+        except LookupError:  # an R3 part notebook 20 wrote as PENDING: left out of the plot
+            pass
     for b in ("NPR", "AIDE"):
         acc.append(
             _row(
@@ -103,6 +91,26 @@ def forest_rows(src: Source) -> dict[str, list[dict[str, Any]]]:
         )
     )
     return {"IoU": iou, "F1": f1, "Accuracy": acc}
+
+
+def _sida_forest_rows(src: Source) -> list[dict[str, Any]]:
+    parts = (
+        ("P2 rest, 1,948", "P2"),
+        ("P3 BR-Gen, all 6,000", P3_ALL),
+        ("P3 BR-Gen, unseen editors (4,800)", P3_UNSEEN),
+    )
+    return [
+        _row(
+            src,
+            "r3_sida",
+            f"{part}: {reading}",
+            "diff_iou_edited",
+            f"{name} · SIDA-7B{POST_HOC} ({tag})",
+            "SIDA-7B",
+        )
+        for part, name in parts
+        for reading, tag in (("gated", "gated"), ("mask always", "upper bound"))
+    ]
 
 
 def forest(src: Source) -> tuple[Any, list[dict[str, Any]]]:

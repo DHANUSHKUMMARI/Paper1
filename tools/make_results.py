@@ -86,7 +86,11 @@ def make(tables_dir: Path, out: Path, nb29: Path | None = None, tex: bool = True
         if missing:
             warnings.append(f"{name}: not drawn, missing {', '.join(m + '.csv' for m in missing)}")
             continue
-        fig, _caps = fn(src)
+        try:
+            fig, _caps = fn(src)
+        except LookupError as e:  # a row notebook 20 did not write (e.g. a PENDING R3 part)
+            warnings.append(f"{name}: not drawn, {e}")
+            continue
         problems = figlint.lint(fig, pubfigs.LETTERS[name])
         if problems:  # notebook 29's rules: nothing is saved that fails them
             warnings.append(f"{name}: not saved, figure lint: {'; '.join(problems)}")

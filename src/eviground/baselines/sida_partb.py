@@ -67,31 +67,37 @@ def user_prompt(text: str) -> str:
     return USER.format(text=text)
 
 
+def _unfence(raw: str) -> str:
+    """A fenced reply's JSON (nothing else is changed)."""
+    s = raw.strip()
+    if s.startswith("```"):
+        s = s.split("\n", 1)[1] if "\n" in s else ""
+        s = s.rsplit("```", 1)[0]
+    return s
+
+
+def _claim(c: Any) -> dict[str, Any]:
+    if not isinstance(c, dict) or c.get("claim_type") not in CLAIM_TYPES:
+        raise ExtractionError(f"bad claim: {c!r}")
+    v = c.get("verdict")
+    if c["claim_type"] == "verdict" and v not in VERDICTS:
+        raise ExtractionError(f"verdict claim without a verdict: {c!r}")
+    if c["claim_type"] != "verdict" and v is not None:
+        raise ExtractionError(f"non-verdict claim with a verdict: {c!r}")
+    return {"claim_type": c["claim_type"], "text": str(c.get("text", "")), "verdict": v}
+
+
 def parse_claims(raw: str) -> list[dict[str, Any]]:
     """The claims of one extraction. A reply that is not a JSON object with a ``claims`` list of
     well-formed claims raises :class:`ExtractionError` (counted as a failed extraction, never
     repaired)."""
-    s = raw.strip()
-    if s.startswith("```"):  # a fenced reply: the JSON inside, nothing else is changed
-        s = s.split("\n", 1)[1] if "\n" in s else ""
-        s = s.rsplit("```", 1)[0]
     try:
-        obj = json.loads(s)
+        obj = json.loads(_unfence(raw))
     except json.JSONDecodeError as e:
         raise ExtractionError(f"not JSON: {e}") from e
     if not isinstance(obj, dict) or not isinstance(obj.get("claims"), list):
         raise ExtractionError("no 'claims' list")
-    out = []
-    for c in obj["claims"]:
-        if not isinstance(c, dict) or c.get("claim_type") not in CLAIM_TYPES:
-            raise ExtractionError(f"bad claim: {c!r}")
-        v = c.get("verdict")
-        if c["claim_type"] == "verdict" and v not in VERDICTS:
-            raise ExtractionError(f"verdict claim without a verdict: {c!r}")
-        if c["claim_type"] != "verdict" and v is not None:
-            raise ExtractionError(f"non-verdict claim with a verdict: {c!r}")
-        out.append({"claim_type": c["claim_type"], "text": str(c.get("text", "")), "verdict": v})
-    return out
+    return [_claim(c) for c in obj["claims"]]
 
 
 def region_claims(mask: np.ndarray | None) -> list[dict[str, Any]]:
@@ -139,13 +145,19 @@ class MockExtractor:
     the triple quotes and returns one verdict claim (from the first class word it finds) and one
     global claim, in the prompt's JSON."""
 
-    def generate_with_system(self, system: str, prompts: list[str]) -> list[str]:
+    @staticmethod
+    def _verdict(low: str) -> str | None:
+        for word, verdict in (("tampered", "locally_edited"), ("synthetic", "fully_generated"),
+                              ("real", "real")):  # fmt: skip
+            if word in low:
+                return verdict
+        return None
+
+    def generate_with_system(self, _system: str, prompts: list[str]) -> list[str]:
         out = []
         for p in prompts:
             text = p.split('"""')[1] if p.count('"""') >= 2 else ""
-            low = text.lower()
-            v = ("locally_edited" if "tampered" in low else "fully_generated" if "synthetic" in low
-                 else "real" if "real" in low else None)  # fmt: skip
+            v = self._verdict(text.lower())
             claims = (
                 [{"claim_type": "verdict", "text": text.split(".")[0], "verdict": v}] if v else []
             )

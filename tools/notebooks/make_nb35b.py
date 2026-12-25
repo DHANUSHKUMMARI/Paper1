@@ -107,7 +107,7 @@ GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'L4', f'R3 runs on an L4; the runtime has {GPU}'
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
-    assert RUN_BALANCE_START == 48.95, "RUN_BALANCE_START is R3's first-session balance, 48.95 (cell 2)"
+    assert abs(RUN_BALANCE_START - 48.95) < 1e-9, "RUN_BALANCE_START is R3's first-session balance, 48.95 (cell 2)"
 CAP = phasec.session_cap(RUN_CAP, RUN_BALANCE_START, CU_BALANCE_START)   # refuses at 0
 SPENT_BEFORE = round(RUN_BALANCE_START - CU_BALANCE_START, 2)
 assert CAP > RESERVE_CU, f'R3 has {CAP} CU left: nothing above the reserve; Part B is not run (budget)'

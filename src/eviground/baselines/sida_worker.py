@@ -48,6 +48,10 @@ def _key(uid: str) -> str:
     return hashlib.sha256(uid.encode()).hexdigest()[:40]
 
 
+CLS_TOKEN, SEG_TOKEN = "[CLS]", "[SEG]"
+DONE_FILE, ENV_FILE = "done.jsonl", "env.json"
+STOP_MSG = "stop file found: stopping before"
+
 ROOT: list[str] = []  # set by main(): every path read or written must lie inside it
 
 
@@ -81,10 +85,10 @@ def setup(args):
         args.model_dir, cache_dir=None, model_max_length=512, padding_side="right", use_fast=False
     )
     tokenizer.pad_token = tokenizer.unk_token
-    tokenizer.add_tokens("[CLS]")
-    tokenizer.add_tokens("[SEG]")
-    cls_idx = tokenizer("[CLS]", add_special_tokens=False).input_ids[0]
-    seg_idx = tokenizer("[SEG]", add_special_tokens=False).input_ids[0]
+    tokenizer.add_tokens(CLS_TOKEN)
+    tokenizer.add_tokens(SEG_TOKEN)
+    cls_idx = tokenizer(CLS_TOKEN, add_special_tokens=False).input_ids[0]
+    seg_idx = tokenizer(SEG_TOKEN, add_special_tokens=False).input_ids[0]
     tokenizer.add_tokens([DEFAULT_IM_START_TOKEN, DEFAULT_IM_END_TOKEN], special_tokens=True)
     dtype = {"bf16": torch.bfloat16, "fp16": torch.half, "fp32": torch.float32}[args.precision]
     model_args = {
@@ -195,13 +199,13 @@ def run_fixed(env, args) -> None:
     torch = env.torch
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    done_path = out / "done.jsonl"
+    done_path = out / DONE_FILE
     done = set()
     if done_path.is_file():
         for line in done_path.read_text().splitlines():
             with contextlib.suppress(json.JSONDecodeError):
                 done.add(json.loads(line)["uid"])
-    (out / "env.json").write_text(json.dumps(env_record(env, args), indent=1))
+    (out / ENV_FILE).write_text(json.dumps(env_record(env, args), indent=1))
     empty = out / "_no_masks"
     empty.mkdir(exist_ok=True)
     ds = _dataset(env, args, str(empty))
@@ -212,7 +216,7 @@ def run_fixed(env, args) -> None:
         if q["uid"] in done:
             continue
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         t = time.time()
         batch = _to_device(
@@ -271,8 +275,8 @@ def setup_describe(args):
     )
     tokenizer.pad_token = tokenizer.unk_token
     tokenizer.add_tokens("[END]")
-    seg_idx = tokenizer("[SEG]", add_special_tokens=False).input_ids[0]
-    cls_idx = tokenizer("[CLS]", add_special_tokens=False).input_ids[0]
+    seg_idx = tokenizer(SEG_TOKEN, add_special_tokens=False).input_ids[0]
+    cls_idx = tokenizer(CLS_TOKEN, add_special_tokens=False).input_ids[0]
     dtype = {"bf16": torch.bfloat16, "fp16": torch.half, "fp32": torch.float32}[args.precision]
     model = SIDAForCausalLM.from_pretrained(
         args.model_dir, low_cpu_mem_usage=True, vision_tower=args.clip_dir,
@@ -370,7 +374,7 @@ def _write_describe(out: Path, uid: str, res: dict, seconds: float) -> None:
     line = {"uid": uid, "file": f"{key}.npz", "seconds": round(seconds, 3), "text": res["text"],
             "text_raw": res["text_raw"], "sida_class": res["sida_class"],
             "n_masks": res["n_masks"], "new_tokens": res["new_tokens"]}  # fmt: skip
-    with open(out / "done.jsonl", "a") as fh:
+    with open(out / DONE_FILE, "a") as fh:
         fh.write(json.dumps(line) + "\n")
         fh.flush()
         os.fsync(fh.fileno())
@@ -380,8 +384,8 @@ def _queue_todo(args) -> tuple[Path, list, Path | None]:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     done = set()
-    if (out / "done.jsonl").is_file():
-        for line in (out / "done.jsonl").read_text().splitlines():
+    if (out / DONE_FILE).is_file():
+        for line in (out / DONE_FILE).read_text().splitlines():
             with contextlib.suppress(json.JSONDecodeError):
                 done.add(json.loads(line)["uid"])
     with open(args.queue) as fh:
@@ -392,10 +396,10 @@ def _queue_todo(args) -> tuple[Path, list, Path | None]:
 
 def run_describe(env, args) -> None:
     out, todo, stop = _queue_todo(args)
-    (out / "env.json").write_text(json.dumps(env_record(env, args), indent=1))
+    (out / ENV_FILE).write_text(json.dumps(env_record(env, args), indent=1))
     for q in todo:
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         t = time.time()
         res = describe_one(env, _safe(q["path"]))
@@ -407,11 +411,11 @@ def run_fake_describe(args) -> None:
     import numpy as np
 
     out, todo, stop = _queue_todo(args)
-    (out / "env.json").write_text(json.dumps({"fake": True, "python": platform.python_version()}))
+    (out / ENV_FILE).write_text(json.dumps({"fake": True, "python": platform.python_version()}))
     words = ("The image is real.", "The image is full synthetic.", "The image is tampered.")
     for q in todo:
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         rng = np.random.default_rng(int(_key(q["uid"])[:8], 16))
         cls = int(rng.integers(0, 3))
@@ -446,13 +450,13 @@ def run_fake(args) -> None:
         return
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    done_path = out / "done.jsonl"
+    done_path = out / DONE_FILE
     done = set()
     if done_path.is_file():
         for line in done_path.read_text().splitlines():
             with contextlib.suppress(json.JSONDecodeError):
                 done.add(json.loads(line)["uid"])
-    (out / "env.json").write_text(json.dumps({"fake": True, "python": platform.python_version()}))
+    (out / ENV_FILE).write_text(json.dumps({"fake": True, "python": platform.python_version()}))
     stop = Path(args.stop_file) if args.stop_file else None
     with open(args.queue) as fh:
         queue = [json.loads(line) for line in fh if line.strip()]
@@ -460,7 +464,7 @@ def run_fake(args) -> None:
         if q["uid"] in done:
             continue
         if stop is not None and stop.exists():
-            print("stop file found: stopping before", q["uid"], flush=True)
+            print(STOP_MSG, q["uid"], flush=True)
             return
         seed = int(_key(q["uid"])[:8], 16)
         rng = np.random.default_rng(seed)

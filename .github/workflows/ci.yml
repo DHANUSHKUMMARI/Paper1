@@ -189,6 +189,16 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/34_p7_claims_edit_reports.ipynb
 
+      - name: Notebook 35a dry run (R3 fidelity subset from a fake SID-Set test zip)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/35a_r3_sidset_fidelity_subset.ipynb
+
+      - name: Notebook 35 dry run (R3 SIDA-7B; the worker's fake mode, the projection and the blocks)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/35_r3_sida.ipynb
+
       - name: Notebook 26 dry run (Tranche 2, semantic-only; deadline stop and resume of training and of a block)
         env:
           EVIGROUND_DRY_RUN: "1"

@@ -951,3 +951,13 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
 **After the run.**
 - An EXPERIMENT_LOG row with CU by balance.
 - The tables with SHA-256, and the fidelity check, sent to Dhanush before any further use.
+
+### 25 Dec 2026 — R3: the question text (clarification; before any R3 run)
+
+The R3 amendment quoted the question from SIDA's paper ("... or tampered? Please mask the tampered
+object/part if it is tampered."). SIDA's own test dataset (`utils/SID_Set.py`, the code `test.py`
+runs) sends a slightly different question: "Can you identify if this image is real, full
+synthetic, or tampered image? Please mask the tampered regions if it is tampered." The second R3
+amendment requires the input on tampered images to be exactly the authors' `test.py` input, so R3
+uses the dataset's question: the worker builds every input with SIDA's own dataset code. Nothing
+else changes.

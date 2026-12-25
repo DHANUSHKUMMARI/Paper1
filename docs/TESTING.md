@@ -6,6 +6,46 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AH: R3 worker, orchestrator, notebooks 35a and 35 (25 Dec 2026)
+
+**What changes**
+- `src/eviground/baselines/sida_worker.py` runs SIDA in the authors' Python 3.10 environment and
+  never imports `eviground`. Modes:
+  - `fixed`: SIDA's own dataset code and `collate_fn`, class 2 for every image, the label tensor
+    at the original size;
+  - `fidelity`: SIDA's own `test()`;
+  - `fake`: dry runs only.
+- `src/eviground/baselines/sida_run.py`: the environment commands, the worker subprocess
+  (`done.jsonl`, the stop file, its log on failure), and both heads scored with `wholeimage`'s
+  records.
+- `sida.py`: `classify_members` (SIDA's layout rule); the question text is the one SIDA's test
+  dataset sends (dated clarification in ANALYSIS_PLAN).
+- `make_nb35a.py` → `notebooks/35a_r3_sidset_fidelity_subset.ipynb` (CPU): `test.zip` and its
+  SHA-256, the seeded fidelity draw (list hash first), and a tar in SIDA's layout with a manifest.
+- `make_nb35.py` → `notebooks/35_r3_sida.ipynb` (L4):
+  - the authors' environment, SIDA at its commit, the weights at their revisions (hash checked);
+  - the fidelity block and its setup check: Part A does not start if it fails;
+  - P3 → P2 (the 1,948) → P3b with per-image logs;
+  - the projection after the first 50 images of each block. It uses the slower of the worker's
+    speed and ours, plus the measured worker startup; the fallbacks are saved in `r3_plan.json`.
+- CI: dry-run steps for notebooks 35a and 35.
+
+**Checks run**
+- **In a local Python 3.10 environment with the authors' versions** (torch 1.13.1+cu117 from PyPI,
+  transformers 4.31.0, peft 0.4.0, deepspeed 0.14.0, torchviz), on a tiny random SIDA built with
+  SIDA's own classes and its real tokenizer at the pinned revision:
+  - `[CLS]` 32004, `[SEG]` 32003, vocabulary 32,005, as in the checkpoint;
+  - the worker writes masks at each image's original size;
+  - the `[CLS]` logits are bit-identical whatever the answer text (real, full synthetic,
+    tampered), so the class cannot see the answer;
+  - the orchestrator scores both heads from the real worker's outputs.
+- **From SIDA-7B's weight index:** 594 `visual_model` tensors (SAM included, so no SAM download)
+  and no LoRA tensors (merged).
+- `tests/test_sida_run.py`: 8 tests (fake worker; replay; stop file; failure log; fidelity file;
+  both heads and gating; P2 records; environment commands). `tests/test_sida.py`: 19.
+- Dry runs of notebooks 35a and 35. The full check also runs.
+
+
 ## PR AG: R3 core, SIDA-7B pins, subsets, mask rule, authors' metrics (25 Dec 2026)
 
 **What changes:** `src/eviground/baselines/sida.py` (new). It runs in the main environment and

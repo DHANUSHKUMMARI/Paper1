@@ -6,6 +6,34 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AG: R3 core, SIDA-7B pins, subsets, mask rule, authors' metrics (25 Dec 2026)
+
+**What changes:** `src/eviground/baselines/sida.py` (new). It runs in the main environment and
+never imports SIDA's code. It implements the R3 amendments of 25 Dec 2026:
+- the pins: code commit, both HF revisions with every weight file's size and SHA-256, CLIP
+  revision, licences, and the authors' versions for the Python 3.10 environment;
+  `accelerate==0.21.0` is recorded as an addition;
+- the fixed answer for every image;
+- the seeded subsets: the fidelity draw 1,000 / 500 / 500, and fallbacks a (P3b 3 × 1,000) and
+  b (BR-Gen 80 sources per group × 5 methods, refusing a source without all five);
+- SIDA's mask rule, `logit > 0`, carried exactly through our `prob >= 0.5` scoring (float32);
+- the secondary mask, gated on SIDA's class;
+- the authors' `test()` metrics: their "F1" and "AUC" formulas, and the class-mean accuracy;
+- the setup check, and the projection with the fixed fallback order.
+
+**Checks run:** `tests/test_sida.py`, 18 tests:
+- weight refusal (missing, size, hash);
+- the subsets are seeded and order-free;
+- the paired-design refusal;
+- the mask rule, exactly, through `mask_record`;
+- the gated mask;
+- the authors' metrics against hand values;
+- the setup check;
+- the fallback order.
+
+The full test suite also runs.
+
+
 ## PR AF: Notes for v2, items b, c and g from the overall plan (Dhanush, 25 Dec 2026)
 
 **What changes** (`reporting/results_md.py`, the fixed wording; numbers still come from table rows)

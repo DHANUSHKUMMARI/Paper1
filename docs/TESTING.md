@@ -6,6 +6,41 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AM: reviewer tables and figures in `results/`, one command (25 Dec 2026)
+
+**What changes** (presentation only; no number changes)
+- `reporting/pubtables.py`: reviewer tables built from notebook 20's table CSVs by exact key (a
+  key that matches no row, or more than one, raises; PENDING prints "—ᵖ"):
+  - detection, localization and its paired differences, SID-Set, robustness, ablation 2,
+    efficiency and the R3 fidelity check;
+  - bold and n.s. by the rules of the dated ANALYSIS_PLAN note;
+  - published rows in their own block.
+- `reporting/pubrender.py`: LaTeX (booktabs, siunitx `S` columns, CIs in their own column),
+  Markdown and HTML, with shading on one scale per quantity and black or white text per cell.
+- `reporting/pubfigs.py`: a forest plot (one panel per metric) and the R3 summary, from the same
+  rows; both pass notebook 29's figure lint.
+- `reporting/cvdcheck.py`: protanopia, deuteranopia and grayscale checks of the series colours.
+- `plot_style`:
+  - `QUANTITY_CMAPS`, `MODEL_MARKS`, `mark_kw`, `colormap` and `text_on`;
+  - SIDA-7B and DeepLab v3+ colours;
+  - SVG beside every PDF; PNG at 300 dpi; SVG text kept as text.
+- `msfigures`:
+  - the confusion matrices use the row-share map, with text colour per cell;
+  - the explanation maps use the attribution map;
+  - NPR and AIDE get their own marker and dash.
+- `tools/make_results.py`: the one command. It writes `results/tables`, `results/figures` and
+  `results/MANIFEST.md`, and never copies the two figures that print dataset pixels.
+- Notebook 29 (generator): moves the SVGs; cell 6b runs the one command on Drive.
+- `reporting/published.py`: EviDet's SID-Set numbers as printed.
+
+**How it was checked**
+- `tests/test_pub.py`: every cell holds the value of the key it asked for (a spy source); the bold,
+  n.s. and direction rules; formats; exact lookup; LaTeX, Markdown and HTML; every table compiles;
+  one colormap per quantity; marks; 300-dpi PNG and SVG; the colour-vision check; both figures pass
+  figlint; the one command end to end.
+- On the real table CSVs (read-only Drive copies): all tables build with no PENDING cell, every
+  `.tex` compiles, and the PNGs were viewed in colour and in simulated deuteranopia and grayscale.
+
 ## PR AL: R3 in notebook 20 (the r3_sida table, its caption and v2 note i) (25 Dec 2026)
 
 **What changes**

@@ -22,6 +22,12 @@ from typing import Any
 TABLE = "published"
 SIDA = "arXiv:2412.04292v3"
 FAKESHIELD = "arXiv:2410.02761v4"
+# EviDet on SID-Set's own test split, as printed (docs/LITERATURE_NOTES.md, 24 Dec 2026): Table 1
+# (three-class accuracy) and App. F.3 (tampered localization). Shown only in the reviewer tables'
+# "published, own split and protocol" block (PR B, 25 Dec 2026); never compared with our numbers.
+EVIDET = "arXiv:2611.41218"
+EVIDET_SIDSET = {"acc_percent": 99.4, "auc_percent": 99.1, "f1_percent": 75.0, "iou_percent": 64.2}
+EVIDET_WHERE = "Table 1 and App. F.3"
 VERSION = "published; SID-Set test split of the SIDA paper (not our images); never tested"
 
 # (row, metric, value, source, where)

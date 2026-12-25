@@ -44,9 +44,39 @@ MODEL_COLOURS = {
     "AIDE": PALETTE["orange"],
     "TruFor": PALETTE["pink"],
     "probe": PALETTE["grey"],  # CLIP probe reference (a point or dashed line, never a curve)
+    # added 25 Dec 2026 (R2 / R3 baselines); checked with the dataviz validator against the models
+    # they are drawn with (unified, TruFor and each other): all pairs pass CVD and normal vision
+    "DeepLab v3+": "#5E4FA2",
+    "SIDA-7B": PALETTE["sky"],
 }
 
-PREVIEW_DPI = 200
+# a second, colour-free code per model, so a grayscale print or a colour-blind reader can tell
+# the lines apart: (marker, line style, filled). Ours filled; baselines hollow (25 Dec 2026).
+MODEL_MARKS = {
+    "detection": ("o", "-", True),
+    "unified": ("s", "-", True),
+    "NPR": ("^", "--", False),
+    "AIDE": ("v", "-.", False),
+    "TruFor": ("D", ":", False),
+    "DeepLab v3+": ("P", (0, (5, 1.5)), False),
+    "SIDA-7B": ("X", (0, (3, 1, 1, 1)), False),
+    "probe": ("|", (0, (2, 2)), False),
+}
+
+# one colormap per QUANTITY, not per figure (Dhanush, 25 Dec 2026): the same quantity always
+# looks the same, different quantities never share a map. Sequential maps run light to dark;
+# the paired difference is diverging with a grey midpoint at 0.
+QUANTITY_CMAPS = {
+    "row_share": "mako_r",  # confusion matrices: share of each true class
+    "iou": "crest",  # error breakdown: pooled IoU per subset
+    "cost": "flare",  # efficiency: parameters, FLOPs, time, memory
+    "paired_difference": "vlag",  # ours - baseline, centred on 0
+    "attribution": "magma",  # explanation maps (0-1)
+    "accuracy": "PuBu",  # accuracy shading in tables
+    "f1": "BuGn",  # F1 shading in tables
+}
+
+PREVIEW_DPI = 300  # PNG previews (25 Dec 2026: 300 dpi, was 200)
 VERBATIM_GID = "verbatim"  # gid of a text that quotes data verbatim (JSON keys, report text)
 PIXEL_TAG = "pixels:"  # gid of an image artist that prints dataset pixels: "pixels:<dataset key>"
 
@@ -59,6 +89,7 @@ def apply_style() -> None:
     sns.set_theme(context="paper", style="ticks", palette=SERIES, font="sans-serif")
     mpl.rcParams.update({
         "pdf.fonttype": 42, "ps.fonttype": 42,          # embed TrueType, editable text
+        "svg.fonttype": "none",                          # SVG text stays text
         "font.family": "sans-serif",
         "font.sans-serif": ["Arial", "Liberation Sans", "DejaVu Sans"],
         "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 8,
@@ -71,6 +102,41 @@ def apply_style() -> None:
         "figure.dpi": 150, "savefig.dpi": 300, "savefig.bbox": "tight", "savefig.pad_inches": 0.03,
         "axes.prop_cycle": mpl.cycler(color=SERIES),
     })  # fmt: skip
+
+
+def cmap(quantity: str) -> str:
+    """The colormap of a quantity (``QUANTITY_CMAPS``); an unknown quantity raises."""
+    return QUANTITY_CMAPS[quantity]
+
+
+def colormap(quantity: str) -> Any:
+    """The matplotlib colormap object of a quantity (seaborn's maps are registered on import)."""
+    import seaborn  # noqa: F401  (registers mako, crest, flare, vlag, ...)
+
+    return mpl.colormaps[cmap(quantity)]
+
+
+def text_on(rgba: Any) -> str:
+    """Black or white annotation text for a cell of colour ``rgba``, whichever reads better
+    (relative luminance, WCAG): white on dark cells."""
+    r, g, b = (float(c) for c in rgba[:3])
+
+    def lin(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    return "white" if (1.05 / (lum + 0.05)) > ((lum + 0.05) / 0.05) else "black"
+
+
+def mark_kw(model: str, *, line: bool = True) -> dict[str, Any]:
+    """Matplotlib keywords for a model's colour, marker and line style (``MODEL_MARKS``)."""
+    marker, ls, filled = MODEL_MARKS[model]
+    colour = MODEL_COLOURS[model]
+    kw: dict[str, Any] = {"color": colour, "marker": marker, "markeredgecolor": colour,
+                          "markerfacecolor": colour if filled else "white"}  # fmt: skip
+    if line:
+        kw["linestyle"] = ls
+    return kw
 
 
 def figsize(width: str, height_mm: float) -> tuple[float, float]:
@@ -103,13 +169,15 @@ def layout_artists(fig: Any) -> list[Any]:
 
 
 def save(fig: Any, path: str | Path, preview_dir: str | Path | None = None) -> Path:
-    """Vector PDF for the manuscript; also a PNG preview, next to it or in ``preview_dir``.
-    Returns the PNG path. The crop holds every text (``layout_artists``)."""
+    """Vector PDF for the manuscript and an SVG beside it (25 Dec 2026); also a PNG preview at
+    ``PREVIEW_DPI``, next to it or in ``preview_dir``. Returns the PNG path. The crop holds every
+    text (``layout_artists``)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.canvas.draw()
     extra = layout_artists(fig)
     fig.savefig(path, bbox_extra_artists=extra)
+    fig.savefig(path.with_suffix(".svg"), bbox_extra_artists=extra)
     png_dir = Path(preview_dir) if preview_dir is not None else path.parent
     png_dir.mkdir(parents=True, exist_ok=True)
     png = png_dir / f"{path.stem}.png"

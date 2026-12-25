@@ -257,10 +257,15 @@ def load_item(block, row):
 def spent():
     return SPENT_BEFORE + phasec.cu_used(T0, RATE)
 
+def done_both(logs):
+    # an image is finished only when both heads have its record (a stop between the two appends is redone)
+    return logs['sida'].done & logs['sida_gated'].done
+
 def score(block, rows, logs, stop):
     # one worker over the rows not yet in the logs; returns the images scored, the worker's seconds per
     # image, our wall-clock stamps per image, and the worker's startup (model load) seconds
-    todo = [r for r in rows if str(r['uid']) not in logs['sida'].done]
+    finished = done_both(logs)
+    todo = [r for r in rows if str(r['uid']) not in finished]
     if not todo:
         return 0, [], [], 0.0
     q = sida_run.write_queue(LOCAL / f'queue_{block}.jsonl', sida_run.queue_rows(todo, budget.header_size))
@@ -271,11 +276,13 @@ def score(block, rows, logs, stop):
     secs, stamps = [], []
     stop_now = lambda: stop(len(secs))   # images scored so far in this call
     for e in w.entries(should_stop=stop_now, poll=0.2 if DRY else 1.0):
-        if e['uid'] not in byuid or e['uid'] in logs['sida'].done:
+        if e['uid'] not in byuid or e['uid'] in finished:
             continue   # an earlier session's line, or an image left out by a fallback
         cls, mask = sida_run.load_output(w.out, e)
         for h, rec in sida_run.records(load_item(block, byuid[e['uid']]), cls, mask, p2=(block == 'p2')).items():
-            logs[h].add(rec)
+            if e['uid'] not in logs[h].done:   # only the head(s) still missing this image
+                logs[h].add(rec)
+        finished.add(e['uid'])
         sida_run.remove_output(w.out, e)
         secs.append(float(e['seconds']))
         stamps.append(time.time())
@@ -305,11 +312,11 @@ def check_projection(block, logs, spi, startup):
     # the compute rule: project the rest of R3; apply the fallbacks in order; save the decision
     todo, todo_sub = {}, {}
     for b in ORDER:
-        done = len(open_logs(b)['sida'].done) if b != block else len(logs['sida'].done)
+        done = len(done_both(open_logs(b))) if b != block else len(done_both(logs))
         todo[b] = max(0, len(block_rows(b)) - done)
     p3b_sub, p3_sub = fallback_subsets()
-    todo_sub['p3b'] = max(0, len(p3b_sub) - len(open_logs('p3b')['sida'].done & set(p3b_sub)))
-    done_p3 = logs['sida'].done if block == 'p3' else open_logs('p3')['sida'].done
+    todo_sub['p3b'] = max(0, len(p3b_sub) - len(done_both(open_logs('p3b')) & set(p3b_sub)))
+    done_p3 = done_both(logs) if block == 'p3' else done_both(open_logs('p3'))
     todo_sub['p3'] = max(0, len(p3_sub) - len(done_p3 & set(p3_sub)))
     # every remaining block starts the worker twice (the first 50 images, then the rest): its load time counts
     starts = 1 + 2 * sum(1 for b in ORDER[ORDER.index(block) + 1:] if todo[b])
@@ -353,7 +360,7 @@ def part_a_block(block):
                 check_projection(block, logs, max(float(np.median(secs)), wall), startup)
         score(block, block_rows(block), logs, lambda n: STOP())
         if STOP():
-            raise phasec.StopAtCap(f'{block}: stopped before the cap; {len(logs["sida"].done)} images kept in the logs')
+            raise phasec.StopAtCap(f'{block}: stopped before the cap; {len(done_both(logs))} images kept in the logs')
         keep = {str(r['uid']) for r in block_rows(block)}
         out = {'block': block, 'label': sida.LABEL, 'mask': sida.MASK_LABEL, 'images': len(keep),
                'subset': block in ('p3', 'p3b') and f'{block}_subset' in PLAN['applied'], 'heads': {}}

@@ -243,7 +243,13 @@ def run_fake(args) -> None:
     if args.fake_fidelity:
         Path(args.out).write_text(json.dumps({
             "label": "FAKE (dry run)", "images": 0, "accuracy": 93.0, "giou": 0.5, "ciou": 0.44,
-            "per_class": {}, "printed": [], "seconds": 0.0, "env": {"fake": True},
+            # the key names and scales SIDA's test() returns (accuracy as a fraction)
+            "per_class": {
+                "Real": {"accuracy": 0.95, "precision": 0.9, "recall": 0.95, "f1": 0.92},
+                "Full Synthetic": {"accuracy": 0.94, "precision": 0.9, "recall": 0.94, "f1": 0.92},
+                "Tampered": {"accuracy": 0.91, "precision": 0.9, "recall": 0.91, "f1": 0.9},
+            },
+            "printed": [], "seconds": 0.0, "env": {"fake": True},
         }, indent=1))  # fmt: skip
         return
     out = Path(args.out)
@@ -282,9 +288,35 @@ class _Writer:
         return None
 
 
+def _init_distributed(cpu: bool) -> None:
+    """What ``test.py``'s ``main()`` does first: ``deepspeed.init_distributed()``. SIDA's ``test()``
+    sums its metric meters with ``torch.distributed.all_reduce``; under the deepspeed launcher the
+    process group exists. Here it is one process (rank 0, world size 1), so the sum is the value
+    itself and the metrics are those of a one-GPU run of ``test.py``."""
+    import socket
+
+    import deepspeed
+
+    if env_torch_dist().is_initialized():
+        return
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    os.environ.update(RANK="0", LOCAL_RANK="0", WORLD_SIZE="1", MASTER_ADDR="127.0.0.1",
+                      MASTER_PORT=str(port))  # fmt: skip
+    deepspeed.init_distributed(dist_backend="gloo" if cpu else "nccl")
+
+
+def env_torch_dist():
+    import torch.distributed
+
+    return torch.distributed
+
+
 def run_fidelity(env, args) -> None:
     """SIDA's ``test()`` as released, with the test loader built as ``test.py``'s ``main()``."""
     torch = env.torch
+    _init_distributed(args.cpu_test)
     from test import test  # SIDA's test.py (its main() runs only under __main__)
     from utils.batch_sampler import BatchSampler
     from utils.SID_Set import CustomDataset, collate_fn

@@ -783,3 +783,171 @@ not change. No value was measured in the first run.
 The cap applies to the rerun session (the notebook counts from its own runtime's start). The first run
 cost 0.12 CU by balance (49.86 → 49.74) and is recorded beside it, so notebook 31 can use at most
 0.62 CU in all.
+
+### 25 Dec 2026 — R3: SIDA-7B on our images (post hoc; Dhanush); written before any code or run
+
+**Why.** SIDA (Huang et al., CVPR 2025; arXiv 2412.04292) is the closest prior system: one model for
+real / fully synthetic / tampered images, with a mask and a text explanation. Its published numbers
+are on its own SID-Set test split. R3 scores its released weights on our images, under our scoring,
+so that the comparison is on the same images. Approved by Dhanush on 25 Dec 2026.
+
+**Status and label.** Post hoc: decided after every main result was known. Wherever it is reported
+it carries "post hoc (25 Dec 2026); SIDA's released 7B weights, not retrained". No earlier rule,
+gate, threshold, number or verdict changes, and R3 cannot change one. Whatever comes out is
+reported; where SIDA is ahead, the paper says so plainly. No rerun or rescoring to change an
+outcome. SIDA is described as "the closest prior system", never as a base paper.
+
+**What is run (pinned; nothing is committed, vendored or redistributed).**
+- **Code:** `github.com/hzlsaber/SIDA` at commit `6b1c3aa9097a79849ea7aae95601854763014a9d`, run
+  unmodified. Any adapter or path handling lives in our own wrapper, outside their code.
+- **Weights:**
+  - `saberzl/SIDA-7B` at revision `5caf72a8a535473ab1c12e57115cdf86e198bd61`; SHA-256
+    `4a9d554052a9…` (`pytorch_model-00001-of-00002.bin`), `52c406c369a7…` (`-00002`), `9e556afd4421…`
+    (`tokenizer.model`). The full hashes are checked by the notebook before loading.
+  - `saberzl/SIDA-7B-description` at revision `282cffe609bea1917d9d63138a4989aac7314e2a`; SHA-256
+    `41d2add40fb3…` (`-00001`), `b4bc74528674…` (`-00002`), `9e556afd4421…` (`tokenizer.model`).
+  - The checkpoints include SAM's image encoder, so no SAM download is needed. CLIP
+    `openai/clip-vit-large-patch14` at revision `32bd64288804d66eefd0ccbe215aa642df71cc41`.
+  - A file whose SHA-256 differs from the one recorded here stops the notebook before loading.
+- **Licences, as recorded on 25 Dec 2026:**
+  - **Code:** no licence file at the pinned commit and no terms in the README. It is run for
+    research evaluation only and is not redistributed (as for NPR).
+  - **Weights:** Llama 2 Community License (research use allowed), stated in each model card. The
+    model cards hold the licence (`license: llama2`; neither repository has a separate licence
+    file): README SHA-256 `8be5e46877a5…` (SIDA-7B) and `05e2b26c5008…` (SIDA-7B-description).
+  - **SID-Set:** CC BY 4.0.
+  - None of these repositories is gated. If one becomes gated, Dhanush accepts the licence
+    himself on Hugging Face, and the token comes only from Colab Secrets.
+- **Inference:** the authors' settings: input 1,024 × 1,024 as in their code, batch 1, bf16 (the
+  default of their `chat.py`; their `test.py` defaults to fp16, recorded), on an L4. No tuning of
+  any setting. Prompt, as in the paper: "Can you identify if this image is real, full synthetic, or
+  tampered? Please mask the tampered object/part if it is tampered."
+- **Two masks from one forward pass.** The authors' benchmark forward (their `test.py`) gives the
+  three-class logits and the mask logits. The mask is logits > 0, resized (nearest) to the ground
+  truth's size.
+  - **Primary:** the mask on every image, as in their `test.py` and as for our decoder, whose mask
+    is never gated by the class.
+  - **Secondary:** the mask emptied when SIDA's class is not "tampered", as their `evaluate()`
+    (used by `chat.py`) returns it.
+  - The code PR checks that no ground truth enters the forward pass. If any does, it stops.
+
+**Order of the blocks (fixed).** Fidelity check → P3 BR-Gen → P2 → P3b → Part B.
+
+**1. Fidelity check (SIDA-7B, first).**
+- **Data:** SID-Set's test split (`test.zip`, the authors' Google Drive link in their README). Its
+  SHA-256 is recorded on download; it is never committed. Our P3b is a validation subset, so it is
+  not the split of the paper's tables (the paper splits SID-Set 7:1:2; Hugging Face holds train
+  210,000 and validation 30,000; the test images are only in `test.zip`).
+- **Subset:** seeded (seed 42, salt `r3_fid_v1`): 1,000 tampered, 500 real and 500 fully synthetic
+  images. The list's SHA-256 is written before any image is scored.
+- **Metrics with the authors' code (their `test()` in `test.py`):** accuracy, cIoU, gIoU, their
+  "F1" and their "AUC". Compared with Table 2 (overall accuracy 93.5) and Table 3 (tampered AUC
+  87.3, F1 73.9, IoU 43.8), with the differences reported.
+- **Overall accuracy is the class mean.** Table 2's caption defines overall accuracy as the average
+  of the three per-class accuracies. The subset is 1,000 / 500 / 500, so its raw accuracy weights
+  tampered images twice. The value compared with 93.5 is therefore the mean of the per-class
+  accuracies (real, fully synthetic, tampered). The raw accuracy and the authors'-code accuracy
+  (`correct / total`) are reported beside it. The draw is unchanged: the tampered images carry the
+  localization metrics. (Codex review of #194, 25 Dec 2026.)
+- **What their code computes (read on 25 Dec 2026), reported beside the numbers:**
+  - "IoU" is pooled intersection over union over tampered images, comparable to our pooled IoU;
+  - "F1" is 2·IoU·accuracy / (IoU + accuracy), not a pixel F1;
+  - "AUC" is mean precision × mean recall over the three classes, not a ROC AUC.
+  - Our standard values on the same images are reported beside them: pooled pixel F1, IoU and
+    pixel ROC AUC.
+- **Setup check, not a gate on results:** if the authors'-code IoU differs from 43.8 by more than
+  5 points, or the class-mean accuracy from 93.5 by more than 3 points, the notebook stops before Part A and asks
+  Dhanush. Nothing is changed to close a gap; the gap is reported either way.
+
+**2. Part A (main): localization and the three-class verdict, SIDA-7B.**
+- **Sets:**
+  - P3 BR-Gen, 6,000 images, with the unseen-methods subset as in our P3;
+  - P2, the 1,948 images outside the CP4 dev hold-out only. The 2,434-image secondary set is not
+    run for SIDA;
+  - P3b, the 6,000 SID-Set validation images.
+- **Scoring:** the same per-image TP / FP / FN / TN counts, mask reading and pooled metrics as our
+  rescore. Each per-image count file is saved with its SHA-256. Pixel AUC comes from per-image
+  histograms, as for our model, and is a point value.
+- **P3b also:** SIDA's three-class verdict against ours (confusion matrix, accuracy, per-class F1).
+- **Paired comparison:** ours (unified, seed 42) − SIDA on exactly the same images, 10,000
+  bootstrap resamples, seed 42, 95% intervals. The unit is the image for P2 and P3b, and the BR-Gen
+  source image for P3. Descriptive: no tests.
+- **Domain labels (corrected from the plan's draft):**
+  - **P3b** is in-domain for SIDA in all three classes. For our model it is in-domain only for real
+    and synthetic: SID-Set tampered images were left out of our training (14 Nov 2026), so its
+    tampered class is unseen by us. SID-Set validation may also have been used by SIDA's authors
+    for model selection.
+  - **P2 and P3** are cross-dataset for SIDA.
+  - SIDA's training also used MagicBrush and COCO-based images. DiffSeg30k (P2) uses COCO bases,
+    so shared base photos are possible; this is reported as a threat to validity, not checked.
+
+**3. Part B (only if Part A finishes under the cap): SIDA-7B-description on P6_mllm.**
+- **Images:** the 486 scorable images, with the same exclusions as ablation 5 (the 26 flagged
+  SID-Set masks).
+- **Run:** SIDA-7B-description through its own `evaluate()`, as in `chat_description.py`. It gives
+  the text (their `max_new_tokens` of 512, no sampling), the class, and a mask only when the class
+  is "tampered".
+- **Claims:**
+  - **Verdict claim:** the verdict stated in the text, as extracted below. If the text states
+    none, SIDA's class output is used. Agreement of the text with the class is reported.
+  - **Region claims:** one per connected component of SIDA's mask, cut by our own
+    `explain.regions.components` (min share 0.005) and boxed by `regions.bbox`, the rule that
+    makes our E regions. Each is wrong when under 10% of its box lies inside the ground-truth
+    mask (`BOX_INSIDE_MIN`), as for every region claim in HR-GT.
+  - Region statements in the text are counted and reported, but not scored.
+- **Extraction (text only).** The text is turned into our claim schema by the same frozen
+  Qwen2.5-7B-Instruct-AWQ (`b25037543e9394b818fdfca67ab2a00ecc7dd641`), greedy, with the vLLM
+  settings of notebook 18 and at most 768 tokens. The fixed prompt is:
+
+  > System: You convert a forensic image explanation into JSON claims. Copy the meaning only: never
+  > add, infer or correct anything. Reply with JSON only.
+  >
+  > User: Explanation: """{text}"""
+  > Return {"claims": [{"claim_type": "verdict" | "edited_region" | "global" | "limitation",
+  > "text": string, "verdict": "real" | "fully_generated" | "locally_edited" | null}]}.
+  > Rules: 1. One claim per statement, its text copied word for word. 2. A statement of what the
+  > image is (real; full synthetic or generated; tampered, object tampered or part tampered) is a
+  > "verdict" claim, with "verdict" set to "real", "fully_generated" or "locally_edited"
+  > (tampered of any kind). 3. A statement that a named object or place in the image was changed
+  > is an "edited_region" claim. 4. A statement about the whole image (lighting, texture,
+  > artefacts, consistency) is a "global" claim. 5. A statement of doubt is a "limitation" claim.
+  > 6. Set "verdict" to null for every claim that is not a verdict claim.
+
+- **Extraction audit:** Dhanush checks 30 extractions drawn by a seeded rule (seed 42, salt
+  `r3_extract_v1`) against SIDA's text. If more than 3 are wrong, Part B is reported as "not
+  scorable" and no HR-GT is given.
+- **Reported:** HR-GT (all checkable claims) and HR-GT on region claims only, beside our grounded
+  reports (0.158) and Qwen2-VL (0.591) on the same 486 images. Paired 95% intervals (10,000
+  resamples, seed 42) come from the ablation 5 machinery. Descriptive.
+
+**Compute rule.**
+- **Cap: 15 CU by balance** (confirmed by Dhanush, 25 Dec 2026), counted from the balance read at
+  the start of R3's first session.
+- Throughput is measured on the first 50 images of each block. After those 50 and after each
+  block, the rest of R3 is projected at the measured rate.
+- **If the projection exceeds the cap**, the fallbacks apply in this order, each decided before the
+  next block starts:
+  - a. **P3b:** a seeded stratified subset of 3,000 (1,000 real, 1,000 synthetic, 1,000 tampered;
+    seed 42, salt `r3_p3b_v1`). The list is hashed before scoring.
+  - b. **P3 BR-Gen:** a seeded subset of 2,400 keeping the paired design (480 source images × 5
+    methods: 80 of the 200 sources in each of the 6 region × source groups; salt `r3_p3_v1`). The code PR checks that every chosen
+    source has all five methods, and stops if not.
+  - c. **Part B** is skipped and reported as "not run (budget)".
+  - In every case ours is compared with SIDA on exactly the same images, and subsets are labelled.
+- **If the projection still exceeds the cap after a–c,** the notebook stops and asks.
+- A deadline guard stops a block before the cap, and the block resumes in a later session, as in
+  R1 and R2. A block that has not finished is reported as incomplete, and its rows stay PENDING.
+
+**Code PR (after this amendment merges).**
+- Notebook 35 from a generator with `--check` (notebook 31 is already TruFor's peak memory), and a
+  CI dry run on fake data.
+- **Tests:**
+  - scoring identical to our rescore on a synthetic mask;
+  - the projection stop and the fallback order;
+  - refusal on a wrong SHA-256 or a missing licence record;
+  - the seeded subsets are reproducible;
+  - no ground truth reaches SIDA's forward pass.
+
+**After the run.**
+- An EXPERIMENT_LOG row with CU by balance.
+- The tables with SHA-256, and the fidelity check, sent to Dhanush before any further use.

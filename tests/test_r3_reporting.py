@@ -53,7 +53,7 @@ def _sida_row(kind: str, i: int, c) -> dict:
             "px_share": (tp + fn) / PIXELS, "px_pred_share": (tp + fp) / PIXELS}  # fmt: skip
 
 
-def _world(root: Path, *, break_p3: bool = False) -> Path:
+def _world(root: Path, *, break_p3: bool = False, subset: bool = False) -> Path:
     d = root / "r3"
     d.mkdir(parents=True)
     for kind in ("p3", "p2"):
@@ -64,7 +64,8 @@ def _world(root: Path, *, break_p3: bool = False) -> Path:
             iou = _pooled(counts) + (0.01 if break_p3 and kind == "p3" else 0)
             heads[head] = {kind: {"all": {"iou_edited": iou}},
                            "csv": f"r3_{kind}_{head}_counts.csv"}  # fmt: skip
-        (d / f"block_r3_{kind}.json").write_text(json.dumps({"heads": heads}))
+        block = {"heads": heads, "subset": subset and kind == "p3"}
+        (d / f"block_r3_{kind}.json").write_text(json.dumps(block))
     result = {
         "session": {"gpu_name": "NVIDIA L4"},
         "results": {
@@ -123,28 +124,31 @@ def test_localization_values_and_pairing(tmp_path):
     assert g["diff"]["lo"] <= g["diff"]["estimate"] <= g["diff"]["hi"]
     assert g["unit"] == "BR-Gen source image"
     a = p3["p3"]["mask always"]
-    assert a["ours"] == pytest.approx(_pooled(OURS)) and a["sida"] == pytest.approx(
-        _pooled(SIDA["sida"])
-    )
+    assert a["ours"] == pytest.approx(_pooled(OURS))
+    assert a["sida"] == pytest.approx(_pooled(SIDA["sida"]))
     # the unseen-editor part leaves out SDXL (a training editor)
     keep = [i for i, m in enumerate(METHODS) if m != r3.SEEN_EDITOR]
     assert p3["p3u"]["mask always"]["images"] == len(keep) == 4
     assert p3["p3u"]["mask always"]["ours"] == pytest.approx(_pooled([OURS[i] for i in keep]))
     p2 = res["results"]["p2"]
-    assert set(p2["parts"]) == {"p2"} and p2["parts"]["p2"]["gated"]["unit"] == "image"
+    assert set(p2["parts"]) == {"p2"}
+    assert p2["parts"]["p2"]["gated"]["unit"] == "image"
     assert p2["called"] == {"images": 6, "ours": pytest.approx(4 / 6), "sida": pytest.approx(3 / 6)}
 
 
 def test_records_fidelity_p3b_partb_and_hardware(tmp_path):
     res = _run(_world(tmp_path))
     f = res["fidelity"]
-    assert f["ciou"] == pytest.approx(42.69) and f["pass"] is True
+    assert f["ciou"] == pytest.approx(42.69)
+    assert f["pass"] is True
     assert (f["ciou_published"], f["accuracy_published"]) == (43.8, 93.5)
     assert (f["ciou_tolerance"], f["accuracy_tolerance"]) == (5.0, 3.0)
     assert f["carried_over"].startswith("fidelity block carried over")
     assert res["hardware"] == "NVIDIA L4 bf16"
-    assert res["p3b"]["tampered_iou_gated"] == 0.50 and res["p3b"]["acc"] == 0.9
-    assert res["partb"]["status"] == "not run (budget)" and res["partb"]["described"] == 21
+    assert res["p3b"]["tampered_iou_gated"] == 0.50
+    assert res["p3b"]["acc"] == 0.9
+    assert res["partb"]["status"] == "not run (budget)"
+    assert res["partb"]["described"] == 21
 
 
 def test_csv_that_does_not_reproduce_its_block_is_pending(tmp_path):
@@ -167,16 +171,39 @@ def test_missing_rows_and_files_are_pending(tmp_path):
 def test_table_rows(tmp_path):
     res = _run(_world(tmp_path))
     rows = tables.r3_sida({"r3": res})
-    assert rows and not tables.pending_rows(rows)
+    assert rows
+    assert not tables.pending_rows(rows)
     assert {r["table"] for r in rows} == {tables.R3_TABLE}
-    assert all(r["source"].startswith("runs/r3/") and len(r["sha256"]) == 64 for r in rows)
+    assert all(r["source"].startswith("runs/r3/") for r in rows)
+    assert all(len(r["sha256"]) == 64 for r in rows)
     assert {r["hardware"] for r in rows} == {"NVIDIA L4 bf16"}
     by = {(r["row"], r["metric"]): r["value"] for r in rows}
-    key = (f"{r3.PARTS['p3']}: gated", "diff_iou_edited_estimate")
+    key = (f"{res['results']['p3']['labels']['p3']}: gated", "diff_iou_edited_estimate")
     assert by[key] == pytest.approx(
         res["results"]["p3"]["parts"]["p3"]["gated"]["diff"]["estimate"]
     )
     assert by[("Part B (explanations)", "status")] == "not run (budget)"
-    assert "SDXL" in tables.r3_sida_caption(res) and "NVIDIA L4 bf16" in tables.r3_sida_caption(res)
+    caption = tables.r3_sida_caption(res)
+    assert "SDXL" in caption
+    assert "NVIDIA L4 bf16" in caption
     miss = tables.r3_sida({})
-    assert len(miss) == 1 and registry.is_pending(miss[0]["value"])
+    assert len(miss) == 1
+    assert registry.is_pending(miss[0]["value"])
+
+
+def test_labels_follow_what_was_scored(tmp_path):
+    full = _run(_world(tmp_path / "a"))
+    assert full["results"]["p3"]["labels"] == {
+        "p3": "P3 BR-Gen, all 6",
+        "p3u": "P3 BR-Gen, unseen editors (4)",
+    }
+    assert full["results"]["p2"]["labels"] == {"p2": "P2 rest, 6"}
+    sub = _run(_world(tmp_path / "b", subset=True))
+    labels = sub["results"]["p3"]["labels"]
+    assert labels["p3"] == "P3 BR-Gen, seeded subset of 6 (budget fallback)"
+    assert labels["p3u"] == "P3 BR-Gen, unseen editors (4, subset)"
+    rows = tables.r3_sida({"r3": sub})
+    assert not any("BR-Gen, all" in r["row"] for r in rows)
+    assert r3.part_label("p3", 6000, False) == r3.PARTS["p3"]
+    assert r3.part_label("p3u", 4800, False) == r3.PARTS["p3u"]
+    assert r3.part_label("p2", 1948, False) == r3.PARTS["p2"]

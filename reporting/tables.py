@@ -1981,69 +1981,103 @@ def r3_sida(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     images. The fidelity check, P3 (all, unseen editors) and P2 (the 1,948) pooled IoU of both
     models with ours - SIDA paired, gated (main) and mask always; the share of edited images each
     model calls edited; SIDA on P3b; Part B's status. Descriptive. Each part is PENDING on its
-    own."""
+    own; a budget-fallback subset is labelled as such (``r3.part_label``)."""
     from reporting import r3 as rmod
 
     r = stats.get("r3")
     if r is None:
         miss = registry.pending(rmod.RESULT, R3_NOT_RUN)
         return [_baseline_row(R3_TABLE, rmod.NAME, "value", miss, {}, "-", "test")]
-    res_info = _r3_info(r, rmod.RESULT)
-    out: list[dict[str, Any]] = []
-    fid = r["fidelity"]
-    if registry.is_pending(fid):
-        out.append(_r3_row("fidelity", "value", fid, res_info, "-"))
-    else:
-        ver = f"{rmod.LABEL}; SID-Set test subset, {fid['images']:,} images"
-        if fid["carried_over"]:
-            ver += f"; {fid['carried_over']}"
-        label = "fidelity: the authors' test code against the SIDA paper"
-        out += [
-            _r3_row(label, m, fid[m], res_info, ver)
-            for m in ("ciou", "ciou_published", "ciou_diff", "ciou_tolerance",
-                      "class_mean_accuracy", "accuracy_published", "accuracy_diff",
-                      "accuracy_tolerance", "pass")
-        ]  # fmt: skip
+    out = _r3_fidelity_rows(r)
     for kind in ("p3", "p2"):
-        res = r["results"][kind]
-        info = _r3_info(r, f"block_{rmod.BLOCKS[kind]}.json")
-        if registry.is_pending(res):
-            out.append(_r3_row(f"{rmod.NAME} {kind.upper()}", "value", res, info, "-"))
-            continue
-        for part, comps in res["parts"].items():
-            for comp, v in comps.items():
-                label = f"{rmod.PARTS[part]}: {comp}"
-                ver = f"{rmod.LABEL}; {R3_COMPARISONS[comp]}; unit: {v['unit']}; descriptive"
-                out += [_r3_row(label, "images", v["images"], info, ver),
-                        _r3_row(label, "ours_iou_edited", v["ours"], info, ver),
-                        _r3_row(label, "sida_iou_edited", v["sida"], info, ver)]  # fmt: skip
-                out += [_r3_row(label, f"diff_iou_edited_{c}", v["diff"][c], info, ver) for c in CI]
-        called = res["called"]
-        label = f"{rmod.PARTS[kind]}: share called edited"
-        ver = f"{rmod.LABEL}; every image in this set is edited; descriptive"
-        out += [_r3_row(label, m, called[m], info, ver) for m in ("images", "ours", "sida")]
-    p3b = r["p3b"]
+        out += _r3_localization_rows(r, kind)
+    return out + _r3_p3b_rows(r) + _r3_partb_rows(r)
+
+
+def _r3_fidelity_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    fid, info = r["fidelity"], _r3_info(r, rmod.RESULT)
+    if registry.is_pending(fid):
+        return [_r3_row("fidelity", "value", fid, info, "-")]
+    ver = f"{rmod.LABEL}; SID-Set test subset, {fid['images']:,} images"
+    if fid["carried_over"]:
+        ver += f"; {fid['carried_over']}"
+    label = "fidelity: the authors' test code against the SIDA paper"
+    metrics = (
+        "ciou",
+        "ciou_published",
+        "ciou_diff",
+        "ciou_tolerance",
+        "class_mean_accuracy",
+        "accuracy_published",
+        "accuracy_diff",
+        "accuracy_tolerance",
+        "pass",
+    )
+    return [_r3_row(label, m, fid[m], info, ver) for m in metrics]
+
+
+def _r3_localization_rows(r: Mapping[str, Any], kind: str) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    res = r["results"][kind]
+    info = _r3_info(r, f"block_{rmod.BLOCKS[kind]}.json")
+    if registry.is_pending(res):
+        return [_r3_row(f"{rmod.NAME} {kind.upper()}", "value", res, info, "-")]
+    out: list[dict[str, Any]] = []
+    for part, comps in res["parts"].items():
+        for comp, v in comps.items():
+            label = f"{res['labels'][part]}: {comp}"
+            ver = f"{rmod.LABEL}; {R3_COMPARISONS[comp]}; unit: {v['unit']}; descriptive"
+            vals = {
+                "images": v["images"],
+                "ours_iou_edited": v["ours"],
+                "sida_iou_edited": v["sida"],
+                **{f"diff_iou_edited_{c}": v["diff"][c] for c in CI},
+            }
+            out += [_r3_row(label, m, x, info, ver) for m, x in vals.items()]
+    label = f"{res['labels'][kind]}: share called edited"
+    ver = f"{rmod.LABEL}; every image in this set is edited; descriptive"
+    return out + [
+        _r3_row(label, m, res["called"][m], info, ver) for m in ("images", "ours", "sida")
+    ]
+
+
+def _r3_p3b_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    p3b, info = r["p3b"], _r3_info(r, rmod.RESULT)
     if registry.is_pending(p3b):
-        out.append(_r3_row("P3b SID-Set", "value", p3b, res_info, "-"))
-    else:
-        ver = f"{rmod.LABEL}; SIDA's own training distribution; ours is not paired here"
-        out += [
-            _r3_row("P3b SID-Set, SIDA-7B", m, p3b[m], res_info, ver)
-            for m in ("images", "acc", "macro_f1", "tampered_images", "tampered_iou_gated",
-                      "tampered_iou_mask_always")
-        ]  # fmt: skip
-    pb = r["partb"]
-    pb_info = _r3_info(r, rmod.PARTB)
+        return [_r3_row("P3b SID-Set", "value", p3b, info, "-")]
+    ver = f"{rmod.LABEL}; SIDA's own training distribution; ours is not paired here"
+    metrics = (
+        "images",
+        "acc",
+        "macro_f1",
+        "tampered_images",
+        "tampered_iou_gated",
+        "tampered_iou_mask_always",
+    )
+    return [_r3_row("P3b SID-Set, SIDA-7B", m, p3b[m], info, ver) for m in metrics]
+
+
+def _r3_partb_rows(r: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from reporting import r3 as rmod
+
+    pb, info = r["partb"], _r3_info(r, rmod.PARTB)
     if registry.is_pending(pb):
-        out.append(_r3_row("Part B (explanations)", "status", pb, pb_info, "-"))
-    else:
-        ver = f"{rmod.LABEL}; stopped by its pre-registered projection rule"
-        out += [
-            _r3_row("Part B (explanations)", m, pb[m], pb_info, ver)
-            for m in ("status", "images", "described", "seconds_per_image",
-                      "projected_r3_total_cu", "cap_cu")
-        ]  # fmt: skip
-    return out
+        return [_r3_row("Part B (explanations)", "status", pb, info, "-")]
+    ver = f"{rmod.LABEL}; stopped by its pre-registered projection rule"
+    metrics = (
+        "status",
+        "images",
+        "described",
+        "seconds_per_image",
+        "projected_r3_total_cu",
+        "cap_cu",
+    )
+    return [_r3_row("Part B (explanations)", m, pb[m], info, ver) for m in metrics]
 
 
 def r3_sida_caption(r: Any) -> str:

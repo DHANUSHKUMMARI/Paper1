@@ -39,7 +39,7 @@ HEADS = {"sida": "mask always", "sida_gated": "gated"}
 SEEN_EDITOR = "SDXL"  # a training editor: left out of BR-Gen's unseen-editor part
 REBUILD_TOL = 2e-4  # P3 counts rebuilt from rounded per-image shares
 EXACT_TOL = 1e-9
-PARTS = {
+PARTS = {  # the labels of the full sets (a subset is labelled by part_label)
     "p3": "P3 BR-Gen, all 6,000",
     "p3u": "P3 BR-Gen, unseen editors (4,800)",
     "p2": "P2 rest, 1,948",
@@ -118,6 +118,46 @@ def _pair(
     }
 
 
+def part_label(part: str, n: int, subset: bool) -> str:
+    """A part's row label from what was scored: a budget-fallback subset (notebook 35's
+    pre-registered ``p3_subset``) is never labelled as the full set."""
+    if part == "p2":
+        return f"P2 rest, {n:,}"
+    if part == "p3":
+        return (
+            f"P3 BR-Gen, seeded subset of {n:,} (budget fallback)"
+            if subset
+            else f"P3 BR-Gen, all {n:,}"
+        )
+    return f"P3 BR-Gen, unseen editors ({n:,}{', subset' if subset else ''})"
+
+
+def _head_counts(
+    kind: str,
+    block: Mapping[str, Any],
+    heads: Mapping[str, Any],
+    by: Mapping[str, Any],
+    uids: Sequence[str],
+) -> Any:
+    """Per head, the counts of each image, or PENDING when a CSV lists other images or does not
+    reproduce its block's pooled IoU."""
+    counts = {}
+    for head, rows in heads.items():
+        if [r["uid"] for r in rows] != list(uids):
+            return registry.pending(block["file"], f"the {head} CSV lists other images")
+        if kind == "p2":
+            c, tol = counts_direct(rows), EXACT_TOL
+        else:
+            c, tol = counts_rebuilt(rows, {u: by[u]["pixels"] for u in uids}), REBUILD_TOL
+        got, ref = _pooled([c[u] for u in uids]), _block_iou(block["data"], head, kind, "all")
+        if got is None or abs(got - ref) > tol:
+            return registry.pending(
+                block["file"], f"the {head} CSV gives IoU {got}, the block {ref}"
+            )
+        counts[head] = c
+    return counts
+
+
 def localization(
     kind: str,
     block: Any,
@@ -125,53 +165,45 @@ def localization(
     ours: Any,
     **boot: Any,
 ) -> Any:
-    """The paired rows of P2 (``kind="p2"``) or P3 (``"p3"``, with its unseen-editor part), or
-    PENDING when a block, a CSV or our rows are missing, or a CSV does not reproduce its block."""
+    """The paired rows of P2 (``kind="p2"``) or P3 (``"p3"``, with its unseen-editor part), each
+    part labelled from what was scored, or PENDING when a block, a CSV or our rows are missing,
+    or a CSV does not reproduce its block."""
     for x in (block, ours, *heads.values()):
         if registry.is_pending(x):
             return x
-    b = block["data"]
     by = {str(r["uid"]): r for r in ours}
-    first = next(iter(heads.values()))
-    uids = [r["uid"] for r in first]
+    uids = [r["uid"] for r in next(iter(heads.values()))]
     missing = [u for u in uids if u not in by]
     if missing:
         return registry.pending(
             f"rescore_counts_s42_{kind}.csv", f"{len(missing)} SIDA images not in our rows"
         )
-    counts = {}
-    for head, rows in heads.items():
-        if [r["uid"] for r in rows] != uids:
-            return registry.pending(block["file"], f"the {head} CSV lists other images")
-        if kind == "p2":
-            c, tol = counts_direct(rows), EXACT_TOL
-        else:
-            c, tol = counts_rebuilt(rows, {u: by[u]["pixels"] for u in uids}), REBUILD_TOL
-        got, ref = _pooled([c[u] for u in uids]), _block_iou(b, head, kind, "all")
-        if got is None or abs(got - ref) > tol:
-            return registry.pending(
-                block["file"], f"the {head} CSV gives IoU {got}, the block {ref}"
-            )
-        counts[head] = c
-    parts = {"p2": uids} if kind == "p2" else {
-        "p3": uids, "p3u": [u for u in uids if by[u]["method"] != SEEN_EDITOR]}  # fmt: skip
-    out: dict[str, Any] = {"parts": {}, "called": {}}
+    counts = _head_counts(kind, block, heads, by, uids)
+    if registry.is_pending(counts):
+        return counts
+    subset = bool(block["data"].get("subset"))
+    parts = (
+        {"p2": uids}
+        if kind == "p2"
+        else {"p3": uids, "p3u": [u for u in uids if by[u]["method"] != SEEN_EDITOR]}
+    )
+    out: dict[str, Any] = {"parts": {}, "labels": {}, "subset": subset}
     for part, us in parts.items():
         clusters = [by[u]["cluster"] for u in us] if kind == "p3" else None
+        out["labels"][part] = part_label(part, len(us), subset)
         out["parts"][part] = {
             comp: _pair(
                 [_ours_counts(by[u], gated) for u in us],
                 [counts[head][u] for u in us],
                 clusters,
                 **boot,
-            )  # fmt: skip
+            )
             for comp, (head, gated) in COMPARISONS.items()
         }
-    sida_rows = heads["sida"]
     out["called"] = {
         "images": len(uids),
         "ours": sum(by[u]["label_pred"] == "edited" for u in uids) / len(uids),
-        "sida": sum(r["label_pred"] == "edited" for r in sida_rows) / len(uids),
+        "sida": sum(r["label_pred"] == "edited" for r in heads["sida"]) / len(uids),
     }
     return out
 
@@ -226,7 +258,8 @@ def fidelity(result: Mapping[str, Any]) -> Any:
     s, a = f["setup_check"], f["authors_code"]
     carried = f.get("carried_over") or {}
     return {
-        "ciou": a["ciou"] * 100, "class_mean_accuracy": f["authors_class_mean_accuracy"],
+        "ciou": a["ciou"] * 100,
+        "class_mean_accuracy": f["authors_class_mean_accuracy"],
         "ciou_diff": s["iou_difference_points"],
         "accuracy_diff": s["class_mean_accuracy_difference_points"],
         "pass": bool(s["pass"]),
@@ -234,9 +267,11 @@ def fidelity(result: Mapping[str, Any]) -> Any:
         "accuracy_published": s["published"]["table2_overall_accuracy"],
         "ciou_tolerance": s["tolerance"]["iou_points"],
         "accuracy_tolerance": s["tolerance"]["class_mean_accuracy_points"],
-        "images": a["images"], "carried_over": carried.get("label"),
-        "file": result["file"], "sha256": result["sha256"],
-    }  # fmt: skip
+        "images": a["images"],
+        "carried_over": carried.get("label"),
+        "file": result["file"],
+        "sha256": result["sha256"],
+    }
 
 
 def p3b(result: Mapping[str, Any]) -> Any:
@@ -245,12 +280,15 @@ def p3b(result: Mapping[str, Any]) -> Any:
         return registry.pending(result["file"], "no P3b result")
     h, g = r["heads"]["sida"]["p3b"], r["heads"]["sida_gated"]["p3b"]
     return {
-        "images": h["images"], "acc": h["acc"], "macro_f1": h["macro_f1"],
+        "images": h["images"],
+        "acc": h["acc"],
+        "macro_f1": h["macro_f1"],
         "tampered_iou_gated": g["tampered_pixels"]["iou_edited"],
         "tampered_iou_mask_always": h["tampered_pixels"]["iou_edited"],
         "tampered_images": h["tampered_pixels"]["images"],
-        "file": result["file"], "sha256": result["sha256"],
-    }  # fmt: skip
+        "file": result["file"],
+        "sha256": result["sha256"],
+    }
 
 
 def partb(rec: Any) -> Any:
@@ -259,9 +297,12 @@ def partb(rec: Any) -> Any:
     d = rec["data"]
     plan = d.get("plan") or {}
     return {
-        "status": d.get("status"), "described": (d.get("counts") or {}).get("described"),
+        "status": d.get("status"),
+        "described": (d.get("counts") or {}).get("described"),
         "images": (d.get("list") or {}).get("images"),
         "seconds_per_image": plan.get("seconds_per_image"),
-        "projected_r3_total_cu": plan.get("projected_r3_total_cu"), "cap_cu": plan.get("cap_cu"),
-        "file": rec["file"], "sha256": rec["sha256"],
-    }  # fmt: skip
+        "projected_r3_total_cu": plan.get("projected_r3_total_cu"),
+        "cap_cu": plan.get("cap_cu"),
+        "file": rec["file"],
+        "sha256": rec["sha256"],
+    }

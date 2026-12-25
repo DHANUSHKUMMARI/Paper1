@@ -90,7 +90,6 @@ SIDSET_TEST_ZIP = {"drive_id": "1_ivsEV5e14efuv93tJgXjWOondYnEC2G", "bytes": 36_
 # Python 3.10 environment. Only what inference and their test() import is installed; gradio,
 # fastapi, openai, ray and the other demo/training-server packages are left out.
 ENV_PYTHON = "3.10"
-ENV_TORCH_INDEX = "https://download.pytorch.org/whl/cu117"
 ENV_PACKAGES = (
     "torch==1.13.1",
     "torchvision==0.14.1",
@@ -113,7 +112,14 @@ ENV_PACKAGES = (
 )
 
 # --------------------------------------------------------------------------- the fixed input
+# The question SIDA's own test dataset sends (utils/SID_Set.py, CustomDataset.__getitem__); the
+# paper's figure shows a shorter wording. The worker builds every input with that dataset code, so
+# on tampered images the input is exactly the authors' test.py input (clarification, 25 Dec 2026).
 PROMPT = (
+    "Can you identify if this image is real, full synthetic, or tampered image? "
+    "Please mask the tampered regions if it is tampered."
+)
+PAPER_PROMPT = (
     "Can you identify if this image is real, full synthetic, or tampered? "
     "Please mask the tampered object/part if it is tampered."
 )
@@ -187,6 +193,45 @@ def draw(uids: Iterable[str], n: int, salt: str, seed: int = SEED) -> list[str]:
 def list_sha256(uids: Iterable[str]) -> str:
     """The SHA-256 of a subset's sorted uid list, written before any image of it is scored."""
     return hashlib.sha256("\n".join(sorted(uids)).encode()).hexdigest()
+
+
+# SIDA's CustomDataset scans <split>/real/*.jpg, full_synthetic/*.png and tampered/*.png, and keeps
+# a tampered image only when masks/<name>_mask.png exists (utils/SID_Set.py at the pinned commit)
+LAYOUT = {"real": ".jpg", "full_synthetic": ".png", "tampered": ".png"}
+
+
+def classify_members(names: Iterable[str]) -> dict[str, Any]:
+    """``test.zip``'s members by SIDA's own layout rule: images per class, the mask of each kept
+    tampered image, the tampered images without a mask (left out, as SIDA's dataset does) and
+    everything else."""
+    from pathlib import PurePosixPath
+
+    by: dict[str, list[str]] = {c: [] for c in LAYOUT}
+    masks: dict[str, str] = {}
+    other: list[str] = []
+    for n in names:
+        p = PurePosixPath(n)
+        if n.endswith("/"):
+            continue
+        parent = p.parent.name
+        if parent == "masks" and p.name.endswith("_mask.png"):
+            masks[str(p.parent.parent / p.name[: -len("_mask.png")])] = n
+        elif parent in LAYOUT and p.suffix.lower() == LAYOUT[parent]:
+            by[parent].append(n)
+        else:
+            other.append(n)
+    kept, no_mask, mask_of = [], [], {}
+    for n in by["tampered"]:
+        p = PurePosixPath(n)
+        key = str(p.parent.parent / p.stem)
+        if key in masks:
+            kept.append(n)
+            mask_of[n] = masks[key]
+        else:
+            no_mask.append(n)
+    by["tampered"] = kept
+    return {"by_class": by, "mask_of": mask_of, "tampered_without_mask": no_mask,
+            "other": other}  # fmt: skip
 
 
 def fidelity_subset(by_class: Mapping[str, Iterable[str]]) -> dict[str, list[str]]:

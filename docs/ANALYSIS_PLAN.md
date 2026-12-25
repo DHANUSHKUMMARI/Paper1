@@ -996,3 +996,13 @@ code, which uses the true answer as input text".
 
 **Unchanged:** the block order, the fallbacks, the cap, Part B (which uses SIDA-7B-description's own
 `evaluate()`, so its text and mask carry no ground truth), and every label of the R3 amendment.
+
+### 25 Dec 2026 — R3: the question text (clarification; before any R3 run)
+
+The R3 amendment quoted the question from SIDA's paper ("... or tampered? Please mask the tampered
+object/part if it is tampered."). SIDA's own test dataset (`utils/SID_Set.py`, the code `test.py`
+runs) sends a slightly different question: "Can you identify if this image is real, full
+synthetic, or tampered image? Please mask the tampered regions if it is tampered." The second R3
+amendment requires the input on tampered images to be exactly the authors' `test.py` input, so R3
+uses the dataset's question: the worker builds every input with SIDA's own dataset code. Nothing
+else changes.

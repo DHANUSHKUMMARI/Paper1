@@ -222,6 +222,21 @@ def test_projected_cu_is_rate_times_hours():
     assert sida.projected_cu(-1, 10, 2.0) == 0.0
 
 
+def test_classify_members_follows_sidas_layout_rule():
+    names = ["test/", "test/real/a.jpg", "test/real/b.png", "test/full_synthetic/c.png",
+             "test/tampered/d.png", "test/tampered/e.png", "test/masks/d_mask.png",
+             "test/readme.txt"]  # fmt: skip
+    c = sida.classify_members(names)
+    assert c["by_class"] == {
+        "real": ["test/real/a.jpg"],
+        "full_synthetic": ["test/full_synthetic/c.png"],
+        "tampered": ["test/tampered/d.png"],
+    }
+    assert c["mask_of"] == {"test/tampered/d.png": "test/masks/d_mask.png"}
+    assert c["tampered_without_mask"] == ["test/tampered/e.png"]
+    assert set(c["other"]) == {"test/real/b.png", "test/readme.txt"}
+
+
 def test_p3_subset_refuses_a_non_canonical_method_name():
     rows = _brgen_rows(sources=80)
     rows = [{"uid": r["uid"].replace("/MAT/", "/MATX/")} if "/Stuff/COCO/000003" in r["uid"] else r

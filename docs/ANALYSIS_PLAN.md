@@ -951,3 +951,48 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
 **After the run.**
 - An EXPERIMENT_LOG row with CU by balance.
 - The tables with SHA-256, and the fidelity check, sent to Dhanush before any further use.
+
+### 25 Dec 2026 — R3: SIDA's mask without ground truth, and SIDA's software environment (Dhanush); before any R3 code
+
+**Found while designing the R3 code, by reading SIDA's released code; no R3 code had been written (the check the R3 amendment asked for).** SIDA's benchmark forward
+pass (`test.py` → `model_forward`, commit `6b1c3aa`) uses the ground truth in two ways:
+- The input text is teacher-forced with each image's **true** answer, built from its class label
+  (`utils/SID_Set.py`, `_generate_response`): "[CLS] The image is real", "[CLS] The image is full
+  synthetic", or "[CLS] The image is tampered [SEG]".
+- The mask is computed only `if (cls_labels == 2).any()`, the **true** class.
+
+The class prediction is read at the `[CLS]` token, the first token of the answer. SIDA's language
+model is causal, so that hidden state does not see the answer words after it, and the class does
+not leak. The mask, from `[SEG]`, follows "The image is tampered" and exists only for truly tampered
+images. The R3 amendment's primary mask ("the mask on every image, as in their `test.py`") cannot
+be taken from that code without ground truth. As that amendment requires, the code stopped here and
+Dhanush decided.
+
+**Decision 1 (Dhanush, 25 Dec 2026): one fixed answer for every image.**
+- In Part A, every image gets the same input text, "[CLS] The image is tampered [SEG]", whatever its
+  truth. Nothing in the input depends on the image's label.
+- **Class:** the argmax of SIDA's class head at `[CLS]`.
+- **Primary mask:** from `[SEG]`, on every image (logits > 0, nearest resize to the ground truth's
+  size). On a tampered image this input is exactly the authors' `test.py` input, so on P2 and P3
+  (all edited) the primary mask equals the authors' benchmark mask.
+- **Secondary mask:** the primary mask emptied when SIDA's own class is not "tampered" (as their
+  `evaluate()` returns it).
+- **Label:** "SIDA's mask is read with a fixed 'tampered' answer for every image (no ground truth
+  in the input); on tampered images this is the authors' benchmark input".
+
+**The fidelity check is unchanged.** It runs the authors' `test.py` as released, ground truth
+included, because it reproduces their Table 2 and 3 protocol. It is labelled "authors' benchmark
+code, which uses the true answer as input text".
+
+**Decision 2 (Dhanush, 25 Dec 2026): SIDA runs in its authors' software environment.**
+- The pinned versions are torch 1.13.1, transformers 4.31.0 and peft 0.4.0 (their
+  `requirements.txt`). torch 1.13.1 has no wheels for Colab's Python 3.12.
+- The notebook builds a separate **Python 3.10 environment** (uv) with the authors' versions. SIDA
+  runs there in a subprocess, writing per-image class logits and mask logits. Our own code, in the
+  main environment, scores them with the rescore counts.
+- The environment's package list and its torch/CUDA build are recorded. If it cannot be built, the
+  notebook stops and asks; it never falls back to other versions.
+- Setup costs about 0.3–0.5 CU per session (an estimate); it counts against the 15 CU cap.
+
+**Unchanged:** the block order, the fallbacks, the cap, Part B (which uses SIDA-7B-description's own
+`evaluate()`, so its text and mask carry no ground truth), and every label of the R3 amendment.

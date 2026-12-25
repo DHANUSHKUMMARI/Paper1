@@ -954,7 +954,7 @@ outcome. SIDA is described as "the closest prior system", never as a base paper.
 
 ### 25 Dec 2026 — R3: SIDA's mask without ground truth, and SIDA's software environment (Dhanush); before any R3 code
 
-**Found while writing the R3 code (the check the R3 amendment asked for).** SIDA's benchmark forward
+**Found while designing the R3 code, by reading SIDA's released code; no R3 code had been written (the check the R3 amendment asked for).** SIDA's benchmark forward
 pass (`test.py` → `model_forward`, commit `6b1c3aa`) uses the ground truth in two ways:
 - The input text is teacher-forced with each image's **true** answer, built from its class label
   (`utils/SID_Set.py`, `_generate_response`): "[CLS] The image is real", "[CLS] The image is full

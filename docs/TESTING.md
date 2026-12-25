@@ -6,6 +6,34 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AI: R3 fidelity mode, the process group SIDA's test() needs (25 Dec 2026)
+
+**What changed**
+- Notebook 35's first L4 session failed at the end of the fidelity block. SIDA's `test()` scored
+  all 2,000 images, then its metric meters called `torch.distributed.all_reduce`, which needs a
+  process group. `test.py`'s `main()` creates one with `deepspeed.init_distributed()`, and the
+  worker had skipped `main()`.
+- The worker now does the same: `deepspeed.init_distributed()` with one process (rank 0, world
+  size 1, a free local port; nccl on the GPU). On one process the sum is the value itself, so the
+  metrics are those of a one-GPU run of `test.py`.
+- The dry run's fake fidelity output now uses `test()`'s real key names and scales (per-class
+  accuracy as a fraction, overall accuracy in percent, cIoU as a fraction), so the setup check's
+  reading of them is exercised.
+- Nothing from the failed session was saved; the block reruns.
+
+**Why it was missed:** the earlier local checks ran fixed mode only. Fidelity mode had run only
+in fake mode, because SIDA's `test()` hard-codes `cuda`.
+
+**Checks run**
+- Fidelity mode, end to end, in the authors' Python 3.10 environment on the tiny random SIDA,
+  through `sida_run.Worker` and `worker.json`, on a 7-image set in SID-Set's layout. For this
+  local check only, a scratch wrapper (not committed) maps `cuda` to the CPU and casts `histc`'s
+  input to float, since CPU `histc` has no integer kernel. Results:
+  - the process group starts (gloo on the CPU);
+  - `test()` runs to the end and its meters are summed;
+  - the JSON is written with accuracy, gIoU, cIoU and per-class metrics.
+- Notebook 35 and 35a dry runs; `tests/test_sida*.py`.
+
 ## PR AH: R3 worker, orchestrator, notebooks 35a and 35 (25 Dec 2026)
 
 **What changes**

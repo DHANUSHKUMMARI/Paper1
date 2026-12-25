@@ -12,6 +12,11 @@ from eviground.baselines import sida, sida_run
 from eviground.eval.tiled import Item
 
 
+def _args(tmp_path):
+    d = str(tmp_path)
+    return ["--root", d, "--sida-dir", d, "--model-dir", d, "--clip-dir", d]
+
+
 def _queue(tmp_path, n=4):
     rows = [{"uid": f"set/img{i}.png", "path": str(tmp_path / f"img{i}.png"),
              "height": 12 + i, "width": 20} for i in range(n)]  # fmt: skip
@@ -20,7 +25,7 @@ def _queue(tmp_path, n=4):
 
 def _worker(tmp_path, extra=()):
     return sida_run.Worker(sida_run.this_python(), "fake", tmp_path / "out",
-                           ["--sida-dir", ".", "--model-dir", ".", "--clip-dir", ".", *extra],
+                           [*_args(tmp_path), *extra],
                            tmp_path / "worker.log")  # fmt: skip
 
 
@@ -70,7 +75,7 @@ def test_should_stop_writes_the_stop_file_and_the_worker_exits_cleanly(tmp_path)
 
 def test_a_failing_worker_raises_with_its_log(tmp_path):
     w = sida_run.Worker(sida_run.this_python(), "fake", tmp_path / "out",
-                        ["--sida-dir", ".", "--model-dir", ".", "--clip-dir", "."],
+                        _args(tmp_path),
                         tmp_path / "worker.log")  # fmt: skip
     w.start(tmp_path / "missing_queue.jsonl")
     with pytest.raises(sida_run.WorkerError, match="exited with"):
@@ -79,7 +84,7 @@ def test_a_failing_worker_raises_with_its_log(tmp_path):
 
 def test_fake_fidelity_writes_a_record(tmp_path):
     w = sida_run.Worker(sida_run.this_python(), "fake", tmp_path / "fid.json",
-                        ["--sida-dir", ".", "--model-dir", ".", "--clip-dir", ".",
+                        [*_args(tmp_path),
                          "--fake-fidelity"], tmp_path / "worker.log", out_file=True)  # fmt: skip
     w.start(tmp_path / "unused.jsonl")
     assert list(w.entries(poll=0.02)) == []
@@ -127,3 +132,14 @@ def test_env_commands_install_the_authors_versions(tmp_path):
     assert "torch==1.13.1" in pip
     assert "transformers==4.31.0" in pip
     assert "torchviz" in pip
+
+
+def test_the_worker_refuses_a_path_outside_its_root(tmp_path):
+    rows, q = _queue(tmp_path)
+    w = sida_run.Worker(sida_run.this_python(), "fake", tmp_path / "out",
+                        ["--root", str(tmp_path / "elsewhere"), "--sida-dir", str(tmp_path),
+                         "--model-dir", str(tmp_path), "--clip-dir", str(tmp_path)],
+                        tmp_path / "worker.log")  # fmt: skip
+    w.start(q)
+    with pytest.raises(sida_run.WorkerError, match="outside --root"):
+        list(w.entries(poll=0.02))

@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_nb24b import C01  # noqa: E402  (the same clone / install cell)
+# cell 1 (clone / install) is notebook 24b's
+from make_nb24b import C01  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/35_r3_sida.ipynb"
@@ -193,7 +194,8 @@ else:
     CLIP_REC = {'repo': sida.CLIP['repo'], 'revision': sida.CLIP['revision'],
                 'files': {p.name: sha256_file(p) for p in sorted(CLIP_DIR.iterdir()) if p.is_file()}}
     WORKER_MODE, FID_MODE = 'fixed', 'fidelity'
-COMMON = ['--sida-dir', str(SIDA_DIR), '--model-dir', str(MODEL_DIR), '--clip-dir', str(CLIP_DIR), '--precision', 'bf16']
+COMMON = ['--sida-dir', str(SIDA_DIR), '--model-dir', str(MODEL_DIR), '--clip-dir', str(CLIP_DIR), '--precision', 'bf16',
+          '--root', str(LOCAL)]   # the worker refuses any path outside LOCAL
 print('SIDA', SIDA_HEAD, '| env', {k: v for k, v in ENV_REC.items() if k != 'freeze'}, '| weights checked:', bool(WEIGHTS_REC))"""
 
 C05 = r"""# Cell 5: the test tars (checked), the 1,948 P2 images, the fidelity tar (checked against notebook 35a's manifest)
@@ -266,19 +268,19 @@ def score(block, rows, logs, stop):
     w = sida_run.Worker(PY, WORKER_MODE, LOCAL / f'out_{block}', COMMON, WORKER_LOG)
     t_start = time.time()
     w.start(q)
-    n, secs, stamps = 0, [], []
-    for e in w.entries(should_stop=lambda: stop(n), poll=0.2 if DRY else 1.0):
+    secs, stamps = [], []
+    stop_now = lambda: stop(len(secs))   # images scored so far in this call
+    for e in w.entries(should_stop=stop_now, poll=0.2 if DRY else 1.0):
         if e['uid'] not in byuid or e['uid'] in logs['sida'].done:
             continue   # an earlier session's line, or an image left out by a fallback
         cls, mask = sida_run.load_output(w.out, e)
         for h, rec in sida_run.records(load_item(block, byuid[e['uid']]), cls, mask, p2=(block == 'p2')).items():
             logs[h].add(rec)
         sida_run.remove_output(w.out, e)
-        n += 1
         secs.append(float(e['seconds']))
         stamps.append(time.time())
     startup = (stamps[0] - t_start - secs[0]) if stamps else 0.0
-    return n, secs, stamps, max(0.0, startup)
+    return len(secs), secs, stamps, max(0.0, startup)
 
 def block_rows(block):
     rows = ROWS[block]
@@ -288,17 +290,24 @@ def block_rows(block):
         keep = set(PLAN['p3_subset']); rows = [r for r in rows if str(r['uid']) in keep]
     return rows
 
+def fallback_subsets():
+    # the seeded fallback subsets (a: P3b 3,000; b: BR-Gen 2,400); the dry run's tiny sets are kept whole
+    p3b = sida.p3b_subset(ROWS['p3b']) if len(ROWS['p3b']) >= 3000 else [r['uid'] for r in ROWS['p3b']]
+    try:
+        p3 = sida.p3_subset(ROWS['p3'])
+    except sida.SidaError:
+        if not DRY:
+            raise
+        p3 = [r['uid'] for r in ROWS['p3']]
+    return p3b, p3
+
 def check_projection(block, logs, spi, startup):
     # the compute rule: project the rest of R3; apply the fallbacks in order; save the decision
     todo, todo_sub = {}, {}
     for b in ORDER:
         done = len(open_logs(b)['sida'].done) if b != block else len(logs['sida'].done)
         todo[b] = max(0, len(block_rows(b)) - done)
-    p3b_sub, p3_sub = sida.p3b_subset(ROWS['p3b']) if len(ROWS['p3b']) >= 3000 else [r['uid'] for r in ROWS['p3b']], None
-    try:
-        p3_sub = sida.p3_subset(ROWS['p3'])
-    except sida.SidaError:
-        p3_sub = [r['uid'] for r in ROWS['p3']]   # too few sources for the subset (dry run only)
+    p3b_sub, p3_sub = fallback_subsets()
     todo_sub['p3b'] = max(0, len(p3b_sub) - len(open_logs('p3b')['sida'].done & set(p3b_sub)))
     done_p3 = logs['sida'].done if block == 'p3' else open_logs('p3')['sida'].done
     todo_sub['p3'] = max(0, len(p3_sub) - len(done_p3 & set(p3_sub)))
@@ -364,11 +373,12 @@ def part_a_block(block):
 
 def fidelity_block():
     # 1. SIDA's own test() as released (it uses the true answer as input text)
-    jf = OUT / 'r3_fidelity_authors.json'
+    jf = LOCAL / 'r3_fidelity_authors.json'   # inside the worker's --root; copied to Drive below
     wf = sida_run.Worker(PY, FID_MODE, jf, COMMON + ['--dataset-dir', str(FID_DIR)] + (['--fake-fidelity'] if DRY else []),
                          WORKER_LOG, out_file=True)
     wf.start(LOCAL / 'unused_queue.jsonl')
     list(wf.entries(poll=0.2 if DRY else 5.0))
+    shutil.copyfile(jf, OUT / jf.name)
     authors = json.loads(jf.read_text())
     pc = authors.get('per_class') or {}
     class_mean = float(np.mean([v['accuracy'] for v in pc.values()]) * 100) if pc else authors['accuracy']

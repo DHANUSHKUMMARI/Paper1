@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_nb20 import C01  # noqa: E402  (cell 1: clone / install, CPU)
+# cell 1 (clone / install, CPU) is notebook 20's
+from make_nb20 import C01  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/35a_r3_sidset_fidelity_subset.ipynb"
@@ -94,7 +95,7 @@ if DRY:   # a fake zip in SIDA's layout: 1,200 tampered (1,150 with masks), 700 
                 z.writestr(f'test/masks/t{i}_mask.png', _png('PNG'))
 elif not (ZIP.is_file() and ZIP.stat().st_size == sida.SIDSET_TEST_ZIP['bytes']):
     if ZIP_ON_DRIVE:
-        shutil.copyfile(ZIP_ON_DRIVE, ZIP)
+        shutil.copyfile(Path(str(ZIP_ON_DRIVE)), ZIP)
     else:
         subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'gdown==5.2.0'], check=True)
         r = subprocess.run(['gdown', '--id', sida.SIDSET_TEST_ZIP['drive_id'], '-O', str(ZIP)])

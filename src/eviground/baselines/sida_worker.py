@@ -41,7 +41,20 @@ from pathlib import Path
 
 
 def _key(uid: str) -> str:
-    return hashlib.sha1(uid.encode()).hexdigest()
+    return hashlib.sha256(uid.encode()).hexdigest()[:40]
+
+
+ROOT: list[str] = []  # set by main(): every path read or written must lie inside it
+
+
+def _safe(path: str) -> str:
+    """``path`` resolved, refused unless it lies inside ``--root`` (all of R3's files live under
+    one local directory; nothing outside it is read or written)."""
+    real = os.path.realpath(path)
+    root = ROOT[0]
+    if real != root and not real.startswith(os.path.join(root, "")):  # "/" stays "/", not "//"
+        raise ValueError(f"path outside --root: {path}")
+    return real
 
 
 def _patch_cpu(torch) -> None:
@@ -199,7 +212,9 @@ def run_fixed(env, args) -> None:
             print("stop file found: stopping before", q["uid"], flush=True)
             return
         t = time.time()
-        batch = _to_device(env, _batch(env, ds, q["path"], int(q["height"]), int(q["width"])))
+        batch = _to_device(
+            env, _batch(env, ds, _safe(q["path"]), int(q["height"]), int(q["width"]))
+        )
         with torch.no_grad():
             res = env.model(**batch)
         logits = res["logits"].float().cpu().numpy().reshape(-1)
@@ -260,7 +275,8 @@ def run_fake(args) -> None:
 
 class _Writer:
     def add_scalar(self, *a, **k) -> None:
-        pass
+        # SIDA's test() logs to tensorboard; R3 keeps its returned metrics instead, so nothing here
+        return None
 
 
 def run_fidelity(env, args) -> None:
@@ -303,7 +319,7 @@ def run_fidelity(env, args) -> None:
     Path(args.out).write_text(json.dumps(rec, indent=1))
 
 
-def main(argv=None) -> int:
+def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("mode", choices=("fixed", "fidelity", "fake"))
     ap.add_argument("--sida-dir", required=True)
@@ -317,24 +333,25 @@ def main(argv=None) -> int:
     ap.add_argument("--dataset-dir", help="fidelity: a directory with test/{real,full_synthetic,"
                     "tampered,masks}")  # fmt: skip
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--root", required=True, help="every path must lie inside this directory")
     ap.add_argument("--cpu-test", action="store_true", help="test only: run on the CPU")
     ap.add_argument("--fake-fidelity", action="store_true", help="fake mode: write a fidelity JSON")
     ap.add_argument("--fake-delay", type=float, default=0.0, help="fake mode: seconds per image")
     args = ap.parse_args(argv)
+    ROOT[:] = [os.path.realpath(args.root)]
     for name in ("sida_dir", "model_dir", "clip_dir", "queue", "out", "stop_file", "dataset_dir"):
-        if getattr(args, name):  # absolute before the chdir below
-            setattr(args, name, os.path.abspath(getattr(args, name)))
+        if getattr(args, name):  # resolved, inside --root, before the chdir below
+            setattr(args, name, _safe(getattr(args, name)))
     if args.mode == "fake":
         run_fake(args)
-        return 0
+        return
     os.chdir(args.sida_dir)  # SIDA's modules import each other relative to the repository root
     env = setup(args)
     if args.mode == "fixed":
         run_fixed(env, args)
     else:
         run_fidelity(env, args)
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

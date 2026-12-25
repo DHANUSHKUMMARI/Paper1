@@ -147,7 +147,6 @@ FIDELITY_SALT = "r3_fid_v1"
 P3B_FALLBACK = {"real": 1000, "full_synthetic": 1000, "tampered": 1000}
 P3B_SALT = "r3_p3b_v1"
 P3_FALLBACK_PER_GROUP = 80  # of the 200 sources in each region x source group
-P3_METHODS = 5
 P3_SALT = "r3_p3_v1"
 FALLBACK_ORDER = ("p3b_subset", "p3_subset", "skip_part_b")
 
@@ -279,8 +278,11 @@ def p3_subset(rows: Iterable[Mapping[str, Any]]) -> list[str]:
         salt = f"{P3_SALT}|{region}|{source}"
         for sid in draw(sids, P3_FALLBACK_PER_GROUP, salt):
             key = (region, source, sid)
-            if len(methods[key]) != P3_METHODS:
-                raise SidaError(f"P3: source {key} has {sorted(methods[key])}, not 5 methods")
+            if methods[key] != set(brgen.METHODS):  # the canonical five, not any five names
+                raise SidaError(
+                    f"P3: source {key} has {sorted(methods[key])}, not the 5 methods "
+                    f"{list(brgen.METHODS)}"
+                )
             out += sorted(by_source[key])
     return out
 
@@ -321,6 +323,40 @@ def prediction(cls_logits: Sequence[float], mask_logits: np.ndarray | None, *,
 
 
 # --------------------------------------------------------- the authors' metrics (test.py)
+def _tally(rows: Iterable[Mapping[str, Any]]) -> tuple[np.ndarray, float, float, list[float]]:
+    """The confusion matrix, the pooled tampered intersection and union, and the per-image gIoU
+    terms (test.py adds 1 when the union is 0)."""
+    conf = np.zeros((3, 3), dtype=np.int64)
+    inter = union = 0.0
+    giou: list[float] = []
+    for r in rows:
+        t, p = int(r["true"]), int(r["pred"])
+        conf[t, p] += 1
+        if t == 2:
+            i, u = float(r["intersection"]), float(r["union"])
+            inter += i
+            union += u
+            giou.append(i / (u + 1e-5) + (1.0 if u == 0 else 0.0))
+    return conf, inter, union, giou
+
+
+def _class_metrics(conf: np.ndarray, k: int) -> dict[str, float]:
+    """One class's accuracy (= recall), precision, recall and F1, as test.py computes them."""
+    tp = conf[k, k]
+    fp = conf[:, k].sum() - tp
+    fn = conf[k, :].sum() - tp
+    n = conf[k, :].sum()
+    prec = float(tp / (tp + fp)) if tp + fp else 0.0
+    rec = float(tp / (tp + fn)) if tp + fn else 0.0
+    return {
+        "accuracy": float(tp / n) if n else 0.0,
+        "precision": prec,
+        "recall": rec,
+        "f1": float(2 * prec * rec / (prec + rec)) if prec + rec else 0.0,
+        "n": int(n),
+    }
+
+
 def authors_metrics(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """The metrics of SIDA's ``test()`` (``test.py`` at the pinned commit), from per-image rows:
     ``true`` and ``pred`` (class indices 0-2) and, for tampered images, the foreground
@@ -335,35 +371,11 @@ def authors_metrics(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
 
     Also the class-mean accuracy (the mean of the per-class accuracies x 100), the value Table 2
     calls overall accuracy, used by the setup check."""
-    conf = np.zeros((3, 3), dtype=np.int64)
-    inter = union = 0.0
-    giou: list[float] = []
-    for r in rows:
-        t, p = int(r["true"]), int(r["pred"])
-        conf[t, p] += 1
-        if t == 2:
-            i, u = float(r["intersection"]), float(r["union"])
-            inter += i
-            union += u
-            giou.append(i / (u + 1e-5) + (1.0 if u == 0 else 0.0))
+    conf, inter, union, giou = _tally(rows)
     total = int(conf.sum())
     if not total:
         raise SidaError("authors_metrics: no rows")
-    per_class: dict[str, dict[str, float]] = {}
-    for k, c in enumerate(CLASSES):
-        tp = conf[k, k]
-        fp = conf[:, k].sum() - tp
-        fn = conf[k, :].sum() - tp
-        n = conf[k, :].sum()
-        prec = float(tp / (tp + fp)) if tp + fp else 0.0
-        rec = float(tp / (tp + fn)) if tp + fn else 0.0
-        per_class[c] = {
-            "accuracy": float(tp / n) if n else 0.0,
-            "precision": prec,
-            "recall": rec,
-            "f1": float(2 * prec * rec / (prec + rec)) if prec + rec else 0.0,
-            "n": int(n),
-        }
+    per_class = {c: _class_metrics(conf, k) for k, c in enumerate(CLASSES)}
     accuracy = float(np.trace(conf) / total * 100.0)
     ciou = inter / (union + 1e-10)
     acc = accuracy / 100.0

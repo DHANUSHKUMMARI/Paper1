@@ -31,7 +31,8 @@ def test_worker_yields_every_image_once_with_its_output(tmp_path):
     got = list(w.entries(poll=0.05))
     assert [e["uid"] for e in got] == [r["uid"] for r in rows]
     cls, mask = sida_run.load_output(tmp_path / "out", got[1])
-    assert cls.shape == (3,) and mask.shape == (13, 20)
+    assert cls.shape == (3,)
+    assert mask.shape == (13, 20)
     again = sida_run.load_output(tmp_path / "out", got[1])
     assert (again[0] == cls).all()  # outputs come from the uid's hash
 
@@ -57,7 +58,8 @@ def test_should_stop_writes_the_stop_file_and_the_worker_exits_cleanly(tmp_path)
     for e in w.entries(should_stop=lambda: len(seen) >= 3, poll=0.02):
         seen.append(e)
     assert 3 <= len(seen) < 40
-    assert w.stop_file.exists() and w.proc.returncode == 0
+    assert w.stop_file.exists()
+    assert w.proc.returncode == 0
     # the rest is done by a later worker over the same queue; the caller skips the replayed lines
     w2 = _worker(tmp_path)
     w2.start(q)
@@ -93,7 +95,8 @@ def test_records_give_both_heads_and_gate_the_secondary(tmp_path):
     logits = np.full((10, 12), 2.0, np.float32)  # every pixel marked
     real = sida_run.records(item, np.array([3.0, 0.0, 0.0]), logits)
     assert set(real) == set(sida_run.HEADS)
-    assert real["sida"]["mask"]["tp"] == gt.sum() and real["sida"]["mask"]["fp"] == (~gt).sum()
+    assert real["sida"]["mask"]["tp"] == gt.sum()
+    assert real["sida"]["mask"]["fp"] == (~gt).sum()
     assert real["sida_gated"]["mask"]["tp"] == 0  # class real: the gated mask is empty
     assert real["sida"]["label_pred"] == "real"
     tamp = sida_run.records(item, np.array([0.0, 0.0, 3.0]), logits)
@@ -121,4 +124,6 @@ def test_p2_records_are_diagnosis_records():
 def test_env_commands_install_the_authors_versions(tmp_path):
     venv, pip = sida_run.env_commands(tmp_path / "env")
     assert venv[:4] == ["uv", "venv", "--python", "3.10"]
-    assert "torch==1.13.1" in pip and "transformers==4.31.0" in pip and "torchviz" in pip
+    assert "torch==1.13.1" in pip
+    assert "transformers==4.31.0" in pip
+    assert "torchviz" in pip

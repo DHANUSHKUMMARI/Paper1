@@ -50,11 +50,10 @@ ROOT: list[str] = []  # set by main(): every path read or written must lie insid
 def _safe(path: str) -> str:
     """``path`` resolved, refused unless it lies inside ``--root`` (all of R3's files live under
     one local directory; nothing outside it is read or written)."""
-    real = os.path.realpath(path)
-    root = ROOT[0]
-    if real != root and not real.startswith(os.path.join(root, "")):  # "/" stays "/", not "//"
+    real = Path(path).resolve()
+    if not real.is_relative_to(Path(ROOT[0])):  # resolved first: no "..", no symlink escapes
         raise ValueError(f"path outside --root: {path}")
-    return real
+    return str(real)
 
 
 def _patch_cpu(torch) -> None:
@@ -274,7 +273,7 @@ def run_fake(args) -> None:
 
 
 class _Writer:
-    def add_scalar(self, *a, **k) -> None:
+    def add_scalar(self, *_args, **_kwargs) -> None:
         # SIDA's test() logs to tensorboard; R3 keeps its returned metrics instead, so nothing here
         return None
 
@@ -338,7 +337,7 @@ def main(argv=None) -> None:
     ap.add_argument("--fake-fidelity", action="store_true", help="fake mode: write a fidelity JSON")
     ap.add_argument("--fake-delay", type=float, default=0.0, help="fake mode: seconds per image")
     args = ap.parse_args(argv)
-    ROOT[:] = [os.path.realpath(args.root)]
+    ROOT[:] = [str(Path(args.root).resolve())]
     for name in ("sida_dir", "model_dir", "clip_dir", "queue", "out", "stop_file", "dataset_dir"):
         if getattr(args, name):  # resolved, inside --root, before the chdir below
             setattr(args, name, _safe(getattr(args, name)))

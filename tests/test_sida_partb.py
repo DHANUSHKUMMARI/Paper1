@@ -55,6 +55,11 @@ def test_parse_claims_accepts_the_schema_and_refuses_anything_else():
         json.dumps({"claims": [{"claim_type": "opinion", "text": "x", "verdict": None}]}),
         json.dumps({"claims": [{"claim_type": "verdict", "text": "x", "verdict": None}]}),
         json.dumps({"claims": [{"claim_type": "global", "text": "x", "verdict": "real"}]}),
+        # a claim without its text string (Codex review of #202)
+        json.dumps({"claims": [{"claim_type": "verdict", "verdict": "real"}]}),
+        json.dumps({"claims": [{"claim_type": "verdict", "text": None, "verdict": "real"}]}),
+        json.dumps({"claims": [{"claim_type": "verdict", "text": 7, "verdict": "real"}]}),
+        json.dumps({"claims": [{"claim_type": "verdict", "text": "  ", "verdict": "real"}]}),
     ]
     for raw in bad:
         with pytest.raises(sida_partb.ExtractionError):

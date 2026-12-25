@@ -84,7 +84,9 @@ def _claim(c: Any) -> dict[str, Any]:
         raise ExtractionError(f"verdict claim without a verdict: {c!r}")
     if c["claim_type"] != "verdict" and v is not None:
         raise ExtractionError(f"non-verdict claim with a verdict: {c!r}")
-    return {"claim_type": c["claim_type"], "text": str(c.get("text", "")), "verdict": v}
+    if not isinstance(c.get("text"), str) or not c["text"].strip():
+        raise ExtractionError(f"claim without its text (the schema asks for a string): {c!r}")
+    return {"claim_type": c["claim_type"], "text": c["text"], "verdict": v}
 
 
 def parse_claims(raw: str) -> list[dict[str, Any]]:

@@ -176,6 +176,15 @@ def localization(
     return out
 
 
+def csv_name(block: Any, kind: str, head: str) -> str:
+    """The per-image CSV a block's head names (notebook 35 records it), else the notebook's
+    pattern (a missing block is PENDING either way)."""
+    default = f"r3_{kind}_{head}_counts.csv"
+    if registry.is_pending(block):
+        return default
+    return ((block["data"].get("heads") or {}).get(head) or {}).get("csv") or default
+
+
 def run(r3_dir: Path, ours_p2: Any, ours_p3: Any, **boot: Any) -> dict[str, Any]:
     """``{"inputs", "hardware", "fidelity", "results": {"p2", "p3"}, "p3b", "partb"}``. ``ours_p2``
     / ``ours_p3`` are our seed-42 count rows as the Phase C checks accepted them
@@ -189,17 +198,24 @@ def run(r3_dir: Path, ours_p2: Any, ours_p3: Any, **boot: Any) -> dict[str, Any]
         res["fidelity"] = res["p3b"] = result
         res["results"] = {"p2": result, "p3": result}
     else:
-        sess = result["data"].get("session") or {}
-        res["hardware"] = f"{sess.get('gpu_name') or 'GPU'} bf16"
+        res["hardware"] = hardware(result["data"])
         res["fidelity"] = fidelity(result)
         res["p3b"] = p3b(result)
         ours = {"p2": ours_p2, "p3": ours_p3}
         for kind in ("p3", "p2"):
             block = _load(r3_dir / f"block_{BLOCKS[kind]}.json", res)
-            heads = {h: _csv(r3_dir / f"r3_{kind}_{h}_counts.csv", res) for h in HEADS}
+            heads = {h: _csv(r3_dir / csv_name(block, kind, h), res) for h in HEADS}
             res["results"][kind] = localization(kind, block, heads, ours[kind], **boot)
     res["partb"] = partb(_load(r3_dir / PARTB, res))
     return res
+
+
+def hardware(data: Mapping[str, Any]) -> str:
+    """The GPU from the session record and the precision the worker recorded (one per run)."""
+    gpu = (data.get("session") or {}).get("gpu_name") or "GPU not recorded"
+    fid = (data.get("results") or {}).get("r3_fidelity") or {}
+    prec = ((fid.get("authors_code") or {}).get("env") or {}).get("precision")
+    return f"{gpu} {prec}" if prec else f"{gpu}, precision not recorded"
 
 
 def fidelity(result: Mapping[str, Any]) -> Any:
@@ -213,7 +229,11 @@ def fidelity(result: Mapping[str, Any]) -> Any:
         "ciou": a["ciou"] * 100, "class_mean_accuracy": f["authors_class_mean_accuracy"],
         "ciou_diff": s["iou_difference_points"],
         "accuracy_diff": s["class_mean_accuracy_difference_points"],
-        "pass": bool(s["pass"]), "published": s["published"], "tolerance": s["tolerance"],
+        "pass": bool(s["pass"]),
+        "ciou_published": s["published"]["table3_tampered"]["iou"],
+        "accuracy_published": s["published"]["table2_overall_accuracy"],
+        "ciou_tolerance": s["tolerance"]["iou_points"],
+        "accuracy_tolerance": s["tolerance"]["class_mean_accuracy_points"],
         "images": a["images"], "carried_over": carried.get("label"),
         "file": result["file"], "sha256": result["sha256"],
     }  # fmt: skip

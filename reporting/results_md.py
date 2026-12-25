@@ -381,6 +381,10 @@ _LFL = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
 _RAWN = "baselines_raw::ours: detection model, seed 42 - NPR, P1 raw" + _LFL
 _RAWA = "baselines_raw::ours: detection model, seed 42 - AIDE, P1 raw" + _LFL
 _R2P3 = "r2_deeplab::ours: unified model, seed 42 - DeepLab v3+, P3"
+_R3G = "r3_sida::P3 BR-Gen, all 6,000: gated"
+_R3A = "r3_sida::P3 BR-Gen, all 6,000: mask always"
+_R3P2 = "r3_sida::P2 rest, 1,948: gated"
+_R3C = "r3_sida::P3 BR-Gen, all 6,000: share called edited"
 V2_NOTES: tuple[str, ...] = (
     "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)",
     "",
@@ -470,6 +474,25 @@ V2_NOTES: tuple[str, ...] = (
     "- **h. Over-marking** is always FP / all pixels (`docs/EQUATIONS_REVIEW.md`, E14). The error "
     'table\'s "false marks" (FP / edited pixels) is a different measure and is never called '
     "over-marking.",
+    "- **i. Localization against SIDA-7B (R3, post hoc).** Main reading, both models gated by "
+    "their own verdict: pooled IoU on BR-Gen {{" + _R3G + "::ours_iou_edited::.3f}} against "
+    "{{" + _R3G + "::sida_iou_edited::.3f}}, ours - SIDA "
+    "{{" + _R3G + "::diff_iou_edited_estimate::+.3f}} [{{" + _R3G + "::diff_iou_edited_lo::+.3f}}, "
+    "{{" + _R3G + "::diff_iou_edited_hi::+.3f}}]; on P2 (the 1,948) "
+    "{{"
+    + _R3P2
+    + "::diff_iou_edited_estimate::+.3f}} [{{"
+    + _R3P2
+    + "::diff_iou_edited_lo::+.3f}}, "
+    "{{" + _R3P2 + "::diff_iou_edited_hi::+.3f}}]. Part of the gap is the verdict: on BR-Gen "
+    "SIDA calls {{" + _R3C + "::sida::.1%}} of these edited images edited, ours "
+    "{{" + _R3C + "::ours::.1%}}. SIDA's mask read as if it were told the image is tampered is "
+    "an upper bound, always labelled so: BR-Gen {{" + _R3A + "::sida_iou_edited::.3f}}, ours - "
+    "SIDA {{" + _R3A + "::diff_iou_edited_estimate::+.3f}} [{{" + _R3A + "::diff_iou_edited_lo::"
+    "+.3f}}, {{" + _R3A + "::diff_iou_edited_hi::+.3f}}]. On SID-Set, its own training "
+    "distribution, SIDA leads (accuracy {{r3_sida::P3b SID-Set, SIDA-7B::acc::.3f}}); say so in "
+    "the same paragraph. SIDA's explanations (Part B) were not run (budget): never compare "
+    "explanation quality with SIDA. Descriptive: CIs only, no tests.",
 )
 _PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
 

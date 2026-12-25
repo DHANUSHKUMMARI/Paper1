@@ -42,7 +42,7 @@ import csv, datetime, json, logging, os, shutil, subprocess, sys, tarfile, tempf
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
 import numpy as np
-from eviground.baselines import budget, sida, sida_run, wholeimage
+from eviground.baselines import budget, sida, sida_carry, sida_run, wholeimage
 from eviground.data import testcache
 from eviground.data.testcache import sha256_file
 from eviground.env import get_paths, session_info
@@ -112,11 +112,11 @@ if DRY:
             uid = f'BR-Gen/Forged/{meth}/Stuff/{srcset}/{i}_stuff.png'
             _rows['p3_brgen'].append({'uid': uid, 'source': 'brgen', 'label': 'edited', 'path': _png(uid, _img()),
                                       'mask_path': _png(f'BR-Gen/Mask/Stuff/{srcset}/{i}_stuff.png', _mask())})
-    for lab in ('real', 'full_synthetic', 'tampered'):
+    for lab in ('real', 'generated', 'edited'):   # our labels, as the real P3b tar stores them
         for i in range(2):
             uid = f'sidset/validation/{lab}/{i}.png'
             r = {'uid': uid, 'source': 'sidset', 'label': lab, 'role': 'test_P3b', 'path': _png(uid, _img())}
-            if lab == 'tampered':
+            if lab == 'edited':
                 r['mask_path'] = _png(uid + '.mask.png', _mask())
             _rows['p3b'].append(r)
     _build = paths.local_data / 'dry_build'
@@ -140,7 +140,8 @@ if DRY:
     with tarfile.open(FID_TAR, 'w') as tf:
         for rel in sorted(_files):
             tf.add(_lay / rel, arcname=rel)
-    FID_MAN.write_text(json.dumps({'tar': {'sha256': sha256_file(FID_TAR)}, 'files': _files, 'list_sha256': 'dry'}))
+    FID_MAN.write_text(json.dumps({'tar': {'sha256': sha256_file(FID_TAR)}, 'files': _files, 'list_sha256': 'dry',
+                                   'zip': {'sha256': sida.SIDSET_TEST_ZIP['sha256']}}))   # as 35a records it
 GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'L4', f'R3 runs on an L4; the runtime has {GPU}'
@@ -226,7 +227,7 @@ for rel in sorted(FID['files']):
 print({k: len(v) for k, v in ROWS.items()}, '| fidelity images', len(FID_ROWS), '| tar sha256', FID_SHA[:12])"""
 
 C06 = r"""# Cell 6: blocks: the fidelity check, then Part A (P3, P2, P3b) with the projection and the fallbacks
-LOG, RESULTS = {}, {}
+LOG, RESULTS, SUPERSEDED = {}, {}, []
 CODE = phasec.code_tree(REPO, CODE_PATHS)
 PLAN = json.loads(PLAN_FILE.read_text()) if PLAN_FILE.is_file() else {'applied': [], 'checks': []}
 TO_IDX = {c: i for i, c in enumerate(sida.CLASSES)}
@@ -343,10 +344,24 @@ def check_projection(block, logs, spi, startup):
         raise phasec.StopAtCap(PLAN['stopped'])
 
 _LOGS = {}
+def _image_log(block, h):
+    path, header = OUT / f'r3_{block}_{h}_images.jsonl', {'provenance': prov(block, {'head': h})}
+    try:
+        return wholeimage.ImageLog(path, header)
+    except ValueError:
+        # a log written under other code or inputs (Dhanush, 25 Dec 2026): kept as *.superseded.jsonl, never used.
+        # The fidelity logs reach here only when the block reruns (its carry-over was refused).
+        k, dest = 0, path.with_name(path.stem + '.superseded.jsonl')
+        while dest.exists():
+            k += 1; dest = path.with_name(f'{path.stem}.superseded{k}.jsonl')
+        path.rename(dest)
+        SUPERSEDED.append(dest.name)
+        print('set aside (written under other code):', dest.name)
+        return wholeimage.ImageLog(path, header)
+
 def open_logs(block):
     if block not in _LOGS:
-        _LOGS[block] = {h: wholeimage.ImageLog(OUT / f'r3_{block}_{h}_images.jsonl', {'provenance': prov(block, {'head': h})})
-                        for h in sida_run.HEADS}
+        _LOGS[block] = {h: _image_log(block, h) for h in sida_run.HEADS}
     return _LOGS[block]
 
 def part_a_block(block):
@@ -409,8 +424,51 @@ def fidelity_block():
                              'pooled': pooled, 'pixel_auc': hist_auc(pos, neg), 'tampered_images': len(tamp)}}
 
 TAR_SHA['fidelity'] = FID_SHA
-RESULTS['r3_fidelity'] = phasec.run_block('r3_fidelity', EST['r3_fidelity'], fidelity_block, out_dir=OUT, log=LOG,
-                                          t0=T0, cu_cap=CAP, rate=RATE, provenance=prov('fidelity'))
+CARRY_FILE = OUT / 'r3_fidelity_carry_over.json'
+
+def carry_over_fidelity(current=None):
+    # Dhanush, 25 Dec 2026: the finished fidelity block is carried over a code change only if everything but the
+    # code hash matches, and a CPU re-check from its stored files gives identical metrics (else STOP); otherwise
+    # it reruns. Returns the block with its carry-over record, or None (run_block reuses or reruns as usual).
+    path = OUT / 'block_r3_fidelity.json'
+    if not path.is_file():
+        return None
+    saved = json.loads(path.read_text())
+    current = prov('fidelity') if current is None else current
+    if saved.get('_provenance') == current:
+        return None
+    then = json.loads(CARRY_FILE.read_text()) if CARRY_FILE.is_file() else None
+    if then is None:   # the record of the session that produced the block (written before this session's)
+        rec = json.loads(RESULT.read_text()) if RESULT.is_file() else {}
+        then = {'git_commit': rec.get('git_commit'), 'env': rec.get('env') or {}, 'code': saved['_provenance'].get('code')}
+    ok = sida_carry.checks(saved, current, FID, then['env'], ENV_REC)
+    print('fidelity carry-over checks:', ok)
+    if not ok['ok']:
+        print('the fidelity block is not carried over; it reruns')
+        return None
+    authors = json.loads((OUT / 'r3_fidelity_authors.json').read_text())
+    recs = sida_carry.read_records(OUT / 'r3_fidelity_sida_images.jsonl')
+    again = sida_carry.recheck(saved, authors, recs)   # raises CarryOverError (STOP) on any difference
+    record = {'label': sida_carry.LABEL.format(commit=then['git_commit']), 'from_git_commit': then['git_commit'],
+              'from_code': then['code'], 'to_code': current['code'], 'checks': ok, 'recheck': again}
+    if not CARRY_FILE.is_file():
+        CARRY_FILE.write_text(json.dumps({**then, 'first_carried': record}, indent=1))
+    out = {k: v for k, v in saved.items() if k != '_provenance'}
+    out['carried_over'] = record
+    return out
+
+RESULTS['r3_fidelity'] = carry_over_fidelity()
+if RESULTS['r3_fidelity'] is not None:
+    LOG.setdefault('blocks', {})['r3_fidelity'] = {'status': 'carried_over', 'label': RESULTS['r3_fidelity']['carried_over']['label']}
+    print(RESULTS['r3_fidelity']['carried_over']['label'])
+else:
+    _old_block = OUT / 'block_r3_fidelity.json'
+    if _old_block.is_file() and json.loads(_old_block.read_text()).get('_provenance') != prov('fidelity'):
+        # the block reruns: its earlier result is kept beside it, never used (its logs are set aside on opening)
+        shutil.copyfile(_old_block, OUT / 'block_r3_fidelity.superseded.json')
+        SUPERSEDED.append('block_r3_fidelity.superseded.json')
+    RESULTS['r3_fidelity'] = phasec.run_block('r3_fidelity', EST['r3_fidelity'], fidelity_block, out_dir=OUT, log=LOG,
+                                              t0=T0, cu_cap=CAP, rate=RATE, provenance=prov('fidelity'))
 FIDELITY_OK = bool(RESULTS['r3_fidelity'] and RESULTS['r3_fidelity']['setup_check']['pass'])
 if RESULTS['r3_fidelity']:
     print('fidelity setup check:', RESULTS['r3_fidelity']['setup_check'])
@@ -433,7 +491,7 @@ def record():
                      'cap_this_session_cu': CAP, 'spent_before': SPENT_BEFORE},
             'rate_cu_per_h': RATE, 'estimates': EST, 'blocks': LOG.get('blocks', {}), 'plan': PLAN,
             'staging': {'tar_sha256': TAR_SHA, 'dev_sha256': DEV['dev_sha256']},
-            'results': {k: v for k, v in RESULTS.items() if v is not None},
+            'results': {k: v for k, v in RESULTS.items() if v is not None}, 'superseded_logs': SUPERSEDED,
             'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
     RESULT.write_text(json.dumps(data, indent=1, default=phasec._json_default))
     print('saved', RESULT.name, '| blocks', {k: (v['status'], v.get('minutes')) for k, v in LOG.get('blocks', {}).items()})
@@ -456,6 +514,31 @@ if DRY:
     assert phasec.run_block('r3_p3', 0.0, lambda: {}, out_dir=OUT, log=_again, t0=T0, cu_cap=CAP, rate=RATE,
                             provenance=prov('p3', {'plan': PLAN['applied']}))
     assert _again['blocks']['r3_p3']['status'] == 'reused', _again
+    # fallback a draws 1,000 per class from the P3b labels exactly as the tars store them (25 Dec 2026 fix)
+    _labs = sorted({r['label'] for r in ROWS['p3b']})
+    assert _labs == ['edited', 'generated', 'real'], _labs
+    assert len(sida.p3b_subset([{'uid': f'x/{l}/{i}', 'label': l} for l in _labs for i in range(1000)])) == 3000
+    # carry-over: a block that differs only in the code hash is carried over after an identical re-check ...
+    _cur = dict(prov('fidelity')); _cur['code'] = dict(_cur['code'], src='0' * 40)
+    _c = carry_over_fidelity(_cur)
+    assert _c is not None and _c['carried_over']['recheck']['identical'] and CARRY_FILE.is_file(), _c
+    assert _c['setup_check'] == RESULTS['r3_fidelity']['setup_check']
+    # ... but not when anything else differs (it then reruns)
+    assert carry_over_fidelity(dict(_cur, sida_commit='x')) is None
+    # a fidelity log written under other inputs is set aside when the block reruns (Codex review of #200)
+    _fl = OUT / 'r3_fidelity_sida_images.jsonl'
+    _fkeep = _fl.read_text()
+    _fl.write_text(json.dumps({'header': {'provenance': 'other inputs'}}) + '\n')
+    _LOGS.pop('fidelity', None)
+    assert len(open_logs('fidelity')['sida'].records) == 0 and 'superseded' in SUPERSEDED[-1]
+    _fl.write_text(_fkeep); _LOGS.pop('fidelity', None)
+    # a Part A log written under other code is set aside, never used
+    _old = OUT / 'r3_p3_sida_images.jsonl'
+    _keep = _old.read_text()
+    _old.write_text(json.dumps({'header': {'provenance': 'other code'}}) + '\n')
+    _LOGS.pop('p3', None)
+    assert len(open_logs('p3')['sida'].records) == 0 and SUPERSEDED and (OUT / SUPERSEDED[-1]).is_file()
+    _old.write_text(_keep); _LOGS.pop('p3', None)
     # the fallbacks apply in their fixed order when the projection passes the cap
     assert sida.plan(spent_cu=0, cap_cu=RUN_CAP, rate=RATE, seconds_per_image=20.0, todo={'p3': 6000, 'p2': 1948, 'p3b': 6000},
                      todo_subset={'p3': 2400, 'p3b': 3000}, part_b_cu=1.5)['applied'] == list(sida.FALLBACK_ORDER)

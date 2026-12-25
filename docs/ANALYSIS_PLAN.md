@@ -1006,3 +1006,64 @@ synthetic, or tampered image? Please mask the tampered regions if it is tampered
 amendment requires the input on tampered images to be exactly the authors' `test.py` input, so R3
 uses the dataset's question: the worker builds every input with SIDA's own dataset code. Nothing
 else changes.
+
+### 25 Dec 2026 — R3: the fallback fix, the carried-over fidelity block, and the main SIDA metric (Dhanush; before any Part A result is seen)
+
+**What happened.** Notebook 35's second L4 session finished the fidelity block. The setup check
+passed against the pre-registered tolerance of 5 IoU points and 3 class-mean accuracy points:
+- the authors' cIoU was 42.69 against 43.8;
+- the class-mean accuracy was 95.10 against 93.5.
+
+Then P3, P2 and P3b each stopped after their first 50 images, at the projection step. The cause
+was a bug in the fallback code (`sida.p3b_subset`): it looked for SIDA's class names in the P3b
+rows, which store our labels (real / generated / edited). No Part A result has been looked at.
+
+**The fix.** `p3b_subset` reads our labels through `TO_OURS`. The draw's salt keeps SIDA's class
+names, as pre-registered, so the subset is the one the amendment defines. A test uses the labels
+exactly as stored. The dry run's fake P3b rows now carry the same labels as the real tar.
+
+**The fidelity block is carried over, not rerun.** The fix changes the code hash recorded with
+every block. The finished fidelity block is reused only if all of the following hold, and the
+notebook checks each one:
+1. Everything in its provenance except the code hash matches: weights and their SHA-256, SIDA's
+   commit, CLIP, and the fidelity tar's SHA-256. So do the subset list hash, the SHA-256 of
+   `test.zip`, the Python version and the versions of the pinned packages in SIDA's environment.
+   The commit that produced the block is recorded.
+2. The fix's diff touches nothing on the fidelity path (inference, mask binarisation, metric code).
+   The PR shows the diff. If it did touch that path, the block would rerun instead.
+3. A CPU re-check, with no GPU: the fidelity metrics are recomputed under the fixed code from the
+   stored files (the authors' `test()` JSON and the 2,000 per-image records). They must equal the
+   recorded values exactly, or the notebook stops.
+   - The re-check was run before the PR on the files from Drive. It was identical: cIoU 0.42694,
+     class-mean accuracy 95.10, setup check passed, fixed-answer metrics unchanged.
+
+Every report carries the label: "fidelity block carried over from commit <x> (code hash differs
+only by the fallback fix; metrics recomputed under the fixed code and identical)".
+
+**The old Part A records.** The first 50 images of P3, P2 and P3b, about 150, were logged under
+the old code. They are renamed `*.superseded.jsonl`, kept and never used, and rescored under the
+fixed code. Their CU stays in the ledger.
+
+**The main SIDA localization metric is the gated one.** This replaces the primary/secondary order
+of the second R3 amendment.
+- **Main (gated):** SIDA's mask counts only when SIDA's own verdict is "tampered"; otherwise its
+  mask is empty.
+- **Labelled upper bound:** the mask read with the fixed "tampered" answer on every image, labelled
+  "SIDA told the image is tampered".
+
+**Ours is reported both ways too,** so each SIDA number has a like-for-like partner:
+- as pre-registered, the mask whatever the verdict;
+- gated by our own verdict, where the mask counts only when we say "edited".
+
+The paired comparisons (ours − SIDA, bootstrap 10,000, seed 42, 95% CIs, descriptive) are
+**gated vs gated** and **forced vs ungated**.
+
+**Fidelity record, stated plainly:**
+- The tolerance used is the one pre-registered (5 IoU points, 3 class-mean accuracy points).
+- The authors' test code feeds the true answer as input text.
+- Our fixed-answer read gives the same classification confusion matrix on the 2,000 images.
+- On the tampered images it gives a pooled IoU of 0.444 (our counts at each image's original size),
+  against 0.427 from their `test()` formula.
+
+**Then:** P3 → P2 → P3b, with the projection stops as pre-registered, cap 15 CU. Part B follows
+in its own notebook, written before it runs.

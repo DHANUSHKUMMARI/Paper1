@@ -178,6 +178,16 @@ class VLLMBackend:
     def generate(self, prompts: Sequence[str]) -> list[str]:
         return self._chat([[{"role": "user", "content": p}] for p in prompts])
 
+    def generate_with_system(self, system: str, prompts: Sequence[str]) -> list[str]:
+        """Each prompt as a user message after the same system message (R3 Part B's fixed
+        extraction prompt, which has both)."""
+        return self._chat(
+            [
+                [{"role": "system", "content": system}, {"role": "user", "content": p}]
+                for p in prompts
+            ]
+        )
+
     def generate_with_images(self, prompts: Sequence[str], images: Sequence[Any]) -> list[str]:
         """The image baseline: each prompt with its PIL image (Qwen2-VL), sent as a PNG data URL
         in the chat message (only this baseline ever sees pixels)."""

@@ -1067,3 +1067,44 @@ The paired comparisons (ours − SIDA, bootstrap 10,000, seed 42, 95% CIs, descr
 
 **Then:** P3 → P2 → P3b, with the projection stops as pre-registered, cap 15 CU. Part B follows
 in its own notebook, written before it runs.
+
+### 25 Dec 2026 — R3 Part B: how SIDA-7B-description is run (clarification; before Part B runs)
+
+Part A finished under the cap (R3 at 11.60 of 15 CU by balance), so Part B runs as item 3 of the
+R3 amendment. These details were left open there; they are fixed here, before any Part B output
+exists:
+
+- **Images.** Only the 486 scorable images are run: P6_mllm minus the flagged SID-Set masks, by
+  ablation 5's own rule (`p6cache.is_aspect_mismatched`). The list's SHA-256 is written before the
+  first image.
+- **The question.** `chat_description.py` asks the user to type a prompt. Part B uses the question
+  SIDA-7B-description was trained on (`utils/SID_Set_description.py` at the pinned commit): "Can
+  you identify if this image is real, full synthetic, or tampered image? Please mask the tampered
+  regions if it is tampered and answer why."
+- **The set-up and the generation** are `chat_description.py`'s own: its tokenizer and
+  `from_pretrained`, the vision modules, the `llava_v1` conversation with start/end image tokens,
+  and its image transforms. Then SIDA's `evaluate()`, unmodified: greedy, 512 new tokens.
+- **The text.** `evaluate()` returns the prompt and the answer together. The text that is extracted
+  is SIDA's answer only: the generated tokens, cleaned as `chat_description.py` cleans its output.
+  The full decode is kept beside it. SIDA's markup tokens ([CLS], [SEG], [END]) stay in the text.
+- **The class.** `evaluate()` does not return SIDA's class. It is read with a forward hook on
+  SIDA's class head, applying `evaluate()`'s own [CLS]-position rule to the ids it returns, so
+  `evaluate()` itself is not changed. If SIDA writes no [CLS] token, the class is "none".
+- **The mask.** It comes only when SIDA's class is "tampered", as `evaluate()` gives it, thresholded
+  at 0 as in `chat_description.py`. Several masks are joined; the region claims are cut from that
+  union.
+- **The verdict claim.** It is the first verdict claim in the extraction. If there is none, SIDA's
+  class is used. Every verdict claim in the text is kept, and agreement with the class is
+  reported.
+- **The extraction model.** The extraction runs on the same L4 as SIDA, after SIDA's process has
+  exited. It uses notebook 18's vLLM settings (float16 AWQ, temperature 0, seed 0, max model length
+  4,096) and the pre-registered prompt, sent as a system message plus a user message, with at most
+  768 tokens. Notebook 18 ran on a T4. A reply that is not the prompt's JSON counts as a failed
+  extraction; it is never repaired, and it is shown to Dhanush in the audit if drawn.
+- **Compute.** After the first 20 images, the projection (the measured speed, the worker's start,
+  and 0.4 CU for the extraction) is compared with R3's 15 CU cap. If R3 would pass it, Part B stops
+  and is reported "not run (budget)", as pre-registered. Nothing is subsetted.
+- **What notebook 35b writes:**
+  - the descriptions, the extractions, the reports and the 30-item audit sheet;
+  - no HR-GT. HR-GT is scored only after Dhanush's audit, in the reporting step, beside ours
+    (0.158) and Qwen2-VL (0.591), with paired intervals from ablation 5's code.

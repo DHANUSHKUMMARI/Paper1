@@ -203,6 +203,21 @@ def records(item: Item, cls_logits: np.ndarray, mask_logits: np.ndarray, *,
     return out
 
 
+def load_description(
+    out: Path | str, entry: Mapping[str, Any]
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """The ``describe`` mode's class logits (None when SIDA wrote no [CLS] token) and mask (None
+    when SIDA gave none) for one ``done.jsonl`` entry."""
+    with np.load(Path(out) / entry["file"]) as z:
+        logits = z["cls_logits"] if z["cls_logits"].size else None
+        shape = tuple(int(x) for x in z["mask_shape"])
+        mask = None
+        if z["mask_bits"].size:
+            n = shape[0] * shape[1]
+            mask = np.unpackbits(z["mask_bits"])[:n].reshape(shape).astype(bool)
+    return logits, mask
+
+
 def remove_output(out: Path | str, entry: Mapping[str, Any]) -> None:
     with_suffix = Path(out) / entry["file"]
     if with_suffix.is_file():

@@ -199,6 +199,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/35_r3_sida.ipynb
 
+      - name: Notebook 35b dry run (R3 Part B; the worker's fake describe mode, the mock extractor, the audit sheet)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/35b_r3_sida_description.ipynb
+
       - name: Notebook 26 dry run (Tranche 2, semantic-only; deadline stop and resume of training and of a block)
         env:
           EVIGROUND_DRY_RUN: "1"

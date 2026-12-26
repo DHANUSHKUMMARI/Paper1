@@ -234,7 +234,8 @@ Training uses random $256\times256$ crops. A crop of an edited image must contai
 
 \subsection{Semantic and trace branches}\label{sec:branches}
 The semantic branch is the image encoder of CLIP ViT-L/14 \cite{clip}, frozen, with rank-8 LoRA adapters \cite{lora} on the query and value projections of its last four blocks. It gives 256 patch tokens on a $16\times16$ grid and a class token, which a trained linear projection maps to width 512.
-% source: src/eviground/models/semantic.py:SemanticBranch.__init__ (self.proj = nn.Linear(width, d), trained) The trace branch is an EfficientNet-B0 \cite{efficientnet} whose first layer takes the four channels of the concatenated noise and frequency views. Its stride-16 feature map is flattened into trace tokens, each covering the same image area as one CLIP patch.
+% source: src/eviground/models/semantic.py:SemanticBranch.__init__ (self.proj = nn.Linear(width, d), trained)
+The trace branch is an EfficientNet-B0 \cite{efficientnet} whose first layer takes the four channels of the concatenated noise and frequency views. Its stride-16 feature map is flattened into trace tokens, each covering the same image area as one CLIP patch.
 
 \subsection{Fusion and heads}\label{sec:heads}
 Two layers of bidirectional cross-attention let each branch query the other, and a learned gate mixes them:

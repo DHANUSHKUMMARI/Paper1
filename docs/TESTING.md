@@ -22,6 +22,9 @@ are read from the result files the notebooks write to Drive.
     SVG and 300-dpi PNG);
   - `MANIFEST.md`.
 - `docs/EXPERIMENT_LOG.md`: the 26 Dec row (notebooks 20 and 29; 0.27 CU by balance).
+- `repo_audit`: images stay allowed only under `docs/`, plus exactly the 10 named data figures in
+  `results/figures/` (`RESULTS_FIGURES`, tested equal to `make_results.DATA_FIGURES` and
+  `pubfigs.FIGURES`). The two figures with dataset pixels stay forbidden.
 
 **How it was checked**
 - Inputs:

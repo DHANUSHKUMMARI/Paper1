@@ -20,6 +20,7 @@ Presentation only: no number is computed here that notebook 20 did not write.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import shutil
 import subprocess
@@ -110,6 +111,7 @@ def make(tables_dir: Path, out: Path, nb29: Path | None = None, tex: bool = True
             warnings.append(f"{name}: not saved, figure lint: {'; '.join(problems)}")
             continue
         figs[name] = style.save(fig, f_dir / f"{name}.pdf")
+        _write_values(f_dir / f"{name}_values.csv", _caps)  # the plotted numbers (source data)
         cvd[name] = cvdcheck.check(
             {
                 m: {
@@ -124,6 +126,7 @@ def make(tables_dir: Path, out: Path, nb29: Path | None = None, tex: bool = True
 
         plt.close(fig)
     copied = _copy_nb29(Path(nb29), f_dir, warnings) if nb29 else {}
+    _nb29_values(Path(tables_dir) / "figures.csv", f_dir, {p.split(".")[0] for p in copied})
     if not nb29:
         warnings.append("notebook 29's data figures not copied (no --nb29 folder given)")
     rep = {
@@ -138,6 +141,35 @@ def make(tables_dir: Path, out: Path, nb29: Path | None = None, tex: bool = True
     }
     (out / "MANIFEST.md").write_text(manifest(rep))
     return rep
+
+
+VALUE_COLS = ("figure", "label", "value", "ci_lo", "ci_hi", "source", "sha256")
+IMAGE_NAME = (".png", ".jpg", ".jpeg", ".tif", ".webp")  # a dataset image's name is never written
+
+
+def _write_values(path: Path, rows: list[dict]) -> None:
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, VALUE_COLS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _nb29_values(figures_csv: Path, f_dir: Path, names: set[str]) -> None:
+    """Notebook 29's plotted numbers for each copied data figure, from its ``figures.csv`` rows.
+    The pixel figures are never copied, so their rows (an image name among them) are never
+    written; any value that names an image file is dropped as well."""
+    if not figures_csv.is_file():
+        return
+    with figures_csv.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    for name in sorted(names & set(DATA_FIGURES)):
+        out = [
+            {"figure": name, "label": r["metric"], "value": r["value"],
+             "source": r["source"], "sha256": r["sha256"]}
+            for r in rows
+            if r["row"] == name and not r["value"].lower().endswith(IMAGE_NAME)
+        ]  # fmt: skip
+        _write_values(f_dir / f"{name}_values.csv", out)
 
 
 def _copy_nb29(src_dir: Path, f_dir: Path, warnings: list[str]) -> dict[str, str]:

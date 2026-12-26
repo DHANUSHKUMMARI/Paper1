@@ -257,9 +257,21 @@ def test_make_results_end_to_end(tmp_path):
     for n in ("robustness", "localization_examples"):
         (nb29 / f"{n}.pdf").write_bytes(b"%PDF")
         (nb29 / "previews" / f"{n}.png").write_bytes(b"png")
+    head = "table,row,metric,value,split,version,hardware,source,key,sha256\n"
+    (empty / "figures.csv").write_text(
+        head
+        + "figures,robustness,clean_acc,0.788,-,-,-,runs/p5.csv,clean_acc,abc\n"
+        + "figures,robustness,example,BR-Gen/x/0001.png,-,-,-,runs/p5.csv,example,abc\n"
+        + "figures,record_example,uid,BR-Gen/x/0002.png,-,-,-,runs/p6.jsonl,uid,def\n"
+    )
     rep = mod.make(empty, tmp_path / "out2", nb29, tex=False)
     assert "robustness.pdf" in rep["copied"]
-    assert not (tmp_path / "out2" / "figures" / "localization_examples.pdf").exists()
+    figs = tmp_path / "out2" / "figures"
+    assert not (figs / "localization_examples.pdf").exists()
+    values = (figs / "robustness_values.csv").read_text()
+    assert "clean_acc,0.788" in values
+    assert ".png" not in values  # a dataset image's name is never written
+    assert not (figs / "record_example_values.csv").exists()
 
 
 def test_main_takes_paths_from_get_paths(tmp_path, monkeypatch):

@@ -27,6 +27,10 @@ are read from the result files the notebooks write to Drive.
 - LaTeX for the manuscript: long text cells and row labels wrap in p-columns, each tabular is
   capped at `\textwidth` (adjustbox), numeric columns are sized to their largest value, and `<`,
   `>`, `|` are printed in math. The v2 stub build has 0 overfull boxes.
+- Figure source data: each figure in `results/figures/` has a `<name>_values.csv` with the plotted
+  numbers (the forest plot with its CIs; notebook 29's figures from their `figures.csv` rows). The
+  pixel figures are never copied, so their rows are never written, and a value naming an image file
+  is dropped (`test_make_results_end_to_end`).
 - CIs: `tools/extra_cis.py` (CPU, `reporting.stats.bootstrap_ci`) computes SIDA-7B's own P2 / P3
   IoU CIs and both models' P3b accuracy and macro F1 CIs into `results/inputs/extra_cis.csv`.
   Each per-image file's SHA-256 is in its rows.

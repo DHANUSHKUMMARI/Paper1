@@ -584,10 +584,12 @@ def detection(src: Source) -> Table:
     return t
 
 
+P2_IOU, P2_F1, EDITED_PX, P6_1500 = "P2 IoU", "P2 F1", "Edited pixels", "P6, 1,500"
+
 ABL_METRICS = {
     "P1 mean_acc": "P1 mean accuracy",
-    "P2 iou": "P2 IoU",
-    "P2 f1": "P2 F1",
+    "P2 iou": P2_IOU,
+    "P2 f1": P2_F1,
     "P3 iou": "P3 IoU",
     "P3 f1": "P3 F1",
 }
@@ -659,7 +661,7 @@ ABL_CAPTION = (
 
 def ablation2(src: Source) -> Table:
     """T5a: ablation 2, semantic only (pre-registered, Holm family of 5)."""
-    sec = ("ablation2", {"P2 iou": "P2 IoU", "P2 f1": "P2 F1"})
+    sec = ("ablation2", {"P2 iou": P2_IOU, "P2 f1": P2_F1})
     return Table(
         "t5_ablation2",
         "Ablation 2: semantic branch only (Holm family of 5)",
@@ -674,7 +676,7 @@ def trace_only(src: Source) -> Table:
     """T3: trace branch only (post hoc, Tranche 3; Holm family of 5, the three-part rule)."""
     sec = (
         "ablation2_trace",
-        {"P2 iou (all 2,434; secondary)": "P2 IoU", "P2 f1 (all 2,434; secondary)": "P2 F1"},
+        {"P2 iou (all 2,434; secondary)": P2_IOU, "P2 f1 (all 2,434; secondary)": P2_F1},
     )
     return Table(
         "t5d_trace_only",
@@ -1440,9 +1442,9 @@ def claims_edit(src: Source) -> Table:
     """T9: Claims-Edit (P7): detection, localization, CC and HR-GT (grounded vs template)."""
     cols = [
         Col("acc", "Accuracy", "Detection", "f3"),
-        Col("f1", "F1", "Edited pixels", "f3"),
-        Col("iou", "IoU", "Edited pixels", "f3"),
-        Col("auc", "Pixel AUC", "Edited pixels", "f3"),
+        Col("f1", "F1", EDITED_PX, "f3"),
+        Col("iou", "IoU", EDITED_PX, "f3"),
+        Col("auc", "Pixel AUC", EDITED_PX, "f3"),
         Col("cc", "CC", "Evidence", "f3"),
         Col("hr_g", "Grounded", "HR-GT", "f3", None, "error_rate"),
         Col("hr_t", "Template", "HR-GT", "f3", None, "error_rate"),
@@ -1483,16 +1485,20 @@ def faithfulness(src: Source) -> Table:
         Col("epg", "EPG ratio", "Validation", "f2"),
         Col("ssim", "Randomization SSIM", "Validation", "f3"),
         Col("ssim_re", "SSIM, rerun (mean)", "Validation", "f3"),
-        Col("del", "Deletion AUC", "P6, 1,500", "f3"),
-        Col("del_r", "Random order", "P6, 1,500", "f3"),
-        Col("del_v", "Deletion", "P6, 1,500", "text"),
+        Col("del", "Deletion AUC", P6_1500, "f3"),
+        Col("del_r", "Random order", P6_1500, "f3"),
+        Col("del_v", "Deletion", P6_1500, "text"),
         Col("cc", "CC", "P6 evidence", "f3"),
     ]
     rows = []
     for m, label in (("decoder", "Mask decoder (primary map)"), ("gradcam", "Grad-CAM++")):
         epg = _val(src, "faithfulness", f"validation {m}", "epg_ratio")
         ssim = _val(src, "faithfulness", f"validation {m}", "randomization_ssim_last")
-        epg.mark = " (pass)" if is_num(epg.value) and epg.value >= cp5.EPG_RATIO else " (fail)"
+        p_epg = src.get("faithfulness", f"validation {m}", "epg_wilcoxon_p")
+        ok = (
+            is_num(epg.value) and is_num(p_epg) and epg.value >= cp5.EPG_RATIO and p_epg < cp5.P_MAX
+        )
+        epg.mark = " (pass)" if ok else " (fail)"  # cp5.epg_check: ratio AND Wilcoxon p
         ssim.mark = " (pass)" if is_num(ssim.value) and ssim.value < cp5.SSIM_MAX else " (FAIL)"
         rows.append(
             Row(
@@ -1522,7 +1528,7 @@ def faithfulness(src: Source) -> Table:
         "t6d_faithfulness",
         "Evidence-map faithfulness (CP5) and counterfactual consistency",
         f"CP5 gate (pre-registered): {gate}. EPG ratio: energy share inside the true region over "
-        f"the region's area share; the bar is {cp5.EPG_RATIO} with a one-sided Wilcoxon p ≤ "
+        f"the region's area share; the bar is {cp5.EPG_RATIO} with a one-sided Wilcoxon p < "
         f"{cp5.P_MAX}. Randomization: SSIM between the trained map and the map after the last step "
         f"of top-down layer re-initialization; "
         f"the bar is SSIM < {cp5.SSIM_MAX} (the gate run decides; the rerun mean is shown beside "

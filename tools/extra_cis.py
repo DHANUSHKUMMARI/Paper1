@@ -6,7 +6,10 @@ counts come from reporting.r3._head_counts, which checks each CSV against its R3
 point value must equal the tables' value, else this script stops. P3b pooled IoU is not here: its
 per-image files store area shares without pixel counts.
 
-    python tools/extra_cis.py <dir with the per-image files> <out csv> <dir with notebook 20 tables>
+    EVIGROUND_DRIVE_ROOT=<Drive root> python tools/extra_cis.py
+
+Reads runs/r3 and runs/phase_c (the per-image files) and runs/report/tables (notebook 20's tables)
+under eviground.env.get_paths(); writes results/inputs/extra_cis.csv in the repository.
 """
 
 from __future__ import annotations
@@ -19,9 +22,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "src")]
 
+from eviground.env import get_paths  # noqa: E402
 from eviground.eval import phasec  # noqa: E402
 from reporting import r3, registry, stats  # noqa: E402
 
+OUT = REPO / "results" / "inputs" / "extra_cis.csv"
 VERSION = "CPU bootstrap from per-image files (tools/extra_cis.py); 10,000 resamples, seed 42"
 HEADS = {"sida": "mask always", "sida_gated": "gated"}
 
@@ -47,16 +52,16 @@ def _class_ci(recs, metric):
     return stats.bootstrap_ci(st, len(recs))
 
 
-def sida_localization(d: Path) -> list[tuple]:
+def sida_localization(r3d: Path, pc: Path) -> list[tuple]:
     out = []
     for kind, ours_csv in (
         ("p2", "rescore_counts_s42_p2.csv"),
         ("p3", "rescore_counts_s42_p3.csv"),
     ):
-        by = {r["uid"]: r for r in _rows(d / ours_csv)}
-        heads = {h: _rows(d / f"r3_{kind}_{h}_counts.csv") for h in HEADS}
+        by = {r["uid"]: r for r in _rows(pc / ours_csv)}
+        heads = {h: _rows(r3d / f"r3_{kind}_{h}_counts.csv") for h in HEADS}
         uids = [r["uid"] for r in heads["sida"]]
-        counts = r3._head_counts(kind, _block(d / f"block_r3_{kind}.json"), heads, by, uids)
+        counts = r3._head_counts(kind, _block(r3d / f"block_r3_{kind}.json"), heads, by, uids)
         if registry.is_pending(counts):
             raise SystemExit(f"STOP: {counts['why']}")
         parts = (
@@ -70,19 +75,19 @@ def sida_localization(d: Path) -> list[tuple]:
             for head, reading in HEADS.items():
                 ci = _iou_ci([counts[head][u] for u in us], clusters)
                 src = f"r3_{kind}_{head}_counts.csv"
-                out.append((f"{label}: {reading}", "sida_iou_edited", ci, d / src))
+                out.append((f"{label}: {reading}", "sida_iou_edited", ci, r3d / src))
     return out
 
 
-def p3b_classes(d: Path) -> list[tuple]:
+def p3b_classes(r3d: Path, pc: Path) -> list[tuple]:
     out = []
     for name, f in (
-        ("ours", "p3b_unified_postfreeze_seed42.csv"),
-        ("sida", "r3_p3b_sida_counts.csv"),
+        ("ours", pc / "p3b_unified_postfreeze_seed42.csv"),
+        ("sida", r3d / "r3_p3b_sida_counts.csv"),
     ):
-        recs = [{"label": r["label"], "label_pred": r["label_pred"]} for r in _rows(d / f)]
+        recs = [{"label": r["label"], "label_pred": r["label_pred"]} for r in _rows(f)]
         for m in ("acc", "macro_f1"):
-            out.append((f"P3b {name}", m, _class_ci(recs, m), d / f))
+            out.append((f"P3b {name}", m, _class_ci(recs, m), f))
     return out
 
 
@@ -102,9 +107,11 @@ def _expected(tables: Path, row: str, metric: str) -> float:
     return float(hits[0]["value"])
 
 
-def main(d: Path, out: Path, tables: Path) -> None:
+def main() -> None:
+    runs = get_paths().runs
+    r3d, pc, tables = runs / "r3", runs / "phase_c", runs / "report" / "tables"
     rows = []
-    for row, metric, ci, src in sida_localization(d) + p3b_classes(d):
+    for row, metric, ci, src in sida_localization(r3d, pc) + p3b_classes(r3d, pc):
         ref = _expected(tables, row, metric)
         if abs(ci["estimate"] - ref) > r3.REBUILD_TOL:
             raise SystemExit(f"STOP: {row} {metric}: {ci['estimate']} vs the table's {ref}")
@@ -124,12 +131,13 @@ def main(d: Path, out: Path, tables: Path) -> None:
                     "sha256": sha,
                 }
             )
-    with open(out, "w", newline="") as fh:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    with open(OUT, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    print(f"{len(rows)} rows -> {out}")
+    print(f"{len(rows)} rows -> {OUT}")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]))
+    main()

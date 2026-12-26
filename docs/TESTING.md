@@ -6,6 +6,26 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AP: v1 results restored in results/ (26 Dec 2026)
+
+**What changes** (presentation only; no number changes)
+- Comparing v1's results tables with `results/` found v1 results that no new table showed. Added:
+  - `t1b_chameleon`: P4 (Chameleon) accuracy of both our models, NPR and AIDE, with paired
+    ours − baseline CIs (descriptive). Source: `p4_ours.csv`, `baselines.csv`.
+  - `t2c_localization_f1`: pooled edited-pixel F1 on T2's images (TruFor, DeepLab v3+, paired),
+    and pixel AUC (point values, not paired, never bolded).
+  - `t6b_claim_flow`: claims through the verifier (post hoc), from notebook 29's `figures.csv`
+    (SHA-256 `bcc823e0fd60…`, as recorded by notebook 29).
+  - `t6c_grounding`: first-pass GR and HR-E (spec definition).
+  - `t7_efficiency`: an images/s column and a TruFor row (never bolded: settings differ).
+- Not added: v1's EPG ratio (no notebook 20 table holds it) and the single randomization SSIM per
+  map (`figures.csv` holds per-layer values; v1's number is their maximum, a computation).
+
+**How it was checked**
+- Every restored value equals v1's printed value (Chameleon 0.720 / 0.679, NPR 0.616, AIDE 0.569;
+  F1 0.687 / 0.560 / 0.568; pixel AUC 0.830 / 0.703; claim flow 4,753 / 1,220 / 198 …).
+- All 15 tables compile with pdflatex; the spy test covers the new builders; HTML viewed.
+
 ## PR AO: results/ committed, and three more reviewer tables (26 Dec 2026)
 
 **What changes** (presentation only; no number changes)

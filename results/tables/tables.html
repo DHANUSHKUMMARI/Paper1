@@ -32,6 +32,16 @@ h2{margin-top:36px}
 <tr class=""><th scope="row">AIDE (released weights; raw files†)</th><td class="num" style="background:#5ea0ca;color:black">0.872</td><td class="txt">[0.868, 0.875]</td><td class="txt"></td><td class="num" style="background:#f3edf5;color:black">0.607</td><td class="txt">[0.604, 0.611]</td><td class="txt"></td></tr>
 </tbody></table>
 <ul class="notes"><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>Detection on P4 (Chameleon, 5,000 images)</h2>
+<table class="pub" id="t1b_chameleon">
+<caption>Accuracy at threshold 0.5 on Chameleon (never used in training), with 95% image bootstrap CIs (10,000 resamples, seed 42). NPR and AIDE: released GenImage SD v1.4 weights on the same images. Δ: ours − baseline, paired on the same images; descriptive (no tests). The detection protocol is like-for-like with the baselines (trained on GenImage SD v1.4). Our two models are not paired with each other, so neither is bolded over the other.</caption>
+<thead>
+<tr><th scope="col">Model</th><th scope="col" class="num">Accuracy</th><th scope="col" class="txt">95% CI</th><th scope="col" class="txt">Δ unified − row [95% CI]</th><th scope="col" class="txt">Δ detection − row [95% CI]</th></tr></thead><tbody>
+<tr class="ours"><th scope="row">EviGround (unified, seed 42)</th><td class="num" style="background:#4c99c5;color:black">0.720</td><td class="txt">[0.708, 0.733]</td><td class="txt"></td><td class="txt"></td></tr>
+<tr class="ours"><th scope="row">EviGround (detection protocol)</th><td class="num" style="background:#8bb2d4;color:black">0.679</td><td class="txt">[0.667, 0.692]</td><td class="txt"></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">NPR (released weights)</th><td class="num" style="background:#d4d4e8;color:black">0.616</td><td class="txt">[0.603, 0.629]</td><td class="txt">+0.105 [+0.087, +0.122]</td><td class="txt">+0.064 [+0.045, +0.083]</td></tr>
+<tr class=""><th scope="row">AIDE (released weights)</th><td class="num" style="background:#f3edf5;color:black">0.569</td><td class="txt">[0.555, 0.583]</td><td class="txt">+0.151 [+0.130, +0.172]</td><td class="txt">+0.110 [+0.092, +0.128]</td></tr>
+</tbody></table>
 <h2>Localization of edited pixels</h2>
 <table class="pub" id="t2_localization">
 <caption>Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors leaves out SDXL, one of our training editors. TruFor&#x27;s P3 scores only images within its pixel limit; its paired difference uses those images.</caption>
@@ -62,6 +72,17 @@ h2{margin-top:36px}
 <tr class=""><th scope="row">SIDA-7B† (main reading)</th><td class="txt">+0.425 [+0.408, +0.441]</td><td class="txt">+0.335 [+0.316, +0.351]</td><td class="txt">+0.342 [+0.322, +0.358]</td></tr>
 </tbody></table>
 <ul class="notes"><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>Localization: pixel F1 and pixel AUC</h2>
+<table class="pub" id="t2c_localization_f1">
+<caption>Pooled edited-pixel F1 on the images and protocol of Table t2, with 95% bootstrap CIs; bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value on the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor within its pixel limit), not paired, never bolded. DeepLab v3+ has no pixel AUC. † post hoc (R2).</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="2" class="grp">P2, 1,948</th><th scope="colgroup" colspan="2" class="grp">P3 BR-Gen, 6,000</th><th scope="colgroup" colspan="2" class="grp">P3 unseen editors, 4,800</th><th scope="colgroup" colspan="2" class="grp">Pixel AUC (not paired)</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">F1</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">F1</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">F1</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">P2, all 2,434</th><th scope="col" class="num">P3 BR-Gen</th></tr></thead><tbody>
+<tr class="ours"><th scope="row">EviGround (unified, seed 42)</th><td class="num" style="background:#4eb586;color:black"><b>0.687</b></td><td class="txt">[0.675, 0.699]</td><td class="num" style="background:#7fcdb6;color:black"><b>0.560</b></td><td class="txt">[0.537, 0.577]</td><td class="num" style="background:#7ccbb4;color:black"><b>0.568</b></td><td class="txt">[0.545, 0.585]</td><td class="num">0.830</td><td class="num">0.703</td></tr>
+<tr class=""><th scope="row">TruFor</th><td class="num" style="background:#a2dcce;color:black">0.484</td><td class="txt">[0.461, 0.507]</td><td class="num" style="background:#dcf2f2;color:black">0.317</td><td class="txt">[0.295, 0.338]</td><td class="num" style="background:#def2f4;color:black">0.309</td><td class="txt">[0.287, 0.331]</td><td class="num">0.764</td><td class="num">0.559</td></tr>
+<tr class=""><th scope="row">DeepLab v3+ (trained on our split)†</th><td class="num" style="background:#55b98f;color:black">0.664</td><td class="txt">[0.646, 0.683]</td><td class="num" style="background:#e1f4f6;color:black">0.296</td><td class="txt">[0.278, 0.314]</td><td class="num" style="background:#ecf8fa;color:black">0.237</td><td class="txt">[0.221, 0.253]</td><td class="num"></td><td class="num"></td></tr>
+</tbody></table>
+<ul class="notes"><li>Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.</li><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
 <h2>SID-Set (P3b)</h2>
 <table class="pub" id="t3_sid_set">
 <caption>SID-Set validation split (6,000 images; tampered pixels on the 1,874 unflagged tampered masks). Ours and TruFor paired on the same images (descriptive); SIDA-7B is not paired with ours, so its values are never bolded against ours. SID-Set is SIDA&#x27;s training distribution. Published numbers use SID-Set&#x27;s own test split and protocol: shown for reference, never compared.</caption>
@@ -154,15 +175,43 @@ h2{margin-top:36px}
 <tr class=""><th scope="row">Image shown, all boxes, subset</th><td class="num" style="background:#fc9c67;color:black">0.478</td><td class="txt">[0.443, 0.512]</td><td class="num" style="background:#fdca94;color:black">0.333</td><td class="txt">[0.287, 0.382]</td><td class="num">0.313</td><td class="txt">[0.272, 0.354]</td></tr>
 </tbody></table>
 <ul class="notes"><li>Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.</li><li>n.s.: best value, but a paired 95% CI against another row includes 0.</li></ul>
+<h2>Claims through the verifier (P6)</h2>
+<table class="pub" id="t6b_claim_flow">
+<caption>Claims of the 1,474 P6 reports with unflagged masks, limitation statements left out; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: first pass = accepted at once + rejected; final = kept unchanged + written in a retry. Dropped: claims still failing after the last retry (a subset of the rejected). † Post hoc: notebook 29&#x27;s claim flow from CP6&#x27;s per-report file, used only after it reproduced every hashed CP6 count (reporting/claimflow.py).</caption>
+<thead>
+<tr><th scope="col">Stage</th><th scope="col" class="num">Claims</th><th scope="col" class="num">Checkable</th><th scope="col" class="num">Wrong</th></tr></thead><tbody>
+<tr class="blk"><td colspan="4">First pass†</td></tr>
+<tr class=""><th scope="row">Accepted at once</th><td class="num">4,753</td><td class="num">1,220</td><td class="num">198</td></tr>
+<tr class=""><th scope="row">– kept unchanged</th><td class="num">4,749</td><td class="num">1,219</td><td class="num">198</td></tr>
+<tr class=""><th scope="row">– then rewritten in a retry</th><td class="num">4</td><td class="num">1</td><td class="num">0</td></tr>
+<tr class=""><th scope="row">Rejected</th><td class="num">240</td><td class="num">41</td><td class="num">13</td></tr>
+<tr class=""><th scope="row">Verdict (one per report)</th><td class="num">1,474</td><td class="num">1,474</td><td class="num">271</td></tr>
+<tr class=""><th scope="row">Total</th><td class="num">—</td><td class="num">2,735</td><td class="num">482</td></tr>
+<tr class="blk"><td colspan="4">Final reports†</td></tr>
+<tr class=""><th scope="row">Kept unchanged</th><td class="num">4,749</td><td class="num">1,219</td><td class="num">198</td></tr>
+<tr class=""><th scope="row">Written in a retry</th><td class="num">98</td><td class="num">14</td><td class="num">1</td></tr>
+<tr class=""><th scope="row">Verdict (one per report)</th><td class="num">1,474</td><td class="num">1,474</td><td class="num">271</td></tr>
+<tr class=""><th scope="row">Total</th><td class="num">—</td><td class="num">2,707</td><td class="num">470</td></tr>
+<tr class=""><th scope="row">Dropped after the last retry</th><td class="num">74</td><td class="num">—</td><td class="num">—</td></tr>
+</tbody></table>
+<h2>First-pass grounding against the evidence</h2>
+<table class="pub" id="t6c_grounding">
+<caption>GR: share of first-pass claims that pass every verifier rule; HR-E = 1 − GR (spec). Limitation statements left out. All reports, before the verifier (flagged masks are irrelevant here: no ground truth is used).</caption>
+<thead>
+<tr><th scope="col">Reports</th><th scope="col" class="num">GR</th><th scope="col" class="num">HR-E</th></tr></thead><tbody>
+<tr class="ours"><th scope="row">P6, 1,500 reports</th><td class="num">0.953</td><td class="num">0.047</td></tr>
+<tr class="ours"><th scope="row">P6 image subset, 500 reports</th><td class="num">0.957</td><td class="num">0.043</td></tr>
+</tbody></table>
 <h2>Model size and compute</h2>
 <table class="pub" id="t7_efficiency">
-<caption>Parameters and FLOPs counted with torch FlopCounterMode (2 FLOPs per multiply-add). Ours: per harmonized P1 image, peak memory from the Phase C timings block (L4 bf16, batch 32). NPR / AIDE: one forward pass on the input each adapter feeds the model; peak memory at batch 1, float32 (notebook 28). The memory settings differ (batch, precision), so the memory column is not like-for-like and is never bolded.</caption>
+<caption>Parameters and FLOPs counted with torch FlopCounterMode (2 FLOPs per multiply-add). Ours: per harmonized P1 image, peak memory from the Phase C timings block (L4 bf16, batch 32). NPR / AIDE: one forward pass on the input each adapter feeds the model; peak memory at batch 1, float32 (notebook 28). TruFor runs on the whole image: GFLOPs at its stated 512 × 512 input; memory and speed from notebook 31 (200 P2 images, batch 1, float32). Images / s: ours L4 bf16, batch 32, on P1 images as 256 × 256 tiles; baselines L4 float32, batch 1. The memory and speed settings differ (batch, precision), so those columns are not like-for-like and are never bolded.</caption>
 <thead>
-<tr><th scope="col">Model</th><th scope="col" class="num">Parameters (M)</th><th scope="col" class="num">Trainable (M)</th><th scope="col" class="num">GFLOPs per image</th><th scope="col" class="num">Peak GPU memory (GB)</th></tr></thead><tbody>
-<tr class="ours"><th scope="row">EviGround (unified)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td></tr>
-<tr class="ours"><th scope="row">EviGround (detection)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td></tr>
-<tr class=""><th scope="row">NPR</th><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">3.4</td><td class="num" style="background:#eb9c75;color:black">0.03</td></tr>
-<tr class=""><th scope="row">AIDE</th><td class="num" style="background:#af3b6d;color:white">897.8</td><td class="num" style="background:#ea9570;color:black">54.4</td><td class="num" style="background:#df5e5c;color:black">450.9</td><td class="num" style="background:#eb9b74;color:black">3.80</td></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">Parameters (M)</th><th scope="col" class="num">Trainable (M)</th><th scope="col" class="num">GFLOPs per image</th><th scope="col" class="num">Peak GPU memory (GB)</th><th scope="col" class="num">Images / s</th></tr></thead><tbody>
+<tr class="ours"><th scope="row">EviGround (unified)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td><td class="num">87.0</td></tr>
+<tr class="ours"><th scope="row">EviGround (detection)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td><td class="num">87.0</td></tr>
+<tr class=""><th scope="row">NPR</th><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">3.4</td><td class="num" style="background:#eb9c75;color:black">0.03</td><td class="num">181.8</td></tr>
+<tr class=""><th scope="row">AIDE</th><td class="num" style="background:#af3b6d;color:white">897.8</td><td class="num" style="background:#ea9570;color:black">54.4</td><td class="num" style="background:#df5e5c;color:black">450.9</td><td class="num" style="background:#eb9b74;color:black">3.80</td><td class="num">12.6</td></tr>
+<tr class=""><th scope="row">TruFor (at 512 × 512)</th><td class="num" style="background:#ea936f;color:black">68.7</td><td class="num" style="background:#eb9c75;color:black">1.6</td><td class="num" style="background:#de5d5c;color:black">457.7</td><td class="num" style="background:#eb9c75;color:black">1.44</td><td class="num">5.2</td></tr>
 </tbody></table>
 <h2>R3†: SIDA-7B fidelity check</h2>
 <table class="pub" id="t8_r3_fidelity">

@@ -408,7 +408,7 @@ V2_NOTES: tuple[str, ...] = (
     "",
     "Wording rules and readings for manuscript v2. The wording is fixed in "
     "`reporting/results_md.py`; every number below is read from the table row it names. Notes "
-    "j–l and the n.s. in c were added on 26 Dec 2026 (Dhanush).",
+    "j–m and the n.s. in c were added on 26 Dec 2026 (Dhanush).",
     "",
     '- **a. Wording.** Write "parameter-efficient ({{efficiency::unified::params_trainable::M}} M '
     "trainable parameters on a frozen CLIP encoder; {{efficiency::unified::params_total::M}} M in "
@@ -523,6 +523,12 @@ V2_NOTES: tuple[str, ...] = (
     "{{r3_sida::P3b SID-Set, SIDA-7B::acc::.3f}}. It fails across datasets: gated pooled IoU "
     "{{" + _R3P2 + "::sida_iou_edited::.3f}} on P2 (the 1,948) and "
     "{{" + _R3G + "::sida_iou_edited::.3f}} on BR-Gen. Write both in the same paragraph.",
+    "- **m. Ablation 2, P3 IoU: quote 4 decimals.** On the unseen-editor set (4,800) the trace "
+    "branch adds {{ablation2_rest::P3 iou::diff::+.4f}} IoU "
+    "[{{ablation2_rest::P3 iou::diff_ci_lo::+.4f}}, {{ablation2_rest::P3 iou::diff_ci_hi::+.4f}}] "
+    "against a 2 x SD threshold of {{ablation2_rest::P3 iou::two_sd::.4f}}: the three-part rule "
+    "reads it as real, by a margin that 3-decimal rounding can hide. Label the rows "
+    '"P3 unseen editors (4,800)", never "P3" (all 6,000 is a different set).',
 )
 _PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
 

@@ -4,6 +4,7 @@
 \caption{Claims through the verifier (P6). Claims of the 1,474 P6 reports with unflagged masks, limitation statements left out; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: first pass = accepted at once + rejected; final = kept unchanged + written in a retry; an accepted claim not in the final report was lost when a retry rewrote its report (its fate is not tracked). Dropped: claims still failing after the last retry (a subset of the rejected). \textsuperscript{\dag} Post hoc: notebook 29's claim flow from CP6's per-report file, used only after it reproduced every hashed CP6 count (reporting/claimflow.py).}
 \label{tab:t6b_claim_flow}
 \small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lS[table-format=5.0]S[table-format=5.0]S[table-format=5.0]}
 \toprule
 Stage & {Claims} & {Checkable} & {Wrong} \\
@@ -24,4 +25,5 @@ Total & {---} & 2,707 & 470 \\
 Dropped after the last retry & 74 & {---} & {---} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}

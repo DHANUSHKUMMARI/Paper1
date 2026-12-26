@@ -16,7 +16,7 @@ from typing import Any
 
 from eviground import plot_style as style
 from reporting import registry
-from reporting.pubtables import Col, Table, fmt, is_num
+from reporting.pubtables import Col, Row, Table, fmt, is_num
 
 NUMERIC = {"f3", "f2", "f1", "pct1", "int", "cu", "d3"}  # p is text: 2.6 x 10^-44 in LaTeX
 TEX_FORMAT = {
@@ -43,12 +43,17 @@ TEX_MAP = {
     "≤": r"$\leq$",
     "ᵖ": r"\textsuperscript{p}",
     "α": r"$\alpha$",
+    "<": r"$<$",  # OT1 text fonts print < > | as other glyphs
+    ">": r"$>$",
+    "|": r"$|$",
 }
 PREAMBLE = r"""\documentclass{article}
 \usepackage[T1]{fontenc}
 \usepackage{booktabs}
 \usepackage{siunitx}
 \usepackage{etoolbox}
+\usepackage{array}
+\usepackage{adjustbox}
 \usepackage[margin=1.5cm,landscape]{geometry}
 \robustify\bfseries
 \sisetup{detect-weight=true, mode=text, group-separator={,}, group-minimum-digits=4}
@@ -78,7 +83,7 @@ def tex_escape(s: str) -> str:
         else:
             out.append(ch)
         i += 1
-    return "".join(out)
+    return "".join(out).replace("$$", "")  # join adjacent inline math: "$$" would open display math
 
 
 def _cell_text(col: Col, cell: Any) -> tuple[str, bool, str]:
@@ -107,11 +112,25 @@ def _groups(cols: Sequence[Col]) -> list[tuple[str, int, int]]:
 
 
 # ---------------------------------------------------------------- LaTeX
-def _tex_spec(c: Col) -> str:
+WRAP = r">{\raggedright\arraybackslash}p{%s}"  # long text wraps instead of widening the table
+WRAP_CHARS, STUB_CHARS = 16, 30  # cell / row-label length above which a column wraps
+
+
+def _rows(t: Table) -> list[Row]:
+    return [r for b in t.blocks for r in b.rows]
+
+
+def _tex_spec(c: Col, t: Table | None = None) -> str:
+    texts = [_cell_text(c, r.cells.get(c.key))[0] for r in _rows(t)] if t is not None else []
     if not _numeric(c):
-        return "c"
+        return WRAP % "3.4cm" if max(map(len, texts), default=0) > WRAP_CHARS else "c"
     plus = ", print-implicit-plus" if c.fmt == "d3" else ""
-    return f"S[table-format={TEX_FORMAT[c.fmt]}{plus}]"
+    form = TEX_FORMAT[c.fmt]
+    if c.fmt in ("f3", "f2", "f1", "cu"):  # widen the integer part to the column's largest value
+        ints = [len(x.split(".")[0].lstrip("+-−")) for x in texts if re.match(r"[+\-−]?\d", x)]
+        whole, dec = form.split(".")
+        form = f"{max([int(whole), *ints])}.{dec}"
+    return f"S[table-format={form}{plus}]"
 
 
 def _tex_head(t: Table) -> list[str]:
@@ -122,7 +141,8 @@ def _tex_head(t: Table) -> list[str]:
         rf"\caption{{{tex_escape(t.title)}. {tex_escape(t.caption)}}}",
         rf"\label{{tab:{t.id}}}",
         r"\small",
-        rf"\begin{{tabular}}{{l{''.join(_tex_spec(c) for c in t.cols)}}}",
+        r"\begin{adjustbox}{max width=\textwidth}",  # scales down only a table wider than the page
+        rf"\begin{{tabular}}{{{_stub_spec(t)}{''.join(_tex_spec(c, t) for c in t.cols)}}}",
         r"\toprule",
     ]
     runs = _groups(t.cols)
@@ -150,7 +170,7 @@ def _tex_rows(t: Table) -> list[str]:
 
 
 def to_latex(t: Table, standalone: bool = False) -> str:
-    lines = [*_tex_head(t), *_tex_rows(t), r"\bottomrule", r"\end{tabular}"]
+    lines = [*_tex_head(t), *_tex_rows(t), r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}"]
     notes = _footnotes(t)
     if notes:
         lines.append(r"\par\smallskip\begin{minipage}{\linewidth}\footnotesize")
@@ -158,6 +178,11 @@ def to_latex(t: Table, standalone: bool = False) -> str:
         lines.append(r"\end{minipage}")
     body = "\n".join([*lines, r"\end{table}", ""])
     return PREAMBLE + body + "\\end{document}\n" if standalone else body
+
+
+def _stub_spec(t: Table) -> str:
+    longest = max((len(r.label) for r in _rows(t)), default=0)
+    return WRAP % "4.2cm" if longest > STUB_CHARS else "l"
 
 
 def _group_row(runs: list[tuple[str, int, int]]) -> str:

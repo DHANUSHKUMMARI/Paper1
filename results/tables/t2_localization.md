@@ -8,11 +8,11 @@ Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the im
 | EviGround (unified, seed 42) | **0.523** | [0.510, 0.537] | **0.389** | [0.367, 0.406] | **0.396** | [0.375, 0.413] |
 | TruFor | 0.319 | [0.299, 0.339] | 0.188 | [0.173, 0.203] | 0.183 | [0.168, 0.198] |
 | DeepLab v3+ (trained on our split)† | 0.497 | [0.477, 0.518] | 0.174 | [0.161, 0.186] | 0.134 | [0.124, 0.145] |
-| SIDA-7B†, upper bound (told the image is tampered) | 0.309 |  | 0.180 |  | 0.186 |  |
+| SIDA-7B†, upper bound (told the image is tampered) | 0.309 | [0.292, 0.326] | 0.180 | [0.166, 0.193] | 0.186 | [0.172, 0.200] |
 | *Gated by each model's own verdict (R3, SIDA's main reading)* | | | | | | |
 | EviGround, gated† | **0.523** |  | **0.388** |  | **0.395** |  |
-| SIDA-7B† (main reading) | 0.098 |  | 0.052 |  | 0.053 |  |
+| SIDA-7B† (main reading) | 0.098 | [0.086, 0.111] | 0.052 | [0.046, 0.059] | 0.053 | [0.046, 0.061] |
 
-- SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed 'tampered' answer. Gated: a mask counts only when the model's own verdict is edited / tampered. SIDA's per-model CIs were not computed (paired CIs only).
+- SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed 'tampered' answer. Gated: a mask counts only when the model's own verdict is edited / tampered. SIDA's own CIs: the same bootstrap on CPU from its per-image files (tools/extra_cis.py); our gated row has no CI.
 - Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.
 - †: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.

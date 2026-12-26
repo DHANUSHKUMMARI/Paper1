@@ -165,6 +165,8 @@ def forest(src: Source) -> tuple[Any, list[dict[str, Any]]]:
                     "figure": "fig_forest",
                     "label": f"{metric} · {r['label']}",
                     "value": r["est"],
+                    "ci_lo": r["lo"],
+                    "ci_hi": r["hi"],
                     "source": r["source"],
                     "sha256": r["sha256"],
                 }

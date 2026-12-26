@@ -1168,3 +1168,37 @@ Citation change only; `p5_baselines.json` SHA-256 unchanged; no number changed.
 - **Record:** the figures manifest lists each allowlisted block that was applied, with its tagged
   and rebuilt lines, the reason and the commit.
 
+
+### 26 Dec 2026 — Table fixes before the v2 results section (Dhanush)
+
+Presentation only, plus descriptive intervals; no number, threshold or test changes.
+
+- **Ablation 2:**
+  - the P2 rows come from `ablation2_rest` (the 1,948 images; main), with all 2,434 as a
+    secondary block;
+  - the P3 rows are the unseen-editor set (4,800) and are labelled so;
+  - the P1 row keeps the rule's label, "no detectable difference", followed by "(CI excludes 0,
+    Holm p < 0.05, |Δ| < 2 × SD; semantic-only slightly higher)" (round 2, 26 Dec 2026).
+- **New tables, from existing notebook 20 tables:**
+  - T3 trace-only (Holm family of 5, the three-part rule);
+  - Claims-Edit P7 (descriptive);
+  - CP5 faithfulness, with its FAIL;
+  - the error breakdown;
+  - R3 cost by balance. The balance readings are kept in `reporting/ledger.py`; a test checks
+    them against `docs/EXPERIMENT_LOG.md`.
+- **Round 2 (26 Dec 2026), captions and labels only:**
+  - P5 states that 100 of its 500 DiffSeg30k images are CP4 development images, with the recall
+    bound (0.0105); NPR and AIDE on P5 carry the post-hoc mark;
+  - T3 discloses the trace-only arm's failed health checks A2 and A3;
+  - ablation 5 states that its statistics have no practical threshold;
+  - ablation 4 defines the oracle order and names its source run;
+  - the CP5 table shows notebook 15 (the pre-registered repair) as the record;
+  - the SID-Set row states why it was rerun;
+  - the Chameleon caption says the two models are not compared (no pre-registered test).
+- **Descriptive CIs, post hoc, computed on CPU** (`tools/extra_cis.py`) with the same bootstrap
+  as every other CI (`reporting.stats.bootstrap_ci`, 10,000 resamples, seed 42; image unit, P3
+  the BR-Gen source image). Each point value must equal the tables' value, else the tool stops.
+  - SIDA-7B's own IoU on P2 / P3;
+  - our and SIDA-7B's P3b accuracy and macro F1.
+  - No test is added. P3b pooled IoU has no CI: its per-image files store area shares, not
+    pixel counts.

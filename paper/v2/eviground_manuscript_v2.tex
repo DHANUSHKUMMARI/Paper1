@@ -140,7 +140,7 @@ So-Fake-R1 \cite{sofake} & LoRA adapters on a frozen 7B MLLM & SFT, then GRPO & 
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:positioning} shows that every system in the comparison except EviDet lets the report writer see the pixels, and that none of them checks each claim of its final report against the evidence at inference. EviGround combines a writer that never sees the image with such a check. Section~\ref{sec:method} describes how.
+Table~\ref{tab:positioning} shows that every prior system in the comparison except EviDet lets the report writer see the pixels, and that none of the prior systems checks each claim of its final report against the evidence at inference. EviGround combines a writer that never sees the image with such a check. Section~\ref{sec:method} describes how.
 
 % =====================================================================
 \section{Method}\label{sec:method}
@@ -395,7 +395,8 @@ Hardware & NVIDIA L4, bfloat16 \\
 \end{tabular}
 \end{table}
 
-The settings in Table~\ref{tab:impl} are shared by both models; only the training data (Section~\ref{sec:data}) and the training schedule, given in the table, differ.
+The settings in Table~\ref{tab:impl} are shared by both models with two exceptions: the training schedule, given in the table, and the context crops, which apply only to the unified model (the default share is 0, and the final unified run sets it to one third); the detection-protocol model has no edited training images, so it has no edited draws to crop. The training data also differ (Section~\ref{sec:data}).
+% source: configs/base.yaml; notebooks/13_unified_seeds.ipynb
 % source: configs/base.yaml; src/eviground/train/trainer.py; notebooks/13_unified_seeds.ipynb
 
 \subsection{Metrics}\label{sec:metrics}

@@ -177,13 +177,13 @@ h2{margin-top:36px}
 <ul class="notes"><li>Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.</li><li>n.s.: best value, but a paired 95% CI against another row includes 0.</li></ul>
 <h2>Claims through the verifier (P6)</h2>
 <table class="pub" id="t6b_claim_flow">
-<caption>Claims of the 1,474 P6 reports with unflagged masks, limitation statements left out; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: first pass = accepted at once + rejected; final = kept unchanged + written in a retry. Dropped: claims still failing after the last retry (a subset of the rejected). † Post hoc: notebook 29&#x27;s claim flow from CP6&#x27;s per-report file, used only after it reproduced every hashed CP6 count (reporting/claimflow.py).</caption>
+<caption>Claims of the 1,474 P6 reports with unflagged masks, limitation statements left out; checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict once per report. A retry rewrites the whole report, so a rejected claim cannot be matched to a claim of the final report: first pass = accepted at once + rejected; final = kept unchanged + written in a retry; an accepted claim not in the final report was lost when a retry rewrote its report (its fate is not tracked). Dropped: claims still failing after the last retry (a subset of the rejected). † Post hoc: notebook 29&#x27;s claim flow from CP6&#x27;s per-report file, used only after it reproduced every hashed CP6 count (reporting/claimflow.py).</caption>
 <thead>
 <tr><th scope="col">Stage</th><th scope="col" class="num">Claims</th><th scope="col" class="num">Checkable</th><th scope="col" class="num">Wrong</th></tr></thead><tbody>
 <tr class="blk"><td colspan="4">First pass†</td></tr>
 <tr class=""><th scope="row">Accepted at once</th><td class="num">4,753</td><td class="num">1,220</td><td class="num">198</td></tr>
 <tr class=""><th scope="row">– kept unchanged</th><td class="num">4,749</td><td class="num">1,219</td><td class="num">198</td></tr>
-<tr class=""><th scope="row">– then rewritten in a retry</th><td class="num">4</td><td class="num">1</td><td class="num">0</td></tr>
+<tr class=""><th scope="row">– not in the final report</th><td class="num">4</td><td class="num">1</td><td class="num">0</td></tr>
 <tr class=""><th scope="row">Rejected</th><td class="num">240</td><td class="num">41</td><td class="num">13</td></tr>
 <tr class=""><th scope="row">Verdict (one per report)</th><td class="num">1,474</td><td class="num">1,474</td><td class="num">271</td></tr>
 <tr class=""><th scope="row">Total</th><td class="num">—</td><td class="num">2,735</td><td class="num">482</td></tr>

@@ -6,6 +6,32 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AO: results/ committed, and three more reviewer tables (26 Dec 2026)
+
+**What changes** (presentation only; no number changes)
+- `reporting/pubtables.py`: three more tables from notebook 20's CSV rows:
+  - `t5b_ablation5`: ablation 5's Holm family of 3 (grounded − variant on HR-GT, paired CI, Holm p);
+  - `t5c_ablation4`: ablation 4 (mean deletion AUC per order; α − Grad-CAM++ and α − decoder with
+    CIs; descriptive);
+  - `t6_explanations`: HR-GT on P6 and on the 486-image subset. Bold and n.s. use ablation 5's
+    paired CIs (Holm family for HR-GT where it exists, descriptive rows otherwise).
+- `plot_style`: an `error_rate` colormap (HR-GT shading). `pubrender`: α in LaTeX.
+- `results/` committed:
+  - 11 tables (LaTeX, Markdown, one HTML page);
+  - 10 figures (the forest plot and the R3 summary drawn here; notebook 29's 8 data figures as PDF,
+    SVG and 300-dpi PNG);
+  - `MANIFEST.md`.
+- `docs/EXPERIMENT_LOG.md`: the 26 Dec row (notebooks 20 and 29; 0.27 CU by balance).
+
+**How it was checked**
+- Inputs:
+  - notebook 20's table CSVs from Drive (read-only), each equal to the SHA-256 in notebook 29's
+    `runs/results/MANIFEST.md`; `ablation5.csv` and `ablation4.csv` re-fetched after notebook
+    20's rerun;
+  - notebook 29's 24 figure files, each equal to its SHA-256 in that manifest.
+- Every table compiles with pdflatex. The spy test covers the new builders (every cell holds the
+  value of its own key). The HTML was viewed.
+
 ## PR AN: notebook 29's table gate allows one exact, documented difference (26 Dec 2026)
 
 **What changes**

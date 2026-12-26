@@ -158,6 +158,7 @@ WHERE = {
     "attribution": "explanation maps (faithfulness figure)",
     "accuracy": "accuracy shading",
     "f1": "F1 shading",
+    "error_rate": "HR-GT shading",
 }
 
 

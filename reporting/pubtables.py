@@ -782,6 +782,227 @@ def _m(v: Any) -> Any:
     return v / 1e6 if is_num(v) else v
 
 
+A5 = "ablation5"
+VARIANTS = {  # notebook 29's names (msfigures.VARIANT_NAMES), plus the two descriptive variants
+    "grounded_final": "Grounded (final)",
+    "no_verifier": "No verifier",
+    "template_fixed": "Fixed template",
+    "template_as_run": "Template as run",
+    "image_baseline": "Image shown",
+    "image_baseline_all_boxes": "Image shown, all boxes",
+}
+A5_HOLM = (("no_verifier", "P6"), ("template_fixed", "P6"), ("image_shown", "P6_mllm"))
+A5_SETS = {"P6": "P6, 1,474 images", "P6_mllm": "P6 image subset, 486 images"}
+
+
+def ablation5(src: Source) -> Table:
+    """T5b: ablation 5 (pre-registered, Holm family of 3): HR-GT of the grounded report minus each
+    variant on the same images."""
+    cols = [
+        Col("n", "Images", "", "int"),
+        Col("full", "Grounded (final)", "HR-GT", "f3"),
+        Col("var", "Variant", "HR-GT", "f3"),
+        Col("d", "Δ grounded − variant", "", "d3"),
+        Col("ci", CI_HEAD, "", "dci"),
+        Col("p", "Holm p", "", "p"),
+    ]
+    rows = []
+    for v, part in A5_HOLM:
+        r = f"{v} on {part} (Holm family)"
+        name = VARIANTS["image_baseline" if v == "image_shown" else v]
+        rows.append(
+            Row(
+                f"{name} ({A5_SETS[part]})",
+                {
+                    "n": _val(src, A5, r, "n"),
+                    "full": _val(src, A5, r, "grounded_final_hr_gt"),
+                    "var": _val(src, A5, r, "variant_hr_gt"),
+                    "d": _val(src, A5, r, "diff_hr_gt"),
+                    "ci": Cell(_ci(src, A5, r, "ci_lo", "ci_hi")),
+                    "p": _val(src, A5, r, "p_holm"),
+                },
+            )
+        )
+    return Table(
+        "t5b_ablation5",
+        "Ablation 5 (Holm family of 3)",
+        "HR-GT (wrong / checkable claims, lower is better) of the grounded final report minus each "
+        "variant on the same images (flagged masks excluded); paired bootstrap 95% CI (10,000 "
+        "resamples, seed 42) and Holm-adjusted p over the three pre-registered comparisons. A "
+        "negative Δ means fewer contradicted claims in the grounded report.",
+        cols,
+        [Block("", rows)],
+        stub="Comparison",
+    )
+
+
+def ablation4(src: Source) -> Table:
+    """T5c: ablation 4 (descriptive): mean token-deletion AUC of each order and alpha's paired
+    differences."""
+    t = "ablation4"
+    cols = [
+        Col("auc", "Mean AUC", "", "f3"),
+        Col("verdict", "Against random", "", "text"),
+        Col("d", "Δ", "", "d3"),
+        Col("ci", CI_HEAD, "", "dci"),
+    ]
+    names = {
+        "oracle": "Oracle (reference)",
+        "random": "Random order",
+        "decoder": "Mask decoder",
+        "gradcam": "Grad-CAM++",
+        "alpha": "α (evidence weights)",
+    }
+    levels = []
+    for k, label in names.items():
+        r = f"token deletion: {k}"
+        cells = {"auc": _val(src, t, r, "mean_auc")}
+        if k in ("decoder", "gradcam", "alpha"):
+            cells["verdict"] = _val(src, t, r, "verdict_vs_random")
+        levels.append(Row(label, cells))
+    diffs = []
+    for k, label in (("alpha-gradcam", "α − Grad-CAM++"), ("alpha-decoder", "α − mask decoder")):
+        r = f"token deletion: {k}"
+        diffs.append(
+            Row(
+                label,
+                {
+                    "d": _val(src, t, r, "diff"),
+                    "ci": Cell(_ci(src, t, r, "diff_ci_lo", "diff_ci_hi")),
+                },
+            )
+        )
+    return Table(
+        "t5c_ablation4",
+        "Ablation 4: token deletion (descriptive)",
+        "Mean area under the token-deletion curve on the L4 rerun (lower = the order removes "
+        "the evidence the model uses sooner, i.e. more faithful). Paired differences with "
+        "bootstrap 95% CIs; descriptive, no tests. The oracle is a reference, not a method.",
+        cols,
+        [Block("Mean AUC per deletion order", levels), Block("Paired differences", diffs)],
+        stub="Order",
+    )
+
+
+HR_CI = ("ci_lo_hr_gt", "ci_hi_hr_gt")
+REG_CI = ("ci_lo_region_claims", "ci_hi_region_claims")
+
+
+def _a5_pair(src: Source, row: str, lo: str, hi: str) -> tuple[float, float] | None:
+    try:
+        a, b = src.get(A5, row, lo), src.get(A5, row, hi)
+    except LookupError:
+        return None
+    return (a, b) if is_num(a) and is_num(b) else None
+
+
+# per set and variant, where ablation 5 holds grounded - variant: (row, metric pair) per column
+EXPL_PAIRS = {
+    "P6": {
+        "no_verifier": {
+            "hr": ("no_verifier on P6 (Holm family)", "ci_lo", "ci_hi"),
+            "reg": ("no_verifier on P6 (descriptive)", *REG_CI),
+        },
+        "template_fixed": {
+            "hr": ("template_fixed on P6 (Holm family)", "ci_lo", "ci_hi"),
+            "reg": ("template_fixed on P6 (descriptive)", *REG_CI),
+        },
+        "template_as_run": {
+            "hr": ("template_as_run on P6 (descriptive)", *HR_CI),
+            "reg": ("template_as_run on P6 (descriptive)", *REG_CI),
+        },
+    },
+    "P6_mllm": {
+        "no_verifier": {
+            "hr": ("common_no_verifier on P6_mllm (descriptive)", *HR_CI),
+            "reg": ("common_no_verifier on P6_mllm (descriptive)", *REG_CI),
+        },
+        "template_fixed": {
+            "hr": ("common_template_fixed on P6_mllm (descriptive)", *HR_CI),
+            "reg": ("common_template_fixed on P6_mllm (descriptive)", *REG_CI),
+        },
+        "image_baseline": {
+            "hr": ("image_shown on P6_mllm (Holm family)", "ci_lo", "ci_hi"),
+            "reg": ("image_shown on P6_mllm (descriptive)", *REG_CI),
+        },
+        "image_baseline_all_boxes": {
+            "hr": ("image_shown_all_boxes on P6_mllm (descriptive)", *HR_CI),
+            "reg": ("image_shown_all_boxes on P6_mllm (descriptive)", *REG_CI),
+        },
+    },
+}
+EXPL_VARIANTS = {
+    "P6": ("grounded_final", "no_verifier", "template_fixed", "template_as_run"),
+    "P6_mllm": (
+        "grounded_final",
+        "no_verifier",
+        "template_fixed",
+        "template_as_run",
+        "image_baseline",
+        "image_baseline_all_boxes",
+    ),
+}
+SUBSET = ", subset"  # row-label suffix in the 486-image block (labels are pair keys: unique)
+
+
+def _expl_pairs(src: Source, part: str, v: str, label: str, ref: str, pairs: dict) -> None:
+    for key, (row, lo, hi) in EXPL_PAIRS[part].get(v, {}).items():
+        ci = _a5_pair(src, row, lo, hi)
+        if ci is not None:
+            pairs[key][(ref, label)] = ci
+
+
+def explanations(src: Source) -> Table:
+    """T6: HR-GT of the grounded report and its variants on P6 and on the 486-image subset (flagged
+    masks excluded), with 95% CIs; bold only where ablation 5 recorded a paired CI against every
+    other row of the block."""
+    cols = [
+        Col("hr", "HR-GT", "All claims", "f3", "lower", "error_rate"),
+        Col("hr_ci", CI_HEAD, "All claims", "ci"),
+        Col("reg", "HR-GT", "Region claims", "f3", "lower", "error_rate"),
+        Col("acc", "Verdict accuracy", "", "f3"),  # one value per detector: not shaded
+    ]
+    pairs: dict[str, dict] = {"hr": {}, "reg": {}}
+    blocks = []
+    for part, title in A5_SETS.items():
+        rows = []
+        sfx = SUBSET if part == "P6_mllm" else ""
+        ref = f"{VARIANTS['grounded_final']}{sfx}"
+        for v in EXPL_VARIANTS[part]:
+            r = f"{v} on {part} (level)"
+            label = f"{VARIANTS[v]}{sfx}"
+            rows.append(
+                Row(
+                    label,
+                    {
+                        "hr": _val(src, A5, r, "hr_gt"),
+                        "hr_ci": Cell(_ci(src, A5, r, "hr_gt_ci_lo", "hr_gt_ci_hi")),
+                        "reg": _val(src, A5, r, "region_claims"),
+                        "acc": _val(src, A5, r, "verdict_accuracy"),
+                    },
+                    ours=v == "grounded_final",
+                )
+            )
+            if v != "grounded_final":
+                _expl_pairs(src, part, v, label, ref, pairs)
+        blocks.append(Block(title, rows))
+    t = Table(
+        "t6_explanations",
+        "Hallucination against the real masks (HR-GT)",
+        "HR-GT: share of checkable claims the ground-truth mask contradicts (lower is better), "
+        "flagged masks excluded; 95% bootstrap CIs (image unit, 10,000 resamples, seed 42). "
+        "Verdict accuracy follows our detector for every variant built on it; the image-shown "
+        "baseline gives its own verdict. "
+        "Paired comparisons come from ablation 5 (Holm family for no verifier, fixed template and "
+        "image shown; descriptive for the others).",
+        cols,
+        blocks,
+        pairs,
+    )
+    highlight(t)
+    return t
+
+
 def localization_diffs(src: Source) -> Table:
     """T2b: ours - each baseline on the same images (the paired 95% CIs of T2), one column per
     set; the Δ cells of ``localization``."""
@@ -815,6 +1036,9 @@ BUILDERS = {
     "t3_sid_set": sid_set,
     "t4_robustness": robustness,
     "t5_ablation2": ablation2,
+    "t5b_ablation5": ablation5,
+    "t5c_ablation4": ablation4,
+    "t6_explanations": explanations,
     "t7_efficiency": efficiency,
     "t8_r3_fidelity": r3_fidelity,
 }
@@ -825,6 +1049,9 @@ NEEDS = {  # the notebook 20 tables each builder reads
     "t3_sid_set": ("p3b_postfreeze", "baselines"),
     "t4_robustness": ("p5_robustness", "p5_baselines"),
     "t5_ablation2": ("ablation2",),
+    "t5b_ablation5": ("ablation5",),
+    "t5c_ablation4": ("ablation4",),
+    "t6_explanations": ("ablation5",),
     "t7_efficiency": ("efficiency",),
     "t8_r3_fidelity": ("r3_sida",),
 }

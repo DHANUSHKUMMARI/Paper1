@@ -42,6 +42,7 @@ TEX_MAP = {
     "≥": r"$\geq$",
     "≤": r"$\leq$",
     "ᵖ": r"\textsuperscript{p}",
+    "α": r"$\alpha$",
 }
 PREAMBLE = r"""\documentclass{article}
 \usepackage[T1]{fontenc}

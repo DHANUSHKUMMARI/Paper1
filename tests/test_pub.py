@@ -367,6 +367,7 @@ def test_latex_wraps_long_text_and_fits_page():
         Row("short", {"v": Cell(0.5), "r": Cell("real")}),
     ]
     tex = to_latex(Table("t", "T", "C", cols, [Block("", rows)]))
-    assert r"\begin{adjustbox}{max width=\textwidth}" in tex and r"\end{adjustbox}" in tex
+    assert r"\begin{adjustbox}{max width=\textwidth}" in tex
+    assert r"\end{adjustbox}" in tex
     assert tex.count(r"p{") == 2  # the stub and the text column
     assert "S[table-format=2.3]" in tex

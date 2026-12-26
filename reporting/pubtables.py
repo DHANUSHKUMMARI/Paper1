@@ -233,10 +233,17 @@ def _val(src: Source, table: str, row: str, metric: str, version: str | None = N
     return Cell(src.get(table, row, metric, version))
 
 
+LOC_SETS = (
+    ("p2", "P2, 1,948"),
+    ("p3", "P3 BR-Gen, 6,000"),
+    ("p3u", "P3 unseen editors, 4,800"),
+)  # T2, T2b, T2c
+
+
 def localization(src: Source) -> Table:
     """T2: pooled edited IoU and F1 on P2 (the 1,948), P3 all and P3 unseen editors; ours and
     every baseline on the same images, with ours - baseline paired."""
-    sets = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+    sets = LOC_SETS
     cols: list[Col] = []
     for k, name in sets:
         cols += [
@@ -1037,7 +1044,7 @@ def localization_diffs(src: Source) -> Table:
     """T2b: ours - each baseline on the same images (the paired 95% CIs of T2), one column per
     set; the Δ cells of ``localization``."""
     base = localization(src)
-    sets = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+    sets = LOC_SETS
     cols = [Col(f"{k}_d", name, "Δ IoU, ours − row [95% CI]", "text") for k, name in sets]
     blocks = []
     for b in base.blocks:
@@ -1119,7 +1126,7 @@ def chameleon(src: Source) -> Table:
     return t
 
 
-F1_SETS = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+F1_SETS = LOC_SETS
 
 
 def _f1_pair(src, pairs, cells, k, tab, d, metric, ours_l, label) -> None:
@@ -1212,60 +1219,61 @@ def localization_f1(src: Source) -> Table:
 
 
 CF = "claim_flow"
+FIRST, FINAL = "First pass", "Final reports"
 CLAIM_FLOW = (  # (block, row label, number key, checkable key, wrong key); keys in figures.csv
     (
-        "First pass",
+        FIRST,
         "Accepted at once",
         "accepted_claims_no_limitation",
         "accepted_checkable",
         "accepted_wrong",
     ),
-    ("First pass", "– kept unchanged", "kept_claims_no_limitation", "kept_checkable", "kept_wrong"),
+    (FIRST, "– kept unchanged", "kept_claims_no_limitation", "kept_checkable", "kept_wrong"),
     (
-        "First pass",
+        FIRST,
         "– then rewritten in a retry",
         "accepted_rewritten_claims_no_limitation",
         "accepted_rewritten_checkable",
         "accepted_rewritten_wrong",
     ),
     (
-        "First pass",
+        FIRST,
         "Rejected",
         "rejected_claims_no_limitation",
         "rejected_checkable",
         "rejected_wrong",
     ),
     (
-        "First pass",
+        FIRST,
         "Verdict (one per report)",
         "images",
         "verdict_first_checkable",
         "verdict_first_wrong",
     ),
-    ("First pass", "Total", None, "first_checkable", "first_wrong"),
+    (FIRST, "Total", None, "first_checkable", "first_wrong"),
     (
-        "Final reports",
+        FINAL,
         "Kept unchanged",
         "kept_claims_no_limitation",
         "kept_checkable",
         "kept_wrong",
     ),
     (
-        "Final reports",
+        FINAL,
         "Written in a retry",
         "rewritten_claims_no_limitation",
         "rewritten_checkable",
         "rewritten_wrong",
     ),
     (
-        "Final reports",
+        FINAL,
         "Verdict (one per report)",
         "images",
         "verdict_final_checkable",
         "verdict_final_wrong",
     ),
-    ("Final reports", "Total", None, "final_checkable", "final_wrong"),
-    ("Final reports", "Dropped after the last retry", "dropped_unflagged", None, None),
+    (FINAL, "Total", None, "final_checkable", "final_wrong"),
+    (FINAL, "Dropped after the last retry", "dropped_unflagged", None, None),
 )
 
 

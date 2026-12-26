@@ -960,7 +960,9 @@ def explanations(src: Source) -> Table:
         Col("hr", "HR-GT", "All claims", "f3", "lower", "error_rate"),
         Col("hr_ci", CI_HEAD, "All claims", "ci"),
         Col("reg", "HR-GT", "Region claims", "f3", "lower", "error_rate"),
-        Col("acc", "Verdict accuracy", "", "f3"),  # one value per detector: not shaded
+        Col("reg_ci", CI_HEAD, "Region claims", "ci"),
+        Col("acc", "Accuracy", "Verdict", "f3"),  # one value per detector: not shaded
+        Col("acc_ci", CI_HEAD, "Verdict", "ci"),
     ]
     pairs: dict[str, dict] = {"hr": {}, "reg": {}}
     blocks = []
@@ -978,7 +980,13 @@ def explanations(src: Source) -> Table:
                         "hr": _val(src, A5, r, "hr_gt"),
                         "hr_ci": Cell(_ci(src, A5, r, "hr_gt_ci_lo", "hr_gt_ci_hi")),
                         "reg": _val(src, A5, r, "region_claims"),
+                        "reg_ci": Cell(
+                            _ci(src, A5, r, "region_claims_ci_lo", "region_claims_ci_hi")
+                        ),
                         "acc": _val(src, A5, r, "verdict_accuracy"),
+                        "acc_ci": Cell(
+                            _ci(src, A5, r, "verdict_accuracy_ci_lo", "verdict_accuracy_ci_hi")
+                        ),
                     },
                     ours=v == "grounded_final",
                 )

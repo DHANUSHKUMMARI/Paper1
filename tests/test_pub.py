@@ -304,3 +304,26 @@ def test_html_headers_are_scoped_and_styles_never_empty():
     html = pubrender.to_html(pubtables.localization(Spy(TEXT)))
     assert re.findall(r"<th(?=[\s>])(?![^>]*scope=)[^>]*>", html) == []
     assert 'style=""' not in html
+
+
+def test_manifest_stamp_flags_uncommitted_code(monkeypatch):
+    import importlib.util
+    import subprocess
+
+    spec = importlib.util.spec_from_file_location(
+        "make_results", Path(__file__).resolve().parents[1] / "tools" / "make_results.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def fake(status):
+        def _git(*args):
+            out = "abc1234\n" if args[0] == "rev-parse" else status
+            return subprocess.CompletedProcess(args, 0, out, "")
+
+        return _git
+
+    monkeypatch.setattr(mod, "_git", fake(" M reporting/pubtables.py\n"))
+    assert mod._commit() == "abc1234, with uncommitted changes in reporting, src, tools"
+    monkeypatch.setattr(mod, "_git", fake(""))
+    assert mod._commit() == "abc1234"

@@ -1,0 +1,13 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+fig_r3_summary,"gated · BR-Gen, 6,000 · EviGround",0.38776943001578634,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"gated · BR-Gen, 6,000 · SIDA-7B",0.052319783945498244,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"gated · BR-Gen unseen, 4,800 · EviGround",0.39540005120406563,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"gated · BR-Gen unseen, 4,800 · SIDA-7B",0.053278504247784,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"gated · P2, 1,948 · EviGround",0.5229427210170751,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"gated · P2, 1,948 · SIDA-7B",0.09825905375628342,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · BR-Gen, 6,000 · EviGround",0.3889379408203758,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · BR-Gen, 6,000 · SIDA-7B",0.17996992026239908,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · BR-Gen unseen, 4,800 · EviGround",0.39637805810788507,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · BR-Gen unseen, 4,800 · SIDA-7B",0.18592681401980365,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · P2, 1,948 · EviGround",0.5231199864457345,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1
+fig_r3_summary,"mask always · P2, 1,948 · SIDA-7B",0.30919283113152096,,,r3_sida.csv,52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1

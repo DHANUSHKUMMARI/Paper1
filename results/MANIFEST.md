@@ -1,6 +1,6 @@
 # results/: manifest
 
-Built 2026-12-26 18:08 UTC from commit `07aae58` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
+Built 2026-12-26 19:14 UTC from commit `1b82613` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
 
 ## Inputs (SHA-256)
 

@@ -1144,3 +1144,27 @@ notebook 20's table CSVs (exact keys) or copied from notebook 29's figures; publ
 - **Gate for v2:** the v2 manuscript does not start until R3 Part B is done and Dhanush has
   reviewed the final tables.
 
+### 26 Dec 2026 — Notebook 29's table gate: one exact allowlisted difference (Dhanush)
+
+Citation change only; `p5_baselines.json` SHA-256 unchanged; no number changed.
+
+- **Why:** commit `4efaad8` (24 Dec 2026, "Close the 10 PENDING efficiency cells") changed the
+  efficiency table's sources.
+  - TruFor's peak-memory row used to cite `p5_baselines.json` as "not measured"; it now cites
+    notebook 31's `trufor_peak_memory.json`.
+  - The Tranche 1 blocks' peak-memory cells now say "not recorded in this run".
+  - Notebook 29's cell 3 rebuilds the tagged tables and requires their render to equal
+    `docs/RESULTS.md` at `v1.0-results` line for line, so it stopped at the efficiency section.
+- **Rule:** cell 3 keeps the exact line-by-line match everywhere, except one exact block of the
+  efficiency section (`reporting/figinputs.py`, `ALLOWED_DIFFS`):
+
+  | Tagged | Rebuilt |
+  |---|---|
+  | `p5_baselines.json` cited for 7 values | `p5_baselines.json` cited for 6 values (same SHA-256) |
+  | "PENDING values: 10 of 88." | `trufor_peak_memory.json` cited for 3 values (SHA-256 `e61c0aad…`) |
+
+  Any other difference, inside or outside the efficiency section, still STOPs. A rebuild that does
+  not show this exact change also STOPs.
+- **Record:** the figures manifest lists each allowlisted block that was applied, with its tagged
+  and rebuilt lines, the reason and the commit.
+

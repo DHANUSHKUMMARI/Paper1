@@ -125,8 +125,12 @@ def test_no_verify_tags_or_fleiss_in_method_section():
 
 V2 = (ROOT / "paper" / "v2" / "eviground_manuscript_v2.tex").read_text(encoding="utf-8")
 V2_PATHS = re.compile(
-    r"((?:src|configs|notebooks|docs)/[\w/.-]+\.(?:py|yaml|ipynb|md))(?::([\w., ]+))?"
+    r"((?:src|configs|notebooks|docs|reporting|results|tools)/[\w/.-]+\.(?:py|yaml|ipynb|md|tex|csv))"
+    r"(?::([\w., ]+))?"
 )
+# The v2 results text reads the round-2 tables (PR #209). Until that PR is merged into this branch,
+# results/ paths and the number check below are skipped; they run once results/ holds the tables.
+ROUND2 = (ROOT / "results" / "tables" / "t9_claims_edit.md").is_file()
 
 
 def test_v2_source_comments_name_existing_code():
@@ -138,6 +142,8 @@ def test_v2_source_comments_name_existing_code():
         found = V2_PATHS.findall(line)
         assert found, line
         for path, names in found:
+            if path.startswith("results/") and not ROUND2:
+                continue
             assert (ROOT / path).is_file(), path
             if path.endswith(".py"):
                 text = (ROOT / path).read_text(encoding="utf-8")
@@ -151,3 +157,35 @@ def test_v2_wording_rules():
     body = V2[V2.index(r"\begin{document}") :]
     assert "lightweight" not in body.lower()
     assert "rule-based verifier" in body
+
+
+def _v2_results_text() -> str:
+    """The abstract and the text from the Setup section to the end of the appendix, without
+    comments, citations, references and lengths."""
+    body = V2[V2.index(r"\abstract{") : V2.index(r"\section{Introduction}")]
+    body += V2[V2.index(r"\section{Experimental Setup}") : V2.index(r"\begin{thebibliography}")]
+    body = re.sub(r"(?m)^%.*$", "", body)
+    body = re.sub(
+        r"\\(?:cite|ref|label|includegraphics|restable)(?:\[[^\]]*\])?\{[^}]*\}", "", body
+    )
+    return re.sub(r"width=[\d.]+\\textwidth", "", body)
+
+
+@pytest.mark.skipif(not ROUND2, reason="the round-2 tables (PR #209) are not on this branch yet")
+def test_v2_results_numbers_have_a_source():
+    """Every decimal number of the v2 results text appears in a results table or a dated record
+    (docs/RESULTS.md, CHECKPOINTS, EXPERIMENT_LOG, ANALYSIS_PLAN); a percentage may appear as a
+    share (17.4% as 0.174)."""
+    sources = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "results/tables").glob("*.md"))
+    for name in ("RESULTS.md", "CHECKPOINTS.md", "EXPERIMENT_LOG.md", "ANALYSIS_PLAN.md"):
+        sources += (ROOT / "docs" / name).read_text(encoding="utf-8")
+    missing = []
+    for m in re.finditer(r"(\d+\.\d+)(\\%)?", _v2_results_text()):
+        num, pct = m.group(1), m.group(2)
+        forms = {num}
+        if pct:
+            dec = len(num.split(".")[1]) + 2
+            forms.add(f"{float(num) / 100:.{dec}f}".rstrip("0"))
+        if not any(f in sources for f in forms):
+            missing.append(m.group(0))
+    assert not missing, missing

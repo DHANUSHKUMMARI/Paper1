@@ -34,6 +34,7 @@
 %%%% Added for this manuscript: Fig. 1 (framework diagram), Table 1 (positioning)
 \usepackage{array}% p-columns that wrap
 \usepackage{siunitx}% decimal-aligned S columns in the generated tables
+\usepackage[section]{placeins}% floats stay in their section
 \usepackage{adjustbox}% keeps Fig. 1 inside the text width
 \usepackage{tikz}%
 \usetikzlibrary{positioning,arrows.meta}%
@@ -376,7 +377,7 @@ In the accepted final run, 28 exact duplicates and 466 near-duplicates (perceptu
 % =====================================================================
 \section{Results}\label{sec:results}
 % =====================================================================
-Tables~\ref{tab:t1_detection}--\ref{tab:t8b_r3_cost} are generated from the run records by one command (\texttt{tools/make\_results.py}); each table's caption states its protocol, interval and test. Bold marks the best value of a column only when the paired interval against every other row of its block excludes 0, and ``n.s.'' marks a best value whose interval includes 0.
+Every table in this section and in Appendix~\ref{secA1} is generated from the run records by one command (\texttt{tools/make\_results.py}); each table's caption states its protocol, interval and test. Bold marks the best value of a column only when the paired interval against every other row of its block excludes 0, and ``n.s.'' marks a best value whose interval includes 0.
 
 \subsection{Detection}\label{sec:res-det}
 \restable{t1_detection}
@@ -395,7 +396,6 @@ The mean hides large differences between generators (Fig.~\ref{fig:pergen}). The
 
 \subsection{Localization}\label{sec:res-loc}
 \restable{t2_localization}
-\restable{t2c_localization_f1}
 \textbf{Held-out editors (P2).} On the 1,948 P2 test images the unified model's pooled edited IoU is 0.523 [0.510, 0.537], against 0.497 for DeepLab v3+ trained on our split$^{\dagger}$, 0.319 for TruFor and 0.309 for SIDA-7B's upper bound (Table~\ref{tab:t2_localization}). The lead over DeepLab v3+ is small, $+0.026$ [$+0.007$, $+0.045$], and it depends on the threshold: the threshold-free pixel AUC favours DeepLab v3+ (0.872 against 0.830 on all 2,434 images; Table~\ref{tab:t2c_localization_f1}). The error breakdown (Table~\ref{tab:t2d_errors}) locates the difference. On AI-generated bases our model leads by $+0.087$ [$+0.065$, $+0.108$]; on real-photo bases DeepLab v3+ leads by $0.051$ [$0.035$, $0.067$], and it also leads on small edits (1--5\% of the image: $0.121$; 5--15\%: $0.106$). Our model misses fewer edited pixels than DeepLab v3+ (0.274 against 0.447) but marks more false pixels per edited pixel (0.387 against 0.111). Fig.~\ref{fig:loc} shows the same pattern within our model: the IoU is 0.765 on real bases and 0.441 on AI-generated bases, where it over-marks most, and it rises with the edited share of the image.
 % source: results/tables/t2_localization.md; results/tables/t2c_localization_f1.md; results/tables/t2d_errors.md
 
@@ -419,7 +419,6 @@ The mean hides large differences between generators (Fig.~\ref{fig:pergen}). The
 \restable{t3_sid_set}
 On the SID-Set validation split (P3b), the unified model's three-class accuracy is 0.660 [0.648, 0.672], its macro F1 0.670 [0.658, 0.682] and its IoU on tampered pixels 0.267 (Table~\ref{tab:t3_sid_set}). SIDA-7B, which was trained on SID-Set, is far stronger there: accuracy 0.965 [0.960, 0.970] and tampered IoU 0.504 gated by its verdict. Our run of SIDA-7B reproduces its published numbers within the pre-registered limits (tampered cIoU 42.69\% against 43.8\%, class-mean accuracy 95.10\% against 93.5\%; Table~\ref{tab:t8_r3_fidelity}). Across datasets the picture reverses. Gated by its own verdict, SIDA-7B's pooled IoU is 0.098 on P2 and 0.052 on BR-Gen, so our model leads by $+0.425$ [$+0.408$, $+0.441$] and $+0.335$ [$+0.316$, $+0.351$]$^{\dagger}$. Part of the gap is the verdict: on BR-Gen SIDA-7B calls 21.9\% of these edited images edited, our model 87.9\%. Even SIDA-7B's upper bound stays at 0.309 on P2 and 0.180 on BR-Gen. SIDA-7B is strong in its own domain and fails across datasets. Its explanations were not scored: the pre-registered Part B was stopped by its budget rule (projected 37.47 CU against a cap of 15; Table~\ref{tab:t8b_r3_cost}), so we make no claim about the quality of SIDA-7B's explanations.
 % source: results/tables/t3_sid_set.md; results/tables/t8_r3_fidelity.md; results/tables/t8b_r3_cost.md; docs/RESULTS.md (notes i, l)
-\restable{t8_r3_fidelity}
 
 \subsection{Robustness}\label{sec:res-rob}
 \restable{t4_robustness}
@@ -440,7 +439,6 @@ Removing the trace branch (ablation 2, pre-registered, Table~\ref{tab:t5_ablatio
 
 \subsection{Faithfulness of the evidence maps}\label{sec:res-faith}
 \restable{t6d_faithfulness}
-\restable{t5c_ablation4}
 Neither evidence map passes all three CP5 checks, so the pre-registered gate fails (Table~\ref{tab:t6d_faithfulness}). The mask decoder, the primary map, passes EPG (ratio 2.00) and token deletion (AUC 0.435 against 0.569 for random order) but fails randomization (SSIM 0.546; Spearman 0.130, so the map's ranking is lost after re-initialization). Grad-CAM++ passes randomization (SSIM 0.376) and token deletion (0.503) but fails EPG (1.38). The oracle order beat random (0.511 against 0.569), so the deletion test is informative overall; on the SID-Set part it was not (0.331 against 0.340, $p=0.52$). The decoder and the attention weights $\alpha$ fall below the oracle. This is possible because the oracle follows the true mask, not the model's evidence, and the model's decision does not rest only on the edited pixels. In the L4 rerun (ablation 4, Table~\ref{tab:t5c_ablation4}) $\alpha$ is more faithful than Grad-CAM++ ($-0.070$ [$-0.087$, $-0.054$]) and indistinguishable from the decoder ($-0.002$ [$-0.010$, $+0.005$]). Counterfactual consistency is low: removing a cited region's tokens lowers the predicted class's probability as the definition requires for 0.113 of the cited regions in P6 (0.108 on edited images).
 % source: results/tables/t6d_faithfulness.md; results/tables/t5c_ablation4.md; docs/CHECKPOINTS.md (CP5 repair)
 
@@ -458,8 +456,6 @@ On the 1,474 scorable P6 images the grounded final reports have an HR-GT of 0.17
 
 Fig.~\ref{fig:hall}d and the claim flow (Table~\ref{tab:t6b_claim_flow}$^{\dagger}$) show where the remaining errors are. Of the 470 wrong checkable claims in the final reports, 271 are verdicts: the report repeats the detector's wrong class, which no rule can detect because the record itself is wrong. The grounding rate of the first-pass claims is 0.953 on the 1,500 P6 reports (Table~\ref{tab:t6c_grounding}); in the 1,474 scorable reports the verifier rejected 240 first-pass claims, 98 claims were written in a retry, and 74 were dropped after the last retry.
 % source: results/tables/t6b_claim_flow.md; results/tables/t6c_grounding.md
-\restable{t6b_claim_flow}
-\restable{t6c_grounding}
 
 \textbf{Claims-Edit (P7$^{\dagger}$).} On the 296 Claims-Edit images the unified model's accuracy is 0.774; on the 146 edited images its pixel F1 is 0.583, IoU 0.411 and pixel AUC 0.890, and CC is 0.332 (Table~\ref{tab:t9_claims_edit}). The grounded reports have an HR-GT of 0.265 and the template 0.303. No test between them was pre-registered for P7, so we report them side by side without a ranking.
 % source: results/tables/t9_claims_edit.md; docs/RESULTS.md (note e)
@@ -469,7 +465,6 @@ Fig.~\ref{fig:hall}d and the claim flow (Table~\ref{tab:t6b_claim_flow}$^{\dagge
 \restable{t7_efficiency}
 EviGround trains 19.5\,M of its 322.7\,M parameters, but its inference is the most expensive of the compared models: 662 GFLOPs per image, against 451 for AIDE, 458 for TruFor at $512\times512$ and 3.4 for NPR (Table~\ref{tab:t7_efficiency}). It processes 87.0 images per second on an L4 with 2.01\,GB of peak memory. ``Parameter-efficient'' refers to the trained parameters only, in comparison with fine-tuned MLLM forensic systems; TruFor trains fewer (1.6\,M).
 % source: results/tables/t7_efficiency.md; docs/RESULTS.md (note k)
-\restable{t8b_r3_cost}
 
 % =====================================================================
 \section{Discussion}\label{sec:discussion}
@@ -510,6 +505,18 @@ EviGround separates detection from explanation: a parameter-efficient detector-l
 
 \section*{Declarations}
 \PENDING{funding, competing interests, data and code availability, author contributions, AI-use disclosure}
+
+\begin{appendices}
+\section{Additional tables}\label{secA1}
+Tables~\ref{tab:t2c_localization_f1}--\ref{tab:t8b_r3_cost} give the pixel F1 and pixel AUC of the localizers, the fidelity check of our SIDA-7B run, ablation 4, the flow of claims through the verifier, the grounding rates and the compute of the SIDA-7B runs, which the Results section cites.
+\restable{t2c_localization_f1}
+\restable{t8_r3_fidelity}
+\restable{t5c_ablation4}
+\restable{t6b_claim_flow}
+\restable{t6c_grounding}
+\restable{t8b_r3_cost}
+\FloatBarrier
+\end{appendices}
 
 % References in order of first citation. Each entry was looked up on 26 Dec 2026 (reference
 % checker: Crossref, arXiv, OpenAIRE, Semantic Scholar, OpenAlex): title, first author and year agree

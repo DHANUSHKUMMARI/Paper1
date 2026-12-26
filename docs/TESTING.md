@@ -6,6 +6,25 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AS: v2 critique fixes, top three (26 Dec 2026)
+
+**What changes** (text only; no number, table or run changes)
+- The verifier is presented as a guarantee of form with a 0.3-point HR-GT effect, both in
+  contribution 2 and in the abstract and conclusion. The record-only writer carries the accuracy.
+  The Discussion cites the as-run template's 108 unchecked low-confidence claims (91 of 1,500
+  reports) as the form errors a verifier prevents.
+- Qwen2-VL-7B is labelled a general-purpose MLLM used zero-shot (abstract, Setup, Results), and
+  the text says that no forensic MLLM's explanations were scored.
+- "Grounded in the detector's evidence record" (contribution 2). The abstract adds CC: 11.3% of
+  cited regions pass the counterfactual check. Results and Discussion add the CLIP patch probe's
+  IoU of 0.139 (development split).
+- The abstract has 245 words (the limit is 250).
+
+**How it was checked**
+- `tests/test_manuscript_constants.py`: 19 passed, including the number-source test (0.139 from
+  `results/figures/localization_values.csv`, 11.3% as 0.113).
+- Stub build: 0 errors, 0 undefined references, 0 overfull boxes, 37 pages.
+
 ## PR AR: manuscript v2, Introduction, Related Work and Method (26 Dec 2026)
 
 **Update, same day: Setup, Results, Discussion, Conclusion and the abstract** (Dhanush's go-ahead

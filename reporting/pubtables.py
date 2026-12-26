@@ -1421,6 +1421,18 @@ def grounding(src: Source) -> Table:
 
 
 # ---------------------------------------------------------------- more tables (26 Dec 2026)
+def _cc_text() -> str:
+    from eviground.explain import cc as ccmod
+
+    return (
+        "CC: share of cited regions where replacing the region's tokens (those with at least "
+        f"{ccmod.MIN_TOKEN_SHARE:.0%} of their pixels in it) by their tile's mean token lowers the "
+        f"predicted class's probability by at least {ccmod.DELTA} and by more than the mean fall "
+        f"for {ccmod.N_RANDOM} random token sets of the same size"
+    )
+
+
+CC_TEXT = _cc_text()
 P7_SUBSETS = (("all", "All 296 images"), ("real", "Real (150)"), ("edited", "Edited (146)"))
 
 
@@ -1455,8 +1467,7 @@ def claims_edit(src: Source) -> Table:
         "Claims-Edit (P7)",
         "Our unified model (seed 42) on Claims-Edit: diffusion-inpainted damage photos and real "
         "photos. Detection accuracy at threshold 0.5; edited-pixel F1, IoU and pixel AUC on the "
-        "edited images; CC: share of cited regions whose blanking lowers the edited-class "
-        "probability by at least 0.2; HR-GT of the grounded final reports and of the fixed "
+        "edited images; " + CC_TEXT + "; HR-GT of the grounded final reports and of the fixed "
         "template on the same images. Descriptive: no test.",
         cols,
         [Block("", rows, compare=False)],
@@ -1466,7 +1477,6 @@ def claims_edit(src: Source) -> Table:
 
 def faithfulness(src: Source) -> Table:
     """T6d: CP5 evidence-map checks (EPG, randomization, token deletion) and CC."""
-    from eviground.explain import cc as ccmod
     from eviground.explain import cp5
 
     cols = [
@@ -1517,8 +1527,7 @@ def faithfulness(src: Source) -> Table:
         f"of top-down layer re-initialization; "
         f"the bar is SSIM < {cp5.SSIM_MAX} (the gate run decides; the rerun mean is shown beside "
         f"it). Deletion: AUC of the prediction as tokens are deleted in the map's order, against "
-        f"random order (lower is better). CC: share of cited regions whose blanking lowers the "
-        f"edited-class probability by at least {ccmod.DELTA}.",
+        f"random order (lower is better). {CC_TEXT}.",
         cols,
         [Block("", rows, compare=False)],
         stub="Map / check",

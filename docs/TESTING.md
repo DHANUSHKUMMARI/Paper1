@@ -6,6 +6,41 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AQ: table fixes before the v2 results section (26 Dec 2026)
+
+**What changes** (presentation, plus descriptive CPU intervals; no number changes)
+- Fixes:
+  - DeepLab v3+ pixel AUC (0.872 / 0.633) from the error breakdown, replacing "has none";
+  - ablation 2 P2 rows from `ablation2_rest` (1,948 main, 2,434 secondary), with the P1 reading
+    per the three-part rule;
+  - TruFor's P3b class mapping in the caption;
+  - † only on NPR / AIDE raw-file cells.
+- New tables:
+  - `t5d_trace_only` (T3);
+  - `t9_claims_edit` (P7);
+  - `t6d_faithfulness` (CP5, EPG and SSIM with the gate's FAIL);
+  - `t2d_errors`;
+  - `t8b_r3_cost` (`reporting/ledger.py`).
+- Round 2 (captions and labels; Dhanush, 26 Dec 2026): P5 dev overlap and recall bound, NPR / AIDE
+  P5 †, T3 health FAIL, "P3 unseen editors (4,800)", the rule's exact P1 label, ablation 5 and 4
+  notes, the CP5 record (notebook 15), the SID-Set rerun reason, the Chameleon caption.
+- LaTeX for the manuscript: long text cells and row labels wrap in p-columns, each tabular is
+  capped at `\textwidth` (adjustbox), numeric columns are sized to their largest value, and `<`,
+  `>`, `|` are printed in math. The v2 stub build has 0 overfull boxes.
+- Figure source data: each figure in `results/figures/` has a `<name>_values.csv` with the plotted
+  numbers (the forest plot with its CIs; notebook 29's figures from their `figures.csv` rows). The
+  pixel figures are never copied, so their rows are never written, and a value naming an image file
+  is dropped (`test_make_results_end_to_end`).
+- CIs: `tools/extra_cis.py` (CPU, `reporting.stats.bootstrap_ci`) computes SIDA-7B's own P2 / P3
+  IoU CIs and both models' P3b accuracy and macro F1 CIs into `results/inputs/extra_cis.csv`.
+  Each per-image file's SHA-256 is in its rows.
+
+**How it was checked**
+- `extra_cis.py` stops unless every point value equals the tables' value (P3 counts rebuilt
+  within `r3.REBUILD_TOL` and checked against each R3 block).
+- A test checks every ledger value against its `docs/EXPERIMENT_LOG.md` row.
+- Spy tests cover the new builders. All tables compile with pdflatex.
+
 ## PR AP: v1 results restored in results/ (26 Dec 2026)
 
 **What changes** (presentation only; no number changes)

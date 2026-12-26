@@ -257,9 +257,21 @@ def test_make_results_end_to_end(tmp_path):
     for n in ("robustness", "localization_examples"):
         (nb29 / f"{n}.pdf").write_bytes(b"%PDF")
         (nb29 / "previews" / f"{n}.png").write_bytes(b"png")
+    head = "table,row,metric,value,split,version,hardware,source,key,sha256\n"
+    (empty / "figures.csv").write_text(
+        head
+        + "figures,robustness,clean_acc,0.788,-,-,-,runs/p5.csv,clean_acc,abc\n"
+        + "figures,robustness,example,BR-Gen/x/0001.png,-,-,-,runs/p5.csv,example,abc\n"
+        + "figures,record_example,uid,BR-Gen/x/0002.png,-,-,-,runs/p6.jsonl,uid,def\n"
+    )
     rep = mod.make(empty, tmp_path / "out2", nb29, tex=False)
     assert "robustness.pdf" in rep["copied"]
-    assert not (tmp_path / "out2" / "figures" / "localization_examples.pdf").exists()
+    figs = tmp_path / "out2" / "figures"
+    assert not (figs / "localization_examples.pdf").exists()
+    values = (figs / "robustness_values.csv").read_text()
+    assert "clean_acc,0.788" in values
+    assert ".png" not in values  # a dataset image's name is never written
+    assert not (figs / "record_example_values.csv").exists()
 
 
 def test_main_takes_paths_from_get_paths(tmp_path, monkeypatch):
@@ -327,3 +339,47 @@ def test_manifest_stamp_flags_uncommitted_code(monkeypatch):
     assert mod._commit() == "abc1234, with uncommitted changes in reporting, src, tools"
     monkeypatch.setattr(mod, "_git", fake(""))
     assert mod._commit() == "abc1234"
+
+
+def test_r3_ledger_matches_experiment_log():
+    """Every R3 balance reading in reporting.ledger appears in its docs/EXPERIMENT_LOG.md row."""
+    from reporting import ledger
+
+    log = (Path(__file__).resolve().parents[1] / "docs" / "EXPERIMENT_LOG.md").read_text()
+    rows = [line for line in log.splitlines() if line.startswith("| 2026-12-25 |")]
+    for label, nb, gpu, hours, cu, before, after in ledger.R3_SESSIONS:
+        hits = [r for r in rows if f"`{nb}`" in r and f"({before:.2f} → {after:.2f}" in r]
+        assert len(hits) == 1, (label, len(hits))
+        assert f"**{cu:.2f} by balance**" in hits[0], label
+        assert gpu in hits[0], label
+        if hours is not None:
+            assert f"| {hours:.3f} |" in hits[0], label
+
+
+def test_tex_escape_math_glyphs_and_adjacent_math():
+    """`<`, `>` and `|` are printed in math (OT1 text fonts show other glyphs), and adjacent inline
+    math is joined, since "$$" would open display math."""
+    from reporting.pubrender import tex_escape
+
+    assert tex_escape("p < 0.05") == "p $<$ 0.05"
+    assert tex_escape("|Δ| < 2") == r"$|\Delta|$ $<$ 2"
+    assert "$$" not in tex_escape("|Δ|−|α|")
+
+
+def test_latex_wraps_long_text_and_fits_page():
+    """Long text cells and row labels wrap in p-columns, the tabular is capped at the text width,
+    and a numeric column is as wide as its largest value (22.988 needs two integer digits)."""
+    from reporting.pubrender import to_latex
+    from reporting.pubtables import Block, Cell, Col, Row, Table
+
+    cols = [Col("v", "Value"), Col("r", "Reading", fmt="text")]
+    long_label = "a row label that is longer than thirty characters"
+    rows = [
+        Row(long_label, {"v": Cell(22.988), "r": Cell("a long reading text")}),
+        Row("short", {"v": Cell(0.5), "r": Cell("real")}),
+    ]
+    tex = to_latex(Table("t", "T", "C", cols, [Block("", rows)]))
+    assert r"\begin{adjustbox}{max width=\textwidth}" in tex
+    assert r"\end{adjustbox}" in tex
+    assert tex.count(r"p{") == 2  # the stub and the text column
+    assert "S[table-format=2.3]" in tex

@@ -4,7 +4,8 @@
 \caption{Localization: pixel F1 and pixel AUC. Pooled edited-pixel F1 on the images and protocol of Table t2, with 95\% bootstrap CIs; bold only where every paired CI of ours $-$ row excludes 0. Pixel AUC is a point value on the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor within its pixel limit; DeepLab v3+ from the error breakdown on the same sets as ours), not paired, never bolded. \textsuperscript{\dag} post hoc (R2).}
 \label{tab:t2c_localization_f1}
 \small
-\begin{tabular}{lS[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]S[table-format=1.3]}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}S[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]S[table-format=1.3]}
 \toprule
  & \multicolumn{2}{c}{P2, 1,948} & \multicolumn{2}{c}{P3 BR-Gen, 6,000} & \multicolumn{2}{c}{P3 unseen editors, 4,800} & \multicolumn{2}{c}{Pixel AUC (not paired)} \\
 \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9}
@@ -15,6 +16,7 @@ TruFor & 0.484 & [0.461, 0.507] & 0.317 & [0.295, 0.338] & 0.309 & [0.287, 0.331
 DeepLab v3+ (trained on our split)\textsuperscript{\dag} & 0.664 & [0.646, 0.683] & 0.296 & [0.278, 0.314] & 0.237 & [0.221, 0.253] & 0.872 & 0.633 \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \par\smallskip\begin{minipage}{\linewidth}\footnotesize
 Bold: best in its column and block, with the paired 95\% CI against every other row of the block excluding 0.\par
 \textsuperscript{\dag}: post hoc (dated ANALYSIS\_PLAN amendments); descriptive, CIs only.\par

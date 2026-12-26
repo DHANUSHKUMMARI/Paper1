@@ -4,7 +4,8 @@
 \caption{Localization of edited pixels. Pooled edited-pixel IoU; 95\% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors leaves out SDXL, one of our training editors. TruFor's P3 scores only images within its pixel limit; its paired difference uses those images.}
 \label{tab:t2_localization}
 \small
-\begin{tabular}{lS[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]c}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}S[table-format=1.3]cS[table-format=1.3]cS[table-format=1.3]c}
 \toprule
  & \multicolumn{2}{c}{P2, 1,948} & \multicolumn{2}{c}{P3 BR-Gen, 6,000} & \multicolumn{2}{c}{P3 unseen editors, 4,800} \\
 \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
@@ -21,6 +22,7 @@ EviGround, gated\textsuperscript{\dag} & \bfseries 0.523 &  & \bfseries 0.388 & 
 SIDA-7B\textsuperscript{\dag} (main reading) & 0.098 & [0.086, 0.111] & 0.052 & [0.046, 0.059] & 0.053 & [0.046, 0.061] \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \par\smallskip\begin{minipage}{\linewidth}\footnotesize
 SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed 'tampered' answer. Gated: a mask counts only when the model's own verdict is edited / tampered. SIDA's own CIs: the same bootstrap on CPU from its per-image files (tools/extra\_cis.py); our gated row has no CI.\par
 Bold: best in its column and block, with the paired 95\% CI against every other row of the block excluding 0.\par

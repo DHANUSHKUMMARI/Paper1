@@ -4,7 +4,8 @@
 \caption{Localization: ours minus each baseline. Pooled edited IoU, ours $-$ row on the same images; paired bootstrap 95\% CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Descriptive: no tests. In the gated block, ours is gated by its own verdict.}
 \label{tab:t2b_localization_differences}
 \small
-\begin{tabular}{lccc}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.4cm}}
 \toprule
  & \multicolumn{3}{c}{$\Delta$ IoU, ours $-$ row [95\% CI]} \\
 \cmidrule(lr){2-4}
@@ -19,6 +20,7 @@ SIDA-7B\textsuperscript{\dag}, upper bound (told the image is tampered) & +0.214
 SIDA-7B\textsuperscript{\dag} (main reading) & +0.425 [+0.408, +0.441] & +0.335 [+0.316, +0.351] & +0.342 [+0.322, +0.358] \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \par\smallskip\begin{minipage}{\linewidth}\footnotesize
 \textsuperscript{\dag}: post hoc (dated ANALYSIS\_PLAN amendments); descriptive, CIs only.\par
 \end{minipage}

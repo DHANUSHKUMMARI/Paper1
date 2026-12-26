@@ -203,10 +203,19 @@ def status(value: Any) -> str:
 
 
 def _find(
-    all_rows: Mapping[str, Sequence[Mapping[str, Any]]], table: str, label: str, metric: str
+    all_rows: Mapping[str, Sequence[Mapping[str, Any]]],
+    table: str,
+    label: str,
+    metric: str,
+    version: str | None = None,
 ) -> Mapping[str, Any] | None:
+    """The first row with this label and metric (and a version starting with ``version``)."""
     for r in all_rows.get(table, ()):
-        if r["row"] == label and r["metric"] == metric:
+        if (
+            r["row"] == label
+            and r["metric"] == metric
+            and (version is None or str(r.get("version", "")).startswith(version))
+        ):
             return r
     return None
 
@@ -368,7 +377,8 @@ def _value_text(v: Any, ci: tuple[Any, Any] | str | None = None) -> str:
 
 
 # Notes for v2 (Dhanush, 24 Dec 2026): the wording is fixed here; every number is read from the
-# table row named in its placeholder, {{table::row::metric::format}}, or PENDING if that row is
+# table row named in its placeholder, {{table::row::metric::format}} (a 5th part ::version picks
+# the row whose version starts with it), or PENDING if that row is
 # missing. {{ci0::table::row::lo::hi}} prints whether that interval includes 0. Shown only once the
 # Claims-Edit rebuild's report table is written, so the tagged RESULTS.md rebuild is unchanged.
 V2_NOTES_NEEDS = "p7_reports"
@@ -394,7 +404,7 @@ def _diff_ci(row: str) -> str:
 
 
 V2_NOTES: tuple[str, ...] = (
-    "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)",
+    "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026; j–l and the n.s. in c, 26 Dec 2026)",
     "",
     "Wording rules and readings for manuscript v2. The wording is fixed in "
     "`reporting/results_md.py`; every number below is read from the table row it names.",
@@ -436,8 +446,8 @@ V2_NOTES: tuple[str, ...] = (
     + "::ci_lo_region_claims::+.3f}}, {{"
     + _A5D
     + "::ci_hi_region_claims::+.3f}}]; its "
-    "interval {{ci0::" + _A5D + "::ci_lo_region_claims::ci_hi_region_claims}}, so it is reported "
-    "as a smaller error with no significance claim. The total HR-GT gap "
+    "interval {{ci0::" + _A5D + "::ci_lo_region_claims::ci_hi_region_claims}} (n.s.), so it is "
+    "reported as a smaller error with no significance claim. The total HR-GT gap "
     "({{"
     + _A5
     + "::hr_gt::.3f}} against {{"
@@ -493,6 +503,25 @@ V2_NOTES: tuple[str, ...] = (
     "distribution, SIDA leads (accuracy {{r3_sida::P3b SID-Set, SIDA-7B::acc::.3f}}); say so in "
     "the same paragraph. SIDA's explanations (Part B) were not run (budget): never compare "
     "explanation quality with SIDA. Descriptive: CIs only, no tests.",
+    "- **j. Detection against a linear probe.** On the raw P1 files the CLIP linear probe on the "
+    "unified model's features reaches {{phase_c_test::P1 unified_s42::probe_mean_acc_estimate::"
+    ".3f::raw}} mean accuracy and the unified detector {{phase_c_test::P1 unified_s42::"
+    "mean_acc_estimate::.3f::raw}} (McNemar, Holm p {{phase_c_test::P1 unified_s42::"
+    "vs_probe_p_holm::.2f::raw}}, pre-registered). Report the detector as on par with a linear "
+    "probe on the same features, never as a gain over it.",
+    "- **k. Inference cost.** EviGround needs "
+    "{{efficiency::unified::gflops_per_image_p1::.0f::harmonized}} "
+    "GFLOPs per harmonized P1 image, the highest of the compared models (AIDE "
+    "{{efficiency::AIDE (per image: 5 views of 3 x 256 x 256)::gflops_per_image::.0f}}, TruFor "
+    "{{efficiency::TruFor (stated input 3 x 512 x 512)::gflops_at_input::.0f}} at 512 x 512, NPR "
+    "{{efficiency::NPR (per image: one 3 x 224 x 224 crop)::gflops_per_image::.1f}}). "
+    '"Parameter-efficient" (note a) refers to trainable parameters only, and is stated against '
+    "fine-tuned MLLM forensic systems: TruFor has fewer trainable parameters "
+    "({{efficiency::TruFor (stated input 3 x 512 x 512)::params_trainable::M}} M).",
+    "- **l. SIDA-7B in and out of its domain (R3, post hoc).** Strong in-domain: SID-Set accuracy "
+    "{{r3_sida::P3b SID-Set, SIDA-7B::acc::.3f}}. It fails across datasets: gated pooled IoU "
+    "{{" + _R3P2 + "::sida_iou_edited::.3f}} on P2 (the 1,948) and "
+    "{{" + _R3G + "::sida_iou_edited::.3f}} on BR-Gen. Write both in the same paragraph.",
 )
 _PLACEHOLDER = re.compile(r"\{\{(.+?)\}\}")
 
@@ -505,8 +534,8 @@ def _note_value(all_rows: Mapping[str, Sequence[Mapping[str, Any]]], spec: str) 
         if not lo or not hi or registry.is_pending(lo["value"]) or registry.is_pending(hi["value"]):
             return f"PENDING ({table} / {label})"
         return "includes 0" if float(lo["value"]) <= 0 <= float(hi["value"]) else "excludes 0"
-    table, label, metric, fmt = parts
-    r = _find(all_rows, table, label, metric)
+    table, label, metric, fmt, *ver = parts  # an optional 5th part: the row's version prefix
+    r = _find(all_rows, table, label, metric, ver[0] if ver else None)
     if r is None or registry.is_pending(r["value"]):
         return f"PENDING ({table} / {label} / {metric})"
     v = float(r["value"])

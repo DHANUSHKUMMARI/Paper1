@@ -193,3 +193,12 @@ def test_v2_results_numbers_have_a_source():
         if not forms & known:
             missing.append(m.group(0))
     assert not missing, missing
+
+
+def test_v2_comments_hide_no_text():
+    """A `%` comment runs to the end of its line, so text written after a `% source:` comment on
+    the same line never reaches the PDF (the trace-branch description was lost this way)."""
+    for i, line in enumerate(V2.splitlines(), 1):
+        if line.lstrip().startswith("%"):
+            assert not re.search(r"\\(cite|ref)\{", line), f"line {i}: {line[:80]}"
+            assert not re.search(r"\)\s+[A-Z][a-z]+ [a-z]+ [a-z]+ ", line), f"line {i}: {line[:80]}"

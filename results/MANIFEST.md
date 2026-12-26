@@ -1,24 +1,32 @@
 # results/: manifest
 
-Built 2026-12-26 15:55 UTC from commit `0e869b4` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
+Built 2026-12-26 17:06 UTC from commit `c87aa1f` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
 
 ## Inputs (SHA-256)
 
 | File | SHA-256 | Used |
 | --- | --- | --- |
 | `ablation2.csv` | `4babc970e61eaeb6951ad17fb51a8cb259780d9c5c7ab24c304494fb6b98e9ce` | yes |
+| `ablation2_rest.csv` | `36996bf1b1d7b7f9819de521339c73226711d8798d8664a8732592e8d5da625c` | yes |
+| `ablation2_trace.csv` | `6b0880a599edf6b8ac4f5c5a7466be702785e4a9b394fe3974f12f16711ffa78` | yes |
 | `ablation4.csv` | `c709599a23bd7e42922026964bae15b88001a89832d7e179a174873c6dc78249` | yes |
 | `ablation5.csv` | `30f7058013c16910876d9d06067c5fcf11ec4a7690491a43a755d09cf39935cc` | yes |
 | `baselines.csv` | `a6dd4431d4184f50e9584fbd9c38e813afd5cd8cf0a8657b623fe980305f4637` | yes |
 | `baselines_raw.csv` | `8875a69bd403d4d6e999ed969e6d3af7fda5d503a50113727101bcfe932b9584` | yes |
+| `cc.csv` | `38407f915dc00aca8ddeba090ec950d4b6985732936cf65e983664befa0bad6b` | yes |
 | `efficiency.csv` | `f956700049e5dcf01c9ff8109e805a9df0d01f8e49333653a337a89304d3de93` | yes |
+| `errors.csv` | `1474adb7b76698c374785a47dd5c7ea7c45a4e5a1fd99853e5b98f992c198a50` | yes |
 | `explanations.csv` | `2fe27b203f6fbcc1bea15278e1254f1ae0c02de584ff9bae2a0a37ea9960a47c` | yes |
+| `extra_cis.csv` | `2aca6624d6bf32be077570bedf6f5c0808443ab76d9f4f40b7a917ceb799e10e` | yes |
+| `faithfulness.csv` | `e20c63558c0273abdb6d79fcad637f6e7718c89e3025db314420449b387dcb58` | yes |
 | `figures.csv` | `bcc823e0fd60facaf8ebcbc7714f01b5d714e76b4522757978b5f8dae6c73757` | yes |
 | `p2_rest.csv` | `c5d51466f59b1b66694d0cf1ae99a71f9c9a163703bdfbed8343957707e20e74` | yes |
 | `p3b_postfreeze.csv` | `8b6803c2134aa43910447f88441f81e91e1fe692313622801ba248d636651710` | yes |
 | `p4_ours.csv` | `2a0d664e389b2b2a320f238875b9edfb46c680f89ab032c8d3cc5eb7128868c8` | yes |
 | `p5_baselines.csv` | `8aafce038c92746c1057f94385b835c5694817616c41a6a5e7fc00337e823e79` | yes |
 | `p5_robustness.csv` | `190a3e758d0aa7e619d8954b753aaeb1b0a3f4089f7a804cf6dda0387e00f39d` | yes |
+| `p7_reports.csv` | `46d25242c2ae6df11f484f7787da7851f1dabfb5d05b13430ed354600d237013` | yes |
+| `p7_scoring.csv` | `07fdc45eb336e390d0fc124431ccd06c19b28225887093904aec5223bdd3120e` | yes |
 | `phase_c_test.csv` | `9b1b9e15774aefe829d85a27f9093c971a3d4602e2651210ae9da53b47252619` | yes |
 | `r2_deeplab.csv` | `ae241cca71474063776943e918e7c586f2a2d9dc6bc9dafb50ba05ba9574eb74` | yes |
 | `r3_sida.csv` | `52d676bd38bcc40e7f62c202d94707c0ed0a6239c437e7cd2c744f40a009c8e1` | yes |
@@ -103,16 +111,21 @@ Pairs closer than ΔE 8 (OKLab × 100) under a view:
 | `t2_localization` | compiles | 0 |
 | `t2b_localization_differences` | compiles | 0 |
 | `t2c_localization_f1` | compiles | 0 |
+| `t2d_errors` | compiles | 0 |
 | `t3_sid_set` | compiles | 0 |
 | `t4_robustness` | compiles | 0 |
 | `t5_ablation2` | compiles | 0 |
+| `t5d_trace_only` | compiles | 0 |
 | `t5b_ablation5` | compiles | 0 |
 | `t5c_ablation4` | compiles | 0 |
 | `t6_explanations` | compiles | 0 |
 | `t6b_claim_flow` | compiles | 0 |
 | `t6c_grounding` | compiles | 0 |
+| `t6d_faithfulness` | compiles | 0 |
 | `t7_efficiency` | compiles | 0 |
 | `t8_r3_fidelity` | compiles | 0 |
+| `t8b_r3_cost` | compiles | 0 |
+| `t9_claims_edit` | compiles | 0 |
 
 ## Figures
 

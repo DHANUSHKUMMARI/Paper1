@@ -6,6 +6,29 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AN: notebook 29's table gate allows one exact, documented difference (26 Dec 2026)
+
+**What changes**
+- `reporting/figinputs.py`:
+  - `ALLOWED_DIFFS` holds one entry: commit `4efaad8`'s citation change in the efficiency section
+    (the exact tagged lines and the exact rebuilt lines).
+  - `compare` / `expected_render` apply an entry only where its block occurs exactly once inside
+    its section, then require an exact line-by-line match.
+  - `check_tables` returns the entries applied; `allowlist_record` writes them for the manifest.
+- Notebook 29 (generator): cell 3 prints each applied entry; the figures manifest records it under
+  `tables_allowlist`.
+
+**How it was checked**
+- `tests/test_figinputs_allowlist.py`:
+  - the allowlisted difference passes;
+  - any other changed line in the efficiency section stops, including a change inside the
+    allowlisted lines;
+  - a changed line elsewhere stops;
+  - a rebuild without the expected change stops;
+  - the block outside its section is not applied;
+  - the real tag holds the block exactly once.
+- The notebook 29 dry run (manifest `tables_allowlist` is empty there); the full suite.
+
 ## PR AM: reviewer tables and figures in `results/`, one command (25 Dec 2026)
 
 **What changes** (presentation only; no number changes)

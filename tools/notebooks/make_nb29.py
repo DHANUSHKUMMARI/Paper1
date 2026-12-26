@@ -196,6 +196,7 @@ if DRY:   # notebook 20's fake world, plus the figure inputs (fake.write leaves 
 # 1. tables: rebuilt as notebook 20 builds them; the render must equal the tagged RESULTS.md
 if RERUN_ON_L4:   # light L4 path (Dhanush, 18 Dec 2026): only the table rebuild is skipped; every input is still checked
     TEXT = HASHED = figinputs.tagged_results(Path(REPO))
+    TABLE_ALLOWLIST = []   # no rebuild, so no allowlisted difference applied
     print('L4 rerun: table rebuild skipped (cell 6 runs in the CPU session)')
 else:
     ALL, SRCS, PHASE_C = figbuild.build_all(ROOT, paths.runs, N_BOOT)
@@ -209,8 +210,14 @@ else:
         HASHED = TEXT + '\n' + ' '.join(figinputs.sha256_file(p) for p in FILES.values()) + '\n'
     else:
         TEXT = HASHED = figinputs.tagged_results(Path(REPO))
-    figinputs.check_tables(ALL, TEXT)
-    print(f'tables: {len(ALL)} rebuilt; the render equals {figinputs.TAG}:docs/RESULTS.md line for line')
+    # exact match, except the exact allowlisted blocks (figinputs.ALLOWED_DIFFS; Dhanush, 26 Dec 2026)
+    TABLE_ALLOWLIST = figinputs.allowlist_record(figinputs.check_tables(ALL, TEXT))
+    for _e in TABLE_ALLOWLIST:
+        print(f"allowlisted difference ({_e['section']}, commit {_e['commit']}, {_e['date']}): {_e['reason']}")
+        print('  tagged :', *_e['tagged'], sep='\n    ')
+        print('  rebuilt:', *_e['rebuilt'], sep='\n    ')
+    print(f'tables: {len(ALL)} rebuilt; the render equals {figinputs.TAG}:docs/RESULTS.md line for line '
+          f'except {len(TABLE_ALLOWLIST)} allowlisted block(s)')
 
 # 2. files: each hash recorded by the tag (directly, or inside a file the tag records)
 MAN = figinputs.Manifest(ROOT, HASHED)
@@ -724,7 +731,8 @@ MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code
           licence_check=LICENCE_CHECK, hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,
           examples=EX_RECORDS, selection={'file': SELECTION.name, 'sha256': figinputs.sha256_file(SELECTION)},
           l4_recompute=L4_BACK['record'] if READ_BACK else None, prediction_column=not NO_PRED, not_drawn=NOT_DRAWN,
-          figures_csv={'path': str(FIG_CSV), 'sha256': figinputs.sha256_file(FIG_CSV), 'rows': len(CAPS)})
+          figures_csv={'path': str(FIG_CSV), 'sha256': figinputs.sha256_file(FIG_CSV), 'rows': len(CAPS)},
+          tables_allowlist=TABLE_ALLOWLIST)
 print(f'{len(DRAWN)} figures, {len(CAPS)} caption numbers ->', FIG_CSV)"""
 
 C05B = r"""# Cell 6b: results/ for the reviewers (PR B, 25 Dec 2026; presentation only): the reviewer tables from
@@ -749,6 +757,7 @@ if DRY:
     assert all((OUT / f'{n}.svg').is_file() for n in DRAWN)   # SVG beside every PDF (PR B)
     assert {r['table'] for r in CAPS} == {'figures'} and FIG_CSV.is_file()
     _m = json.loads(MANIFEST.read_text())
+    assert _m['tables_allowlist'] == []   # the dry run's "tag" is its own render: nothing allowlisted
     assert _m['inputs']['p6_grounded_reports']['recorded_in'] == claimflow.POST_HOC and 'evidence_bundles' in _m['inputs']
     assert _m['tag'] == figinputs.TAG and 'ablation5_per_image' in _m['inputs'] and len(_m['chosen']['p2']) == 6
     assert any(c['tertile'] == 'failure' for c in _m['chosen']['p2'])

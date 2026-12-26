@@ -7,7 +7,8 @@ stops before any figure is written."
 
 How an input is bound to the tag (Step 0 audit, 17 Dec 2026):
 1. **Tables.** Notebook 29 rebuilds every notebook 20 table with the same seeded code and renders
-   RESULTS.md; the render must equal ``docs/RESULTS.md`` at the tag byte for byte. That file
+   RESULTS.md; the render must equal ``docs/RESULTS.md`` at the tag line for line, except the
+   exact blocks in ``ALLOWED_DIFFS`` (26 Dec 2026: a citation change of 24 Dec). That file
    lists, per table, the source file and SHA-256 of every value, so equality binds every table
    input (block JSONs, P1 / P5 / rescore CSVs, CP4-CP6 files, ablation files) to the tag.
 2. **Direct.** A file whose 64-hex SHA-256 appears in the tagged RESULTS.md.
@@ -71,8 +72,82 @@ def render_args(text: str) -> tuple[dict[str, str], str]:
     return outputs, m.group(1)
 
 
-def check_tables(all_rows: Mapping[str, Any], text: str) -> None:
-    """STOP unless the rebuilt tables render the tagged RESULTS.md exactly."""
+# The only differences from the tagged RESULTS.md that the rebuild may show (Dhanush, 26 Dec 2026,
+# fix A narrowed): each is an exact block of tagged lines replaced by an exact block of rebuilt
+# lines, inside one named section. Any other difference, inside or outside that section, STOPs.
+P5B_SHA = "1d9d38ab9cd07711bb05bf4024fcc61f3f7acbd65dec414912e68eeac76c839d"
+TRUFOR_MEM_SHA = "e61c0aad2685ffa65238bf84989eddf0e8c536fda7f23e738cdfa7bd88826eb8"
+ALLOWED_DIFFS: tuple[dict[str, Any], ...] = (
+    {
+        "section": "efficiency",
+        "commit": "4efaad8",
+        "date": "2026-12-24",
+        "title": "Close the 10 PENDING efficiency cells",
+        "reason": (
+            "citation change only; p5_baselines.json SHA-256 unchanged; no number changed. "
+            "TruFor's peak-memory row cited p5_baselines.json as 'not measured' (7 values, "
+            "10 PENDING); it now cites notebook 31's trufor_peak_memory.json (3 values), and the "
+            "Tranche 1 blocks' peak-memory cells say 'not recorded in this run' (0 PENDING)"
+        ),
+        "tagged": (
+            f"| `runs/phase_c/p5_baselines.json` | 7 values | {P5B_SHA} |",
+            "",
+            "PENDING values: 10 of 88.",
+        ),
+        "rebuilt": (
+            f"| `runs/phase_c/p5_baselines.json` | 6 values | {P5B_SHA} |",
+            f"| `runs/phase_c/trufor_peak_memory.json` | 3 values | {TRUFOR_MEM_SHA} |",
+        ),
+    },
+)
+
+
+def _section_span(lines: list[str], title: str) -> tuple[int, int]:
+    """[start, end) of the lines under ``### title`` (to the next ``### `` heading)."""
+    start = lines.index(f"### {title}")
+    end = next((k for k in range(start + 1, len(lines)) if lines[k].startswith("### ")), len(lines))
+    return start, end
+
+
+def expected_render(tagged: list[str], allowed=ALLOWED_DIFFS) -> tuple[list[str], list[dict]]:
+    """The tagged lines with each allowlisted block replaced, and the entries applied. A block is
+    applied only where it occurs exactly once, wholly inside its section."""
+    out, applied = list(tagged), []
+    for entry in allowed:
+        old, new = list(entry["tagged"]), list(entry["rebuilt"])
+        if f"### {entry['section']}" not in out:
+            continue
+        start, end = _section_span(out, entry["section"])
+        hits = [k for k in range(start, end - len(old) + 1) if out[k : k + len(old)] == old]
+        if len(hits) != 1:
+            continue
+        k = hits[0]
+        out[k : k + len(old)] = new
+        applied.append(entry)
+    return out, applied
+
+
+def compare(mine: list[str], tagged: list[str], allowed=ALLOWED_DIFFS) -> list[dict]:
+    """STOP unless the rebuilt lines equal the tagged ones, the allowlisted blocks excepted;
+    returns the allowlist entries that were applied (for the figures manifest)."""
+    expected, applied = expected_render(tagged, allowed)
+    for i, (a, b) in enumerate(zip(mine, expected, strict=False)):
+        if a != b:
+            raise Stop(
+                f"STOP: rebuilt RESULTS.md differs from the tag at line {i + 1} (after "
+                f"{len(applied)} allowlisted change(s)):\n  rebuilt: {a}\n  expected: {b}"
+            )
+    if len(mine) != len(expected):
+        raise Stop(
+            f"STOP: rebuilt RESULTS.md has {len(mine)} lines, the tag (after "
+            f"{len(applied)} allowlisted change(s)) {len(expected)}"
+        )
+    return applied
+
+
+def check_tables(all_rows: Mapping[str, Any], text: str) -> list[dict]:
+    """STOP unless the rebuilt tables render the tagged RESULTS.md exactly, except the
+    allowlisted blocks (``ALLOWED_DIFFS``); returns the entries applied."""
     from reporting import results_md
 
     outputs, generated = render_args(text)
@@ -80,13 +155,13 @@ def check_tables(all_rows: Mapping[str, Any], text: str) -> None:
     if missing:
         raise Stop(f"STOP: tables not rebuilt: {missing}")
     mine = results_md.render(all_rows, outputs, generated).rstrip("\n").split("\n")
-    tagged = text.rstrip("\n").split("\n")
-    for i, (a, b) in enumerate(zip(mine, tagged, strict=False)):
-        if a != b:
-            raise Stop(f"STOP: rebuilt RESULTS.md differs from the tag at line {i + 1}:\n"
-                       f"  rebuilt: {a}\n  tagged:  {b}")  # fmt: skip
-    if len(mine) != len(tagged):
-        raise Stop(f"STOP: rebuilt RESULTS.md has {len(mine)} lines, the tag {len(tagged)}")
+    return compare(mine, text.rstrip("\n").split("\n"))
+
+
+def allowlist_record(applied: list[dict]) -> list[dict]:
+    """The manifest entry of each applied allowlisted difference: lines, reason, commit."""
+    keys = ("section", "commit", "date", "title", "reason", "tagged", "rebuilt")
+    return [{k: (list(e[k]) if isinstance(e[k], tuple) else e[k]) for k in keys} for e in applied]
 
 
 def tagged_hashes(text: str) -> set[str]:

@@ -1168,3 +1168,27 @@ Citation change only; `p5_baselines.json` SHA-256 unchanged; no number changed.
 - **Record:** the figures manifest lists each allowlisted block that was applied, with its tagged
   and rebuilt lines, the reason and the commit.
 
+
+### 26 Dec 2026 — Table fixes before the v2 results section (Dhanush)
+
+Presentation only, plus descriptive intervals; no number, threshold or test changes.
+
+- **Ablation 2:** the P2 rows come from `ablation2_rest` (the 1,948 images; main), with all
+  2,434 as a secondary block. The P1 row's reading spells out the three-part rule: the
+  difference passes the CI and Holm parts but not |Δ| > 2 × SD. So it is "significant but below
+  the pre-registered practical threshold (2 × SD); semantic-only slightly higher"; the rule's
+  label for this case stays "no detectable difference".
+- **New tables, from existing notebook 20 tables:**
+  - T3 trace-only (Holm family of 5, the three-part rule);
+  - Claims-Edit P7 (descriptive);
+  - CP5 faithfulness, with its FAIL;
+  - the error breakdown;
+  - R3 cost by balance. The balance readings are kept in `reporting/ledger.py`; a test checks
+    them against `docs/EXPERIMENT_LOG.md`.
+- **Descriptive CIs, post hoc, computed on CPU** (`tools/extra_cis.py`) with the same bootstrap
+  as every other CI (`reporting.stats.bootstrap_ci`, 10,000 resamples, seed 42; image unit, P3
+  the BR-Gen source image). Each point value must equal the tables' value, else the tool stops.
+  - SIDA-7B's own IoU on P2 / P3;
+  - our and SIDA-7B's P3b accuracy and macro F1.
+  - No test is added. P3b pooled IoU has no CI: its per-image files store area shares, not
+    pixel counts.

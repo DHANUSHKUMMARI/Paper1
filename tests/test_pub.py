@@ -327,3 +327,18 @@ def test_manifest_stamp_flags_uncommitted_code(monkeypatch):
     assert mod._commit() == "abc1234, with uncommitted changes in reporting, src, tools"
     monkeypatch.setattr(mod, "_git", fake(""))
     assert mod._commit() == "abc1234"
+
+
+def test_r3_ledger_matches_experiment_log():
+    """Every R3 balance reading in reporting.ledger appears in its docs/EXPERIMENT_LOG.md row."""
+    from reporting import ledger
+
+    log = (Path(__file__).resolve().parents[1] / "docs" / "EXPERIMENT_LOG.md").read_text()
+    rows = [line for line in log.splitlines() if line.startswith("| 2026-12-25 |")]
+    for label, nb, gpu, hours, cu, before, after in ledger.R3_SESSIONS:
+        hits = [r for r in rows if f"`{nb}`" in r and f"({before:.2f} → {after:.2f}" in r]
+        assert len(hits) == 1, (label, len(hits))
+        assert f"**{cu:.2f} by balance**" in hits[0], label
+        assert gpu in hits[0], label
+        if hours is not None:
+            assert f"| {hours:.3f} |" in hits[0], label

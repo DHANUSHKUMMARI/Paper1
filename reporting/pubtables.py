@@ -727,6 +727,7 @@ def efficiency(src: Source) -> Table:
         Col("train", "Trainable (M)", "", "f1", "lower", "cost"),
         Col("gflops", "GFLOPs per image", "", "f1", "lower", "cost"),
         Col("mem", "Peak GPU memory (GB)", "", "f2", None, "cost"),
+        Col("ips", "Images / s", "", "f1", None),
     ]
     rows = []
     for m, label in (("unified", f"{OURS} (unified)"), ("detection", f"{OURS} (detection)")):
@@ -738,6 +739,7 @@ def efficiency(src: Source) -> Table:
                     "train": Cell(_m(src.get("efficiency", m, "params_trainable", "-"))),
                     "gflops": _val(src, "efficiency", m, "gflops_per_image_p1", "harmonized"),
                     "mem": _val(src, "efficiency", m, "peak_gpu_memory_gb", "-"),
+                    "ips": _val(src, "efficiency", m, "images_per_s_p1", "-"),
                 },
                 ours=True,
             )
@@ -762,20 +764,40 @@ def efficiency(src: Source) -> Table:
                     "train": Cell(_m(src.get("efficiency", row, "params_trainable"))),
                     "gflops": _val(src, "efficiency", row, "gflops_per_image"),
                     "mem": _val(src, "efficiency", mem, "peak_gpu_memory_gb"),
+                    "ips": _val(src, "efficiency", mem, "images_per_s"),
                 },
             )
         )
+    tf, tf_run = "TruFor (stated input 3 x 512 x 512)", TRUFOR_RUN
+    rows.append(
+        Row(
+            "TruFor (at 512 × 512)",
+            {
+                "params": Cell(_m(src.get("efficiency", tf, "params_total"))),
+                "train": Cell(_m(src.get("efficiency", tf, "params_trainable"))),
+                "gflops": _val(src, "efficiency", tf, "gflops_at_input"),
+                "mem": _val(src, "efficiency", tf_run, "peak_gpu_memory_gb"),
+                "ips": _val(src, "efficiency", tf_run, "images_per_s"),
+            },
+        )
+    )
     return Table(
         "t7_efficiency",
         "Model size and compute",
         "Parameters and FLOPs counted with torch FlopCounterMode (2 FLOPs per multiply-add). Ours: "
         "per harmonized P1 image, peak memory from the Phase C timings block (L4 bf16, batch 32). "
         "NPR / AIDE: one forward pass on the input each adapter feeds the model; peak memory at "
-        "batch 1, float32 (notebook 28). The memory settings differ (batch, precision), so the "
-        "memory column is not like-for-like and is never bolded.",
+        "batch 1, float32 (notebook 28). TruFor runs on the whole image: GFLOPs at its stated "
+        "512 × 512 input; memory and speed from notebook 31 (200 P2 images, "
+        "batch 1, float32). Images / s: ours L4 bf16, batch 32, on P1 images as 256 × 256 tiles; "
+        "baselines L4 float32, batch 1. The memory and speed settings differ (batch, precision), "
+        "so those columns are not like-for-like and are never bolded.",
         cols,
         [Block("", rows)],
     )
+
+
+TRUFOR_RUN = "TruFor (notebook 31: 200 P2 images, batch 1, float32)"
 
 
 def _m(v: Any) -> Any:
@@ -1037,29 +1059,300 @@ def localization_diffs(src: Source) -> Table:
     )
 
 
+# ---------------------------------------------------------------- v1 items restored (26 Dec 2026)
+P4_OURS = (
+    ("unified", f"{OURS} (unified, seed 42)", "unified model, seed 42"),
+    ("detection", f"{OURS} (detection protocol)", "detection model, seed 42"),
+)
+
+
+def chameleon(src: Source) -> Table:
+    """T1b: accuracy on P4 (Chameleon, 5,000 images): both our models, NPR and AIDE on the same
+    images; ours - baseline paired (descriptive)."""
+    cols = [
+        Col("acc", "Accuracy", "", "f3", "higher", "accuracy"),
+        Col("acc_ci", CI_HEAD, "", "ci"),
+        Col("d_uni", "Δ unified − row [95% CI]", "", "text"),
+        Col("d_det", "Δ detection − row [95% CI]", "", "text"),
+    ]
+    rows, pairs = [], {"acc": {}}
+    for _, label, r in P4_OURS:
+        rows.append(
+            Row(
+                label,
+                {
+                    "acc": _val(src, "p4_ours", r, "acc"),
+                    "acc_ci": Cell(_ci(src, "p4_ours", r, "acc_ci_lo", "acc_ci_hi")),
+                },
+                ours=True,
+            )
+        )
+    for b in ("NPR", "AIDE"):
+        r = f"{b} P4"
+        cells = {
+            "acc": _val(src, "baselines", r, "acc"),
+            "acc_ci": Cell(_ci(src, "baselines", r, "acc_ci_lo", "acc_ci_hi")),
+        }
+        for (model, ours_l, _), k in zip(P4_OURS, ("d_uni", "d_det"), strict=True):
+            d = f"ours: {model} model, seed 42 - {b}, P4" + (LFL if model == "detection" else "")
+            est, lo, hi = (
+                src.get("baselines", d, f"diff_acc_{c}") for c in ("estimate", "lo", "hi")
+            )
+            cells[k] = Cell(_dtext(est, lo, hi))
+            if is_num(lo) and is_num(hi):
+                pairs["acc"][(ours_l, f"{b} (released weights)")] = (lo, hi)
+        rows.append(Row(f"{b} (released weights)", cells))
+    t = Table(
+        "t1b_chameleon",
+        "Detection on P4 (Chameleon, 5,000 images)",
+        "Accuracy at threshold 0.5 on Chameleon (never used in training), with 95% image "
+        "bootstrap CIs (10,000 resamples, seed 42). NPR and AIDE: released GenImage SD v1.4 "
+        "weights on the same images. Δ: ours − baseline, paired on the same images; descriptive "
+        "(no tests). The detection protocol is like-for-like with the baselines (trained on "
+        "GenImage SD v1.4). Our two models are not paired with each other, so neither is bolded "
+        "over the other.",
+        cols,
+        [Block("", rows)],
+        pairs,
+    )
+    highlight(t)
+    return t
+
+
+F1_SETS = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+
+
+def _f1_pair(src, pairs, cells, k, tab, d, metric, ours_l, label) -> None:
+    est, lo, hi = (src.get(tab, d, f"diff_{metric}_{c}") for c in ("estimate", "lo", "hi"))
+    cells[f"{k}_d"] = Cell(_dtext(est, lo, hi))
+    if is_num(lo) and is_num(hi):
+        pairs[f"{k}_f1"][(ours_l, label)] = (lo, hi)
+
+
+def localization_f1(src: Source) -> Table:
+    """T2c: pooled edited-pixel F1 (same images and protocol as T2) and pixel AUC (not paired)."""
+    cols: list[Col] = []
+    for k, name in F1_SETS:
+        cols += [
+            Col(f"{k}_f1", "F1", name, "f3", "higher", "f1"),
+            Col(f"{k}_ci", CI_HEAD, name, "ci"),
+        ]
+    cols += [
+        Col("auc_p2", "P2, all 2,434", "Pixel AUC (not paired)", "f3"),
+        Col("auc_p3", "P3 BR-Gen", "Pixel AUC (not paired)", "f3"),
+    ]
+    pairs: dict[str, dict] = {f"{k}_f1": {} for k, _ in F1_SETS}
+    o = "P2 unified_s42 rest"
+    ours = {
+        "p2_f1": _val(src, "p2_rest", o, "f1_estimate"),
+        "p2_ci": Cell(_ci(src, "p2_rest", o, "f1_lo", "f1_hi")),
+        "auc_p2": _val(src, "baselines", "pixel AUC P2", "auc_pixel_ours"),
+        "auc_p3": _val(src, "baselines", "pixel AUC P3", "auc_pixel_ours"),
+    }
+    for k, part in (("p3", "all"), ("p3u", "unseen_methods")):
+        r = f"P3 unified_s42 {part}"
+        ours[f"{k}_f1"] = _val(src, "phase_c_test", r, "f1_estimate")
+        ours[f"{k}_ci"] = Cell(_ci(src, "phase_c_test", r, "f1_lo", "f1_hi"))
+    ours_l = f"{OURS} (unified, seed 42)"
+    rows = [Row(ours_l, ours, ours=True)]
+    for name, tab_p2, tab_p3, base, post_hoc in (
+        ("TruFor", "p2_rest", "baselines", "TruFor", False),
+        ("DeepLab v3+ (trained on our split)", "r2_deeplab", "r2_deeplab", "DeepLab v3+", True),
+    ):
+        label = f"{name}{POST_HOC if post_hoc else ''}"
+        r2, r3 = f"{base} P2 rest", f"{base} P3"
+        cells = {
+            "p2_f1": _val(src, tab_p2, r2, "f1_pooled"),
+            "p2_ci": Cell(_ci(src, tab_p2, r2, "f1_pooled_ci_lo", "f1_pooled_ci_hi")),
+        }
+        _f1_pair(
+            src,
+            pairs,
+            cells,
+            "p2",
+            tab_p2,
+            f"ours: unified model, seed 42 - {base}, P2 rest",
+            "f1_pooled",
+            ours_l,
+            label,
+        )
+        for k, part in (("p3", "all"), ("p3u", "unseen_methods")):
+            m = f"f1_pooled_{part}"
+            cells[f"{k}_f1"] = _val(src, tab_p3, r3, m)
+            cells[f"{k}_ci"] = Cell(_ci(src, tab_p3, r3, f"{m}_ci_lo", f"{m}_ci_hi"))
+            _f1_pair(
+                src,
+                pairs,
+                cells,
+                k,
+                tab_p3,
+                f"ours: unified model, seed 42 - {base}, P3",
+                m,
+                ours_l,
+                label,
+            )
+        if base == "TruFor":
+            cells["auc_p2"] = _val(src, "baselines", "pixel AUC P2", "auc_pixel_trufor")
+            cells["auc_p3"] = _val(src, "baselines", "pixel AUC P3", "auc_pixel_trufor")
+        rows.append(Row(label, cells))
+    t = Table(
+        "t2c_localization_f1",
+        "Localization: pixel F1 and pixel AUC",
+        "Pooled edited-pixel F1 on the images and protocol of Table t2, with 95% bootstrap CIs; "
+        "bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value on "
+        "the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor "
+        "within its pixel limit), not paired, never bolded. DeepLab v3+ has no pixel AUC. "
+        "† post hoc (R2).",
+        cols,
+        [Block("", rows)],
+        pairs,
+    )
+    highlight(t)
+    return t
+
+
+CF = "claim_flow"
+CLAIM_FLOW = (  # (block, row label, number key, checkable key, wrong key); keys in figures.csv
+    (
+        "First pass",
+        "Accepted at once",
+        "accepted_claims_no_limitation",
+        "accepted_checkable",
+        "accepted_wrong",
+    ),
+    ("First pass", "– kept unchanged", "kept_claims_no_limitation", "kept_checkable", "kept_wrong"),
+    (
+        "First pass",
+        "– then rewritten in a retry",
+        "accepted_rewritten_claims_no_limitation",
+        "accepted_rewritten_checkable",
+        "accepted_rewritten_wrong",
+    ),
+    (
+        "First pass",
+        "Rejected",
+        "rejected_claims_no_limitation",
+        "rejected_checkable",
+        "rejected_wrong",
+    ),
+    (
+        "First pass",
+        "Verdict (one per report)",
+        "images",
+        "verdict_first_checkable",
+        "verdict_first_wrong",
+    ),
+    ("First pass", "Total", None, "first_checkable", "first_wrong"),
+    (
+        "Final reports",
+        "Kept unchanged",
+        "kept_claims_no_limitation",
+        "kept_checkable",
+        "kept_wrong",
+    ),
+    (
+        "Final reports",
+        "Written in a retry",
+        "rewritten_claims_no_limitation",
+        "rewritten_checkable",
+        "rewritten_wrong",
+    ),
+    (
+        "Final reports",
+        "Verdict (one per report)",
+        "images",
+        "verdict_final_checkable",
+        "verdict_final_wrong",
+    ),
+    ("Final reports", "Total", None, "final_checkable", "final_wrong"),
+    ("Final reports", "Dropped after the last retry", "dropped_unflagged", None, None),
+)
+
+
+def claim_flow(src: Source) -> Table:
+    """T6b: claims through the verifier on P6 (notebook 29's claim flow, post hoc)."""
+    cols = [
+        Col("n", "Claims", "", "int"),
+        Col("chk", "Checkable", "", "int"),
+        Col("wrong", "Wrong", "", "int"),
+    ]
+    blocks: dict[str, list[Row]] = {}
+    for block, label, *keys in CLAIM_FLOW:
+        cells = {
+            c: (_val(src, "figures", CF, k) if k else Cell(None))
+            for c, k in zip(("n", "chk", "wrong"), keys, strict=True)
+        }
+        blocks.setdefault(block, []).append(Row(label, cells))
+    return Table(
+        "t6b_claim_flow",
+        "Claims through the verifier (P6)",
+        f"Claims of the 1,474 P6 reports with unflagged masks, limitation statements left out; "
+        f"checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict "
+        f"once per report. A retry rewrites the whole report, so a rejected claim cannot be "
+        f"matched to a claim of the final report: first pass = accepted at once + rejected; final "
+        f"= kept unchanged + written in a retry. Dropped: claims still failing after the last "
+        f"retry (a subset of the rejected). {POST_HOC} Post hoc: notebook 29's claim flow from "
+        f"CP6's per-report file, used only after it reproduced every hashed CP6 count "
+        f"(reporting/claimflow.py).",
+        cols,
+        [Block(f"{k}{POST_HOC}", v, compare=False) for k, v in blocks.items()],
+        stub="Stage",
+    )
+
+
+def grounding(src: Source) -> Table:
+    """T6c: first-pass grounding rate and evidence hallucination rate (all reports)."""
+    cols = [Col("gr", "GR", "", "f3"), Col("hr_e", "HR-E", "", "f3")]
+    rows = [
+        Row(label, {m: _val(src, "explanations", r, m) for m in ("gr", "hr_e")}, ours=True)
+        for label, r in (
+            ("P6, 1,500 reports", "P6 first pass"),
+            ("P6 image subset, 500 reports", "P6_mllm first pass"),
+        )
+    ]
+    return Table(
+        "t6c_grounding",
+        "First-pass grounding against the evidence",
+        "GR: share of first-pass claims that pass every verifier rule; HR-E = 1 − GR (spec). "
+        "Limitation statements left out. All reports, before the verifier (flagged masks are "
+        "irrelevant here: no ground truth is used).",
+        cols,
+        [Block("", rows, compare=False)],
+        stub="Reports",
+    )
+
+
 BUILDERS = {
     "t1_detection": detection,
+    "t1b_chameleon": chameleon,
     "t2_localization": localization,
     "t2b_localization_differences": localization_diffs,
+    "t2c_localization_f1": localization_f1,
     "t3_sid_set": sid_set,
     "t4_robustness": robustness,
     "t5_ablation2": ablation2,
     "t5b_ablation5": ablation5,
     "t5c_ablation4": ablation4,
     "t6_explanations": explanations,
+    "t6b_claim_flow": claim_flow,
+    "t6c_grounding": grounding,
     "t7_efficiency": efficiency,
     "t8_r3_fidelity": r3_fidelity,
 }
 NEEDS = {  # the notebook 20 tables each builder reads
     "t1_detection": ("phase_c_test", "baselines", "baselines_raw"),
+    "t1b_chameleon": ("p4_ours", "baselines"),
     "t2_localization": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
     "t2b_localization_differences": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
+    "t2c_localization_f1": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
     "t3_sid_set": ("p3b_postfreeze", "baselines"),
     "t4_robustness": ("p5_robustness", "p5_baselines"),
     "t5_ablation2": ("ablation2",),
     "t5b_ablation5": ("ablation5",),
     "t5c_ablation4": ("ablation4",),
     "t6_explanations": ("ablation5",),
+    "t6b_claim_flow": ("figures",),
+    "t6c_grounding": ("explanations",),
     "t7_efficiency": ("efficiency",),
     "t8_r3_fidelity": ("r3_sida",),
 }

@@ -296,3 +296,11 @@ def test_pending_r3_rows_are_left_out_and_said_so():
     assert not any("SIDA" in r["label"] for r in pubfigs.forest_rows(src)["IoU"])
     with pytest.raises(LookupError):
         pubtables.r3_fidelity(src)  # build_all reports this as a warning, not a crash
+
+
+def test_html_headers_are_scoped_and_styles_never_empty():
+    import re
+
+    html = pubrender.to_html(pubtables.localization(Spy(TEXT)))
+    assert re.findall(r"<th(?=[\s>])(?![^>]*scope=)[^>]*>", html) == []
+    assert 'style=""' not in html

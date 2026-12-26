@@ -237,14 +237,17 @@ def _html_head(t: Table) -> list[str]:
     out = ["<thead>"]
     if any(g for g, _, _ in runs):
         groups = "".join(
-            f'<th colspan="{b - a + 1}" class="grp">{html.escape(g)}</th>' for g, a, b in runs
+            f'<th scope="colgroup" colspan="{b - a + 1}" class="grp">{html.escape(g)}</th>'
+            if g
+            else "<td></td>" * (b - a + 1)
+            for g, a, b in runs
         )
-        out.append(f"<tr><th></th>{groups}</tr>")
+        out.append(f"<tr><td></td>{groups}</tr>")
     heads = "".join(
-        f'<th class="{"num" if _numeric(c) else "txt"}">{html.escape(c.header)}</th>'
+        f'<th scope="col" class="{"num" if _numeric(c) else "txt"}">{html.escape(c.header)}</th>'
         for c in t.cols
     )
-    return [*out, f"<tr><th>{html.escape(t.stub)}</th>{heads}</tr></thead><tbody>"]
+    return [*out, f'<tr><th scope="col">{html.escape(t.stub)}</th>{heads}</tr></thead><tbody>']
 
 
 def _html_cell(c: Col, cell: Any, css: str) -> str:
@@ -254,7 +257,8 @@ def _html_cell(c: Col, cell: Any, css: str) -> str:
         inner = f"<b>{inner}</b>"
     if mark:
         inner += f' <span class="mk">{html.escape(mark)}</span>'
-    return f'<td class="{"num" if _numeric(c) else "txt"}" style="{css}">{inner}</td>'
+    style = f' style="{css}"' if css else ""  # no empty style attributes
+    return f'<td class="{"num" if _numeric(c) else "txt"}"{style}>{inner}</td>'
 
 
 def to_html(t: Table, titled: bool = True) -> str:

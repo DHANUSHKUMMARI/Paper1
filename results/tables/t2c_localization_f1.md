@@ -1,6 +1,6 @@
 ### Localization: pixel F1 and pixel AUC
 
-Pooled edited-pixel F1 on the images and protocol of Table t2, with 95% bootstrap CIs; bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value on the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor within its pixel limit; DeepLab v3+ from the error breakdown on the same sets as ours), not paired, never bolded. † post hoc (R2).
+Pooled edited-pixel F1 on the images and protocol of the IoU table, with 95% bootstrap CIs; bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value on the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor within its pixel limit; DeepLab v3+ from the error breakdown on the same sets as ours), not paired, never bolded. † post hoc (R2).
 
 | Model | P2, 1,948 · F1 | P2, 1,948 · 95% CI | P3 BR-Gen, 6,000 · F1 | P3 BR-Gen, 6,000 · 95% CI | P3 unseen editors, 4,800 · F1 | P3 unseen editors, 4,800 · 95% CI | Pixel AUC (not paired) · P2, all 2,434 | Pixel AUC (not paired) · P3 BR-Gen |
 | :--- | ---: | :---: | ---: | :---: | ---: | :---: | ---: | ---: |

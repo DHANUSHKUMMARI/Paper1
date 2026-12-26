@@ -1,6 +1,6 @@
 ### Localization of edited pixels
 
-Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors leaves out SDXL, one of our training editors. TruFor's P3 scores only images within its pixel limit; its paired difference uses those images.
+Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Paired differences: the forest plot. P3 unseen editors leaves out SDXL, one of our training editors. TruFor's P3 scores only images within its pixel limit; its paired difference uses those images.
 
 | Model | P2, 1,948 · IoU | P2, 1,948 · 95% CI | P3 BR-Gen, 6,000 · IoU | P3 BR-Gen, 6,000 · 95% CI | P3 unseen editors, 4,800 · IoU | P3 unseen editors, 4,800 · 95% CI |
 | :--- | ---: | :---: | ---: | :---: | ---: | :---: |

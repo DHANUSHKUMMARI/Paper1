@@ -207,3 +207,22 @@ def test_labels_follow_what_was_scored(tmp_path):
     assert r3.part_label("p3", 6000, False) == r3.PARTS["p3"]
     assert r3.part_label("p3u", 4800, False) == r3.PARTS["p3u"]
     assert r3.part_label("p2", 1948, False) == r3.PARTS["p2"]
+
+
+def test_v2_note_placeholder_version_picks_the_named_row():
+    from reporting import results_md
+
+    rows = {
+        "efficiency": [
+            {"row": "unified", "metric": "gflops_per_image_p1", "value": "732.9", "version": "raw"},
+            {
+                "row": "unified",
+                "metric": "gflops_per_image_p1",
+                "value": "662.0",
+                "version": "harmonized",
+            },
+        ]
+    }
+    assert results_md._note_value(rows, "efficiency::unified::gflops_per_image_p1::.0f") == "733"
+    spec = "efficiency::unified::gflops_per_image_p1::.0f::harmonized"
+    assert results_md._note_value(rows, spec) == "662"

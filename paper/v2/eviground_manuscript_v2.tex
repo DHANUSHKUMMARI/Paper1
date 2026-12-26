@@ -71,8 +71,9 @@
 % ---------------------------------------------------------------------
 \title[EviGround]{EviGround: Evidence-Grounded, Rule-Verified Explanations for Detecting and Localizing AI-Generated and AI-Edited Images}
 
-\author*[1]{\fnm{Dhanush} \sur{Kummari}}\email{\PENDING{author email}}
-\affil*[1]{\orgname{KL University (Deemed to be University)}, \orgaddress{\country{India}}}
+\author*[1]{\fnm{Dhanush} \sur{Kummari}}\email{dhanushkummari781@gmail.com}
+\author[1]{\fnm{Vijaya Krishna} \sur{Sonthi}}\email{vijayakrishna1990@gmail.com}
+\affil*[1]{\orgdiv{Department of Computer Science and Engineering}, \orgname{Koneru Lakshmaiah Education Foundation}, \orgaddress{\city{Vaddeswaram, Guntur}, \state{Andhra Pradesh}, \country{India}}}
 
 \abstract{Explainable forensic systems for AI-generated and AI-edited images increasingly let a multimodal language model look at the image and write the explanation, so nothing checks that the text agrees with what the detector measured. We present EviGround, which separates the two. A parameter-efficient detector-localizer (19.5\,M trained of 322.7\,M parameters) fuses a LoRA-adapted CLIP encoder with a noise-residual and frequency branch, labels an image as real, fully generated or locally edited, and predicts an edit mask. Its outputs form an identifier-tagged evidence record; a frozen language model that never sees the image writes the report from the record, and a rule-based verifier checks every claim at inference. Under a pre-registered analysis plan and on the same images as the baselines, the localizer reaches a pooled edited IoU of 0.389 on BR-Gen, a dataset never used in training, against 0.188 for TruFor, 0.174 for a DeepLab v3+ trained on our split and at most 0.180 for SIDA-7B, which leads on its own SID-Set domain. On held-out DiffSeg30k editors its IoU lead over DeepLab v3+ is small (+0.026) and reverses in pixel AUC. Detection is on par with a linear probe on the same features. Reports contradict the ground truth in 17.4\% of checkable claims; on a common 486-image subset the rate is 15.8\% against 59.1\% for an image-seeing MLLM, a gap that comes mostly from verdict accuracy; the verifier itself lowers this rate by only 0.3 points. The evidence maps fail a pre-registered faithfulness gate. We report these failures beside the results.}
 

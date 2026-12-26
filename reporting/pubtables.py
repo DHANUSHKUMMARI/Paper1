@@ -301,7 +301,7 @@ def localization(src: Source) -> Table:
     blocks = [Block("Pre-registered protocol: each model's mask, whatever its verdict", rows)]
     notes = [
         "Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 "
-        "the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors "
+        "the BR-Gen source image). Paired differences: the forest plot. P3 unseen editors "
         "leaves out SDXL, one of our training editors. TruFor's P3 scores only images within its "
         "pixel limit; its paired difference uses those images.",
     ]
@@ -1010,8 +1010,8 @@ def ablation4(src: Source) -> Table:
         "true edited share (from the ground-truth mask), not of any model's evidence: it is the "
         "validity check of the test (it must beat random), and a model map can beat it because "
         "the model's decision does not rest only on the edited pixels. Source: notebook 27 (L4, "
-        "bf16) on the 300 P6 deletion images; Table t6d gives notebook 15's run on the same "
-        "images (T4), hence Grad-CAM++ 0.502 here and 0.503 there.",
+        "bf16) on the 300 P6 deletion images; the faithfulness (CP5) table gives notebook 15's "
+        "run on the same images (T4), hence Grad-CAM++ 0.502 here and 0.503 there.",
         cols,
         [Block("Mean AUC per deletion order", levels), Block("Paired differences", diffs)],
         stub="Order",
@@ -1313,9 +1313,9 @@ def localization_f1(src: Source) -> Table:
     t = Table(
         "t2c_localization_f1",
         "Localization: pixel F1 and pixel AUC",
-        "Pooled edited-pixel F1 on the images and protocol of Table t2, with 95% bootstrap CIs; "
-        "bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value on "
-        "the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor "
+        "Pooled edited-pixel F1 on the images and protocol of the IoU table, with 95% bootstrap "
+        "CIs; bold only where every paired CI of ours − row excludes 0. Pixel AUC is a point value "
+        "on the sets notebook 20 scored it on (P2: all 2,434 images; P3: our full set, TruFor "
         "within its pixel limit; DeepLab v3+ from the error breakdown on the same sets as ours), "
         "not paired, never bolded. "
         "† post hoc (R2).",
@@ -1486,8 +1486,9 @@ def claims_edit(src: Source) -> Table:
     return Table(
         "t9_claims_edit",
         "Claims-Edit (P7)",
-        "Our unified model (seed 42) on Claims-Edit: diffusion-inpainted damage photos and real "
-        "photos. Detection accuracy at threshold 0.5; edited-pixel F1, IoU and pixel AUC on the "
+        "Our unified model (seed 42) on Claims-Edit: COCO photos with one object (a car, couch, "
+        "chair, dining table or laptop) edited by diffusion inpainting, and real photos. "
+        "Detection accuracy at threshold 0.5; edited-pixel F1, IoU and pixel AUC on the "
         "edited images; " + CC_TEXT + "; HR-GT of the grounded final reports and of the fixed "
         "template on the same images. Descriptive: no test.",
         cols,
@@ -1556,7 +1557,7 @@ def faithfulness(src: Source) -> Table:
         f"the record is notebook 15, the pre-registered repair, and notebook 14's first run is "
         f"shown for reference. Deletion: AUC of the prediction as tokens are deleted in the map's "
         f"order, against random order (lower is better); notebook 15 ran on a T4, not the "
-        f"planned L4 (Table t5c reruns it on the L4). {CC_TEXT}.",
+        f"planned L4 (ablation 4 reruns it on the L4). {CC_TEXT}.",
         cols,
         [Block("", rows, compare=False)],
         stub="Map / check",

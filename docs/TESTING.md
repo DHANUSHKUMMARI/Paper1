@@ -6,6 +6,23 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AT: table captions name no internal table ids (26 Dec 2026)
+
+**What changes** (captions only; no number changes)
+- Four captions named builder ids that mean nothing in the manuscript; they now say what they
+  point at:
+  - "Table t2b" → "the forest plot";
+  - "Table t2" → "the IoU table";
+  - "Table t6d" → "the faithfulness (CP5) table";
+  - "Table t5c" → "ablation 4".
+- The Claims-Edit caption said "damage photos". The rebuild edits one object (a car, couch,
+  chair, dining table or laptop) in COCO photos (ANALYSIS_PLAN, 23 Dec 2026), and the caption
+  now says so.
+- `results/` is rebuilt.
+
+**How it was checked**
+- `test_captions_name_no_internal_table_ids` flags all five on main and passes here.
+
 ## PR AS: v2 critique fixes, top three (26 Dec 2026)
 
 **What changes** (text only; no number, table or run changes)

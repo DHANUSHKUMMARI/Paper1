@@ -383,3 +383,15 @@ def test_latex_wraps_long_text_and_fits_page():
     assert r"\end{adjustbox}" in tex
     assert tex.count(r"p{") == 2  # the stub and the text column
     assert "S[table-format=2.3]" in tex
+
+
+def test_captions_name_no_internal_table_ids():
+    """A caption is read in the manuscript, where builder ids such as "t2b" mean nothing; it names
+    a table by what it shows ("the IoU table", "ablation 4") instead."""
+    import re
+
+    from reporting import pubtables
+
+    src = Path(pubtables.__file__).read_text(encoding="utf-8")
+    assert not re.findall(r"Tables? t\d", src)
+    assert "damage photos" not in src  # the Claims-Edit rebuild edits COCO objects

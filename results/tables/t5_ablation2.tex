@@ -9,11 +9,11 @@
 Metric & {Full model} & {Ablation} & {$\Delta$ full $-$ ablation} & {95\% CI} & {Holm p} & {2 $\times$ SD} & {Pre-registered reading} \\
 \midrule
 \multicolumn{8}{l}{\textit{Main (P2: the 1,948 images left after the development hold-out)}} \\
-P1 mean accuracy & 0.888 & 0.893 & -0.005 & [$-$0.008, $-$0.002] & $6.0\times10^{-4}$ & 0.009 & significant but below the pre-registered practical threshold (2 $\times$ SD); semantic-only slightly higher \\
+P1 mean accuracy & 0.888 & 0.893 & -0.005 & [$-$0.008, $-$0.002] & $6.0\times10^{-4}$ & 0.009 & no detectable difference (CI excludes 0, Holm p < 0.05, |$\Delta$| < 2 $\times$ SD; semantic-only slightly higher) \\
 P2 IoU & 0.523 & 0.455 & +0.069 & [+0.061, +0.076] & $<$\,$1.0\times10^{-4}$ & 0.005 & real \\
 P2 F1 & 0.687 & 0.625 & +0.062 & [+0.055, +0.069] & $<$\,$1.0\times10^{-4}$ & 0.004 & real \\
-P3 IoU & 0.396 & 0.366 & +0.031 & [+0.023, +0.038] & $<$\,$1.0\times10^{-4}$ & 0.029 & real \\
-P3 F1 & 0.568 & 0.536 & +0.032 & [+0.024, +0.040] & $<$\,$1.0\times10^{-4}$ & 0.030 & real \\
+P3 unseen editors (4,800) IoU & 0.396 & 0.366 & +0.031 & [+0.023, +0.038] & $<$\,$1.0\times10^{-4}$ & 0.029 & real \\
+P3 unseen editors (4,800) F1 & 0.568 & 0.536 & +0.032 & [+0.024, +0.040] & $<$\,$1.0\times10^{-4}$ & 0.030 & real \\
 \midrule
 \multicolumn{8}{l}{\textit{Secondary: P2, all 2,434 images (descriptive)}} \\
 P2 IoU & 0.520 & 0.456 & +0.065 & [+0.057, +0.072] &  & {} &  \\

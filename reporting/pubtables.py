@@ -460,10 +460,14 @@ def sid_set(src: Source) -> Table:
         "SID-Set validation split (6,000 images; tampered pixels on the 1,874 unflagged tampered "
         "masks). Ours and TruFor paired on the same images (descriptive); SIDA-7B is not paired "
         "with ours, so its values are never bolded against ours. SID-Set is SIDA's training "
-        "distribution. TruFor has no fully generated class: its image score maps to tampered "
-        "(score ≥ 0.5) or real, so every fully generated image is an error in its three-class "
-        "accuracy and macro F1. Published numbers use SID-Set's own test split and protocol: "
-        "shown for reference, never compared.",
+        "distribution. Our row is the post-freeze rerun (notebook 17d, 4 Dec 2026): the main "
+        "run's P3b failed on a code defect (a 1024×1018 SID-Set mask against its 1024×1024 image; "
+        "the pre-registered SID-Set mask rule was not applied), and the fixed path was rerun as a "
+        "labelled rerun (docs/CHECKPOINTS.md, Phase C, 3–4 Dec; ANALYSIS_PLAN, 9 Dec 2026). It is "
+        "in the v1.0-results tag. TruFor has no fully generated class: its image score maps to "
+        "tampered (score ≥ 0.5) or real, so every fully generated image is an error in its "
+        "three-class accuracy and macro F1. Published numbers use SID-Set's own test split and "
+        "protocol: shown for reference, never compared.",
         cols,
         [
             Block("Same images (validation split)", rows),
@@ -584,14 +588,14 @@ def detection(src: Source) -> Table:
     return t
 
 
-P2_IOU, P2_F1, EDITED_PX, P6_1500 = "P2 IoU", "P2 F1", "Edited pixels", "P6, 1,500"
+P2_IOU, P2_F1, EDITED_PX = "P2 IoU", "P2 F1", "Edited pixels"
 
 ABL_METRICS = {
     "P1 mean_acc": "P1 mean accuracy",
     "P2 iou": P2_IOU,
     "P2 f1": P2_F1,
-    "P3 iou": "P3 IoU",
-    "P3 f1": "P3 F1",
+    "P3 iou": "P3 unseen editors (4,800) IoU",
+    "P3 f1": "P3 unseen editors (4,800) F1",
 }
 ALPHA = 0.05  # reporting.ablation2.ALPHA (the three-part rule)
 
@@ -603,7 +607,7 @@ def _reading(d: Any, lo: Any, hi: Any, p: Any, two_sd: Any, verdict: Any, arm: s
         return verdict
     if (lo > 0 or hi < 0) and p < ALPHA and abs(d) <= two_sd:
         side = f"{arm} slightly higher" if d < 0 else "full model slightly higher"
-        return f"significant but below the pre-registered practical threshold (2 × SD); {side}"
+        return f"{verdict} (CI excludes 0, Holm p < 0.05, |Δ| < 2 × SD; {side})"
     return verdict
 
 
@@ -684,7 +688,10 @@ def trace_only(src: Source) -> Table:
         ABL_CAPTION.format(what="trace-only model")
         + " Δ is the semantic branch's contribution. T3 was added after the main run by a dated "
         "ANALYSIS_PLAN amendment, before it ran; its statistics are pre-registered there, exactly "
-        "as for ablation 2.",
+        "as for ablation 2. The trace-only model failed the training-health checks A2 (real "
+        "crops: any mark 0.443, area 0.055) and A3 (generated crops: 0.184, 0.0255); it over-marks "
+        "unedited images, so these Δ may overstate the semantic branch's contribution "
+        "(docs/EXPERIMENT_LOG.md, 23 Dec 2026).",
         ABL_COLS,
         _ablation(src, "ablation2_trace", "trace-only", sec),
         stub="Metric",
@@ -712,8 +719,8 @@ def robustness(src: Source) -> Table:
     cols = [
         Col("det", "Accuracy", f"{OURS} detection", "f3", None, "accuracy"),
         Col("det_ci", CI_HEAD, f"{OURS} detection", "ci"),
-        Col("npr", "Accuracy", "NPR", "f3", None, "accuracy"),
-        Col("aide", "Accuracy", "AIDE", "f3", None, "accuracy"),
+        Col("npr", "Accuracy", f"NPR{POST_HOC}", "f3", None, "accuracy"),
+        Col("aide", "Accuracy", f"AIDE{POST_HOC}", "f3", None, "accuracy"),
         Col("iou", "Edited IoU", f"{OURS} unified", "f3", None, "iou"),
     ]
     rows = []
@@ -731,9 +738,14 @@ def robustness(src: Source) -> Table:
         "t4_robustness",
         "Robustness (P5)",
         "One perturbation at a time on the frozen P5 subset (detection: 4,000 GenImage images; "
-        "unified: 500 DiffSeg30k held-out images). Detection accuracy with its 95% bootstrap CI "
-        "(image unit); NPR, AIDE and edited IoU are point values. Descriptive (no tests); no "
-        "bold: the rows are conditions, not competitors. n/c: not computable (the block raised).",
+        "unified: 500 DiffSeg30k images). The 500 were drawn from all 2,434 P2 images, so 100 of "
+        "them are CP4 development images; edited-image recall on the 400 others differs from all "
+        "500 by at most 0.0105 (noise σ 20), below the 0.02 stop rule, and pooled IoU on the 400 "
+        "cannot be computed (the P5 file keeps no pixel counts). Detection accuracy with its 95% "
+        "bootstrap CI (image unit); NPR, AIDE and edited IoU are point values. Descriptive (no "
+        "tests); no bold: the rows are conditions, not competitors. n/c: AIDE at resize ×0.5 "
+        "raised a RuntimeError in its 32×32 patch unfold on a 28×37 input (a limit of the model, "
+        f"not rerun). {POST_HOC} NPR and AIDE on P5 are post hoc (notebook 28, 16 Dec 2026).",
         cols,
         [Block("", rows)],
         stub="Condition",
@@ -944,7 +956,9 @@ def ablation5(src: Source) -> Table:
         "HR-GT (wrong / checkable claims, lower is better) of the grounded final report minus each "
         "variant on the same images (flagged masks excluded); paired bootstrap 95% CI (10,000 "
         "resamples, seed 42) and Holm-adjusted p over the three pre-registered comparisons. A "
-        "negative Δ means fewer contradicted claims in the grounded report.",
+        "negative Δ means fewer contradicted claims in the grounded report. Ablation 5 "
+        "pre-registered Δ, its CI and Holm p only: it has no practical threshold (the three-part "
+        "rule with 2 × SD is ablation 2's), so no reading label is given.",
         cols,
         [Block("", rows)],
         stub="Comparison",
@@ -992,7 +1006,12 @@ def ablation4(src: Source) -> Table:
         "Ablation 4: token deletion (descriptive)",
         "Mean area under the token-deletion curve on the L4 rerun (lower = the order removes "
         "the evidence the model uses sooner, i.e. more faithful). Paired differences with "
-        "bootstrap 95% CIs; descriptive, no tests. The oracle is a reference, not a method.",
+        "bootstrap 95% CIs; descriptive, no tests. The oracle deletes tokens in order of their "
+        "true edited share (from the ground-truth mask), not of any model's evidence: it is the "
+        "validity check of the test (it must beat random), and a model map can beat it because "
+        "the model's decision does not rest only on the edited pixels. Source: notebook 27 (L4, "
+        "bf16) on the 300 P6 deletion images; Table t6d gives notebook 15's run on the same "
+        "images (T4), hence Grad-CAM++ 0.502 here and 0.503 there.",
         cols,
         [Block("Mean AUC per deletion order", levels), Block("Paired differences", diffs)],
         stub="Order",
@@ -1202,8 +1221,8 @@ def chameleon(src: Source) -> Table:
         "bootstrap CIs (10,000 resamples, seed 42). NPR and AIDE: released GenImage SD v1.4 "
         "weights on the same images. Δ: ours − baseline, paired on the same images; descriptive "
         "(no tests). The detection protocol is like-for-like with the baselines (trained on "
-        "GenImage SD v1.4). Our two models are not paired with each other, so neither is bolded "
-        "over the other.",
+        "GenImage SD v1.4). Our two models ran on the same images but are not compared: there is "
+        "no pre-registered test between them, so neither is bolded over the other.",
         cols,
         [Block("", rows)],
         pairs,
@@ -1478,27 +1497,31 @@ def claims_edit(src: Source) -> Table:
 
 
 def faithfulness(src: Source) -> Table:
-    """T6d: CP5 evidence-map checks (EPG, randomization, token deletion) and CC."""
+    """T6d: CP5 evidence-map checks (EPG, randomization, token deletion) and CC. The CP5 record is
+    notebook 15, the pre-registered repair (docs/CHECKPOINTS.md, CP5, 24 Nov 2026)."""
     from eviground.explain import cp5
 
+    rand, dele = "Randomization (nb 15, record)", "Token deletion (nb 15, 300 P6 images, T4)"
     cols = [
-        Col("epg", "EPG ratio", "Validation", "f2"),
-        Col("ssim", "Randomization SSIM", "Validation", "f3"),
-        Col("ssim_re", "SSIM, rerun (mean)", "Validation", "f3"),
-        Col("del", "Deletion AUC", P6_1500, "f3"),
-        Col("del_r", "Random order", P6_1500, "f3"),
-        Col("del_v", "Deletion", P6_1500, "text"),
+        Col("epg", "EPG ratio", "Validation (nb 14)", "f2"),
+        Col("ssim", "SSIM", rand, "f3"),
+        Col("rho", "Spearman", rand, "f3"),
+        Col("ssim14", "SSIM, first run (nb 14)", "", "f3"),
+        Col("del", "AUC", dele, "f3"),
+        Col("del_r", "Random order", dele, "f3"),
+        Col("del_v", "Verdict", dele, "text"),
         Col("cc", "CC", "P6 evidence", "f3"),
     ]
     rows = []
     for m, label in (("decoder", "Mask decoder (primary map)"), ("gradcam", "Grad-CAM++")):
         epg = _val(src, "faithfulness", f"validation {m}", "epg_ratio")
-        ssim = _val(src, "faithfulness", f"validation {m}", "randomization_ssim_last")
         p_epg = src.get("faithfulness", f"validation {m}", "epg_wilcoxon_p")
         ok = (
             is_num(epg.value) and is_num(p_epg) and epg.value >= cp5.EPG_RATIO and p_epg < cp5.P_MAX
         )
         epg.mark = " (pass)" if ok else " (fail)"  # cp5.epg_check: ratio AND Wilcoxon p
+        rerun = f"validation {m} (randomization rerun)"
+        ssim = _val(src, "faithfulness", rerun, "randomization_ssim_mean_last")
         ssim.mark = " (pass)" if is_num(ssim.value) and ssim.value < cp5.SSIM_MAX else " (FAIL)"
         rows.append(
             Row(
@@ -1506,11 +1529,9 @@ def faithfulness(src: Source) -> Table:
                 {
                     "epg": epg,
                     "ssim": ssim,
-                    "ssim_re": _val(
-                        src,
-                        "faithfulness",
-                        f"validation {m} (randomization rerun)",
-                        "randomization_ssim_mean_last",
+                    "rho": _val(src, "faithfulness", rerun, "randomization_spearman_mean_last"),
+                    "ssim14": _val(
+                        src, "faithfulness", f"validation {m}", "randomization_ssim_last"
                     ),
                     "del": _val(src, "faithfulness", f"P6 all {m}", "token_deletion_auc"),
                     "del_r": _val(src, "faithfulness", "P6 all random", "token_deletion_auc"),
@@ -1527,13 +1548,15 @@ def faithfulness(src: Source) -> Table:
     return Table(
         "t6d_faithfulness",
         "Evidence-map faithfulness (CP5) and counterfactual consistency",
-        f"CP5 gate (pre-registered): {gate}. EPG ratio: energy share inside the true region over "
-        f"the region's area share; the bar is {cp5.EPG_RATIO} with a one-sided Wilcoxon p < "
-        f"{cp5.P_MAX}. Randomization: SSIM between the trained map and the map after the last step "
-        f"of top-down layer re-initialization; "
-        f"the bar is SSIM < {cp5.SSIM_MAX} (the gate run decides; the rerun mean is shown beside "
-        f"it). Deletion: AUC of the prediction as tokens are deleted in the map's order, against "
-        f"random order (lower is better). {CC_TEXT}.",
+        f"CP5 gate (pre-registered): {gate}; neither map passes all three checks, and the decoder "
+        f"stays the primary map. EPG ratio: energy share inside the true region over the region's "
+        f"area share; the bar is {cp5.EPG_RATIO} with a one-sided Wilcoxon p < {cp5.P_MAX}. "
+        f"Randomization: SSIM between the trained map and the map after the last step of "
+        f"top-down layer re-initialization, bar SSIM < {cp5.SSIM_MAX}, with Spearman beside it; "
+        f"the record is notebook 15, the pre-registered repair, and notebook 14's first run is "
+        f"shown for reference. Deletion: AUC of the prediction as tokens are deleted in the map's "
+        f"order, against random order (lower is better); notebook 15 ran on a T4, not the "
+        f"planned L4 (Table t5c reruns it on the L4). {CC_TEXT}.",
         cols,
         [Block("", rows, compare=False)],
         stub="Map / check",

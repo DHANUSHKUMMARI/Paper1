@@ -404,10 +404,11 @@ def _diff_ci(row: str) -> str:
 
 
 V2_NOTES: tuple[str, ...] = (
-    "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026; j–l and the n.s. in c, 26 Dec 2026)",
+    "## Notes for v2 (fixed wording, Dhanush, 24 Dec 2026)",
     "",
     "Wording rules and readings for manuscript v2. The wording is fixed in "
-    "`reporting/results_md.py`; every number below is read from the table row it names.",
+    "`reporting/results_md.py`; every number below is read from the table row it names. Notes "
+    "j–l and the n.s. in c were added on 26 Dec 2026 (Dhanush).",
     "",
     '- **a. Wording.** Write "parameter-efficient ({{efficiency::unified::params_trainable::M}} M '
     "trainable parameters on a frozen CLIP encoder; {{efficiency::unified::params_total::M}} M in "

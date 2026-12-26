@@ -21,6 +21,12 @@ are read from the result files the notebooks write to Drive.
   - `t6d_faithfulness` (CP5, EPG and SSIM with the gate's FAIL);
   - `t2d_errors`;
   - `t8b_r3_cost` (`reporting/ledger.py`).
+- Round 2 (captions and labels; Dhanush, 26 Dec 2026): P5 dev overlap and recall bound, NPR / AIDE
+  P5 †, T3 health FAIL, "P3 unseen editors (4,800)", the rule's exact P1 label, ablation 5 and 4
+  notes, the CP5 record (notebook 15), the SID-Set rerun reason, the Chameleon caption.
+- LaTeX for the manuscript: long text cells and row labels wrap in p-columns, each tabular is
+  capped at `\textwidth` (adjustbox), numeric columns are sized to their largest value, and `<`,
+  `>`, `|` are printed in math. The v2 stub build has 0 overfull boxes.
 - CIs: `tools/extra_cis.py` (CPU, `reporting.stats.bootstrap_ci`) computes SIDA-7B's own P2 / P3
   IoU CIs and both models' P3b accuracy and macro F1 CIs into `results/inputs/extra_cis.csv`.
   Each per-image file's SHA-256 is in its rows.

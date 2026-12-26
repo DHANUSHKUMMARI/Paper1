@@ -342,3 +342,31 @@ def test_r3_ledger_matches_experiment_log():
         assert gpu in hits[0], label
         if hours is not None:
             assert f"| {hours:.3f} |" in hits[0], label
+
+
+def test_tex_escape_math_glyphs_and_adjacent_math():
+    """`<`, `>` and `|` are printed in math (OT1 text fonts show other glyphs), and adjacent inline
+    math is joined, since "$$" would open display math."""
+    from reporting.pubrender import tex_escape
+
+    assert tex_escape("p < 0.05") == "p $<$ 0.05"
+    assert tex_escape("|Δ| < 2") == r"$|\Delta|$ $<$ 2"
+    assert "$$" not in tex_escape("|Δ|−|α|")
+
+
+def test_latex_wraps_long_text_and_fits_page():
+    """Long text cells and row labels wrap in p-columns, the tabular is capped at the text width,
+    and a numeric column is as wide as its largest value (22.988 needs two integer digits)."""
+    from reporting.pubrender import to_latex
+    from reporting.pubtables import Block, Cell, Col, Row, Table
+
+    cols = [Col("v", "Value"), Col("r", "Reading", fmt="text")]
+    long_label = "a row label that is longer than thirty characters"
+    rows = [
+        Row(long_label, {"v": Cell(22.988), "r": Cell("a long reading text")}),
+        Row("short", {"v": Cell(0.5), "r": Cell("real")}),
+    ]
+    tex = to_latex(Table("t", "T", "C", cols, [Block("", rows)]))
+    assert r"\begin{adjustbox}{max width=\textwidth}" in tex and r"\end{adjustbox}" in tex
+    assert tex.count(r"p{") == 2  # the stub and the text column
+    assert "S[table-format=2.3]" in tex

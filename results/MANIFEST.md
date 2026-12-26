@@ -1,6 +1,6 @@
 # results/: manifest
 
-Built 2026-12-26 14:35 UTC from commit `ec55e8c` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
+Built 2026-12-26 15:55 UTC from commit `0e869b4` by `tools/make_results.py`. Presentation only: every number is read from the inputs below; none is computed here.
 
 ## Inputs (SHA-256)
 
@@ -12,8 +12,11 @@ Built 2026-12-26 14:35 UTC from commit `ec55e8c` by `tools/make_results.py`. Pre
 | `baselines.csv` | `a6dd4431d4184f50e9584fbd9c38e813afd5cd8cf0a8657b623fe980305f4637` | yes |
 | `baselines_raw.csv` | `8875a69bd403d4d6e999ed969e6d3af7fda5d503a50113727101bcfe932b9584` | yes |
 | `efficiency.csv` | `f956700049e5dcf01c9ff8109e805a9df0d01f8e49333653a337a89304d3de93` | yes |
+| `explanations.csv` | `2fe27b203f6fbcc1bea15278e1254f1ae0c02de584ff9bae2a0a37ea9960a47c` | yes |
+| `figures.csv` | `bcc823e0fd60facaf8ebcbc7714f01b5d714e76b4522757978b5f8dae6c73757` | yes |
 | `p2_rest.csv` | `c5d51466f59b1b66694d0cf1ae99a71f9c9a163703bdfbed8343957707e20e74` | yes |
 | `p3b_postfreeze.csv` | `8b6803c2134aa43910447f88441f81e91e1fe692313622801ba248d636651710` | yes |
+| `p4_ours.csv` | `2a0d664e389b2b2a320f238875b9edfb46c680f89ab032c8d3cc5eb7128868c8` | yes |
 | `p5_baselines.csv` | `8aafce038c92746c1057f94385b835c5694817616c41a6a5e7fc00337e823e79` | yes |
 | `p5_robustness.csv` | `190a3e758d0aa7e619d8954b753aaeb1b0a3f4089f7a804cf6dda0387e00f39d` | yes |
 | `phase_c_test.csv` | `9b1b9e15774aefe829d85a27f9093c971a3d4602e2651210ae9da53b47252619` | yes |
@@ -96,14 +99,18 @@ Pairs closer than ΔE 8 (OKLab × 100) under a view:
 | Table | LaTeX build | Pending cells |
 | --- | --- | --- |
 | `t1_detection` | compiles | 0 |
+| `t1b_chameleon` | compiles | 0 |
 | `t2_localization` | compiles | 0 |
 | `t2b_localization_differences` | compiles | 0 |
+| `t2c_localization_f1` | compiles | 0 |
 | `t3_sid_set` | compiles | 0 |
 | `t4_robustness` | compiles | 0 |
 | `t5_ablation2` | compiles | 0 |
 | `t5b_ablation5` | compiles | 0 |
 | `t5c_ablation4` | compiles | 0 |
 | `t6_explanations` | compiles | 0 |
+| `t6b_claim_flow` | compiles | 0 |
+| `t6c_grounding` | compiles | 0 |
 | `t7_efficiency` | compiles | 0 |
 | `t8_r3_fidelity` | compiles | 0 |
 

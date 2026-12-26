@@ -74,6 +74,7 @@ QUANTITY_CMAPS = {
     "attribution": "magma",  # explanation maps (0-1)
     "accuracy": "PuBu",  # accuracy shading in tables
     "f1": "BuGn",  # F1 shading in tables
+    "error_rate": "OrRd",  # HR-GT and other error rates (lower is better)
 }
 
 PREVIEW_DPI = 300  # PNG previews (25 Dec 2026: 300 dpi, was 200)

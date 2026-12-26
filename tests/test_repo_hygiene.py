@@ -98,3 +98,29 @@ def test_audit_flags_a_dirty_repository(tmp_path: Path) -> None:
     assert any("kaggle_legacy_key" in f for f in report["secret_findings"])
     assert any("kaggle_legacy_key" in f for f in report["history_findings"])
     assert report["gitignore_findings"]  # no .gitignore at all
+
+
+def test_results_images_only_named_data_figures(monkeypatch, tmp_path: Path) -> None:
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "make_results", root / "tools" / "make_results.py"
+    )
+    make_results = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(make_results)
+    from reporting import pubfigs
+
+    drawn = (*make_results.DATA_FIGURES, *pubfigs.FIGURES)
+    names = {f"results/figures/{n}.png" for n in drawn}
+    assert not set(make_results.PIXEL_FIGURES) & set(drawn)
+    assert names == repo_audit.RESULTS_FIGURES  # the allowlist follows make_results exactly
+    files = [
+        "results/figures/robustness.png",
+        "results/figures/localization_examples.png",
+        "results/figures/record_example.png",
+        "results/other.png",
+    ]
+    monkeypatch.setattr(repo_audit, "tracked_files", lambda repo: files)
+    found = repo_audit.check_tracked_files(tmp_path)
+    assert found == [f"image file tracked outside docs/: {f}" for f in files[1:]]

@@ -23,6 +23,23 @@ FORBIDDEN_SUFFIXES = {
 FORBIDDEN_NAMES = {".env", "kaggle.json", ".netrc", "credentials.json", "token.json"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 IMAGE_ALLOWED_PREFIXES = ("docs/",)  # paper figures only; never dataset images
+# results/figures: only these named data figures (drawn from table numbers, no dataset pixels;
+# tools/make_results.py). Pixel figures (localization_examples, record_example) stay forbidden.
+RESULTS_FIGURES = frozenset(
+    f"results/figures/{name}.png"
+    for name in (
+        "detection_per_generator",
+        "robustness",
+        "ablation",
+        "hallucination",
+        "confusion",
+        "localization",
+        "ranking",
+        "faithfulness",
+        "fig_forest",
+        "fig_r3_summary",
+    )
+)
 PARQUET_ALLOWED_PREFIX = "data/manifests/"
 MAX_FILE_BYTES = 5 * 1024 * 1024
 OFFICE_SUFFIXES = {".docx", ".xlsx", ".pptx"}
@@ -103,7 +120,8 @@ def check_tracked_files(repo: Path) -> list[str]:
             findings.append(f"weights/archive file tracked: {rel}")
         if suffix == ".parquet" and not rel.startswith(PARQUET_ALLOWED_PREFIX):
             findings.append(f"parquet outside data/manifests tracked: {rel}")
-        if suffix in IMAGE_SUFFIXES and not rel.startswith(IMAGE_ALLOWED_PREFIXES):
+        allowed = rel.startswith(IMAGE_ALLOWED_PREFIXES) or rel in RESULTS_FIGURES
+        if suffix in IMAGE_SUFFIXES and not allowed:
             findings.append(f"image file tracked outside docs/: {rel}")
         full = repo / rel
         if full.is_file() and full.stat().st_size > MAX_FILE_BYTES:

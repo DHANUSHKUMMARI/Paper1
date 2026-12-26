@@ -1,0 +1,176 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>EviGround: reviewer tables</title><style>
+body{font-family:Arial,"Liberation Sans",sans-serif;font-size:13px;color:#1a1a1a;margin:24px;
+max-width:1400px;line-height:1.45}
+table.pub{border-collapse:collapse;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+table.pub caption{caption-side:top;text-align:left;padding-bottom:6px;max-width:1100px}
+table.pub th,table.pub td{padding:4px 9px;border-bottom:1px solid #e4e4e4}
+table.pub thead th{border-bottom:1.5px solid #333;font-weight:600}
+table.pub th.grp{border-bottom:1px solid #999;text-align:center}
+table.pub td.num{text-align:right}table.pub td.txt{text-align:center}
+table.pub th[scope=row]{text-align:left;font-weight:normal}
+table.pub tr.ours th[scope=row]{font-weight:600}
+table.pub tr.blk td{font-style:italic;background:#f6f6f6;text-align:left}
+.mk{font-size:10px;color:#555}ul.notes{font-size:12px;color:#444;max-width:1100px}
+h2{margin-top:36px}
+</style></head><body>
+
+<h1>EviGround: reviewer tables</h1>
+<p>Reviewer tables built from notebook 20&#x27;s table CSVs (the rows RESULTS.md is made from). Bold: best in its column and block where the paired 95% CI against every other row of the block excludes 0; n.s.: best, but a paired CI includes 0. Shading: one colormap per quantity. † post hoc.</p>
+<h2>Detection on P1 (eight GenImage generators)</h2>
+<table class="pub" id="t1_detection">
+<caption>Mean accuracy over the eight generators, 95% bootstrap CIs (10,000 resamples, seed 42; image unit stratified by generator × label). Holm p: McNemar against the CLIP probe on the same model&#x27;s features (pre-registered family). NPR and AIDE: released GenImage SD v1.4 weights; ours − baseline paired CIs are descriptive (no tests). The detection protocol is like-for-like with the baselines (trained on GenImage SD v1.4).</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="3" class="grp">P1 raw files</th><th scope="colgroup" colspan="3" class="grp">P1 harmonized</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">Mean acc.</th><th scope="col" class="txt">95% CI</th><th scope="col" class="txt">Holm p vs probe</th><th scope="col" class="num">Mean acc.</th><th scope="col" class="txt">95% CI</th><th scope="col" class="txt">Holm p vs probe</th></tr></thead><tbody>
+<tr class="blk"><td colspan="7">P1 test (20,000 images)</td></tr>
+<tr class="ours"><th scope="row">EviGround (detection protocol)</th><td class="num" style="background:#a1bbda;color:black">0.782</td><td class="txt">[0.779, 0.786]</td><td class="txt">2.6 × 10<sup>−44</sup></td><td class="num" style="background:#a5bddb;color:black">0.775</td><td class="txt">[0.772, 0.779]</td><td class="txt">4.4 × 10<sup>−25</sup></td></tr>
+<tr class=""><th scope="row">CLIP probe on the detection model&#x27;s features</th><td class="num" style="background:#8bb2d4;color:black">0.813</td><td class="txt">[0.809, 0.817]</td><td class="txt"></td><td class="num" style="background:#96b6d7;color:black">0.798</td><td class="txt">[0.794, 0.801]</td><td class="txt"></td></tr>
+<tr class="ours"><th scope="row">EviGround (unified, seed 42)</th><td class="num" style="background:#4e9ac6;color:black">0.888</td><td class="txt">[0.884, 0.892]</td><td class="txt">0.333</td><td class="num" style="background:#5ea0ca;color:black">0.871</td><td class="txt">[0.867, 0.875]</td><td class="txt">0.804</td></tr>
+<tr class=""><th scope="row">CLIP probe on the unified model&#x27;s features</th><td class="num" style="background:#4c99c5;color:black">0.891</td><td class="txt">[0.887, 0.895]</td><td class="txt"></td><td class="num" style="background:#5ea0ca;color:black">0.870</td><td class="txt">[0.866, 0.875]</td><td class="txt"></td></tr>
+<tr class=""><th scope="row">NPR (released weights; raw files†)</th><td class="num" style="background:#569dc8;color:black">0.881</td><td class="txt">[0.876, 0.885]</td><td class="txt"></td><td class="num" style="background:#b0c2de;color:black">0.759</td><td class="txt">[0.753, 0.764]</td><td class="txt"></td></tr>
+<tr class=""><th scope="row">AIDE (released weights; raw files†)</th><td class="num" style="background:#5ea0ca;color:black">0.872</td><td class="txt">[0.868, 0.875]</td><td class="txt"></td><td class="num" style="background:#f3edf5;color:black">0.607</td><td class="txt">[0.604, 0.611]</td><td class="txt"></td></tr>
+</tbody></table>
+<ul class="notes"><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>Localization of edited pixels</h2>
+<table class="pub" id="t2_localization">
+<caption>Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors leaves out SDXL, one of our training editors. TruFor&#x27;s P3 scores only images within its pixel limit; its paired difference uses those images.</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="2" class="grp">P2, 1,948</th><th scope="colgroup" colspan="2" class="grp">P3 BR-Gen, 6,000</th><th scope="colgroup" colspan="2" class="grp">P3 unseen editors, 4,800</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">IoU</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">IoU</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">IoU</th><th scope="col" class="txt">95% CI</th></tr></thead><tbody>
+<tr class="blk"><td colspan="7">Pre-registered protocol: each model&#x27;s mask, whatever its verdict</td></tr>
+<tr class="ours"><th scope="row">EviGround (unified, seed 42)</th><td class="num" style="background:#27798c;color:white"><b>0.523</b></td><td class="txt">[0.510, 0.537]</td><td class="num" style="background:#3e8f8e;color:black"><b>0.389</b></td><td class="txt">[0.367, 0.406]</td><td class="num" style="background:#3c8d8e;color:black"><b>0.396</b></td><td class="txt">[0.375, 0.413]</td></tr>
+<tr class=""><th scope="row">TruFor</th><td class="num" style="background:#4a9a8f;color:black">0.319</td><td class="txt">[0.299, 0.339]</td><td class="num" style="background:#67ae90;color:black">0.188</td><td class="txt">[0.173, 0.203]</td><td class="num" style="background:#69b090;color:black">0.183</td><td class="txt">[0.168, 0.198]</td></tr>
+<tr class=""><th scope="row">DeepLab v3+ (trained on our split)†</th><td class="num" style="background:#2b7d8c;color:white">0.497</td><td class="txt">[0.477, 0.518]</td><td class="num" style="background:#6bb190;color:black">0.174</td><td class="txt">[0.161, 0.186]</td><td class="num" style="background:#76b791;color:black">0.134</td><td class="txt">[0.124, 0.145]</td></tr>
+<tr class=""><th scope="row">SIDA-7B†, upper bound (told the image is tampered)</th><td class="num" style="background:#4c9b90;color:black">0.309</td><td class="txt"></td><td class="num" style="background:#69b090;color:black">0.180</td><td class="txt"></td><td class="num" style="background:#68af90;color:black">0.186</td><td class="txt"></td></tr>
+<tr class="blk"><td colspan="7">Gated by each model&#x27;s own verdict (R3, SIDA&#x27;s main reading)</td></tr>
+<tr class="ours"><th scope="row">EviGround, gated†</th><td class="num" style="background:#27798c;color:white"><b>0.523</b></td><td class="txt"></td><td class="num" style="background:#3e8f8e;color:black"><b>0.388</b></td><td class="txt"></td><td class="num" style="background:#3d8e8e;color:black"><b>0.395</b></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">SIDA-7B† (main reading)</th><td class="num" style="background:#81bc91;color:black">0.098</td><td class="txt"></td><td class="num" style="background:#8fc291;color:black">0.052</td><td class="txt"></td><td class="num" style="background:#8fc291;color:black">0.053</td><td class="txt"></td></tr>
+</tbody></table>
+<ul class="notes"><li>SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed &#x27;tampered&#x27; answer. Gated: a mask counts only when the model&#x27;s own verdict is edited / tampered. SIDA&#x27;s per-model CIs were not computed (paired CIs only).</li><li>Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.</li><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>Localization: ours minus each baseline</h2>
+<table class="pub" id="t2b_localization_differences">
+<caption>Pooled edited IoU, ours − row on the same images; paired bootstrap 95% CIs (10,000 resamples, seed 42; P2 the image, P3 the BR-Gen source image). Descriptive: no tests. In the gated block, ours is gated by its own verdict.</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="3" class="grp">Δ IoU, ours − row [95% CI]</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="txt">P2, 1,948</th><th scope="col" class="txt">P3 BR-Gen, 6,000</th><th scope="col" class="txt">P3 unseen editors, 4,800</th></tr></thead><tbody>
+<tr class="blk"><td colspan="4">Pre-registered protocol: each model&#x27;s mask, whatever its verdict</td></tr>
+<tr class=""><th scope="row">TruFor</th><td class="txt">+0.204 [+0.185, +0.224]</td><td class="txt">+0.210 [+0.191, +0.229]</td><td class="txt">+0.223 [+0.204, +0.241]</td></tr>
+<tr class=""><th scope="row">DeepLab v3+ (trained on our split)†</th><td class="txt">+0.026 [+0.007, +0.045]</td><td class="txt">+0.215 [+0.199, +0.229]</td><td class="txt">+0.262 [+0.244, +0.277]</td></tr>
+<tr class=""><th scope="row">SIDA-7B†, upper bound (told the image is tampered)</th><td class="txt">+0.214 [+0.196, +0.232]</td><td class="txt">+0.209 [+0.194, +0.223]</td><td class="txt">+0.210 [+0.195, +0.225]</td></tr>
+<tr class="blk"><td colspan="4">Gated by each model&#x27;s own verdict (R3, SIDA&#x27;s main reading)</td></tr>
+<tr class=""><th scope="row">SIDA-7B† (main reading)</th><td class="txt">+0.425 [+0.408, +0.441]</td><td class="txt">+0.335 [+0.316, +0.351]</td><td class="txt">+0.342 [+0.322, +0.358]</td></tr>
+</tbody></table>
+<ul class="notes"><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>SID-Set (P3b)</h2>
+<table class="pub" id="t3_sid_set">
+<caption>SID-Set validation split (6,000 images; tampered pixels on the 1,874 unflagged tampered masks). Ours and TruFor paired on the same images (descriptive); SIDA-7B is not paired with ours, so its values are never bolded against ours. SID-Set is SIDA&#x27;s training distribution. Published numbers use SID-Set&#x27;s own test split and protocol: shown for reference, never compared.</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="3" class="grp">Three-class</th><th scope="colgroup" colspan="2" class="grp">Tampered pixels</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">Accuracy</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">Macro F1</th><th scope="col" class="num">IoU</th><th scope="col" class="txt">95% CI</th></tr></thead><tbody>
+<tr class="blk"><td colspan="6">Same images (validation split)</td></tr>
+<tr class="ours"><th scope="row">EviGround (unified, seed 42; post-freeze rerun)</th><td class="num" style="background:#bcc7e1;color:black">0.660</td><td class="txt"></td><td class="num" style="background:#a0dbcd;color:black">0.670</td><td class="num" style="background:#66ae90;color:black">0.267</td><td class="txt"></td></tr>
+<tr class=""><th scope="row">TruFor</th><td class="num" style="background:#f3edf5;color:black">0.403</td><td class="txt">[0.390, 0.415]</td><td class="num" style="background:#ecf8fa;color:black">0.308</td><td class="num" style="background:#8fc291;color:black">0.159</td><td class="txt">[0.147, 0.170]</td></tr>
+<tr class=""><th scope="row">SIDA-7B† (main reading: gated)</th><td class="num" style="background:#4c99c5;color:black">0.965</td><td class="txt"></td><td class="num" style="background:#4eb586;color:black">0.965</td><td class="num" style="background:#2a7d8c;color:white">0.504</td><td class="txt"></td></tr>
+<tr class=""><th scope="row">SIDA-7B†, upper bound (told the image is tampered)</th><td class="num"></td><td class="txt"></td><td class="num"></td><td class="num" style="background:#27798c;color:white">0.521</td><td class="txt"></td></tr>
+<tr class="blk"><td colspan="6">Published: own split and protocol (not compared)</td></tr>
+<tr class=""><th scope="row">SIDA-7B (arXiv:2412.04292v3)</th><td class="num">0.935</td><td class="txt"></td><td class="num">0.935</td><td class="num">0.438</td><td class="txt"></td></tr>
+<tr class=""><th scope="row">EviDet (arXiv:2611.41218)</th><td class="num">0.994</td><td class="txt"></td><td class="num"></td><td class="num">0.642</td><td class="txt"></td></tr>
+</tbody></table>
+<ul class="notes"><li>Our P3b values are point values: the post-freeze rerun records no CI.</li><li>Published F1 is the paper&#x27;s overall F1 as printed (SIDA: Table 2).</li><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+<h2>Robustness (P5)</h2>
+<table class="pub" id="t4_robustness">
+<caption>One perturbation at a time on the frozen P5 subset (detection: 4,000 GenImage images; unified: 500 DiffSeg30k held-out images). Detection accuracy with its 95% bootstrap CI (image unit); NPR, AIDE and edited IoU are point values. Descriptive (no tests); no bold: the rows are conditions, not competitors. n/c: not computable (the block raised).</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="2" class="grp">EviGround detection</th><th scope="colgroup" colspan="1" class="grp">NPR</th><th scope="colgroup" colspan="1" class="grp">AIDE</th><th scope="colgroup" colspan="1" class="grp">EviGround unified</th></tr>
+<tr><th scope="col">Condition</th><th scope="col" class="num">Accuracy</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">Accuracy</th><th scope="col" class="num">Accuracy</th><th scope="col" class="num">Edited IoU</th></tr></thead><tbody>
+<tr class=""><th scope="row">Clean</th><td class="num" style="background:#81aed2;color:black">0.788</td><td class="txt">[0.776, 0.801]</td><td class="num" style="background:#4c99c5;color:black">0.871</td><td class="num" style="background:#4e9ac6;color:black">0.869</td><td class="num" style="background:#27798c;color:white">0.511</td></tr>
+<tr class=""><th scope="row">JPEG quality 95</th><td class="num" style="background:#81aed2;color:black">0.787</td><td class="txt">[0.774, 0.799]</td><td class="num" style="background:#bfc9e1;color:black">0.667</td><td class="num" style="background:#dcdaeb;color:black">0.588</td><td class="num" style="background:#2a7d8c;color:white">0.495</td></tr>
+<tr class=""><th scope="row">JPEG quality 75</th><td class="num" style="background:#8cb3d5;color:black">0.767</td><td class="txt">[0.754, 0.779]</td><td class="num" style="background:#bdc8e1;color:black">0.670</td><td class="num" style="background:#d9d8ea;color:black">0.600</td><td class="num" style="background:#33848d;color:black">0.462</td></tr>
+<tr class=""><th scope="row">JPEG quality 50</th><td class="num" style="background:#8fb4d6;color:black">0.762</td><td class="txt">[0.749, 0.775]</td><td class="num" style="background:#c4cbe3;color:black">0.656</td><td class="num" style="background:#d3d4e7;color:black">0.616</td><td class="num" style="background:#37888e;color:black">0.445</td></tr>
+<tr class=""><th scope="row">Resize × 0.5</th><td class="num" style="background:#93b5d6;color:black">0.756</td><td class="txt">[0.743, 0.769]</td><td class="num" style="background:#d8d7e9;color:black">0.605</td><td class="num">n/c</td><td class="num" style="background:#31828d;color:black">0.470</td></tr>
+<tr class=""><th scope="row">Resize × 0.75</th><td class="num" style="background:#86b0d3;color:black">0.778</td><td class="txt">[0.765, 0.791]</td><td class="num" style="background:#86b0d3;color:black">0.778</td><td class="num" style="background:#83afd3;color:black">0.785</td><td class="num" style="background:#287b8c;color:white">0.504</td></tr>
+<tr class=""><th scope="row">Resize × 1.5</th><td class="num" style="background:#8bb2d4;color:black">0.769</td><td class="txt">[0.756, 0.782]</td><td class="num" style="background:#8eb3d5;color:black">0.764</td><td class="num" style="background:#a8bedc;color:black">0.714</td><td class="num" style="background:#30828d;color:black">0.471</td></tr>
+<tr class=""><th scope="row">Blur σ (px) 1</th><td class="num" style="background:#9ebad9;color:black">0.736</td><td class="txt">[0.722, 0.749]</td><td class="num" style="background:#f0eaf4;color:black">0.519</td><td class="num" style="background:#75a9cf;color:black">0.811</td><td class="num" style="background:#35868d;color:black">0.453</td></tr>
+<tr class=""><th scope="row">Blur σ (px) 2</th><td class="num" style="background:#a8bedc;color:black">0.716</td><td class="txt">[0.702, 0.729]</td><td class="num" style="background:#f3edf5;color:black">0.502</td><td class="num" style="background:#bbc7e0;color:black">0.676</td><td class="num" style="background:#3f8f8e;color:black">0.411</td></tr>
+<tr class=""><th scope="row">Blur σ (px) 3</th><td class="num" style="background:#adc1dd;color:black">0.703</td><td class="txt">[0.689, 0.717]</td><td class="num" style="background:#f3edf5;color:black">0.503</td><td class="num" style="background:#c6cce3;color:black">0.649</td><td class="num" style="background:#43938f;color:black">0.396</td></tr>
+<tr class=""><th scope="row">Noise σ (0–255) 5</th><td class="num" style="background:#9ebad9;color:black">0.735</td><td class="txt">[0.721, 0.748]</td><td class="num" style="background:#d4d4e8;color:black">0.614</td><td class="num" style="background:#b1c2de;color:black">0.697</td><td class="num" style="background:#37888d;color:black">0.446</td></tr>
+<tr class=""><th scope="row">Noise σ (0–255) 10</th><td class="num" style="background:#c1cae2;color:black">0.662</td><td class="txt">[0.647, 0.676]</td><td class="num" style="background:#d7d6e9;color:black">0.606</td><td class="num" style="background:#c8cde4;color:black">0.646</td><td class="num" style="background:#509f90;color:black">0.344</td></tr>
+<tr class=""><th scope="row">Noise σ (0–255) 20</th><td class="num" style="background:#eae6f1;color:black">0.544</td><td class="txt">[0.529, 0.559]</td><td class="num" style="background:#e7e3f0;color:black">0.553</td><td class="num" style="background:#eae6f1;color:black">0.543</td><td class="num" style="background:#8fc291;color:black">0.178</td></tr>
+</tbody></table>
+<h2>Ablation 2 (Holm family of 5)</h2>
+<table class="pub" id="t5_ablation2">
+<caption>Full model minus the ablation on the same images (seed 42); paired bootstrap 95% CI (10,000 resamples, seed 42) and Holm-adjusted p over the five pre-registered metrics. The reading column is the pre-registered decision rule&#x27;s verdict, as recorded. p &lt; 1.0e-4: no bootstrap draw crossed 0 (B = 10,000).</caption>
+<thead>
+<tr><th scope="col">Metric</th><th scope="col" class="num">Full model</th><th scope="col" class="num">Ablation</th><th scope="col" class="num">Δ full − ablation</th><th scope="col" class="txt">95% CI</th><th scope="col" class="txt">Holm p</th><th scope="col" class="txt">Pre-registered reading</th></tr></thead><tbody>
+<tr class=""><th scope="row">P1 mean accuracy</th><td class="num">0.888</td><td class="num">0.893</td><td class="num">−0.005</td><td class="txt">[−0.008, −0.002]</td><td class="txt">6.0 × 10<sup>−4</sup></td><td class="txt">no detectable difference</td></tr>
+<tr class=""><th scope="row">P2 IoU</th><td class="num">0.520</td><td class="num">0.456</td><td class="num">+0.065</td><td class="txt">[+0.057, +0.072]</td><td class="txt">&lt; 1.0 × 10<sup>−4</sup></td><td class="txt">real</td></tr>
+<tr class=""><th scope="row">P2 F1</th><td class="num">0.685</td><td class="num">0.626</td><td class="num">+0.058</td><td class="txt">[+0.052, +0.065]</td><td class="txt">&lt; 1.0 × 10<sup>−4</sup></td><td class="txt">real</td></tr>
+<tr class=""><th scope="row">P3 IoU</th><td class="num">0.396</td><td class="num">0.366</td><td class="num">+0.031</td><td class="txt">[+0.023, +0.038]</td><td class="txt">&lt; 1.0 × 10<sup>−4</sup></td><td class="txt">real</td></tr>
+<tr class=""><th scope="row">P3 F1</th><td class="num">0.568</td><td class="num">0.536</td><td class="num">+0.032</td><td class="txt">[+0.024, +0.040]</td><td class="txt">&lt; 1.0 × 10<sup>−4</sup></td><td class="txt">real</td></tr>
+</tbody></table>
+<h2>Ablation 5 (Holm family of 3)</h2>
+<table class="pub" id="t5b_ablation5">
+<caption>HR-GT (wrong / checkable claims, lower is better) of the grounded final report minus each variant on the same images (flagged masks excluded); paired bootstrap 95% CI (10,000 resamples, seed 42) and Holm-adjusted p over the three pre-registered comparisons. A negative Δ means fewer contradicted claims in the grounded report.</caption>
+<thead>
+<tr><td></td><td></td><th scope="colgroup" colspan="2" class="grp">HR-GT</th><td></td><td></td><td></td></tr>
+<tr><th scope="col">Comparison</th><th scope="col" class="num">Images</th><th scope="col" class="num">Grounded (final)</th><th scope="col" class="num">Variant</th><th scope="col" class="num">Δ grounded − variant</th><th scope="col" class="txt">95% CI</th><th scope="col" class="txt">Holm p</th></tr></thead><tbody>
+<tr class=""><th scope="row">No verifier (P6, 1,474 images)</th><td class="num">1,474</td><td class="num">0.174</td><td class="num">0.176</td><td class="num">−0.003</td><td class="txt">[−0.005, −0.001]</td><td class="txt">0.011</td></tr>
+<tr class=""><th scope="row">Fixed template (P6, 1,474 images)</th><td class="num">1,474</td><td class="num">0.174</td><td class="num">0.220</td><td class="num">−0.046</td><td class="txt">[−0.059, −0.033]</td><td class="txt">3.0 × 10<sup>−4</sup></td></tr>
+<tr class=""><th scope="row">Image shown (P6 image subset, 486 images)</th><td class="num">486</td><td class="num">0.158</td><td class="num">0.591</td><td class="num">−0.432</td><td class="txt">[−0.487, −0.379]</td><td class="txt">3.0 × 10<sup>−4</sup></td></tr>
+</tbody></table>
+<h2>Ablation 4: token deletion (descriptive)</h2>
+<table class="pub" id="t5c_ablation4">
+<caption>Mean area under the token-deletion curve on the L4 rerun (lower = the order removes the evidence the model uses sooner, i.e. more faithful). Paired differences with bootstrap 95% CIs; descriptive, no tests. The oracle is a reference, not a method.</caption>
+<thead>
+<tr><th scope="col">Order</th><th scope="col" class="num">Mean AUC</th><th scope="col" class="txt">Against random</th><th scope="col" class="num">Δ</th><th scope="col" class="txt">95% CI</th></tr></thead><tbody>
+<tr class="blk"><td colspan="5">Mean AUC per deletion order</td></tr>
+<tr class=""><th scope="row">Oracle (reference)</th><td class="num">0.511</td><td class="txt"></td><td class="num"></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">Random order</th><td class="num">0.569</td><td class="txt"></td><td class="num"></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">Mask decoder</th><td class="num">0.435</td><td class="txt">PASS</td><td class="num"></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">Grad-CAM++</th><td class="num">0.502</td><td class="txt">PASS</td><td class="num"></td><td class="txt"></td></tr>
+<tr class=""><th scope="row">α (evidence weights)</th><td class="num">0.433</td><td class="txt">PASS</td><td class="num"></td><td class="txt"></td></tr>
+<tr class="blk"><td colspan="5">Paired differences</td></tr>
+<tr class=""><th scope="row">α − Grad-CAM++</th><td class="num"></td><td class="txt"></td><td class="num">−0.070</td><td class="txt">[−0.087, −0.054]</td></tr>
+<tr class=""><th scope="row">α − mask decoder</th><td class="num"></td><td class="txt"></td><td class="num">−0.002</td><td class="txt">[−0.010, +0.005]</td></tr>
+</tbody></table>
+<h2>Hallucination against the real masks (HR-GT)</h2>
+<table class="pub" id="t6_explanations">
+<caption>HR-GT: share of checkable claims the ground-truth mask contradicts (lower is better), flagged masks excluded; 95% bootstrap CIs (image unit, 10,000 resamples, seed 42). Verdict accuracy follows our detector for every variant built on it; the image-shown baseline gives its own verdict. Paired comparisons come from ablation 5 (Holm family for no verifier, fixed template and image shown; descriptive for the others).</caption>
+<thead>
+<tr><td></td><th scope="colgroup" colspan="2" class="grp">All claims</th><th scope="colgroup" colspan="2" class="grp">Region claims</th><th scope="colgroup" colspan="2" class="grp">Verdict</th></tr>
+<tr><th scope="col">Model</th><th scope="col" class="num">HR-GT</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">HR-GT</th><th scope="col" class="txt">95% CI</th><th scope="col" class="num">Accuracy</th><th scope="col" class="txt">95% CI</th></tr></thead><tbody>
+<tr class="blk"><td colspan="7">P6, 1,474 images</td></tr>
+<tr class="ours"><th scope="row">Grounded (final)</th><td class="num" style="background:#fee8c8;color:black"><b>0.174</b></td><td class="txt">[0.157, 0.191]</td><td class="num" style="background:#feeacc;color:black"><b>0.161</b></td><td class="txt">[0.139, 0.185]</td><td class="num">0.816</td><td class="txt">[0.796, 0.836]</td></tr>
+<tr class=""><th scope="row">No verifier</th><td class="num" style="background:#fee7c7;color:black">0.176</td><td class="txt">[0.159, 0.194]</td><td class="num" style="background:#fee9ca;color:black">0.167</td><td class="txt">[0.145, 0.191]</td><td class="num">0.816</td><td class="txt">[0.796, 0.836]</td></tr>
+<tr class=""><th scope="row">Fixed template</th><td class="num" style="background:#fee0b7;color:black">0.220</td><td class="txt">[0.201, 0.238]</td><td class="num" style="background:#fddcaf;color:black">0.241</td><td class="txt">[0.218, 0.266]</td><td class="num">0.816</td><td class="txt">[0.796, 0.836]</td></tr>
+<tr class=""><th scope="row">Template as run</th><td class="num" style="background:#fedfb4;color:black">0.228</td><td class="txt">[0.209, 0.247]</td><td class="num" style="background:#fddaab;color:black">0.254</td><td class="txt">[0.229, 0.279]</td><td class="num">0.816</td><td class="txt">[0.796, 0.836]</td></tr>
+<tr class="blk"><td colspan="7">P6 image subset, 486 images</td></tr>
+<tr class="ours"><th scope="row">Grounded (final), subset</th><td class="num" style="background:#feeacc;color:black">0.158</td><td class="txt">[0.130, 0.188]</td><td class="num" style="background:#feeed5;color:black">0.131 <span class="mk">n.s.</span></td><td class="txt">[0.097, 0.167]</td><td class="num">0.819</td><td class="txt">[0.784, 0.852]</td></tr>
+<tr class=""><th scope="row">No verifier, subset</th><td class="num" style="background:#fee9cb;color:black">0.162</td><td class="txt">[0.133, 0.193]</td><td class="num" style="background:#feecd2;color:black">0.140</td><td class="txt">[0.105, 0.179]</td><td class="num">0.819</td><td class="txt">[0.784, 0.852]</td></tr>
+<tr class=""><th scope="row">Fixed template, subset</th><td class="num" style="background:#fee4bf;color:black">0.200</td><td class="txt">[0.170, 0.232]</td><td class="num" style="background:#fee1b9;color:black">0.212</td><td class="txt">[0.171, 0.253]</td><td class="num">0.819</td><td class="txt">[0.784, 0.852]</td></tr>
+<tr class=""><th scope="row">Template as run, subset</th><td class="num" style="background:#fee1b9;color:black">0.213</td><td class="txt">[0.181, 0.246]</td><td class="num" style="background:#fddeb3;color:black">0.231</td><td class="txt">[0.189, 0.275]</td><td class="num">0.819</td><td class="txt">[0.784, 0.852]</td></tr>
+<tr class=""><th scope="row">Image shown, subset</th><td class="num" style="background:#f4734e;color:black">0.591</td><td class="txt">[0.542, 0.639]</td><td class="num" style="background:#fee7c5;color:black">0.183</td><td class="txt">[0.112, 0.255]</td><td class="num">0.313</td><td class="txt">[0.272, 0.354]</td></tr>
+<tr class=""><th scope="row">Image shown, all boxes, subset</th><td class="num" style="background:#fc9c67;color:black">0.478</td><td class="txt">[0.443, 0.512]</td><td class="num" style="background:#fdca94;color:black">0.333</td><td class="txt">[0.287, 0.382]</td><td class="num">0.313</td><td class="txt">[0.272, 0.354]</td></tr>
+</tbody></table>
+<ul class="notes"><li>Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.</li><li>n.s.: best value, but a paired 95% CI against another row includes 0.</li></ul>
+<h2>Model size and compute</h2>
+<table class="pub" id="t7_efficiency">
+<caption>Parameters and FLOPs counted with torch FlopCounterMode (2 FLOPs per multiply-add). Ours: per harmonized P1 image, peak memory from the Phase C timings block (L4 bf16, batch 32). NPR / AIDE: one forward pass on the input each adapter feeds the model; peak memory at batch 1, float32 (notebook 28). The memory settings differ (batch, precision), so the memory column is not like-for-like and is never bolded.</caption>
+<thead>
+<tr><th scope="col">Model</th><th scope="col" class="num">Parameters (M)</th><th scope="col" class="num">Trainable (M)</th><th scope="col" class="num">GFLOPs per image</th><th scope="col" class="num">Peak GPU memory (GB)</th></tr></thead><tbody>
+<tr class="ours"><th scope="row">EviGround (unified)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td></tr>
+<tr class="ours"><th scope="row">EviGround (detection)</th><td class="num" style="background:#e46f5e;color:black">322.7</td><td class="num" style="background:#eb9973;color:black">19.5</td><td class="num" style="background:#cd4763;color:black">662.0</td><td class="num" style="background:#eb9c75;color:black">2.01</td></tr>
+<tr class=""><th scope="row">NPR</th><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">1.4</td><td class="num" style="background:#eb9c75;color:black">3.4</td><td class="num" style="background:#eb9c75;color:black">0.03</td></tr>
+<tr class=""><th scope="row">AIDE</th><td class="num" style="background:#af3b6d;color:white">897.8</td><td class="num" style="background:#ea9570;color:black">54.4</td><td class="num" style="background:#df5e5c;color:black">450.9</td><td class="num" style="background:#eb9b74;color:black">3.80</td></tr>
+</tbody></table>
+<h2>R3†: SIDA-7B fidelity check</h2>
+<table class="pub" id="t8_r3_fidelity">
+<caption>The authors&#x27; released test code on the 2,000-image SID-Set test subset, against the SIDA paper (Tables 2 and 3). Both checks within their pre-registered limits: yes. Part B (SIDA&#x27;s explanations): not run (budget); 21 of 486 images described before the projection rule stopped it (projected R3 total 37.47 CU, cap 15.00 CU).</caption>
+<thead>
+<tr><th scope="col">Check</th><th scope="col" class="num">Our run</th><th scope="col" class="num">SIDA paper</th><th scope="col" class="num">Difference (points)</th><th scope="col" class="num">Limit (± points)</th></tr></thead><tbody>
+<tr class=""><th scope="row">Tampered-region cIoU (%)</th><td class="num">42.69</td><td class="num">43.8</td><td class="num">−1.11</td><td class="num">5.0</td></tr>
+<tr class=""><th scope="row">Class-mean accuracy (%)</th><td class="num">95.10</td><td class="num">93.5</td><td class="num">1.60</td><td class="num">3.0</td></tr>
+</tbody></table>
+<ul class="notes"><li>†: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.</li></ul>
+</body></html>

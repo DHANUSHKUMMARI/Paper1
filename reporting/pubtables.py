@@ -1,0 +1,854 @@
+"""Reviewer tables for ``results/tables`` (PR B, 25 Dec 2026): presentation only.
+
+Every number is read from notebook 20's table CSVs (``runs/report/tables/*.csv``, the rows
+RESULTS.md is built from) by an exact key ``(table, row, metric[, version])``; a key that matches
+no row or more than one raises, a PENDING value is printed as "—ᵖ" with its reason in a footnote.
+The only other source is ``reporting.published`` (numbers as printed in other papers; shown in a
+separate block, never bolded, never compared).
+
+Rules (Dhanush, 25 Dec 2026):
+- bold marks the best value of a column, using the metric's direction, only where a paired 95% CI
+  between that row and every other row of its block exists and excludes 0; a best value with a
+  paired CI that includes 0 is marked "n.s.", one without a paired comparison is left plain;
+- Holm-adjusted p only for the pre-registered families (ablation 2, T3, ablation 5 and the CLIP
+  probe); R1, R2, R3, TruFor and P7 are descriptive, with CIs only;
+- 3 decimals for metrics, CIs in their own column as [lo, hi], p below 0.001 in scientific
+  notation, CU to 2 decimals; post-hoc rows marked †.
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from reporting import published, registry, stats
+
+PENDING_MARK = "—ᵖ"
+POST_HOC = "†"
+NS = "n.s."
+OURS = "EviGround"
+CI_HEAD = "95% CI"
+R3_PENDING = "pending in notebook 20's r3_sida table"
+
+
+# ---------------------------------------------------------------- the source rows
+class Source:
+    """notebook 20's table CSVs, looked up by exact key."""
+
+    def __init__(self, tables_dir: Path, names: Sequence[str]):
+        self.dir = Path(tables_dir)
+        self.rows: dict[str, list[dict[str, str]]] = {}
+        self.sha256: dict[str, str] = {}
+        self.used: set[str] = set()
+        for n in names:
+            p = self.dir / f"{n}.csv"
+            if not p.is_file():
+                continue
+            with open(p, newline="") as fh:
+                self.rows[n] = list(csv.DictReader(fh))
+            self.sha256[f"{n}.csv"] = registry.sha256(p)
+
+    def has(self, table: str) -> bool:
+        return table in self.rows
+
+    def get(self, table: str, row: str, metric: str, version: str | None = None) -> Any:
+        """The value of exactly one row (``version`` a prefix of the row's version, when the
+        same row and metric appear more than once); a float, a string, or a PENDING record."""
+        hits = [
+            r
+            for r in self.rows.get(table, ())
+            if r["row"] == row
+            and r["metric"] == metric
+            and (version is None or r["version"].startswith(version))
+        ]
+        if len(hits) != 1:
+            raise LookupError(f"{table} / {row} / {metric} / {version}: {len(hits)} rows")
+        self.used.add(f"{table}.csv")
+        return parse(hits[0]["value"])
+
+
+def parse(text: str) -> Any:
+    if text.startswith("PENDING:"):
+        return {"PENDING": text[len("PENDING:") :].split(" (")[0], "why": text}
+    if text in ("True", "False"):
+        return text == "True"
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+def is_num(v: Any) -> bool:
+    return isinstance(v, float) and math.isfinite(v)
+
+
+# ---------------------------------------------------------------- the table model
+@dataclass
+class Col:
+    key: str
+    header: str
+    group: str = ""
+    fmt: str = "f3"  # f3, f2, pct1, int, p, cu, text, ci
+    better: str | None = None  # "higher", "lower" or None (never bolded)
+    quantity: str | None = None  # the shading colormap's quantity (plot_style.QUANTITY_CMAPS)
+
+
+@dataclass
+class Cell:
+    value: Any = None
+    mark: str = ""  # appended after the value: n.s., footnote letters
+
+
+@dataclass
+class Row:
+    label: str
+    cells: dict[str, Cell]
+    ours: bool = False
+
+
+@dataclass
+class Block:
+    title: str
+    rows: list[Row]
+    compare: bool = True  # False: published numbers (never bolded, never compared)
+
+
+@dataclass
+class Table:
+    id: str
+    title: str
+    caption: str
+    cols: list[Col]
+    blocks: list[Block]
+    # paired CIs (lo, hi) of a - b per column: {col_key: {(row_a, row_b): (lo, hi)}}
+    pairs: dict[str, dict[tuple[str, str], tuple[float, float]]] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+    stub: str = "Model"  # the header of the row-label column
+
+    def pending(self) -> list[str]:
+        return [
+            f"{r.label} / {c.header}: {v.value['why']}"
+            for b in self.blocks
+            for r in b.rows
+            for c in self.cols
+            if (v := r.cells.get(c.key)) is not None and registry.is_pending(v.value)
+        ]
+
+
+def highlight(t: Table) -> None:
+    """Bold and n.s. marks, per column and block (rules in the module docstring)."""
+    for c in t.cols:
+        if c.better is None:
+            continue
+        for b in t.blocks:
+            if b.compare:
+                _mark_best(t, c, b)
+
+
+def _mark_best(t: Table, c: Col, b: Block) -> None:
+    nums = [
+        (r, r.cells[c.key]) for r in b.rows if c.key in r.cells and is_num(r.cells[c.key].value)
+    ]
+    if len(nums) < 2:
+        return
+    pick = max if c.better == "higher" else min
+    best_row, best = pick(nums, key=lambda rc: rc[1].value)
+    verdicts = [_pair_verdict(t, c, best_row.label, r.label) for r, _ in nums if r is not best_row]
+    if all(v == "wins" for v in verdicts):
+        best.mark = "bold" + best.mark
+    elif "includes 0" in verdicts:
+        best.mark = best.mark + " " + NS
+
+
+def _pair_verdict(t: Table, c: Col, best: str, other: str) -> str:
+    """ "wins" (the paired CI of best - other excludes 0 in best's favour), "includes 0", or
+    "unpaired"."""
+    pairs = t.pairs.get(c.key, {})
+    if (best, other) in pairs:
+        lo, hi = pairs[(best, other)]
+    elif (other, best) in pairs:
+        lo, hi = (-pairs[(other, best)][1], -pairs[(other, best)][0])
+    else:
+        return "unpaired"
+    if lo <= 0 <= hi:
+        return "includes 0"
+    favour = lo > 0 if c.better == "higher" else hi < 0
+    return "wins" if favour else "loses"
+
+
+# ---------------------------------------------------------------- number formatting
+NUMBER_FORMATS = {
+    "f3": "{:.3f}",
+    "d3": "{:+.3f}",
+    "f2": "{:.2f}",
+    "cu": "{:.2f}",
+    "f1": "{:.1f}",
+}
+
+
+def _interval(v: Any, signed: bool) -> str:
+    lo, hi = v
+    if not (is_num(lo) and is_num(hi)):
+        return "—"
+    return f"[{lo:+.3f}, {hi:+.3f}]" if signed else f"[{lo:.3f}, {hi:.3f}]"
+
+
+def _p_text(v: float) -> str:
+    if v == 0:  # no bootstrap draw crossed 0: the p is below 1 / B
+        return f"< {1 / stats.N_BOOT:.1e}"
+    return f"{v:.1e}" if v < 1e-3 else f"{v:.3f}"
+
+
+def fmt(v: Any, how: str) -> str:
+    """Plain-text formatting (Markdown / HTML); LaTeX starts from the same text."""
+    if v is None:
+        return "—"
+    if registry.is_pending(v):
+        return PENDING_MARK
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if how in ("ci", "dci"):
+        return _interval(v, signed=how == "dci")
+    if not isinstance(v, float):
+        return str(v)
+    if how in NUMBER_FORMATS:
+        return NUMBER_FORMATS[how].format(v)
+    if how == "pct1":
+        return f"{100 * v:.1f}"
+    if how == "int":
+        return f"{round(v):,}"
+    return _p_text(v) if how == "p" else str(v)
+
+
+# ---------------------------------------------------------------- builders
+def _ci(src: Source, table: str, row: str, lo: str, hi: str, version: str | None = None):
+    return (src.get(table, row, lo, version), src.get(table, row, hi, version))
+
+
+def _val(src: Source, table: str, row: str, metric: str, version: str | None = None) -> Cell:
+    return Cell(src.get(table, row, metric, version))
+
+
+def localization(src: Source) -> Table:
+    """T2: pooled edited IoU and F1 on P2 (the 1,948), P3 all and P3 unseen editors; ours and
+    every baseline on the same images, with ours - baseline paired."""
+    sets = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+    cols: list[Col] = []
+    for k, name in sets:
+        cols += [
+            Col(f"{k}_iou", "IoU", name, "f3", "higher", "iou"),
+            Col(f"{k}_ci", CI_HEAD, name, "ci"),
+        ]
+    pairs: dict[str, dict] = {f"{k}_iou": {} for k, _ in sets}
+    ours: dict[str, Cell] = {}
+    o = "P2 unified_s42 rest"
+    ours["p2_iou"] = _val(src, "p2_rest", o, "iou_estimate")
+    ours["p2_ci"] = Cell(_ci(src, "p2_rest", o, "iou_lo", "iou_hi"))
+    for k, part in (("p3", "all"), ("p3u", "unseen_methods")):
+        r = f"P3 unified_s42 {part}"
+        ours[f"{k}_iou"] = _val(src, "phase_c_test", r, "iou_estimate")
+        ours[f"{k}_ci"] = Cell(_ci(src, "phase_c_test", r, "iou_lo", "iou_hi"))
+    rows = [Row(f"{OURS} (unified, seed 42)", ours, ours=True)]
+
+    def baseline(name: str, tab_p2: str, tab_p3: str, base: str, post_hoc: bool) -> None:
+        cells: dict[str, Cell] = {}
+        label = f"{name}{POST_HOC if post_hoc else ''}"
+        r2 = f"{base} P2 rest"
+        cells["p2_iou"] = _val(src, tab_p2, r2, "iou_edited")
+        cells["p2_ci"] = Cell(_ci(src, tab_p2, r2, "iou_edited_ci_lo", "iou_edited_ci_hi"))
+        d = f"ours: unified model, seed 42 - {base}, P2 rest"
+        _diff(
+            cells,
+            pairs,
+            "p2",
+            rows[0].label,
+            label,
+            *(src.get(tab_p2, d, f"diff_iou_edited_{c}") for c in ("estimate", "lo", "hi")),
+        )
+        r3 = f"{base} P3"
+        d3 = f"ours: unified model, seed 42 - {base}, P3"
+        for k, part in (("p3", "all"), ("p3u", "unseen_methods")):
+            cells[f"{k}_iou"] = _val(src, tab_p3, r3, f"iou_edited_{part}")
+            cells[f"{k}_ci"] = Cell(
+                _ci(src, tab_p3, r3, f"iou_edited_{part}_ci_lo", f"iou_edited_{part}_ci_hi")
+            )
+            _diff(
+                cells,
+                pairs,
+                k,
+                rows[0].label,
+                label,
+                *(
+                    src.get(tab_p3, d3, f"diff_iou_edited_{part}_{c}")
+                    for c in ("estimate", "lo", "hi")
+                ),
+            )
+        rows.append(Row(label, cells))
+
+    baseline("TruFor", "p2_rest", "baselines", "TruFor", False)
+    baseline("DeepLab v3+ (trained on our split)", "r2_deeplab", "r2_deeplab", "DeepLab v3+", True)
+    blocks = [Block("Pre-registered protocol: each model's mask, whatever its verdict", rows)]
+    notes = [
+        "Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the image, P3 "
+        "the BR-Gen source image). Paired differences: Table t2b. P3 unseen editors "
+        "leaves out SDXL, one of our training editors. TruFor's P3 scores only images within its "
+        "pixel limit; its paired difference uses those images.",
+    ]
+    if src.has("r3_sida"):
+        try:
+            _sida_rows(src, rows, blocks, pairs, notes)
+        except LookupError as e:  # an R3 part notebook 20 wrote as PENDING: left out, said so
+            notes.append(f"SIDA-7B (R3) rows not shown: {R3_PENDING} ({e}).")
+    t = Table(
+        "t2_localization", "Localization of edited pixels", notes[0], cols, blocks, pairs, notes[1:]
+    )
+    highlight(t)
+    return t
+
+
+def _diff(cells, pairs, k, a, b, est, lo, hi) -> None:
+    cells[f"{k}_d"] = Cell(_dtext(est, lo, hi))
+    if all(is_num(x) for x in (lo, hi)):
+        pairs[f"{k}_iou"][(a, b)] = (lo, hi)
+
+
+def _dtext(est: Any, lo: Any, hi: Any) -> Any:
+    for v in (est, lo, hi):
+        if registry.is_pending(v):
+            return v
+    return f"{est:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+
+
+def _sida_rows(src: Source, rows, blocks, pairs, notes) -> None:
+    """SIDA-7B (R3): mask always in the pre-registered block (labelled upper bound); the gated
+    reading, SIDA's main row, in its own block with ours gated by our own verdict."""
+    t = "r3_sida"
+    parts = {
+        "p2": "P2 rest, 1,948",
+        "p3": "P3 BR-Gen, all 6,000",
+        "p3u": "P3 BR-Gen, unseen editors (4,800)",
+    }
+    up = f"SIDA-7B{POST_HOC}, upper bound (told the image is tampered)"
+    gated_sida, gated_ours = f"SIDA-7B{POST_HOC} (main reading)", f"{OURS}, gated{POST_HOC}"
+    cells_up: dict[str, Cell] = {}
+    cells_gs: dict[str, Cell] = {}
+    cells_go: dict[str, Cell] = {}
+    for k, part in parts.items():
+        a, g = f"{part}: mask always", f"{part}: gated"
+        cells_up[f"{k}_iou"] = _val(src, t, a, "sida_iou_edited")
+        _diff(
+            cells_up,
+            pairs,
+            k,
+            rows[0].label,
+            up,
+            *(src.get(t, a, f"diff_iou_edited_{c}") for c in ("estimate", "lo", "hi")),
+        )
+        cells_gs[f"{k}_iou"] = _val(src, t, g, "sida_iou_edited")
+        _diff(
+            cells_gs,
+            pairs,
+            k,
+            gated_ours,
+            gated_sida,
+            *(src.get(t, g, f"diff_iou_edited_{c}") for c in ("estimate", "lo", "hi")),
+        )
+        cells_go[f"{k}_iou"] = _val(src, t, g, "ours_iou_edited")
+    rows.append(Row(up, cells_up))
+    blocks.append(
+        Block(
+            "Gated by each model's own verdict (R3, SIDA's main reading)",
+            [Row(gated_ours, cells_go, ours=True), Row(gated_sida, cells_gs)],
+        )
+    )
+    notes.append(
+        "SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed 'tampered' "
+        "answer. Gated: a mask counts only when the model's own verdict is edited / tampered. "
+        "SIDA's per-model CIs were not computed (paired CIs only)."
+    )
+
+
+def sid_set(src: Source) -> Table:
+    """T3: SID-Set (P3b, the validation split). Ours (post-freeze rerun), TruFor and SIDA-7B on
+    the same images; published numbers on SID-Set's own test split in a separate block."""
+    cols = [
+        Col("acc", "Accuracy", "Three-class", "f3", "higher", "accuracy"),
+        Col("acc_ci", CI_HEAD, "Three-class", "ci"),
+        Col("f1", "Macro F1", "Three-class", "f3", "higher", "f1"),
+        Col("iou", "IoU", "Tampered pixels", "f3", "higher", "iou"),
+        Col("iou_ci", CI_HEAD, "Tampered pixels", "ci"),
+    ]
+    ours = {
+        "acc": _val(src, "p3b_postfreeze", "3-class", "acc"),
+        "f1": _val(src, "p3b_postfreeze", "3-class", "macro_f1"),
+        "iou": _val(src, "p3b_postfreeze", "tampered pixels", "iou_edited", "flagged masks excl"),
+    }
+    tb = "TruFor P3b"
+    tru = {
+        "acc": _val(src, "baselines", tb, "acc"),
+        "acc_ci": Cell(_ci(src, "baselines", tb, "acc_ci_lo", "acc_ci_hi")),
+        "f1": _val(src, "baselines", tb, "macro_f1"),
+        "iou": _val(src, "baselines", tb, "tampered_iou_edited"),
+        "iou_ci": Cell(
+            _ci(src, "baselines", tb, "tampered_iou_edited_ci_lo", "tampered_iou_edited_ci_hi")
+        ),
+    }
+    ours_l, tru_l = f"{OURS} (unified, seed 42; post-freeze rerun)", "TruFor"
+    pairs: dict[str, dict] = {"acc": {}, "f1": {}, "iou": {}}
+    d = "ours: unified model, seed 42 - TruFor, P3b (our rows: post-freeze P3b rerun, notebook 17d)"
+    for key, m in (("acc", "acc"), ("f1", "macro_f1"), ("iou", "tampered_iou_edited")):
+        lo, hi = src.get("baselines", d, f"diff_{m}_lo"), src.get("baselines", d, f"diff_{m}_hi")
+        if is_num(lo) and is_num(hi):
+            pairs[key][(ours_l, tru_l)] = (lo, hi)
+    rows = [Row(ours_l, ours, ours=True), Row(tru_l, tru)]
+    notes = [
+        "Our P3b values are point values: the post-freeze rerun records no CI.",
+        "Published F1 is the paper's overall F1 as printed (SIDA: Table 2).",
+    ]
+    if src.has("r3_sida"):
+        try:
+            rows += _sida_p3b_rows(src)
+        except LookupError as e:  # an R3 part notebook 20 wrote as PENDING: left out, said so
+            notes.append(f"SIDA-7B (R3) rows not shown: {R3_PENDING} ({e}).")
+    pub = [
+        Row(
+            f"SIDA-7B ({published.SIDA})",
+            {
+                "acc": Cell(_pub("SIDA-7B detection, overall", "acc_percent") / 100),
+                "f1": Cell(_pub("SIDA-7B detection, overall", "f1_percent") / 100),
+                "iou": Cell(_pub("SIDA-7B localization, tampered", "iou_percent") / 100),
+            },
+        ),
+        Row(
+            f"EviDet ({published.EVIDET})",
+            {
+                "acc": Cell(published.EVIDET_SIDSET["acc_percent"] / 100),
+                "iou": Cell(published.EVIDET_SIDSET["iou_percent"] / 100),
+            },
+        ),
+    ]
+    t = Table(
+        "t3_sid_set",
+        "SID-Set (P3b)",
+        "SID-Set validation split (6,000 images; tampered pixels on the 1,874 unflagged tampered "
+        "masks). Ours and TruFor paired on the same images (descriptive); SIDA-7B is not paired "
+        "with ours, so its values are never bolded against ours. SID-Set is SIDA's training "
+        "distribution. Published numbers use SID-Set's own test split and protocol: shown for "
+        "reference, never compared.",
+        cols,
+        [
+            Block("Same images (validation split)", rows),
+            Block("Published: own split and protocol (not compared)", pub, compare=False),
+        ],
+        pairs,
+        notes=notes,
+    )
+    highlight(t)
+    return t
+
+
+def _sida_p3b_rows(src: Source) -> list[Row]:
+    s = "P3b SID-Set, SIDA-7B"
+    gated = {
+        "acc": _val(src, "r3_sida", s, "acc"),
+        "f1": _val(src, "r3_sida", s, "macro_f1"),
+        "iou": _val(src, "r3_sida", s, "tampered_iou_gated"),
+    }
+    upper = {"iou": _val(src, "r3_sida", s, "tampered_iou_mask_always")}
+    return [
+        Row(f"SIDA-7B{POST_HOC} (main reading: gated)", gated),
+        Row(f"SIDA-7B{POST_HOC}, upper bound (told the image is tampered)", upper),
+    ]
+
+
+def _pub(row: str, metric: str) -> float:
+    for r in published.rows():
+        if r["row"] == row and r["metric"] == metric:
+            return float(r["value"])
+    raise LookupError(f"published / {row} / {metric}")
+
+
+LFL = " [like-for-like (trained on GenImage SD v1.4, as the baseline weights)]"
+P1_VERSIONS = (("raw", "raw"), ("har", "harmonized"))
+
+
+def _ours_p1(src: Source, row: str) -> tuple[dict[str, Cell], dict[str, Cell]]:
+    """Our P1 cells and the CLIP probe's on the same model's features, raw and harmonized."""
+    t = "phase_c_test"
+    cells: dict[str, Cell] = {}
+    probe: dict[str, Cell] = {}
+    for k, ver in P1_VERSIONS:
+        cells[k] = _val(src, t, row, "mean_acc_estimate", ver)
+        cells[f"{k}_ci"] = Cell(_ci(src, t, row, "mean_acc_lo", "mean_acc_hi", ver))
+        cells[f"{k}_p"] = _val(src, t, row, "vs_probe_p_holm", ver)
+        probe[k] = _val(src, t, row, "probe_mean_acc_estimate", ver)
+        probe[f"{k}_ci"] = Cell(_ci(src, t, row, "probe_mean_acc_lo", "probe_mean_acc_hi", ver))
+    return cells, probe
+
+
+def _baseline_p1(src: Source, b: str) -> dict[str, Cell]:
+    raw, har = f"{b} P1 raw", f"{b} P1 harmonized"
+    return {
+        "raw": _val(src, "baselines_raw", raw, "mean_acc"),
+        "raw_ci": Cell(_ci(src, "baselines_raw", raw, "mean_acc_ci_lo", "mean_acc_ci_hi")),
+        "har": _val(src, "baselines", har, "mean_acc"),
+        "har_ci": Cell(_ci(src, "baselines", har, "mean_acc_ci_lo", "mean_acc_ci_hi")),
+    }
+
+
+def _p1_pairs(src: Source, b: str, label: str, ours: dict[str, str], pairs: dict) -> None:
+    """ours - baseline paired CIs (both our models), raw files and harmonized."""
+    for k, tab, part in (("raw", "baselines_raw", "P1 raw"), ("har", "baselines", "P1 harmonized")):
+        for model, ours_l in ours.items():
+            d = f"ours: {model} model, seed 42 - {b}, {part}" + (
+                LFL if model == "detection" else ""
+            )
+            lo, hi = src.get(tab, d, "diff_mean_acc_lo"), src.get(tab, d, "diff_mean_acc_hi")
+            if is_num(lo) and is_num(hi):
+                pairs[k][(ours_l, label)] = (lo, hi)
+
+
+def detection(src: Source) -> Table:
+    """T1: mean accuracy over the eight P1 generators (raw files and harmonized), ours, the CLIP
+    probe on our features (Holm-adjusted McNemar p, pre-registered) and NPR / AIDE (released
+    weights; raw files post hoc, R1)."""
+    cols = []
+    for k, name in (("raw", "P1 raw files"), ("har", "P1 harmonized")):
+        cols += [
+            Col(f"{k}", "Mean acc.", name, "f3", "higher", "accuracy"),
+            Col(f"{k}_ci", CI_HEAD, name, "ci"),
+            Col(f"{k}_p", "Holm p vs probe", name, "p"),
+        ]
+    rows, pairs = [], {"raw": {}, "har": {}}
+    ours = {"detection": f"{OURS} (detection protocol)", "unified": f"{OURS} (unified, seed 42)"}
+    for model, row in (("detection", "P1 detection"), ("unified", "P1 unified_s42")):
+        cells, probe = _ours_p1(src, row)
+        rows += [
+            Row(ours[model], cells, ours=True),
+            Row(f"CLIP probe on the {model} model's features", probe),
+        ]
+    for b in ("NPR", "AIDE"):
+        label = f"{b} (released weights; raw files{POST_HOC})"
+        rows.append(Row(label, _baseline_p1(src, b)))
+        _p1_pairs(src, b, label, ours, pairs)
+    t = Table(
+        "t1_detection",
+        "Detection on P1 (eight GenImage generators)",
+        "Mean accuracy over the eight generators, 95% bootstrap CIs (10,000 resamples, seed 42; "
+        "image unit stratified by generator × label). Holm p: McNemar against the CLIP probe on "
+        "the same model's features (pre-registered family). NPR and AIDE: released GenImage SD "
+        "v1.4 weights; ours − baseline paired CIs are descriptive (no tests). The detection "
+        "protocol is like-for-like with the baselines (trained on GenImage SD v1.4).",
+        cols,
+        [Block("P1 test (20,000 images)", rows)],
+        pairs,
+    )
+    highlight(t)
+    return t
+
+
+def ablation2(src: Source) -> Table:
+    """T5a: ablation 2 (pre-registered, Holm family of 5): full model - ablation on the same
+    images."""
+    cols = [
+        Col("full", "Full model", "", "f3"),
+        Col("abl", "Ablation", "", "f3"),
+        Col("d", "Δ full − ablation", "", "d3"),
+        Col("ci", CI_HEAD, "", "dci"),
+        Col("p", "Holm p", "", "p"),
+        Col("verdict", "Pre-registered reading", "", "text"),
+    ]
+    names = {
+        "P1 mean_acc": "P1 mean accuracy",
+        "P2 iou": "P2 IoU",
+        "P2 f1": "P2 F1",
+        "P3 iou": "P3 IoU",
+        "P3 f1": "P3 F1",
+    }
+    rows = []
+    for key, label in names.items():
+        t = "ablation2"
+        rows.append(
+            Row(
+                label,
+                {
+                    "full": _val(src, t, key, "full"),
+                    "abl": _val(src, t, key, "ablation"),
+                    "d": _val(src, t, key, "diff"),
+                    "ci": Cell(_ci(src, t, key, "diff_ci_lo", "diff_ci_hi")),
+                    "p": _val(src, t, key, "p_holm"),
+                    "verdict": _val(src, t, key, "verdict"),
+                },
+            )
+        )
+    return Table(
+        "t5_ablation2",
+        "Ablation 2 (Holm family of 5)",
+        "Full model minus the ablation on the same images (seed 42); paired bootstrap 95% CI "
+        "(10,000 resamples, seed 42) and Holm-adjusted p over the five pre-registered metrics. "
+        "The reading column is the pre-registered decision rule's verdict, as recorded. "
+        "p < 1.0e-4: no bootstrap draw crossed 0 (B = 10,000).",
+        cols,
+        [Block("", rows)],
+        stub="Metric",
+    )
+
+
+def robustness(src: Source) -> Table:
+    """T4: P5, one perturbation at a time: detection accuracy [CI] (GenImage part), NPR / AIDE
+    accuracy (point values), unified edited IoU (point values, DiffSeg30k part)."""
+    conds = (
+        "clean",
+        "jpeg_95",
+        "jpeg_75",
+        "jpeg_50",
+        "resize_0.5",
+        "resize_0.75",
+        "resize_1.5",
+        "blur_1",
+        "blur_2",
+        "blur_3",
+        "noise_5",
+        "noise_10",
+        "noise_20",
+    )
+    cols = [
+        Col("det", "Accuracy", f"{OURS} detection", "f3", None, "accuracy"),
+        Col("det_ci", CI_HEAD, f"{OURS} detection", "ci"),
+        Col("npr", "Accuracy", "NPR", "f3", None, "accuracy"),
+        Col("aide", "Accuracy", "AIDE", "f3", None, "accuracy"),
+        Col("iou", "Edited IoU", f"{OURS} unified", "f3", None, "iou"),
+    ]
+    rows = []
+    for c in conds:
+        d, u = f"detection model, GenImage part, {c}", f"unified model, DiffSeg30k part, {c}"
+        cells = {
+            "det": _val(src, "p5_robustness", d, "acc"),
+            "det_ci": Cell(_ci(src, "p5_robustness", d, "acc_ci_lo", "acc_ci_hi")),
+            "iou": _val(src, "p5_robustness", u, "iou_edited"),
+        }
+        for b in ("NPR", "AIDE"):
+            cells[b.lower()] = _p5b(src, b, c)
+        rows.append(Row(_cond_name(c), cells))
+    return Table(
+        "t4_robustness",
+        "Robustness (P5)",
+        "One perturbation at a time on the frozen P5 subset (detection: 4,000 GenImage images; "
+        "unified: 500 DiffSeg30k held-out images). Detection accuracy with its 95% bootstrap CI "
+        "(image unit); NPR, AIDE and edited IoU are point values. Descriptive (no tests); no "
+        "bold: the rows are conditions, not competitors. n/c: not computable (the block raised).",
+        cols,
+        [Block("", rows)],
+        stub="Condition",
+    )
+
+
+def _p5b(src: Source, b: str, cond: str) -> Cell:
+    try:
+        v = src.get("p5_baselines", f"{b} {cond}", "acc")
+    except LookupError:
+        return Cell(None)
+    return Cell("n/c" if v == "--" else v)
+
+
+def _cond_name(c: str) -> str:
+    if c == "clean":
+        return "Clean"
+    kind, level = c.split("_")
+    return {
+        "jpeg": "JPEG quality",
+        "resize": "Resize ×",
+        "blur": "Blur σ (px)",
+        "noise": "Noise σ (0–255)",
+    }[kind] + f" {level}"
+
+
+def r3_fidelity(src: Source) -> Table:
+    """T8: R3 fidelity check (the authors' test code against the SIDA paper) and Part B."""
+    t, f = "r3_sida", "fidelity: the authors' test code against the SIDA paper"
+    cols = [
+        Col("ours", "Our run", "", "f2"),
+        Col("paper", "SIDA paper", "", "f1"),
+        Col("diff", "Difference (points)", "", "f2"),
+        Col("tol", "Limit (± points)", "", "f1"),
+    ]
+    rows = [
+        Row(
+            "Tampered-region cIoU (%)",
+            {
+                "ours": _val(src, t, f, "ciou"),
+                "paper": _val(src, t, f, "ciou_published"),
+                "diff": _val(src, t, f, "ciou_diff"),
+                "tol": _val(src, t, f, "ciou_tolerance"),
+            },
+        ),
+        Row(
+            "Class-mean accuracy (%)",
+            {
+                "ours": _val(src, t, f, "class_mean_accuracy"),
+                "paper": _val(src, t, f, "accuracy_published"),
+                "diff": _val(src, t, f, "accuracy_diff"),
+                "tol": _val(src, t, f, "accuracy_tolerance"),
+            },
+        ),
+    ]
+    pb = "Part B (explanations)"
+    status = src.get(t, pb, "status")
+    done = src.get(t, pb, "described")
+    n = src.get(t, pb, "images")
+    proj = src.get(t, pb, "projected_r3_total_cu")
+    cap = src.get(t, pb, "cap_cu")
+    ok = src.get(t, f, "pass")
+    note = (
+        f"Both checks within their pre-registered limits: {fmt(ok, 'text')}. Part B (SIDA's "
+        f"explanations): {status}; {fmt(done, 'int')} of {fmt(n, 'int')} images described "
+        f"before the projection rule stopped it (projected R3 total {fmt(proj, 'cu')} CU, cap "
+        f"{fmt(cap, 'cu')} CU)."
+    )
+    return Table(
+        "t8_r3_fidelity",
+        f"R3{POST_HOC}: SIDA-7B fidelity check",
+        "The authors' released test code on the 2,000-image SID-Set test subset, against the SIDA "
+        "paper (Tables 2 and 3). " + note,
+        cols,
+        [Block("", rows)],
+        stub="Check",
+    )
+
+
+def efficiency(src: Source) -> Table:
+    """T7: parameters and compute of ours (L4 bf16) and of the baselines (L4 fp32)."""
+    cols = [
+        Col("params", "Parameters (M)", "", "f1", "lower", "cost"),
+        Col("train", "Trainable (M)", "", "f1", "lower", "cost"),
+        Col("gflops", "GFLOPs per image", "", "f1", "lower", "cost"),
+        Col("mem", "Peak GPU memory (GB)", "", "f2", None, "cost"),
+    ]
+    rows = []
+    for m, label in (("unified", f"{OURS} (unified)"), ("detection", f"{OURS} (detection)")):
+        rows.append(
+            Row(
+                label,
+                {
+                    "params": Cell(_m(src.get("efficiency", m, "params_total", "-"))),
+                    "train": Cell(_m(src.get("efficiency", m, "params_trainable", "-"))),
+                    "gflops": _val(src, "efficiency", m, "gflops_per_image_p1", "harmonized"),
+                    "mem": _val(src, "efficiency", m, "peak_gpu_memory_gb", "-"),
+                },
+                ours=True,
+            )
+        )
+    for b, row, mem in (
+        (
+            "NPR",
+            "NPR (per image: one 3 x 224 x 224 crop)",
+            "NPR (notebook 28: 200 clean P1 images, batch 1, float32)",
+        ),
+        (
+            "AIDE",
+            "AIDE (per image: 5 views of 3 x 256 x 256)",
+            "AIDE (notebook 28: 200 clean P1 images, batch 1, float32)",
+        ),
+    ):
+        rows.append(
+            Row(
+                b,
+                {
+                    "params": Cell(_m(src.get("efficiency", row, "params_total"))),
+                    "train": Cell(_m(src.get("efficiency", row, "params_trainable"))),
+                    "gflops": _val(src, "efficiency", row, "gflops_per_image"),
+                    "mem": _val(src, "efficiency", mem, "peak_gpu_memory_gb"),
+                },
+            )
+        )
+    return Table(
+        "t7_efficiency",
+        "Model size and compute",
+        "Parameters and FLOPs counted with torch FlopCounterMode (2 FLOPs per multiply-add). Ours: "
+        "per harmonized P1 image, peak memory from the Phase C timings block (L4 bf16, batch 32). "
+        "NPR / AIDE: one forward pass on the input each adapter feeds the model; peak memory at "
+        "batch 1, float32 (notebook 28). The memory settings differ (batch, precision), so the "
+        "memory column is not like-for-like and is never bolded.",
+        cols,
+        [Block("", rows)],
+    )
+
+
+def _m(v: Any) -> Any:
+    return v / 1e6 if is_num(v) else v
+
+
+def localization_diffs(src: Source) -> Table:
+    """T2b: ours - each baseline on the same images (the paired 95% CIs of T2), one column per
+    set; the Δ cells of ``localization``."""
+    base = localization(src)
+    sets = (("p2", "P2, 1,948"), ("p3", "P3 BR-Gen, 6,000"), ("p3u", "P3 unseen editors, 4,800"))
+    cols = [Col(f"{k}_d", name, "Δ IoU, ours − row [95% CI]", "text") for k, name in sets]
+    blocks = []
+    for b in base.blocks:
+        rows = [
+            Row(r.label, {c.key: r.cells[c.key] for c in cols if c.key in r.cells})
+            for r in b.rows
+            if any(c.key in r.cells for c in cols)
+        ]
+        if rows:
+            blocks.append(Block(b.title, rows))
+    return Table(
+        "t2b_localization_differences",
+        "Localization: ours minus each baseline",
+        "Pooled edited IoU, ours − row on the same images; paired bootstrap 95% CIs (10,000 "
+        "resamples, seed 42; P2 the image, P3 the BR-Gen source image). Descriptive: no tests. "
+        "In the gated block, ours is gated by its own verdict.",
+        cols,
+        blocks,
+    )
+
+
+BUILDERS = {
+    "t1_detection": detection,
+    "t2_localization": localization,
+    "t2b_localization_differences": localization_diffs,
+    "t3_sid_set": sid_set,
+    "t4_robustness": robustness,
+    "t5_ablation2": ablation2,
+    "t7_efficiency": efficiency,
+    "t8_r3_fidelity": r3_fidelity,
+}
+NEEDS = {  # the notebook 20 tables each builder reads
+    "t1_detection": ("phase_c_test", "baselines", "baselines_raw"),
+    "t2_localization": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
+    "t2b_localization_differences": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
+    "t3_sid_set": ("p3b_postfreeze", "baselines"),
+    "t4_robustness": ("p5_robustness", "p5_baselines"),
+    "t5_ablation2": ("ablation2",),
+    "t7_efficiency": ("efficiency",),
+    "t8_r3_fidelity": ("r3_sida",),
+}
+SOURCES = sorted({n for v in NEEDS.values() for n in v} | {"r3_sida"})
+
+
+def build_all(tables_dir: Path) -> tuple[dict[str, Table], Source, list[str]]:
+    """Every table whose inputs exist; the warnings list names the ones skipped and why."""
+    src = Source(tables_dir, SOURCES)
+    out, warn = {}, []
+    for name, fn in BUILDERS.items():
+        missing = [n for n in NEEDS[name] if not src.has(n)]
+        if missing:
+            warn.append(f"{name}: not built, missing {', '.join(m + '.csv' for m in missing)}")
+            continue
+        try:
+            out[name] = fn(src)
+        except LookupError as e:  # a row notebook 20 did not write: reported, not built
+            warn.append(f"{name}: not built, {e}")
+    if not src.has("r3_sida"):
+        warn.append("r3_sida.csv missing: SIDA-7B rows left out of t2 and t3 (rerun notebook 20)")
+    return out, src, warn
+
+
+def all_values(t: Table) -> Mapping[tuple[str, str], Any]:
+    """(row label, column key) -> value, for the tests and the manifest."""
+    return {(r.label, k): c.value for b in t.blocks for r in b.rows for k, c in r.cells.items()}

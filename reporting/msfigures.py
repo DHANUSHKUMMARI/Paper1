@@ -440,16 +440,18 @@ def fig_robustness(p5: Sequence[Mapping[str, Any]], p5b: Sequence[Mapping[str, A
         _line(a, x, acc, colour=c_det, marker="o", label="EviGround (detection), 95% CI band")
         if has_uni_gen:
             caps += _uni_genimage(a, x, lv, ours, det, uni_gen, f"{fname}|{deg}")
-        for name, marker in (("NPR", "s"), ("AIDE", "^")):
+        for name in ("NPR", "AIDE"):
             ys = [base.get(f"{name} {r[len(det) :]}", "acc") for _, _, r in lv]
             ys = [np.nan if v == GAP else float(v) for v in ys]  # the gap: no point, line breaks
+            marker, ls, filled = style.MODEL_MARKS[name]  # own marker and dash: grayscale-safe
             _line(
                 a,
                 x,
                 ys,
                 colour=style.MODEL_COLOURS[name],
                 marker=marker,
-                ls="--",
+                ls=ls,
+                hollow=not filled,
                 label=f"{name} (point values)",
             )
             for xi, yv in zip(x, ys, strict=True):
@@ -1059,7 +1061,7 @@ def _matrix(a: Any, m: np.ndarray, classes: Sequence[str], title: str) -> Any:
     sns.heatmap(
         norm,
         ax=a,
-        cmap="Blues",
+        cmap=style.cmap("row_share"),
         vmin=0,
         vmax=1,
         annot=annot,
@@ -1072,6 +1074,9 @@ def _matrix(a: Any, m: np.ndarray, classes: Sequence[str], title: str) -> Any:
         yticklabels=ylabels,
         annot_kws={"fontsize": FS},
     )
+    mesh = a.collections[0]
+    for text, rgba in zip(a.texts, mesh.cmap(mesh.norm(norm.ravel())), strict=True):
+        text.set_color(style.text_on(rgba))  # white on dark cells
     a.tick_params(axis="y", rotation=0)
     a.set_xlabel("Predicted")
     a.set_ylabel("True")
@@ -1676,7 +1681,7 @@ def _grid_panel(
         cells = [fig.add_subplot(sub[i, j]) for j in range(extra + len(names))]
         _grid_head(cells[0], masks[i] if extra else None, row_names[i] if row_names else None)
         for j, c in enumerate(cells[extra:]):
-            im = c.imshow(maps[j][i], cmap="magma", vmin=0, vmax=1)
+            im = c.imshow(maps[j][i], cmap=style.cmap("attribution"), vmin=0, vmax=1)
         for j, c in enumerate(cells):
             _bare(c)
             c.set_title(titles[j] if i == 0 else "", fontsize=FS)

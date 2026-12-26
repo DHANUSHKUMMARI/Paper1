@@ -715,8 +715,9 @@ else:
     draw('localization_examples', mf.fig_examples, P2_CHOSEN, EX, HARDWARE, ATTRIB, src('rescore_p2_s42'),
          per_image=SEL['attribution'])
 assert not FAILED, f'STOP: {len(FAILED)} figure(s) not drawn, nothing written: {FAILED}'
-for name in DRAWN:   # every figure drew: move PDFs and previews from the stage to Drive
+for name in DRAWN:   # every figure drew: move PDFs, SVGs and previews from the stage to Drive
     shutil.move(str(STAGE / f'{name}.pdf'), OUT / f'{name}.pdf')
+    shutil.move(str(STAGE / f'{name}.svg'), OUT / f'{name}.svg')
     DRAWN[name] = str(shutil.move(str(STAGE / 'previews' / f'{name}.png'), PREVIEWS / f'{name}.png'))
 FIG_CSV = tables.write_csv(CAPS, TABLES / 'figures.csv')
 MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
@@ -726,6 +727,18 @@ MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code
           figures_csv={'path': str(FIG_CSV), 'sha256': figinputs.sha256_file(FIG_CSV), 'rows': len(CAPS)})
 print(f'{len(DRAWN)} figures, {len(CAPS)} caption numbers ->', FIG_CSV)"""
 
+C05B = r"""# Cell 6b: results/ for the reviewers (PR B, 25 Dec 2026; presentation only): the reviewer tables from
+# notebook 20's table CSVs and the data figures above, with a manifest (SHA-256, colormaps, colour-vision check).
+# Written to Drive runs/results; Claude compiles the LaTeX and commits results/ after checking it.
+RESULTS = paths.runs / 'results'
+assert TABLES == paths.runs / 'report' / 'tables' and OUT == paths.runs / 'figures'   # the folders it reads
+_mk = subprocess.run([sys.executable, os.path.join(REPO, 'tools', 'make_results.py'), '--no-tex'],
+                     capture_output=True, text=True, env={**os.environ, 'EVIGROUND_DRIVE_ROOT': str(paths.root)})
+print(_mk.stdout[-3000:], _mk.stderr[-3000:])
+assert _mk.returncode == 0, 'STOP: make_results failed (see above)'
+assert (RESULTS / 'MANIFEST.md').is_file() and not any(RESULTS.glob('figures/localization_examples*'))
+assert not any(RESULTS.glob('figures/record_example*'))   # figures with dataset pixels are never copied"""
+
 C06 = r"""# Cell 7: the compute record
 COMPUTE = session.finish(OUT, T0, gpu='L4' if RERUN_ON_L4 else 'cpu', name='compute_figures.json',
                          extra={'git_commit': info['git_commit'], 'hardware': HW})
@@ -733,6 +746,7 @@ if DRY:
     assert len(DRAWN) == 10 and all(Path(p).is_file() for p in DRAWN.values())
     assert {r['metric'] for r in CAPS if r['row'] == 'claim_flow'} >= {'first_checkable', 'final_wrong', 'dropped'}
     assert all((OUT / f'{n}.pdf').read_bytes()[:4] == b'%PDF' for n in DRAWN)
+    assert all((OUT / f'{n}.svg').is_file() for n in DRAWN)   # SVG beside every PDF (PR B)
     assert {r['table'] for r in CAPS} == {'figures'} and FIG_CSV.is_file()
     _m = json.loads(MANIFEST.read_text())
     assert _m['inputs']['p6_grounded_reports']['recorded_in'] == claimflow.POST_HOC and 'evidence_bundles' in _m['inputs']
@@ -759,6 +773,7 @@ CELLS = [
     code("c04", C04),
     code("c04b", C04B),
     code("c05", C05),
+    code("c05b", C05B),
     code("c06", C06),
 ]
 

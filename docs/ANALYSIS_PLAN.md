@@ -1108,3 +1108,39 @@ exists:
   - the descriptions, the extractions, the reports and the 30-item audit sheet;
   - no HR-GT. HR-GT is scored only after Dhanush's audit, in the reporting step, beside ours
     (0.158) and Qwen2-VL (0.591), with paired intervals from ablation 5's code.
+
+### 25 Dec 2026 — Reviewer tables and figures (`results/`): presentation only (Dhanush)
+
+Presentation only; no number, threshold or test changes. Every value in `results/` is read from
+notebook 20's table CSVs (exact keys) or copied from notebook 29's figures; published numbers
+(SIDA, EviDet) come from `reporting/published.py`.
+
+- **Colour:**
+  - one colormap per quantity (`plot_style.QUANTITY_CMAPS`): every confusion matrix shares one map,
+    and the error breakdown, cost, paired differences (diverging, grey midpoint at 0), explanation
+    maps, accuracy and F1 shading each have their own;
+  - annotation text switches to white on dark cells;
+  - model colours stay fixed; SIDA-7B and DeepLab v3+ were added, checked within the models they
+    are drawn with.
+- **Grayscale and colour-vision deficiency:** every model also has its own marker and line style;
+  baselines are drawn hollow. The colour-vision check (protanopia, deuteranopia, grayscale) is
+  reported in `results/MANIFEST.md`.
+- **Bold:** the best value of a column, using the metric's direction (lower for HR-GT, FP share,
+  cost and memory), only where the paired 95% CI against every other row of its block excludes 0.
+  A best value with a paired CI that includes 0 is marked "n.s.". Unpaired rows are never bolded.
+- **Holm p** is printed only for the pre-registered families (ablation 2, T3, ablation 5, the CLIP
+  probe). R1, R2, R3, TruFor and P7 are descriptive, with CIs only. No new tests.
+- **SID-Set:** published EviDet and SIDA rows sit in their own block ("published, own split and
+  protocol"), never bolded or compared. For R3, gated is SIDA's main row; the mask-always reading
+  is labelled "upper bound (told the image is tampered)".
+- **Forest plot:** one panel per metric (IoU, F1, accuracy); post-hoc rows marked †; no mixed units
+  on one axis.
+- **Output:**
+  - fonts embedded (`pdf.fonttype` 42), SVG text kept as text;
+  - PNG at 300 dpi;
+  - p below 0.001 in scientific notation, CU to 2 decimals, CIs in their own column;
+  - every `.tex` table compiled.
+- **Callouts** state values only.
+- **Gate for v2:** the v2 manuscript does not start until R3 Part B is done and Dhanush has
+  reviewed the final tables.
+

@@ -1231,7 +1231,7 @@ CLAIM_FLOW = (  # (block, row label, number key, checkable key, wrong key); keys
     (FIRST, "– kept unchanged", "kept_claims_no_limitation", "kept_checkable", "kept_wrong"),
     (
         FIRST,
-        "– then rewritten in a retry",
+        "– not in the final report",
         "accepted_rewritten_claims_no_limitation",
         "accepted_rewritten_checkable",
         "accepted_rewritten_wrong",
@@ -1298,7 +1298,9 @@ def claim_flow(src: Source) -> Table:
         f"checkable and wrong claims are scored against the ground truth as in HR-GT, the verdict "
         f"once per report. A retry rewrites the whole report, so a rejected claim cannot be "
         f"matched to a claim of the final report: first pass = accepted at once + rejected; final "
-        f"= kept unchanged + written in a retry. Dropped: claims still failing after the last "
+        f"= kept unchanged + written in a retry; an accepted claim not in the final report was "
+        f"lost when a retry rewrote its report (its fate is not tracked). Dropped: claims still "
+        f"failing after the last "
         f"retry (a subset of the rejected). {POST_HOC} Post hoc: notebook 29's claim flow from "
         f"CP6's per-report file, used only after it reproduced every hashed CP6 count "
         f"(reporting/claimflow.py).",

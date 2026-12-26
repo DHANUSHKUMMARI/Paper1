@@ -38,28 +38,32 @@ def test_allowlisted_difference_passes():
 def test_other_change_in_the_efficiency_section_stops():
     lines = rebuilt()
     lines[lines.index(OTHER[0])] = OTHER[0].replace("8 values", "9 values")
+    tag = tagged()
     with pytest.raises(fi.Stop, match="differs from the tag"):
-        fi.compare(lines, tagged())
+        fi.compare(lines, tag)
 
 
 def test_extra_change_inside_the_allowlisted_lines_stops():
     lines = rebuilt()
     k = lines.index(ENTRY["rebuilt"][1])
     lines[k] = lines[k].replace("3 values", "4 values")
+    tag = tagged()
     with pytest.raises(fi.Stop):
-        fi.compare(lines, tagged())
+        fi.compare(lines, tag)
 
 
 def test_change_elsewhere_stops():
     lines = rebuilt()
     lines[-1] = "| `arXiv:x` | 25 values |"
+    tag = tagged()
     with pytest.raises(fi.Stop, match="differs from the tag"):
-        fi.compare(lines, tagged())
+        fi.compare(lines, tag)
 
 
 def test_a_rebuild_without_the_expected_change_stops():
+    tag = tagged()
     with pytest.raises(fi.Stop):
-        fi.compare(tagged(), tagged())  # the allowlist is the exact expected difference
+        fi.compare(tag, tag)  # the allowlist is the exact expected difference
 
 
 def test_the_block_outside_its_section_is_not_allowlisted():
@@ -67,8 +71,9 @@ def test_the_block_outside_its_section_is_not_allowlisted():
     expected, applied = fi.expected_render(moved)
     assert applied == []
     assert expected == moved
+    rebuilt_moved = [*HEAD, *OTHER, *TAIL, *ENTRY["rebuilt"]]
     with pytest.raises(fi.Stop):
-        fi.compare([*HEAD, *OTHER, *TAIL, *ENTRY["rebuilt"]], moved)
+        fi.compare(rebuilt_moved, moved)
 
 
 def test_the_real_tag_holds_the_block_once_in_its_section():

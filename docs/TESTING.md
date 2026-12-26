@@ -6,6 +6,31 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AR: manuscript v2, Introduction, Related Work and Method (26 Dec 2026)
+
+**What changes**
+- `paper/v2/eviground_manuscript_v2.tex`: written from scratch (Dhanush's go-ahead, 26 Dec 2026);
+  Setup, Results and Discussion are `\PENDING` until the table review.
+- **Wording:**
+  - "parameter-efficient", never "lightweight";
+  - "rule-based verifier at inference";
+  - one model for three classes with localization and a pixel-free explainer stated as shared
+    with SIDA and EviDet;
+  - SIDA called "the closest prior system".
+- **Method:**
+  - checked against the code (`% source:` comments);
+  - adds the final model's context crops (notebook 13, `data.context_crop_share = 0.3333`);
+  - CC as `cc.py` implements it (predicted class, tile-mean tokens, random-set test).
+- **References:** 60, in citation order. The 51 v1 entries and 10 new ones were looked up today; So-Fake's
+  title was corrected to its v5 record.
+
+**How it was checked**
+- `tests/test_manuscript_constants.py`:
+  - every v2 `% source:` comment names existing files and defined functions;
+  - no "lightweight" in the body.
+- Sandbox build (article stub for `sn-jnl`): 0 errors, 0 undefined citations or references,
+  0 overfull boxes, 15 pages. Table 1 and Algorithm 1 were viewed as images.
+
 ## PR AP: v1 results restored in results/ (26 Dec 2026)
 
 **What changes** (presentation only; no number changes)

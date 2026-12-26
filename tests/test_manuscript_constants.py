@@ -121,3 +121,33 @@ def test_no_verify_tags_or_fleiss_in_method_section():
     method = TEX[TEX.index(r"\section{Method") : TEX.index(r"\section{Results")]
     assert r"\VC{" not in method
     assert "Fleiss" not in method
+
+
+V2 = (ROOT / "paper" / "v2" / "eviground_manuscript_v2.tex").read_text(encoding="utf-8")
+V2_PATHS = re.compile(
+    r"((?:src|configs|notebooks|docs)/[\w/.-]+\.(?:py|yaml|ipynb|md))(?::([\w., ]+))?"
+)
+
+
+def test_v2_source_comments_name_existing_code():
+    """Every `% source:` comment of manuscript v2 names files that exist and, in code, functions
+    that are defined there."""
+    comments = SOURCE.findall(V2)
+    assert len(comments) >= 9
+    for line in comments:
+        found = V2_PATHS.findall(line)
+        assert found, line
+        for path, names in found:
+            assert (ROOT / path).is_file(), path
+            if path.endswith(".py"):
+                text = (ROOT / path).read_text(encoding="utf-8")
+                for name in filter(None, (n.strip() for n in names.split(","))):
+                    assert _defined(text, name), f"{path}:{name}"
+
+
+def test_v2_wording_rules():
+    """docs/RESULTS.md note a and docs/LITERATURE_NOTES.md: v2 never says "lightweight", and calls
+    the verifier a rule-based verifier."""
+    body = V2[V2.index(r"\begin{document}") :]
+    assert "lightweight" not in body.lower()
+    assert "rule-based verifier" in body

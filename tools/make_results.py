@@ -56,16 +56,30 @@ INTRO = (
 )
 
 
+CODE_DIRS = ("reporting", "src", "tools")  # the code a build depends on
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(REPO), *args],  # noqa: S603, S607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def _commit() -> str:
+    """The commit the build ran on; flagged when the code folders differ from it, so a stamp never
+    names a revision that cannot reproduce the output (Codex review, 26 Dec 2026)."""
     try:
-        return subprocess.run(
-            ["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"],  # noqa: S603, S607
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+        head = _git("rev-parse", "--short", "HEAD")
+        if head.returncode != 0:
+            return "unknown"
+        dirty = _git("status", "--porcelain", "--", *CODE_DIRS).stdout.strip()
+    except OSError:
         return "unknown"
+    sha = head.stdout.strip()
+    return f"{sha}, with uncommitted changes in {', '.join(CODE_DIRS)}" if dirty else sha
 
 
 def make(tables_dir: Path, out: Path, nb29: Path | None = None, tex: bool = True) -> dict:
@@ -158,6 +172,7 @@ WHERE = {
     "attribution": "explanation maps (faithfulness figure)",
     "accuracy": "accuracy shading",
     "f1": "F1 shading",
+    "error_rate": "HR-GT shading",
 }
 
 

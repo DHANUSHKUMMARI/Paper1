@@ -173,19 +173,23 @@ def _v2_results_text() -> str:
 
 @pytest.mark.skipif(not ROUND2, reason="the round-2 tables (PR #209) are not on this branch yet")
 def test_v2_results_numbers_have_a_source():
-    """Every decimal number of the v2 results text appears in a results table or a dated record
-    (docs/RESULTS.md, CHECKPOINTS, EXPERIMENT_LOG, ANALYSIS_PLAN); a percentage may appear as a
-    share (17.4% as 0.174)."""
-    sources = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "results/tables").glob("*.md"))
-    for name in ("RESULTS.md", "CHECKPOINTS.md", "EXPERIMENT_LOG.md", "ANALYSIS_PLAN.md"):
-        sources += (ROOT / "docs" / name).read_text(encoding="utf-8")
+    """Every decimal number of the v2 results text is, at its printed precision, a value in a
+    results table, a figure's values file or a dated record (docs/RESULTS.md, CHECKPOINTS,
+    EXPERIMENT_LOG, ANALYSIS_PLAN); a percentage may be a share (17.4% as 0.174)."""
+    files = [*(ROOT / "results/tables").glob("*.md"), *(ROOT / "results/figures").glob("*.csv")]
+    files += [ROOT / "docs" / n for n in ("RESULTS.md", "CHECKPOINTS.md", "EXPERIMENT_LOG.md",
+                                          "ANALYSIS_PLAN.md")]  # fmt: skip
+    known: set[str] = set()
+    for f in files:
+        for tok in re.findall(r"\d+\.\d+", f.read_text(encoding="utf-8")):
+            known.add(tok)
+            known.update(f"{float(tok):.{d}f}" for d in range(1, 5))
     missing = []
     for m in re.finditer(r"(\d+\.\d+)(\\%)?", _v2_results_text()):
         num, pct = m.group(1), m.group(2)
         forms = {num}
         if pct:
-            dec = len(num.split(".")[1]) + 2
-            forms.add(f"{float(num) / 100:.{dec}f}".rstrip("0"))
-        if not any(f in sources for f in forms):
+            forms.add(f"{float(num) / 100:.{len(num.split('.')[1]) + 2}f}")
+        if not forms & known:
             missing.append(m.group(0))
     assert not missing, missing

@@ -8,6 +8,22 @@ are read from the result files the notebooks write to Drive.
 
 ## PR AR: manuscript v2, Introduction, Related Work and Method (26 Dec 2026)
 
+**Update, same day: Setup, Results, Discussion, Conclusion and the abstract** (Dhanush's go-ahead
+after the round-2 table review)
+- Tables and figures are `\input` / `\includegraphics` from `results/` (`\restable`, `\resdir`);
+  no number is retyped into a caption. Six secondary tables are in Appendix A; `placeins` keeps
+  floats in their section.
+- Wording follows docs/RESULTS.md notes b–m: the P2 lead over DeepLab v3+ as threshold-dependent;
+  detection on par with the probe; region-claim gap n.s.; the verifier's −0.003 called small;
+  SIDA-7B strong in-domain, failing across datasets; 662 GFLOPs the highest; P3 IoU to 4 decimals.
+- New references (looked up 26 Dec 2026): Qwen2-VL (arXiv), McNemar (DOI), Holm (OpenAlex), Efron
+  and Tibshirani (OpenAIRE), COCO (as in v1).
+- `test_v2_results_numbers_have_a_source`: every decimal number of the abstract and the Setup to
+  Appendix text is, at its printed precision, a value in `results/tables/*.md`,
+  `results/figures/*_values.csv` or a dated record. It skips until #209's tables are on this branch;
+  on a scratch merge of #209 and #210 it passes, and it fails on an injected 0.947.
+- Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes.
+
 **What changes**
 - `paper/v2/eviground_manuscript_v2.tex`: written from scratch (Dhanush's go-ahead, 26 Dec 2026);
   Setup, Results and Discussion are `\PENDING` until the table review.

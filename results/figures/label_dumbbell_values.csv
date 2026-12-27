@@ -1,0 +1,8 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+label_dumbbell,EviGround (unified) | our label,0.523,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,EviGround (unified) | DiffSeg30k label,0.485,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,EviGround (unified) | what-if,0.963,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,DeepLab v3+† | our label,0.497,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,DeepLab v3+† | DiffSeg30k label,0.288,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,DeepLab v3+† | what-if,0.971,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+label_dumbbell,"DiffSeg30k paper, DeepLab v3+ (published)",0.927,,,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805

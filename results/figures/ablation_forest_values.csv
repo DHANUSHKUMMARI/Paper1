@@ -1,0 +1,6 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+ablation_forest,"P3 unseen editors (4,800) F1",0.032,0.024,0.04,results/tables/t5_ablation2.md,02fd91e2017d00c6e390bbb97bf8b81ad4e6d4d22c00e2807bb8bf911373bce9
+ablation_forest,"P3 unseen editors (4,800) IoU",0.031,0.023,0.038,results/tables/t5_ablation2.md,02fd91e2017d00c6e390bbb97bf8b81ad4e6d4d22c00e2807bb8bf911373bce9
+ablation_forest,P2 F1,0.062,0.055,0.069,results/tables/t5_ablation2.md,02fd91e2017d00c6e390bbb97bf8b81ad4e6d4d22c00e2807bb8bf911373bce9
+ablation_forest,P2 IoU,0.069,0.061,0.076,results/tables/t5_ablation2.md,02fd91e2017d00c6e390bbb97bf8b81ad4e6d4d22c00e2807bb8bf911373bce9
+ablation_forest,P1 mean accuracy,-0.005,-0.008,-0.002,results/tables/t5_ablation2.md,02fd91e2017d00c6e390bbb97bf8b81ad4e6d4d22c00e2807bb8bf911373bce9

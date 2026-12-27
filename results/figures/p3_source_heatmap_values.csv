@@ -1,0 +1,21 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+p3_source_heatmap,"EviGround (unified) | COCO sources, unseen editors (1,600)",0.463,0.448,0.479,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"EviGround (unified) | ImageNet sources, unseen editors (1,600)",0.385,0.31,0.444,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"EviGround (unified) | Places sources, unseen editors (1,600)",0.357,0.343,0.372,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"EviGround (unified) | ImageNet + Places, unseen editors (3,200)",0.366,0.338,0.388,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"DeepLab v3+† | COCO sources, unseen editors (1,600)",0.164,0.147,0.182,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"DeepLab v3+† | ImageNet sources, unseen editors (1,600)",0.188,0.154,0.224,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"DeepLab v3+† | Places sources, unseen editors (1,600)",0.086,0.076,0.097,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"DeepLab v3+† | ImageNet + Places, unseen editors (3,200)",0.121,0.109,0.133,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"TruFor | COCO sources, unseen editors (1,600)",0.112,0.095,0.13,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"TruFor | ImageNet sources, unseen editors (1,600)",0.16,0.134,0.189,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"TruFor | Places sources, unseen editors (1,600)",0.246,0.219,0.275,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"TruFor | ImageNet + Places, unseen editors (3,200)",0.218,0.198,0.24,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† upper | COCO sources, unseen editors (1,600)",0.179,0.16,0.2,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† upper | ImageNet sources, unseen editors (1,600)",0.181,0.144,0.218,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† upper | Places sources, unseen editors (1,600)",0.194,0.176,0.211,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† upper | ImageNet + Places, unseen editors (3,200)",0.189,0.17,0.207,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† gated | COCO sources, unseen editors (1,600)",0.077,0.064,0.091,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† gated | ImageNet sources, unseen editors (1,600)",0.039,0.03,0.051,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† gated | Places sources, unseen editors (1,600)",0.043,0.033,0.053,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805
+p3_source_heatmap,"SIDA-7B† gated | ImageNet + Places, unseen editors (3,200)",0.041,0.034,0.05,results/tables/t12_review_checks.md,077daac7a5861d46d9abbf961e0f6b0ff5a91b17c6a0e64e00ada78d46cff805

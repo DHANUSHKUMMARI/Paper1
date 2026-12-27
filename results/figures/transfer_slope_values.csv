@@ -1,0 +1,9 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+transfer_slope,"EviGround (unified) | P2 (1,948)",0.523,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"EviGround (unified) | P3 unseen (4,800)",0.396,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"DeepLab v3+† | P2 (1,948)",0.497,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"DeepLab v3+† | P3 unseen (4,800)",0.134,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"TruFor | P2 (1,948)",0.319,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"TruFor | P3 unseen (4,800)",0.183,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"SIDA-7B† (upper bound) | P2 (1,948)",0.309,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88
+transfer_slope,"SIDA-7B† (upper bound) | P3 unseen (4,800)",0.186,,,results/tables/t2_localization.md,f51b5ef22205a3da2e89667e6d68d8b56b25288792072358ab3427d9c8ab9c88

@@ -1,0 +1,17 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+perclass_isof1,"Detection model, GenImage | real | precision",0.696,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Detection model, GenImage | real | recall",0.998,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Detection model, GenImage | generated | precision",0.996,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Detection model, GenImage | generated | recall",0.565,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | real | precision",0.816,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | real | recall",0.948,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | generated | precision",0.984,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | generated | recall",0.486,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | edited | precision",0.353,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, GenImage + DiffSeg30k | edited | recall",0.979,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | real | precision",0.711,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | real | recall",0.708,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | generated | precision",0.98,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | generated | recall",0.567,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | edited | precision",0.496,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404
+perclass_isof1,"Unified model, SID-Set | edited | recall",0.708,,,results/tables/t10_per_class.md,f1aaf91e5d0b7c910c742cefbea878c4e9a5dfcd7cf073fd562d869667069404

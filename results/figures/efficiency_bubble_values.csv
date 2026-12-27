@@ -1,0 +1,13 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+efficiency_bubble,EviGround (both protocols) | GFLOPs,662.0,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,EviGround (both protocols) | images/s,87.0,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,EviGround (both protocols) | peak GB,2.01,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,NPR | GFLOPs,3.4,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,NPR | images/s,181.8,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,NPR | peak GB,0.03,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,AIDE | GFLOPs,450.9,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,AIDE | images/s,12.6,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,AIDE | peak GB,3.8,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,TruFor (512 × 512) | GFLOPs,457.7,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,TruFor (512 × 512) | images/s,5.2,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bubble,TruFor (512 × 512) | peak GB,1.44,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873

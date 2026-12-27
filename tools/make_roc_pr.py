@@ -29,7 +29,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-FILES = {"detection": "p1_detection_seed42.csv", "unified": "p1_unified_s42_seed42.csv"}
+# model -> (per-image file, value of its "head" column), as reporting/phase_c_stats.P1_FILES
+FILES = {
+    "detection": ("p1_detection_seed42.csv", "detection"),
+    "unified": ("p1_unified_s42_seed42.csv", "unified_s42"),
+}
 FIGURES = ("roc_pr",)  # repo_audit.RESULTS_FIGURES
 
 
@@ -117,13 +121,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     out_rows = []
     fig, ax = plt.subplots(1, 2, figsize=style.figsize("double", 70))
-    for model, fname in FILES.items():
+    for model, (fname, head) in FILES.items():
         path = a.phase_c / fname
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
         with open(path, newline="") as f:
             rows = list(csv.DictReader(f))
         for version, ls in (("raw", "-"), ("harmonized", "--")):
-            score, pos = p1_scores(rows, model, version)
+            score, pos = p1_scores(rows, head, version)
             fpr, tpr, _ = roc(score, pos)
             a_roc, e = auc(fpr, tpr), eer(fpr, tpr)
             ap_, rec, prec = average_precision(score, pos)

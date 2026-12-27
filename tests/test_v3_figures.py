@@ -87,3 +87,11 @@ def test_training_curve_values_are_from_two_logs():
                                            "runs/metrics_detection_s42.csv"}  # fmt: skip
     best = {r["label"]: float(r["value"]) for r in rows if r["label"].endswith("best_epoch")}
     assert best == {"detection_best_epoch": 15.0, "unified_best_epoch": 16.0}
+
+
+def test_roc_files_use_the_phase_c_head_names():
+    """The head column of each P1 file is the key of reporting/phase_c_stats.P1_FILES."""
+    from reporting import phase_c_stats
+
+    heads = {f: h for f, h in rp.FILES.values()}
+    assert heads == {f: h for h, f in phase_c_stats.P1_FILES.items()}

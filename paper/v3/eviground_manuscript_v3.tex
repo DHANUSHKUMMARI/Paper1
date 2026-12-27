@@ -546,8 +546,33 @@ Fig.~\ref{fig:flow} traces the same steps as Algorithm~\ref{alg:e2e} and makes t
 \section{Experimental Setup, Datasets and Evaluation Criteria}\label{sec:setup}
 % =====================================================================
 \subsection{Datasets, class distribution and protocols}\label{sec:data}
-Training and evaluation use GenImage \cite{genimage}, DiffSeg30k \cite{diffseg30k}, SID-Set \cite{sida}, BR-Gen \cite{brgen} and Chameleon \cite{aide}, with COCO photographs \cite{coco} as additional real images. Two models are trained with the same architecture and settings. The \emph{detection-protocol model} sees GenImage SD v1.4 only: a fixed random subset of 40,000 real and 40,000 generated training images (seed 42), chosen for storage reasons, whereas the published baselines train on the full set. It can therefore be compared like for like with detectors trained on that generator. The \emph{unified model} also sees DiffSeg30k images edited by its six training editors, with its unedited training images as real negatives, about 4,850 real COCO photographs resized to the measured sizes of DiffSeg30k training images, and a SID-Set training subset of real and synthetic images whose tampered images are left out; Glide and Kolors, the two held-out DiffSeg30k editors, never appear in its training data. The exact image counts of the unified training index are \VERIFY{class counts of the unified training index (index sha256 1085a527)}. Table~\ref{tab:data} lists the evaluation protocols; every result states which model produced it.
+Training and evaluation use GenImage \cite{genimage}, DiffSeg30k \cite{diffseg30k}, SID-Set \cite{sida}, BR-Gen \cite{brgen} and Chameleon \cite{aide}, with COCO photographs \cite{coco} as additional real images. Two models are trained with the same architecture and settings. The \emph{detection-protocol model} sees GenImage SD v1.4 only: a fixed random subset of 40,000 real and 40,000 generated training images (seed 42), chosen for storage reasons, whereas the published baselines train on the full set. It can therefore be compared like for like with detectors trained on that generator. The \emph{unified model} also sees DiffSeg30k images edited by its six training editors, with its unedited training images as real negatives, about 4,850 real COCO photographs resized to the measured sizes of DiffSeg30k training images, and a SID-Set training subset of real and synthetic images whose tampered images are left out; Glide and Kolors, the two held-out DiffSeg30k editors, never appear in its training data. Both models read one packed training index, and Table~\ref{tab:train} gives its class distribution; the detection-protocol model uses only its GenImage part. Table~\ref{tab:data} lists the evaluation protocols; every result states which model produced it.
 % source: docs/RESEARCH_SPEC.md (Two trained models); notebooks/13_unified_seeds.ipynb (data.context_crop_share 0.3333); docs/ANALYSIS_PLAN.md
+
+\begin{table}[t]
+\caption{Class distribution of the training index (sha256 \texttt{1085a527\ldots}) read by both seed-42 runs. The detection-protocol model uses the GenImage rows only; the unified model uses all rows. Of the 40,000 real and 40,000 generated SD v1.4 images drawn, real images too small for a $256\times256$ crop after harmonization and duplicates of test images were left out (data check CP1).}\label{tab:train}
+\centering\small
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Source & Class & Training & Validation \\
+\midrule
+GenImage SD v1.4 \cite{genimage} & real & 32,139 & 3,597 \\
+GenImage SD v1.4 & fully generated & 35,937 & 3,993 \\
+SID-Set \cite{sida} & real & 8,804 & 986 \\
+SID-Set & fully generated (synthetic) & 8,890 & 988 \\
+DiffSeg30k \cite{diffseg30k}, six training editors & locally edited$^{a}$ & 10,602 & 1,177 \\
+DiffSeg30k & real (unedited) & 4,344 & 479 \\
+COCO val2017 \cite{coco} & real & 4,340 & 483 \\
+\midrule
+Total & & 105,056 & 11,703 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize $^{a}$126 training and 14 validation edited images admit no crop with an edited share of 1--90\% and are never drawn.
+\end{table}
+% source: docs/EXPERIMENT_LOG.md (Training shards, pack_shards.json, 15 Nov 2026); docs/CHECKPOINTS.md (CP1 harmonization: real too small; CP2 pools: 126 and 14 edited images without a valid crop)
+
+Table~\ref{tab:train} shows that the index is close to balanced between real (49,627 training images) and non-real images (55,429), but that locally edited images, the class the system is built for, are the smallest class. The imbalance is handled by sampling, not by reweighting the loss: every epoch draws crops in the fixed proportion 1\,:\,1\,:\,1 over real, fully generated and locally edited images (1\,:\,1 for the detection-protocol model), with fixed source shares within each class, so an edited image is drawn more often than a real or generated one.
+% source: src/eviground/data/sampler.py; src/eviground/data/epoch.py; src/eviground/train/losses.py:eviground_loss
 
 \begin{table}[t]
 \caption{Evaluation protocols and class distribution. All metrics use the fixed decision threshold 0.5. BR-Gen and Chameleon are never used in training; SID-Set contributes real and synthetic training images from a train subset disjoint from P3b, and none of its tampered images.}\label{tab:data}
@@ -594,13 +619,16 @@ Evidence record & mask threshold 0.5; minimum region 0.5\% of the image; cited-r
 Language model & Qwen2.5-7B-Instruct \cite{qwen25}, AWQ 4-bit \cite{awq}, temperature 0, no pixels \\
 Optimization & AdamW, learning rate $10^{-4}$ ($5\times10^{-5}$ for LoRA), weight decay 0.05, gradient clipping 1.0; one warm-up epoch, then cosine decay; batch size 32; unified: 20 epochs of 24,000 crops; detection-protocol: 15 epochs of 16,000 crops; early stopping after 4 epochs without a better validation score (Eq.~\ref{eq:select}) \\
 Loss weights & $\lambda_{\mathrm{seg}}=1$, $\lambda_{\mathrm{att}}=0.1$; label smoothing $\varepsilon=0.05$ \\
-Hardware & NVIDIA L4 GPU, bfloat16 mixed precision (Google Colab) \\
-Host CPU, RAM, software & \VERIFY{CPU model, RAM, Python, PyTorch and CUDA versions of the seed-42 training and timing sessions} \\
+Hardware & NVIDIA L4 GPU (23.7 GB), bfloat16 mixed precision; Google Colab, Linux x86\_64 \\
+Software & Python 3.13.16, PyTorch 2.14.1 (cu130 build), the same in the session records of both seed-42 training runs \\
+Host CPU, RAM & not recorded by the session log \\
+Training time (seed 42) & unified: 15,000 steps in about 178 min; detection-protocol: 7,500 steps in about 85 min \\
 Seeds & 42, 123, 2026 (tables: seed 42 unless stated) \\
 \bottomrule
 \end{tabular}
 \end{table}
 % source: configs/base.yaml; src/eviground/train/trainer.py; notebooks/13_unified_seeds.ipynb
+% source: docs/CHECKPOINTS.md (torch 2.14.1+cu130, Python 3.13.16, L4 23.7 GB); Drive runs/health cp4_fix_training_health_unified_seed42.json and cp3_training_health_detection_seed42.json (session, summary.session_training_minutes 178.21 and 84.95)
 
 \subsection{Evaluation metrics}\label{sec:metrics}
 \textbf{Image-level metrics.} For a class $c$ with $\mathrm{TP}_c$, $\mathrm{FP}_c$ and $\mathrm{FN}_c$ true-positive, false-positive and false-negative images,

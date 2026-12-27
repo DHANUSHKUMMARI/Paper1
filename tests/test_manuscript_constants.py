@@ -207,7 +207,6 @@ def test_v2_comments_hide_no_text():
 # ----------------------------------------------------------------------------- manuscript v3
 V3 = (ROOT / "paper" / "v3" / "eviground_manuscript_v3.tex").read_text(encoding="utf-8")
 # The values that no run record holds yet; each is printed as \VERIFY{...} until it is supplied.
-V3_VERIFY = ("class counts of the unified training index", "CPU model, RAM, Python")  # fmt: skip
 V3_CLICHES = ("delve", "tapestry", "underscores the importance", "ever-evolving", "groundbreaking",
               "seamless", "paramount", "lightweight")  # fmt: skip
 
@@ -285,11 +284,9 @@ def test_v3_captions_are_unique():
     assert len(starts) == len(set(starts)), [s for s in starts if starts.count(s) > 1]
 
 
-def test_v3_verify_markers_are_the_known_gaps():
-    found = re.findall(r"\\VERIFY\{([^}]*)\}", V3.split(r"\begin{document}")[1])
-    assert found, "no open values: remove this test's list when every value is supplied"
-    for f in found:
-        assert any(f.startswith(k) for k in V3_VERIFY), f"unexpected open value: {f}"
+def test_v3_has_no_open_values():
+    """Every value once printed as \\VERIFY{...} now comes from a run record (27 Dec 2026)."""
+    assert not re.findall(r"\\VERIFY\{", V3.split(r"\begin{document}")[1])
 
 
 def test_v3_every_float_is_referenced():

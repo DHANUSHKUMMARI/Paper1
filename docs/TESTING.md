@@ -31,8 +31,9 @@ are read from the result files the notebooks write to Drive.
 - `pytest -q tests/test_manuscript_constants.py tests/test_v3_figures.py`: every decimal of the
   v3 abstract, Related Work and Setup-to-appendix text has a source at its printed precision;
   source comments name existing code; no text hides behind a comment; captions are unique; every
-  figure, table and algorithm is referenced; the only open values are the two known
-  `\VERIFY` items (machine details, training-index counts); ROC/AUC/AP/EER known-answer tests; bar values equal their table cells.
+  figure, table and algorithm is referenced; no `\VERIFY` marker remains (training-index counts
+  from `pack_shards.json`, environment from the two seed-42 session records; CPU and RAM stated as
+  not recorded); ROC/AUC/AP/EER known-answer tests; bar values equal their table cells.
 - Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes; every new
   figure and table inspected as a rendered page.
 

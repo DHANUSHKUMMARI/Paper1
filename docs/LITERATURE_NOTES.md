@@ -168,6 +168,58 @@ Multimodal Large Language Models. ICCV 2025, doi:10.1109/ICCV51701.2025.01742 (a
 - **Scope:** fully generated images only; no localization.
 - **Evaluation:** BLEU, ROUGE, METEOR, CIDEr; MLLM-as-judge; human ELO.
 
+### DiffSeg30k: published numbers and label definition (read 27 Dec 2026, arXiv 2511.19111v3)
+
+- **Label ("Annotations", p. 4):** "for real base images, unedited pixels are labeled as real, whereas
+  for AI-generated base images, unedited pixels retain their AI-generated labels". In the binary task
+  an AI-generated base is therefore positive everywhere. Ours reads an AI base as background
+  (`eviground.data.diffseg_mask`, rule of 14 Nov 2026), so our positive class is edited pixels only.
+- **Binary mIoU, background excluded (Table 4, p. 5), Glide + Kolors held out:** DeepLab v3+
+  (ResNet-50) 0.927, SegFormer-B2 0.951. All eight editors (Table 2): DeepLab v3+ 0.974,
+  SegFormer-B2 0.961.
+- **By base type (Table 13, DeepLab v3+, all eight editors, binary mIoU):** real bases 0.911, AI
+  bases 0.999.
+- **Training mix (Table 8):** trained on AI bases only, real bases 0.235 and AI bases 0.999. Mixed:
+  real bases 0.911, AI bases 0.999.
+- **Code:** none released (alphaXiv lists none; the Hugging Face dataset holds the card and two zip
+  files). The binary mapping is therefore taken from the paper's text, together with our measurement
+  that AI-base masks contain no 0 pixel (notebook 03).
+- **Rescoring ours under their label:** `tools/review_checks.py`, `results/tables/t12_review_checks.md`.
+
+### FakeScope (read 27 Dec 2026, arXiv 2503.24267v2)
+
+**Citation:** Li, Y., Tian, Y., Huang, Y., Lu, W., Wang, S., Lin, W. and Rocha, A. FakeScope: Large
+Multimodal Expert Model for Transparent AI-Generated Image Forensics. arXiv 2503.24267 (v2, 13 Mar
+2026; under review).
+
+- **Model:** a LLaVA-style MLLM (LLaVA-v1.5 or mPLUG-Owl2, 7B) that sees the image.
+- **LLM trained?** Yes. The vision encoder is frozen; the projector and the language model are fully
+  fine-tuned on FakeInstruct (2 M visual instructions).
+- **Localization:** none. It detects and explains fully generated images; the explanations name
+  regions in text only ("right eye").
+- **Explanations checked?** BLEU, ROUGE, BERTScore and an LLM judge against reference answers
+  (FakeBench), and multiple-choice accuracy on local attributes. There is no check of the text
+  against detector evidence.
+- **For v4 Table 1:** writer sees pixels; LM trained; no localization; text compared with reference
+  answers.
+
+### ManipShield (read 27 Dec 2026, arXiv 2511.14259v4, NeurIPS 2026)
+
+**Citation:** Xu, Z., Duan, H., Wang, X., Cai, Z., Zhang, K., Min, X. and Zhai, G. ManipShield: A
+Unified Framework for Image Manipulation Detection, Localization and Explanation. NeurIPS 2026;
+arXiv 2511.14259 (v4, 13 Oct 2026).
+
+- **Model:** InternVL3.5 (8B), which sees the image. LoRA is applied to the vision encoder
+  (contrastive) and to the LLM. Three MLP decoders read one LLM layer and give a detection label,
+  unrealistic attributes and bounding boxes. Their outputs form a structured prompt from which the
+  MLLM, seeing the image again, writes the explanation.
+- **Localization:** bounding boxes of AI-edited regions in real photos (ManipBench, 25 editors).
+- **Explanations checked?** CSS against reference explanations, and ratings by five experts. There
+  is no check of each claim against the decoders' outputs.
+- **For v4 Table 1:** writer sees pixels; LM trained (LoRA); boxes of local edits; text compared
+  with references and rated by experts. It is the closest design to ours in feeding structured
+  detector outputs to the writer, but the writer also sees the image and nothing checks its claims.
+
 ### Localization baselines and statistics (verified 25 Dec 2026)
 
 | Reference | Venue | DOI or id |

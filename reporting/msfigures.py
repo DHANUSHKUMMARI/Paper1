@@ -624,8 +624,11 @@ DIRECTIONS = (  # under each row: what a negative and a positive difference mean
 )
 
 
-def _p_text(p: float, n_boot: int = stats.N_BOOT) -> str:
-    return f"Holm p < {1 / n_boot:g}" if p < 1 / n_boot else f"Holm p = {half_up(p, 4):g}"
+def _p_text(p: float, n_boot: int = stats.N_BOOT, m: int = 5) -> str:
+    """Holm p; 0 (no draw crossed 0, ablation 2's share rule) is shown as its bound m * 2 / B."""
+    if p == 0:
+        return f"Holm p < {stats.share_p_holm_floor(m, n_boot):g}"
+    return f"Holm p = {half_up(p, 4):g}"
 
 
 def ab2_reading(d: float, lo: float, hi: float, p: float, two_sd: float, verdict: str) -> str:

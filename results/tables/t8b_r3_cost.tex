@@ -3,11 +3,12 @@
 \centering
 \caption{R3 (SIDA-7B) compute and Part B. CU by balance as read by Dhanush (docs/EXPERIMENT\_LOG.md); runtime hours as recorded. Part B (SIDA-7B-description on the 486-image P6 subset): not run (budget); the probe described 21 of 486 images, and the projected R3 total was 37.47 CU against the pre-registered cap of 15.0 CU.}
 \label{tab:t8b_r3_cost}
-\small
+\scriptsize
+\setlength{\tabcolsep}{3pt}
 \begin{adjustbox}{max width=\textwidth}
-\begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}c>{\raggedright\arraybackslash}p{3.4cm}S[table-format=3.2]S[table-format=2.2]c}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.0cm}c>{\raggedright\arraybackslash}p{2.6cm}S[table-format=3.2]S[table-format=2.2]c}
 \toprule
-Session & {Notebook} & {GPU} & {Hours} & {CU by balance} & {Balance} \\
+Session & {Notebook} & {GPU} & {Hours} & {\begin{tabular}[b]{@{}c@{}}CU by\\balance\end{tabular}} & {Balance} \\
 \midrule
 Fidelity subset (CPU) & 35a & none (CPU runtime) & 0.76 & 0.01 & 48.95 → 48.94 \\
 Session 1: failed at the end of the fidelity block & 35 & L4 & {---} & 2.21 & 48.94 → 46.73 \\

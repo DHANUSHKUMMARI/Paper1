@@ -451,8 +451,10 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         "",
         "From the confusion counts behind the confusion-matrix figure "
         f"(results/figures/confusion_values.csv, sha256 {cm_sha[:12]}): the final three-class "
-        "decision rule at threshold 0.5. Pooled over images, so the P1 accuracy here is not the "
-        "mean over generators of the detection table. Validation AUC: the in-domain validation "
+        "decision rule at threshold 0.5 (P1: the raw files). Pooled over images under the "
+        "three-class rule, so the P1 accuracy here is not the detection table's, which thresholds "
+        "1 − p_real at 0.5 per image and averages over the eight generators. Validation AUC: the "
+        "in-domain validation "
         "split at the selected epoch (training logs). Descriptive; no tests.",
         "",
         "| Model / set | Class | Precision | Recall | F1 | Images |",
@@ -465,8 +467,10 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         CENTERING,
         r"\caption{Per-class precision, recall and F1 of EviGround (seed 42), computed from the "
         r"confusion counts of Fig.~\ref{fig:confusion} under the final decision rule at "
-        r"threshold 0.5. Accuracy is pooled over images, so on P1 it differs slightly from the "
-        r"mean over generators of Table~\ref{tab:t1_detection}. Validation AUC: in-domain "
+        r"threshold 0.5 (P1: the raw files). Accuracy is pooled over images under the three-class "
+        r"rule, so on P1 it differs from the main text's detection table, which thresholds "
+        r"$1-p_{\mathrm{real}}$ at 0.5 per image and averages over the eight generators. "
+        r"Validation AUC: in-domain "
         r"validation split at the selected epoch (training log). Descriptive.}",
         r"\label{tab:t10_per_class}",
         SMALL,

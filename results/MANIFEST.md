@@ -144,3 +144,17 @@ Pairs closer than ΔE 8 (OKLab × 100) under a view:
 ## Warnings and pending
 
 - none
+
+## Rebuild of 27 Dec 2026 (presentation only)
+
+The tables `t1_detection`, `t2d_errors`, `t5_ablation2` and `t5d_trace_only` (and `tables.html`) were rebuilt by `tools/make_results.py` from the same inputs, at the hashes above, after three presentation changes from the v4 manuscript review. No number changed.
+
+- **Probe rows:** labelled as a linear probe on frozen CLIP features (no LoRA) trained on each model's data, matching `SemanticBranch.probe_features`.
+- **Ablation 2 / T3:** a Holm p with no bootstrap draw crossing 0 is shown as `< 1.0e-3`. The share rule's smallest non-zero p is 2/B = 2.0e-4, and Holm over five tests multiplies it by at most 5.
+- **Error table:** the rows All (1,948), All (6,000) and Unseen editors now read the paired-difference record `r2_deeplab`, the same record as the localization table and the forest plot.
+
+- **LaTeX layout (all tables):** `\scriptsize`, 3 pt column gaps, two-line column headers, and narrower wrapped columns, so the tables fit the 372 pt text width of `sn-jnl`.
+- **Main-text tables:** reader-facing captions and header terms (`reporting/papertext.py`, LaTeX only); the Markdown keeps the audit captions.
+- **Localization table:** a published DiffSeg30k block (`reporting/published.py`).
+
+The Markdown files that changed are `t1_detection`, `t2_localization`, `t2d_errors`, `t5_ablation2` and `t5d_trace_only`. All other Markdown files are unchanged from the build above. `t12_review_checks` comes from `tools/review_checks.py` (its inputs and hashes are listed in the file).

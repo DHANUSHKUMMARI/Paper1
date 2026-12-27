@@ -6,6 +6,34 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AX: manuscript v6 in the reference paper's format, with Word and LaTeX deliverables (27 Dec 2026)
+
+**What changes** (presentation and CPU-only work; no GPU run, and no pre-registered number,
+threshold or test changes)
+
+- `paper/v6/eviground_v6.tex`: the reference paper's format (unnumbered headings referred to by
+  name, superscript citations by first appearance, Nature-style references, "Here, ..." after
+  equations, back matter as in the reference), the house rules (no comma before "and"; "-" as the
+  only dash) and one bright, CVD-checked palette in the charts and diagrams.
+- `tools/make_v6_assets.py`: self-contained `paper/v6/tables` and `paper/v6/figs` (numbers checked
+  unchanged; labels plain; colours bright).
+- `tools/make_v6_docx.py`: Word version from the LaTeX source and its `.aux` (numbered figures,
+  tables and equations; superscript citations; native Word equations; TikZ and algorithms as
+  300-dpi images; three-rule tables). Each table is parsed on its own, because pandoc's one-pass
+  LaTeX reader dropped some tables.
+- `reporting/plainnames.py`: the table note "post hoc (dated ANALYSIS\_PLAN amendments)" is now
+  rewritten and the leftover check catches the escaped name; v5 table copies regenerated (3 notes).
+
+| Check | Result |
+| --- | --- |
+| `ruff check src tests reporting tools` | All checks passed |
+| `pytest -q tests/` | 1,343 passed, 0 failed |
+| `tests/test_v6_manuscript.py` | 7 passed: assets current, citation order, house rules in text, tables, TikZ labels and references, reference format, self-contained figures and plain names, floats introduced and discussed, numbers sourced, sources, wording, captions |
+| v6, 2019 `sn-jnl` class | 58 pages, 0 errors, 1 overfull box (0.74 pt) |
+| LaTeX zip compiled as extracted | 58 pages, 0 errors |
+| Word file | 29 tables, 22 figures, 2 algorithms, 17 numbered display equations and 496 inline equations as native Word math; rendered with LibreOffice and read |
+
+
 ## PR AW: manuscript v5, two self-contained copies with plain test-set names (27 Dec 2026)
 
 **What changes** (presentation and CPU-only work; no GPU run, and no pre-registered number,

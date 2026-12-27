@@ -52,6 +52,10 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ),
     ("(docs/EXPERIMENT\\_LOG.md, 23 Dec 2026)", "(experiment log, 23 Dec 2026)"),
     (
+        "post hoc (dated ANALYSIS\\_PLAN amendments)",
+        "post hoc (dated amendments to the analysis plan)",
+    ),
+    (
         "Post hoc: notebook 29's claim flow from CP6's per-report file, used only after it "
         "reproduced every hashed CP6 count (reporting/claimflow.py).",
         "Post hoc: counted from the per-report records of the explanation run, and used only "
@@ -125,7 +129,7 @@ FIGURE_PHRASES: tuple[tuple[str, str], ...] = (
 
 _CODES = tuple((re.compile(p), r) for p, r in CODES)
 LEFTOVER = re.compile(
-    r"(?<![-\w])(?:P[1-7]b?|R[123]|T3|CP\d)\b|notebook \d+|\bnb \d+|docs/|tools/|ANALYSIS.PLAN"
+    r"(?<![-\w])(?:P[1-7]b?|R[123]|T3|CP\d)\b|notebook \d+|\bnb \d+|docs/|tools/|ANALYSIS\\?_PLAN"
     r"|Dhanush|\.py\b"
 )
 

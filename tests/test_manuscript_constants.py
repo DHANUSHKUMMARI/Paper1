@@ -381,8 +381,9 @@ def test_v4_structure_follows_the_writing_prompt():
     for rq in ("RQ1", "RQ2", "RQ3", "RQ4"):
         assert f"\\textbf{{{rq}}}" in V4_BODY, rq
         assert f"Answer to {rq}" in V4_BODY, rq
-    for c in ("C1", "C2", "C3", "C4"):
+    for c in ("C1", "C2", "C3"):  # review of 27 Dec 2026, C7: the former C4 merged into C3
         assert f"\\textbf{{{c}}}" in V4_BODY, c
+    assert r"\textbf{C4}" not in V4_BODY
     for sec in ("Introduction", "Related Work", "Method", "Experimental Setup", "Results",
                 "Discussion", "Conclusion"):  # fmt: skip
         assert f"\\section{{{sec}}}" in V4_BODY, sec
@@ -416,3 +417,34 @@ def test_v4_self_check_is_current():
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "v4_selfcheck.py"), "--check"],
                        capture_output=True, text=True)  # fmt: skip
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+V4_SUPP = (ROOT / "paper" / "v4" / "eviground_v4_supplement.tex").read_text(encoding="utf-8")
+INTERNAL = re.compile(
+    r"(?<![-\w])(?:R[123]|T3|CP\d)\b|Phase C|notebook \d+|\bnb \d+|docs/|tools/|ANALYSIS_PLAN"
+    r"|tagged results"
+)
+
+
+def test_v4_main_text_has_no_internal_labels():
+    """Review C1: run names, notebooks, files and gate codes stay in the repository and the
+    supplement; the main text and its generated main-text tables use descriptive names."""
+    body = re.sub(r"(?m)%.*$", "", V4_BODY)
+    assert not INTERNAL.findall(body)
+    for name in re.findall(r"\\restable\{([^}]+)\}", V4):
+        tex = (ROOT / "results" / "tables" / f"{name}.tex").read_text(encoding="utf-8")
+        tex = re.sub(r"(?m)^%.*$", "", tex)
+        assert not INTERNAL.findall(tex), name
+
+
+def test_v4_supplement_order_matches_the_s_numbers():
+    numbers = dict(re.findall(r"\\defS\{([^}]+)\}\{(\d+)\}", V4))
+    tables = re.findall(r"\\restable\{([^}]+)\}", V4_SUPP)
+    assert [int(numbers[t]) for t in tables] == list(range(1, len(tables) + 1))
+    figures = re.findall(r"\\label\{(fig:[^}]+)\}", V4_SUPP)
+    assert [int(numbers[f]) for f in figures] == list(range(1, len(figures) + 1))
+    cited = set(re.findall(r"\\Sref\{([^}]+)\}", V4))
+    assert cited <= set(numbers), cited - set(numbers)
+    assert set(tables) | set(figures) == set(numbers)
+    for t in tables:
+        assert (ROOT / "results" / "tables" / f"{t}.tex").is_file(), t

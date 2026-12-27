@@ -1,4 +1,4 @@
-# Manuscript v4 (27 Dec 2026)
+# Manuscript v4 (27 Dec 2026; revised after the review of the same day)
 
 `eviground_manuscript_v4.tex`: Springer Nature `sn-jnl` v3.1, written to the writing prompt of
 27 Dec 2026 (Part B) on top of the verified v2/v3 text. v2 and v3 are unchanged.
@@ -30,3 +30,16 @@
      The committed figures show no dataset pixels.
 - **Build:** Overleaf with `sn-jnl.cls`. The sandbox check uses an `article` stub: 0 errors,
   0 undefined references, 0 overfull boxes.
+
+## Revision after the review of 27 Dec 2026
+
+- `REVIEW_RESPONSE.md`: every review item (A0–A9, B1–B12, C1–C9), marked done, partly done or not done.
+- `eviground_v4_supplement.tex`: Supplementary Tables S1–S14 and Fig. S1. The main text numbers them
+  with `\defS`, and a test keeps the two orders in step.
+- `REFERENCES_CHECK.md`: how each of the 67 references was verified.
+- **New result tables:** `results/tables/t12_review_checks.md` (P2 under both label definitions,
+  P3 by source, three-class shares), `t12_p3_sources.tex` and `t13_label_check.tex`, all from
+  `tools/review_checks.py`.
+- **Class:** the manuscript restores the standard table float only when the class wraps tables in
+  `threeparttable` and keeps the original as `\tableorg`, as the 2019 `sn-jnl` does; with any other
+  class this does nothing. Build once on Overleaf with the current class and check the table widths.

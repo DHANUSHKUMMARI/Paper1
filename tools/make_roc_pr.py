@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 FILES = {"detection": "p1_detection_seed42.csv", "unified": "p1_unified_s42_seed42.csv"}
+FIGURES = ("roc_pr",)  # repo_audit.RESULTS_FIGURES
 LABELS = {"detection": "EviGround (detection protocol)", "unified": "EviGround (unified)"}
 
 

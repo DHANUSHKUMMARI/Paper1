@@ -111,7 +111,13 @@ def test_results_images_only_named_data_figures(monkeypatch, tmp_path: Path) -> 
     spec.loader.exec_module(make_results)
     from reporting import pubfigs
 
-    drawn = (*make_results.DATA_FIGURES, *pubfigs.FIGURES)
+    v3 = []  # manuscript v3 tools (27 Dec 2026)
+    for tool in ("make_v3_figures", "make_roc_pr"):
+        spec = importlib.util.spec_from_file_location(tool, root / "tools" / f"{tool}.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        v3 += list(mod.FIGURES)
+    drawn = (*make_results.DATA_FIGURES, *pubfigs.FIGURES, *v3)
     names = {f"results/figures/{n}.png" for n in drawn}
     assert not set(make_results.PIXEL_FIGURES) & set(drawn)
     assert names == repo_audit.RESULTS_FIGURES  # the allowlist follows make_results exactly

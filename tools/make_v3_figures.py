@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from eviground import plot_style as style  # noqa: E402
 
 LOGS = {"unified": "metrics_unified_s42.csv", "detection": "metrics_detection_s42.csv"}
+FIGURES = ("training_curves", "sota_bars", "efficiency_bars")  # repo_audit.RESULTS_FIGURES
 DAGGER = "\u2020"
 
 

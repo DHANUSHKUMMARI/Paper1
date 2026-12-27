@@ -639,7 +639,7 @@ def environment_table(unified_json: Path, detection_json: Path, out: Path) -> li
         r"the whole notebook session, GPU hours the training run.}",
         r"\label{tab:t11_environment}",
         r"\small",
-        r"\begin{tabular}{@{}lll@{}}",
+        r"\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.2cm}@{}}",
         r"\toprule",
         "Item & " + " & ".join(c[0] for c in cols) + r" \\",
         MIDRULE,

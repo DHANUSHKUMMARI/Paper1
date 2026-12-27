@@ -297,3 +297,120 @@ def test_v3_every_float_is_referenced():
         gen.add(f"tab:{name}")
     refs = set(re.findall(r"\\ref\{([^}]+)\}", V3))
     assert not (labels | gen) - refs, sorted((labels | gen) - refs)
+
+
+# ----------------------------------------------------------------------------- manuscript v4
+V4 = (ROOT / "paper" / "v4" / "eviground_manuscript_v4.tex").read_text(encoding="utf-8")
+V4_BODY = V4[V4.index(r"\begin{document}") : V4.index(r"\begin{thebibliography}")]
+# values no project file holds; each is printed as \MISSING{...} until a verified source is added
+V4_MISSING = ("verified citations: EU AI Act", "verified citation for metadata stripping")
+
+
+def test_v4_source_comments_name_existing_code():
+    comments = SOURCE.findall(V4)
+    assert len(comments) >= 40
+    for line in comments:
+        found = V2_PATHS.findall(line)
+        assert found, line
+        for path, names in found:
+            assert (ROOT / path).is_file(), path
+            if path.endswith(".py"):
+                text = (ROOT / path).read_text(encoding="utf-8")
+                for name in filter(None, (n.strip() for n in names.split(","))):
+                    assert _defined(text, name), f"{path}:{name}"
+
+
+def test_v4_wording_and_clichés():
+    body = re.sub(r"(?m)%.*$", "", V4_BODY).lower()
+    assert "rule-based verifier" in body
+    banned = (*V3_CLICHES, "leverage", "cutting-edge", "paradigm", "notably", "crucially",
+              "in the realm of", "it is worth noting", "pivotal", "game-changer")  # fmt: skip
+    assert not [c for c in banned if c in body]
+    assert "state-of-the-art" not in body  # note g
+
+
+def _v4_checked_text() -> str:
+    body = V4[V4.index(r"\abstract{") : V4.index(r"\section{Introduction}")]
+    body += V4[V4.index(r"\section{Related Work}") : V4.index(r"\section{Method}")]
+    body += V4[V4.index(r"\section{Experimental Setup}") : V4.index(r"\begin{thebibliography}")]
+    body = re.sub(r"(?m)^%.*$", "", body)
+    body = re.sub(r"\\begin\{tikzpicture\}.*?\\end\{tikzpicture\}", "", body, flags=re.S)
+    body = re.sub(r"\\MISSING\{[^}]*\}", "", body)
+    body = re.sub(
+        r"\\(?:cite|ref|label|includegraphics|restable)(?:\[[^\]]*\])?\{[^}]*\}", "", body
+    )
+    body = re.sub(r"\{[\d.]+cm\}", "", body)
+    return re.sub(r"width=[\d.]+\\textwidth", "", body)
+
+
+def test_v4_numbers_have_a_source():
+    files = [*(ROOT / "results/tables").glob("*.md"), *(ROOT / "results/figures").glob("*.csv")]
+    files += [ROOT / "docs" / n for n in ("RESULTS.md", "CHECKPOINTS.md", "EXPERIMENT_LOG.md",
+                                          "ANALYSIS_PLAN.md", "LITERATURE_NOTES.md",
+                                          "EQUATIONS_REVIEW.md")]  # fmt: skip
+    known: set[str] = set()
+    for f in files:
+        for tok in re.findall(r"\d+\.\d+", f.read_text(encoding="utf-8")):
+            known.add(tok)
+            known.update(f"{float(tok):.{d}f}" for d in range(1, 5))
+    missing = []
+    for m in re.finditer(r"(\d+\.\d+)(\\%)?", _v4_checked_text()):
+        num, pct = m.group(1), m.group(2)
+        forms = {num}
+        if pct:
+            forms.add(f"{float(num) / 100:.{len(num.split('.')[1]) + 2}f}")
+        if not forms & known:
+            missing.append(m.group(0))
+    assert not missing, missing
+
+
+def test_v4_comments_hide_no_text():
+    for i, line in enumerate(V4.splitlines(), 1):
+        if line.lstrip().startswith("%"):
+            assert not re.search(r"\\(cite|ref)\{", line), f"line {i}: {line[:80]}"
+            assert not re.search(r"\)\s+[A-Z][a-z]+ [a-z]+ [a-z]+ ", line), f"line {i}: {line[:80]}"
+
+
+def test_v4_structure_follows_the_writing_prompt():
+    abstract = V4[V4.index(r"\abstract{") + 10 : V4.index(r"\keywords{")].split("}\n")[0]
+    words = len(re.sub(r"\\[a-zA-Z]+", "", abstract).split())
+    assert words <= 250, words
+    assert r"\cite" not in abstract
+    keywords = V4[V4.index(r"\keywords{") + 10 :].split("}")[0].split(",")
+    assert 4 <= len(keywords) <= 6
+    for rq in ("RQ1", "RQ2", "RQ3", "RQ4"):
+        assert f"\\textbf{{{rq}}}" in V4_BODY and f"Answer to {rq}" in V4_BODY, rq
+    for c in ("C1", "C2", "C3", "C4"):
+        assert f"\\textbf{{{c}}}" in V4_BODY, c
+    for sec in ("Introduction", "Related Work", "Method", "Experimental Setup", "Results",
+                "Discussion", "Conclusion"):  # fmt: skip
+        assert f"\\section{{{sec}}}" in V4_BODY, sec
+    assert r"\section*{Statements and Declarations}" in V4_BODY
+
+
+def test_v4_notes_and_open_values():
+    for g in re.findall(r"(?m)^% note: ([^\n]*)", V4):
+        letters = re.findall(r"\b([a-z])\b(?=[ ,(;)]|$)", g)
+        assert letters and all("a" <= x <= "m" for x in letters), g
+    found = re.findall(r"\\MISSING\{([^}]*)\}", V4_BODY)
+    assert len(found) == len(V4_MISSING)
+    for f in found:
+        assert any(f.startswith(k) for k in V4_MISSING), f"unexpected open value: {f}"
+
+
+def test_v4_captions_unique_and_floats_referenced():
+    starts = [c[:60] for c in re.findall(r"\\caption\{([^}]{20,})", V4)]
+    assert len(starts) == len(set(starts))
+    labels = set(re.findall(r"\\label\{((?:fig|tab|alg):[^}]+)\}", V4))
+    labels |= {f"tab:{n}" for n in re.findall(r"\\restable\{([^}]+)\}", V4)}
+    refs = set(re.findall(r"\\ref\{([^}]+)\}", V4))
+    assert not labels - refs, sorted(labels - refs)
+
+
+def test_v4_self_check_is_current():
+    import subprocess
+    import sys
+
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "v4_selfcheck.py"), "--check"],
+                       capture_output=True, text=True)  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr

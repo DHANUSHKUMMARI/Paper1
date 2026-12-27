@@ -303,7 +303,7 @@ def test_v3_every_float_is_referenced():
 V4 = (ROOT / "paper" / "v4" / "eviground_manuscript_v4.tex").read_text(encoding="utf-8")
 V4_BODY = V4[V4.index(r"\begin{document}") : V4.index(r"\begin{thebibliography}")]
 # values no project file holds; each is printed as \MISSING{...} until a verified source is added
-V4_MISSING = ("verified citations: EU AI Act",)
+V4_MISSING: tuple[str, ...] = ()  # none open
 
 
 def test_v4_source_comments_name_existing_code():

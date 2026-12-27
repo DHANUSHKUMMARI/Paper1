@@ -30,7 +30,7 @@ are read from the result files the notebooks write to Drive.
   - no banned wording, and no "state-of-the-art";
   - abstract ≤ 250 words with no citation; 4–6 keywords;
   - every RQ answered and every contribution present, with the section order of the prompt;
-  - wording-note letters valid, and only the two known `\MISSING` items;
+  - wording-note letters valid, and no `\MISSING` item left open;
   - unique captions, and every float referenced;
   - `SELF_CHECK.md` current.
 - Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes, 50 pages.

@@ -6,6 +6,35 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AU: manuscript v3 in the reference-paper layout, with new figures from run records (27 Dec 2026)
+
+**What changes** (presentation only; no number, threshold or test of the analysis plan changes)
+- `paper/v3/eviground_manuscript_v3.tex`: v2 restructured into Introduction, Related Work with a
+  gap table (Table 1: authors, model, data and modality, outcome, gap and the EviGround component
+  that answers it), Methodology (Fig. 1 redrawn as a five-stage pipeline with schematic
+  thumbnails, Fig. 2 forensic views, Fig. 3 evidence maps, Fig. 4 verifier logic, Fig. 5 execution
+  flow, Algorithm 1 end to end with tensor shapes, metric and test equations), Setup, Results and
+  Discussion, Conclusion and Future Work. v2 is unchanged.
+- `tools/make_v3_figures.py`: training curves (seed-42 `metrics.csv` of both runs, read-only from
+  Drive), grouped benchmark bars and efficiency bars (generated tables), per-class precision,
+  recall and F1 (`t10_per_class`, from the committed confusion counts) and the three detection
+  seeds (`t10b_seeds`, from `detection_seeds.csv`). Every value is written with its source and
+  SHA-256.
+- `tools/make_roc_pr.py`: ROC/PR, AUC-ROC, AP and EER on P1 (post hoc, descriptive). The per-image
+  file is 11.5 MB, above the Drive connector's limit, so Dhanush runs it on a Colab CPU runtime;
+  until then the manuscript prints `[VERIFY_FROM_LOG: ...]` in its place.
+- `tools/make_views_figure.py`: Fig. 2 from `ForensicViews` for a licence-cleared photo; output
+  only to the git-ignored `paper/v3/figs/`, and the manuscript draws a schematic while it is absent.
+
+**Checks**
+- `pytest -q tests/test_manuscript_constants.py tests/test_v3_figures.py`: every decimal of the
+  v3 abstract, Related Work and Setup-to-appendix text has a source at its printed precision;
+  source comments name existing code; no text hides behind a comment; captions are unique; every
+  figure, table and algorithm is referenced; the only open values are the four known
+  `\VERIFY` items; ROC/AUC/AP/EER known-answer tests; bar values equal their table cells.
+- Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes; every new
+  figure and table inspected as a rendered page.
+
 ## PR AT: table captions name no internal table ids (26 Dec 2026)
 
 **What changes** (captions only; no number changes)

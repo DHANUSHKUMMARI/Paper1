@@ -1,0 +1,28 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+sota_bars,EviGround (unified) | P1 raw,0.888,0.884,0.892,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,EviGround (unified) | P1 harmonized,0.871,0.867,0.875,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,EviGround (unified) | P4 Chameleon,0.72,0.708,0.733,results/tables/t1b_chameleon.md,2399a3aa8954d643681c03f35ca4c6a27c0be598e04d2741577d4bec922f9bcc
+sota_bars,EviGround (detection) | P1 raw,0.782,0.779,0.786,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,EviGround (detection) | P1 harmonized,0.775,0.772,0.779,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,EviGround (detection) | P4 Chameleon,0.679,0.667,0.692,results/tables/t1b_chameleon.md,2399a3aa8954d643681c03f35ca4c6a27c0be598e04d2741577d4bec922f9bcc
+sota_bars,NPR | P1 raw,0.881,0.876,0.885,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,NPR | P1 harmonized,0.759,0.753,0.764,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,NPR | P4 Chameleon,0.616,0.603,0.629,results/tables/t1b_chameleon.md,2399a3aa8954d643681c03f35ca4c6a27c0be598e04d2741577d4bec922f9bcc
+sota_bars,AIDE | P1 raw,0.872,0.868,0.875,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,AIDE | P1 harmonized,0.607,0.604,0.611,results/tables/t1_detection.md,44036f24d57dc6a51d043d1d9d54d639fe3c3076933097968bec30a5d376020f
+sota_bars,AIDE | P4 Chameleon,0.569,0.555,0.583,results/tables/t1b_chameleon.md,2399a3aa8954d643681c03f35ca4c6a27c0be598e04d2741577d4bec922f9bcc
+sota_bars,"EviGround (unified) | P2 (1,948)",0.523,0.51,0.537,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"EviGround (unified) | P3 BR-Gen (6,000)",0.389,0.367,0.406,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"EviGround (unified) | P3 unseen (4,800)",0.396,0.375,0.413,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"TruFor | P2 (1,948)",0.319,0.299,0.339,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"TruFor | P3 BR-Gen (6,000)",0.188,0.173,0.203,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"TruFor | P3 unseen (4,800)",0.183,0.168,0.198,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"DeepLab v3+† | P2 (1,948)",0.497,0.477,0.518,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"DeepLab v3+† | P3 BR-Gen (6,000)",0.174,0.161,0.186,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"DeepLab v3+† | P3 unseen (4,800)",0.134,0.124,0.145,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† upper bound | P2 (1,948)",0.309,0.292,0.326,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† upper bound | P3 BR-Gen (6,000)",0.18,0.166,0.193,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† upper bound | P3 unseen (4,800)",0.186,0.172,0.2,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† gated | P2 (1,948)",0.098,0.086,0.111,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† gated | P3 BR-Gen (6,000)",0.052,0.046,0.059,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754
+sota_bars,"SIDA-7B† gated | P3 unseen (4,800)",0.053,0.046,0.061,results/tables/t2_localization.md,6e138b69778a773a311a79a8a139d6993f915bf76ade9a7c8a6c19427965c754

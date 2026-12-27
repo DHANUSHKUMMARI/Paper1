@@ -18,6 +18,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,6 +29,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 TILE = 256
+
+
+def checked_path(path: Path, roots: Sequence[Path]) -> Path:
+    """``path`` resolved (symlinks and ``..`` removed); refused unless it lies inside one of
+    ``roots``, so a command-line argument cannot make the tool read or write elsewhere."""
+    real = os.path.realpath(path)
+    for root in roots:
+        top = os.path.realpath(root)
+        if real == top or real.startswith(top + os.sep):
+            return Path(real)
+    raise SystemExit(f"{path}: outside the allowed folders {[str(r) for r in roots]}")
 
 
 def views(image: np.ndarray) -> dict[str, np.ndarray]:
@@ -57,6 +69,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--out", type=Path, default=ROOT / "paper" / "v3" / "figs" / "views_example.pdf"
     )
     a = ap.parse_args(argv)
+    a.image = checked_path(a.image, (ROOT, Path.cwd()))
+    a.out = checked_path(a.out, (ROOT / "paper" / "v3" / "figs",))
     from PIL import Image
 
     from eviground import plot_style as style

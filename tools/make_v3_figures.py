@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import os
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -34,6 +35,20 @@ from eviground import plot_style as style  # noqa: E402
 LOGS = {"unified": "metrics_unified_s42.csv", "detection": "metrics_detection_s42.csv"}
 FIGURES = ("training_curves", "sota_bars", "efficiency_bars")  # repo_audit.RESULTS_FIGURES
 DAGGER = "\u2020"
+UPPER_RIGHT = "upper right"
+UNIFIED = "EviGround (unified)"
+MIDRULE = r"\midrule"
+
+
+def checked_path(path: Path, roots: Sequence[Path]) -> Path:
+    """``path`` resolved (symlinks and ``..`` removed); refused unless it lies inside one of
+    ``roots``, so a command-line argument cannot make the tool read or write elsewhere."""
+    real = os.path.realpath(path)
+    for root in roots:
+        top = os.path.realpath(root)
+        if real == top or real.startswith(top + os.sep):
+            return Path(real)
+    raise SystemExit(f"{path}: outside the allowed folders {[str(r) for r in roots]}")
 
 
 def sha256(path: Path) -> str:
@@ -141,7 +156,7 @@ def training_curves(logs: Path, out: Path) -> list[Path]:
         for e, x in zip(ep, loss, strict=True):
             v.add(f"{model}_train_loss_epoch{e}", x, source=src[model][0], sha=src[model][1])
     ax[0].set(xlabel="Epoch", ylabel="Training loss (total)")
-    ax[0].legend(frameon=False, loc="upper right")
+    ax[0].legend(frameon=False, loc=UPPER_RIGHT)
 
     det = data["detection"]
     ep = [int(r["epoch"]) + 1 for r in det]
@@ -203,13 +218,13 @@ def training_curves(logs: Path, out: Path) -> list[Path]:
 
 # ----------------------------------------------------------------------------- benchmark bars
 DET_MODELS = (
-    ("EviGround (unified", "unified", "EviGround (unified)"),
+    ("EviGround (unified", "unified", UNIFIED),
     ("EviGround (detection", "detection", "EviGround (detection)"),
     ("NPR", "NPR", "NPR"),
     ("AIDE", "AIDE", "AIDE"),
 )
 LOC_MODELS = (
-    ("EviGround (unified", "Pre-registered", "unified", "EviGround (unified)"),
+    ("EviGround (unified", "Pre-registered", "unified", UNIFIED),
     ("TruFor", "Pre-registered", "TruFor", "TruFor"),
     ("DeepLab", "Pre-registered", "DeepLab v3+", "DeepLab v3+" + DAGGER),
     ("SIDA-7B", "Pre-registered", "SIDA-7B", "SIDA-7B" + DAGGER + " upper bound"),
@@ -284,7 +299,7 @@ def sota_bars(tables: Path, out: Path) -> list[Path]:
     )
     ax[0].set(ylabel="Accuracy (P1: mean over 8 generators)", ylim=(0.5, 1.0))
     ax[0].axhline(0.5, color=style.PALETTE["grey"], lw=0.6)
-    ax[0].legend(frameon=False, fontsize=6.5, loc="upper right", ncol=2)
+    ax[0].legend(frameon=False, fontsize=6.5, loc=UPPER_RIGHT, ncol=2)
 
     groups = ["P2 (1,948)", "P3 BR-Gen (6,000)", "P3 unseen (4,800)"]
     keys = (
@@ -319,7 +334,7 @@ def sota_bars(tables: Path, out: Path) -> list[Path]:
         [lab for *_, lab in LOC_MODELS],
     )
     ax[1].set(ylabel="Pooled edited-pixel IoU", ylim=(0, 0.6))
-    ax[1].legend(frameon=False, fontsize=6.5, loc="upper right", ncol=2)
+    ax[1].legend(frameon=False, fontsize=6.5, loc=UPPER_RIGHT, ncol=2)
     for a, letter in zip(ax, "ab", strict=True):
         style.panel_label(a, letter)
         a.grid(axis="x", visible=False)
@@ -331,7 +346,7 @@ def sota_bars(tables: Path, out: Path) -> list[Path]:
 
 # ----------------------------------------------------------------------------- efficiency
 EFF_ROWS = (
-    ("EviGround (unified)", "unified", "EviGround"),
+    (UNIFIED, "unified", "EviGround"),
     ("NPR", "NPR", "NPR"),
     ("AIDE", "AIDE", "AIDE"),
     ("TruFor", "TruFor", "TruFor (512 x 512)"),
@@ -450,7 +465,7 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         r"\begin{tabular}{@{}llrrrr@{}}",
         r"\toprule",
         r"Model / set & Class & {Precision} & {Recall} & {F1} & {Images} \\",
-        r"\midrule",
+        MIDRULE,
     ]
     for name, classes, title in CM_BLOCKS:
         m = per_class(counts[name], classes)
@@ -481,17 +496,17 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         r = logrows[k]
         best = int(r[-1]["best_epoch"])
         auc[k] = (float(r[best][key]), best + 1)
-    md.append("| *Validation AUC at the selected epoch (in-domain)* | | | | | |")
-    md.append(
-        f"| Detection-protocol model | real vs generated, epoch {auc['detection'][1]} | | | "
-        f"{auc['detection'][0]:.4f} | |"
-    )
-    md.append(
-        f"| Unified model | macro over 3 classes, epoch {auc['unified'][1]} | | | "
-        f"{auc['unified'][0]:.4f} | |"
+    md.extend(
+        [
+            "| *Validation AUC at the selected epoch (in-domain)* | | | | | |",
+            f"| Detection-protocol model | real vs generated, epoch {auc['detection'][1]} | | | "
+            f"{auc['detection'][0]:.4f} | |",
+            f"| Unified model | macro over 3 classes, epoch {auc['unified'][1]} | | | "
+            f"{auc['unified'][0]:.4f} | |",
+        ]
     )
     tex += [
-        r"\midrule",
+        MIDRULE,
         r"\multicolumn{6}{@{}l}{\emph{Validation AUC at the selected epoch (in-domain)}} \\",
         rf"Detection-protocol & real vs generated, epoch {auc['detection'][1]} & & & "
         rf"{auc['detection'][0]:.4f} & \\",
@@ -504,7 +519,7 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
     (Path(out) / "t10_per_class.md").write_text("\n".join(md) + "\n")
     (Path(out) / "t10_per_class.tex").write_text("\n".join(tex) + "\n")
 
-    seeds = [r for r in csv.DictReader(open(seeds_csv, newline=""))]
+    seeds = list(csv.DictReader(open(seeds_csv, newline="")))
     s_sha = sha256(seeds_csv)
     val: dict[tuple[str, str, str], float] = {}
     for r in seeds:
@@ -533,7 +548,7 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         r"\begin{tabular}{@{}lcccc@{}}",
         r"\toprule",
         r"Seed & P1 raw & 95\% CI & P1 harmonized & 95\% CI \\",
-        r"\midrule",
+        MIDRULE,
     ]
     for seed in (42, 123, 2026):
         row = f"P1 detection seed {seed}"
@@ -563,7 +578,7 @@ def per_class_tables(confusion_csv: Path, seeds_csv: Path, logs: Path, out: Path
         + " | |"
     )
     tex += [
-        r"\midrule",
+        MIDRULE,
         "Mean $\\pm$ SD & "
         + " & ".join(f"{m:.3f} $\\pm$ {sd:.3f} & " for m, sd in ms).rstrip("& ")
         + r" & \\",
@@ -588,6 +603,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--seeds", type=Path, required=True, help="runs/report/tables/detection_seeds.csv"
     )
     a = ap.parse_args(argv)
+    roots = (ROOT, Path.cwd())
+    a.logs, a.seeds = checked_path(a.logs, roots), checked_path(a.seeds, roots)
+    a.tables, a.out = checked_path(a.tables, (ROOT,)), checked_path(a.out, (ROOT,))
     style.apply_style()
     a.out.mkdir(parents=True, exist_ok=True)
     made = training_curves(a.logs, a.out) + sota_bars(a.tables, a.out)

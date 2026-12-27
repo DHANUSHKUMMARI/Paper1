@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -30,6 +31,19 @@ sys.path.insert(0, str(ROOT / "src"))
 
 FILES = {"detection": "p1_detection_seed42.csv", "unified": "p1_unified_s42_seed42.csv"}
 FIGURES = ("roc_pr",)  # repo_audit.RESULTS_FIGURES
+
+
+def checked_path(path: Path, roots: Sequence[Path]) -> Path:
+    """``path`` resolved (symlinks and ``..`` removed); refused unless it lies inside one of
+    ``roots``, so a command-line argument cannot make the tool read or write elsewhere."""
+    real = os.path.realpath(path)
+    for root in roots:
+        top = os.path.realpath(root)
+        if real == top or real.startswith(top + os.sep):
+            return Path(real)
+    raise SystemExit(f"{path}: outside the allowed folders {[str(r) for r in roots]}")
+
+
 LABELS = {"detection": "EviGround (detection protocol)", "unified": "EviGround (unified)"}
 
 
@@ -93,6 +107,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--phase-c", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    roots = (ROOT, Path.cwd(), Path("/content/drive"))
+    a.phase_c, a.out = checked_path(a.phase_c, roots), checked_path(a.out, roots)
     from eviground import plot_style as style
 
     style.apply_style()

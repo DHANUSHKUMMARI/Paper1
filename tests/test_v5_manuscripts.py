@@ -56,7 +56,8 @@ def test_generated_parts_are_current():
 def test_no_supplementary_file_and_no_internal_names(copy):
     tex = _tex(copy)
     body = _body(tex)
-    assert r"\Sref" not in tex and r"\defS" not in tex
+    assert r"\Sref" not in tex
+    assert r"\defS" not in tex
     assert not re.search(r"[Ss]upplementar", body)
     assert not leftovers(body), leftovers(body)
     for name in re.findall(r"\\restable\{([^}]+)\}", tex):
@@ -180,8 +181,10 @@ def test_structure_of_each_copy():
                 "Dataset summary and evaluation criteria", "Experimental result analysis",
                 "Conclusion"):  # fmt: skip
         assert f"\\section{{{sec}}}" in reference, sec
-    assert r"\subsection{Discussion}" in reference and r"\section*{Declarations}" in reference
-    assert r"\label{tab:litreview}" in reference and "The remainder of this paper" in reference
+    assert r"\subsection{Discussion}" in reference
+    assert r"\section*{Declarations}" in reference
+    assert r"\label{tab:litreview}" in reference
+    assert "The remainder of this paper" in reference
     # copy 1 holds every number of copy 2 (it only adds the literature review)
     nums = set(re.findall(r"\d+\.\d+", _body(journal)))
     assert nums <= set(re.findall(r"\d+\.\d+", _body(reference)))

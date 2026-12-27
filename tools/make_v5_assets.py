@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import sys
 from collections.abc import Sequence
@@ -78,7 +79,7 @@ NODE_PRINT = r"""
 const { chromium } = require('playwright');
 const fs = require('fs');
 (async () => {
-  const [svgPath, pdfPath, pngPath] = process.argv.slice(1);
+  const [svgPath, pdfPath, pngPath] = process.argv.slice(1).filter(a => a !== '--');
   const svg = fs.readFileSync(svgPath, 'utf8');
   const browser = await chromium.launch();
   const page = await browser.newPage();
@@ -136,6 +137,17 @@ const fs = require('fs');
 """
 
 
+def checked_path(path: Path, roots: Sequence[Path]) -> Path:
+    """``path`` resolved (symlinks and ``..`` removed); refused unless it lies inside one of
+    ``roots``, so no command-line value reaches the browser call unchecked."""
+    real = os.path.realpath(path)
+    for root in roots:
+        top = os.path.realpath(root)
+        if real == top or real.startswith(top + os.sep):
+            return Path(real)
+    raise SystemExit(f"{path}: outside the allowed folders {[str(r) for r in roots]}")
+
+
 def svg_to_pdf(svg: str, pdf: Path, png: Path | None) -> None:
     """Print ``svg`` to a one-page vector PDF sized to its drawn content (plus a 2 pt margin),
     with the pre-installed Chromium through Node's Playwright."""
@@ -145,10 +157,12 @@ def svg_to_pdf(svg: str, pdf: Path, png: Path | None) -> None:
     from pypdf import PdfReader
 
     svg = re.sub(r"<\?xml[^>]*>|<!DOCTYPE[^>]*>", "", svg)
+    pdf = checked_path(pdf, [OUT / "figs"])
+    png = checked_path(png, [ROOT, Path.cwd()]) if png else None
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "in.svg"
+        src = checked_path(Path(tmp) / "in.svg", [Path(tmp)])
         src.write_text(svg, encoding="utf-8")
-        args = ["node", "-e", NODE_PRINT, str(src), str(pdf), str(png) if png else ""]
+        args = ["node", "-e", NODE_PRINT, "--", str(src), str(pdf), str(png) if png else ""]
         subprocess.run(args, check=True, cwd=tmp)
     if len(PdfReader(str(pdf)).pages) != 1:
         raise SystemExit(f"STOP: {pdf.name}: not one page")
@@ -208,7 +222,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.check:
         return check()
-    rows = build(a.preview)
+    preview = checked_path(a.preview, [ROOT, Path.cwd()]) if a.preview else None
+    rows = build(preview)
     (OUT / "ASSETS.md").write_text(manifest(rows), encoding="utf-8")
     print(f"{len(TABLES)} tables, {len(FIGURES)} figures -> {OUT}")
     return 0

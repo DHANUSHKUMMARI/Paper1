@@ -23,6 +23,7 @@ pooled value must equal the table's.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -48,10 +49,16 @@ FIGURES = (
     "perclass_isof1",
 )  # repo_audit.RESULTS_FIGURES
 TABLES = ROOT / "results" / "tables"
+REVIEW_MD = TABLES / "t12_review_checks.md"
+EVI_UNIFIED = "EviGround (unified)"
+DEEPLAB = "DeepLab v3+"
+DEEPLAB_POSTHOC = "DeepLab v3+\u2020"
+UPPER_CENTER = "upper center"
+DIFFSEG_LABEL = "DiffSeg30k label"
 OURS = "EviGround (unified, seed 42)"
 LOCALIZERS = (  # table row prefix, plot label, colour key
-    (OURS, "EviGround (unified)", "unified"),
-    ("DeepLab v3+", "DeepLab v3+\u2020", "DeepLab v3+"),
+    (OURS, EVI_UNIFIED, "unified"),
+    (DEEPLAB, DEEPLAB_POSTHOC, DEEPLAB),
     ("TruFor", "TruFor", "TruFor"),
     ("SIDA-7B\u2020, upper bound", "SIDA-7B\u2020 (upper bound)", "SIDA-7B"),
 )
@@ -129,7 +136,9 @@ def robustness_radar(out: Path) -> list[Path]:
             cell = r[column]
             y = float("nan") if cell.strip() == "n/c" else v3.num(cell)
             ys.append(y)
-            vals.add(f"{label} | {c}", "" if y != y else y, source=_rel(src), sha=v3.sha256(src))
+            vals.add(
+                f"{label} | {c}", "" if math.isnan(y) else y, source=_rel(src), sha=v3.sha256(src)
+            )
         loop_a, loop_y = np.append(angles, angles[0]), np.append(ys, ys[0])
         ax.plot(loop_a, loop_y, **style.mark_kw(key), lw=1.2, ms=3.5, label=label)
     short = [
@@ -146,7 +155,7 @@ def robustness_radar(out: Path) -> list[Path]:
     ax.set_rlabel_position(-14)  # between Clean and noise 20
     for t in ax.get_yticklabels():
         t.set_bbox({"facecolor": "white", "edgecolor": "none", "pad": 0.6, "alpha": 0.9})
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=3, frameon=False)
+    ax.legend(loc=UPPER_CENTER, bbox_to_anchor=(0.5, -0.08), ncol=3, frameon=False)
     png = style.save(fig, Path(out) / "robustness_radar.pdf")
     plt.close(fig)
     return [png, vals.write(out)]
@@ -171,7 +180,7 @@ def p3_source_heatmap(out: Path) -> list[Path]:
     import matplotlib.pyplot as plt
     import numpy as np
 
-    src = TABLES / "t12_review_checks.md"
+    src = REVIEW_MD
     rows = _section_rows(src, "### P3 BR-Gen by source")
     parts = list(rc.PART_LABEL.values())
     models = [
@@ -182,8 +191,8 @@ def p3_source_heatmap(out: Path) -> list[Path]:
         "SIDA-7B, gated by its verdict",
     ]
     labels = [
-        "EviGround (unified)",
-        "DeepLab v3+\u2020",
+        EVI_UNIFIED,
+        DEEPLAB_POSTHOC,
         "TruFor",
         "SIDA-7B\u2020 upper",
         "SIDA-7B\u2020 gated",
@@ -236,11 +245,11 @@ def iou_violin(inputs: Path, out: Path) -> list[Path]:
 
     heads, ours, _blocks = rc.p3_heads(inputs)
     uids = rc.p3_parts(ours)["imagenet_places_unseen"]
-    table = _section_rows(TABLES / "t12_review_checks.md", "### P3 BR-Gen by source")
+    table = _section_rows(REVIEW_MD, "### P3 BR-Gen by source")
     part = rc.PART_LABEL["imagenet_places_unseen"]
     order = (
         (OURS, "EviGround\n(unified)", "unified"),
-        (rc.DEEPLAB, "DeepLab v3+\u2020", "DeepLab v3+"),
+        (rc.DEEPLAB, DEEPLAB_POSTHOC, DEEPLAB),
         ("TruFor", "TruFor", "TruFor"),
         (
             "SIDA-7B, upper bound (told the image is tampered)",
@@ -306,7 +315,7 @@ def iou_violin(inputs: Path, out: Path) -> list[Path]:
 def label_dumbbell(out: Path) -> list[Path]:
     import matplotlib.pyplot as plt
 
-    src = TABLES / "t12_review_checks.md"
+    src = REVIEW_MD
     rows = v3.read_md_table(src)  # the first table: P2 under two label definitions
     vals = v3.Values("label_dumbbell")
     fig, ax = plt.subplots(figsize=style.figsize("single", 46))
@@ -319,11 +328,11 @@ def label_dumbbell(out: Path) -> list[Path]:
         ax.plot([theirs, what_if], [y, y], color=col, lw=1.0, alpha=0.6)
         for x, mk, name in (
             (ours, "o", "our label"),
-            (theirs, "s", "DiffSeg30k label"),
+            (theirs, "s", DIFFSEG_LABEL),
             (what_if, "D", "what-if"),
         ):
             ax.plot(x, y, marker=mk, color=col, ms=5, mfc=col if mk == "o" else "white", ls="")
-            dy = -0.34 if name == "DiffSeg30k label" else 0.22
+            dy = -0.34 if name == DIFFSEG_LABEL else 0.22
             ax.text(x, y + dy, f"{x:.3f}", ha="center", fontsize=6)
             vals.add(f"{label} | {name}", x, source=_rel(src), sha=v3.sha256(src))
     ax.axvline(0.927, color=style.PALETTE["grey"], ls="--", lw=0.8)
@@ -348,13 +357,13 @@ def label_dumbbell(out: Path) -> list[Path]:
         Line2D([], [], marker=m, color="black", mfc=f, ls="", ms=4.5, label=t)
         for m, f, t in (
             ("o", "black", "our label"),
-            ("s", "white", "DiffSeg30k label"),
+            ("s", "white", DIFFSEG_LABEL),
             ("D", "white", "what-if: all AI-base pixels marked"),
         )
     ]
     ax.legend(
         handles=handles,
-        loc="upper center",
+        loc=UPPER_CENTER,
         bbox_to_anchor=(0.5, -0.32),
         ncol=3,
         frameon=False,
@@ -399,7 +408,7 @@ def efficiency_bubble(out: Path) -> list[Path]:
     src = TABLES / "t7_efficiency.md"
     rows = v3.read_md_table(src)
     models = (  # the two EviGround protocols share one architecture and one row of costs
-        ("EviGround (unified)", "EviGround (both protocols)", "unified"),
+        (EVI_UNIFIED, "EviGround (both protocols)", "unified"),
         ("NPR", "NPR", "NPR"),
         ("AIDE", "AIDE", "AIDE"),
         ("TruFor", "TruFor (512 × 512)", "TruFor"),
@@ -540,7 +549,7 @@ def perclass_isof1(out: Path) -> list[Path]:
     ]
     ax.legend(
         handles=h,
-        loc="upper center",
+        loc=UPPER_CENTER,
         bbox_to_anchor=(0.5, -0.14),
         frameon=False,
         fontsize=5.8,

@@ -38,6 +38,12 @@ RESULTS_FIGURES = frozenset(
         "faithfulness",
         "fig_forest",
         "fig_r3_summary",
+        # manuscript v3 (27 Dec 2026; tools/make_v3_figures.py, tools/make_roc_pr.py): from logs,
+        # table cells and per-image scores only, no dataset pixels
+        "training_curves",
+        "sota_bars",
+        "efficiency_bars",
+        "roc_pr",
     )
 )
 PARQUET_ALLOWED_PREFIX = "data/manifests/"

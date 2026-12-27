@@ -40,3 +40,6 @@ dist/
 
 # image figures (dataset pixels) stay on Drive: never committed (PR E, 17 Dec 2026)
 paper/figs/fig_localization_examples.pdf
+
+# manuscript v3 image figures (dataset pixels; tools/make_views_figure.py): never committed
+paper/v3/figs/

@@ -202,3 +202,98 @@ def test_v2_comments_hide_no_text():
         if line.lstrip().startswith("%"):
             assert not re.search(r"\\(cite|ref)\{", line), f"line {i}: {line[:80]}"
             assert not re.search(r"\)\s+[A-Z][a-z]+ [a-z]+ [a-z]+ ", line), f"line {i}: {line[:80]}"
+
+
+# ----------------------------------------------------------------------------- manuscript v3
+V3 = (ROOT / "paper" / "v3" / "eviground_manuscript_v3.tex").read_text(encoding="utf-8")
+# The values that no run record holds yet; each is printed as \VERIFY{...} until it is supplied.
+V3_CLICHES = ("delve", "tapestry", "underscores the importance", "ever-evolving", "groundbreaking",
+              "seamless", "paramount", "lightweight")  # fmt: skip
+
+
+def test_v3_source_comments_name_existing_code():
+    comments = SOURCE.findall(V3)
+    assert len(comments) >= 30
+    for line in comments:
+        found = V2_PATHS.findall(line)
+        assert found, line
+        for path, names in found:
+            assert (ROOT / path).is_file(), path
+            if path.endswith(".py"):
+                text = (ROOT / path).read_text(encoding="utf-8")
+                for name in filter(None, (n.strip() for n in names.split(","))):
+                    assert _defined(text, name), f"{path}:{name}"
+
+
+def test_v3_wording_rules():
+    body = V3[V3.index(r"\begin{document}") : V3.index(r"\begin{thebibliography}")].lower()
+    assert "rule-based verifier" in body
+    assert not [c for c in V3_CLICHES if c in body]
+
+
+def _v3_checked_text() -> str:
+    """Abstract, Related Work (Table 1 holds measured and published numbers) and the text from the
+    Setup section to the end of the appendix, without comments, citations and lengths."""
+    body = V3[V3.index(r"\abstract{") : V3.index(r"\section{Introduction}")]
+    body += V3[V3.index(r"\section{Related Work}") : V3.index(r"\section{Proposed Methodology")]
+    body += V3[V3.index(r"\section{Experimental Setup") : V3.index(r"\begin{thebibliography}")]
+    body = re.sub(r"(?m)^%.*$", "", body)
+    body = re.sub(r"\\VERIFY\{[^}]*\}", "", body)
+    body = re.sub(
+        r"\\(?:cite|ref|label|includegraphics|restable)(?:\[[^\]]*\])?\{[^}]*\}", "", body
+    )
+    body = re.sub(r"\{[\d.]+cm\}", "", body)  # column widths
+    return re.sub(r"width=[\d.]+\\textwidth", "", body)
+
+
+def test_v3_numbers_have_a_source():
+    """Every decimal number of the checked v3 text is, at its printed precision, a value of a
+    results table, a figure's values file, a dated record or the literature notes (published
+    numbers); a percentage may be a share."""
+    files = [*(ROOT / "results/tables").glob("*.md"), *(ROOT / "results/figures").glob("*.csv")]
+    files += [ROOT / "docs" / n for n in ("RESULTS.md", "CHECKPOINTS.md", "EXPERIMENT_LOG.md",
+                                          "ANALYSIS_PLAN.md", "LITERATURE_NOTES.md")]  # fmt: skip
+    known: set[str] = set()
+    for f in files:
+        for tok in re.findall(r"\d+\.\d+", f.read_text(encoding="utf-8")):
+            known.add(tok)
+            known.update(f"{float(tok):.{d}f}" for d in range(1, 5))
+    missing = []
+    for m in re.finditer(r"(\d+\.\d+)(\\%)?", _v3_checked_text()):
+        num, pct = m.group(1), m.group(2)
+        forms = {num}
+        if pct:
+            forms.add(f"{float(num) / 100:.{len(num.split('.')[1]) + 2}f}")
+        if not forms & known:
+            missing.append(m.group(0))
+    assert not missing, missing
+
+
+def test_v3_comments_hide_no_text():
+    for i, line in enumerate(V3.splitlines(), 1):
+        if line.lstrip().startswith("%"):
+            assert not re.search(r"\\(cite|ref)\{", line), f"line {i}: {line[:80]}"
+            assert not re.search(r"\)\s+[A-Z][a-z]+ [a-z]+ [a-z]+ ", line), f"line {i}: {line[:80]}"
+
+
+def test_v3_captions_are_unique():
+    """The reference paper reused Fig. 1's caption for Fig. 3; no two v3 captions may share their
+    opening words."""
+    starts = [c[:60] for c in re.findall(r"\\caption\{([^}]{20,})", V3)]
+    assert len(starts) >= 15
+    assert len(starts) == len(set(starts)), [s for s in starts if starts.count(s) > 1]
+
+
+def test_v3_has_no_open_values():
+    """Every value once printed as \\VERIFY{...} now comes from a run record (27 Dec 2026)."""
+    assert not re.findall(r"\\VERIFY\{", V3.split(r"\begin{document}")[1])
+
+
+def test_v3_every_float_is_referenced():
+    """Every figure, table and algorithm label of v3 is cited in the text."""
+    labels = set(re.findall(r"\\label\{((?:fig|tab|alg):[^}]+)\}", V3))
+    gen = set()
+    for name in re.findall(r"\\restable\{([^}]+)\}", V3):
+        gen.add(f"tab:{name}")
+    refs = set(re.findall(r"\\ref\{([^}]+)\}", V3))
+    assert not (labels | gen) - refs, sorted((labels | gen) - refs)

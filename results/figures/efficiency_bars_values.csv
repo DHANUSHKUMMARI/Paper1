@@ -1,0 +1,13 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+efficiency_bars,EviGround | GFLOPs per image,662.0,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,NPR | GFLOPs per image,3.4,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,AIDE | GFLOPs per image,450.9,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,TruFor (512 x 512) | GFLOPs per image,457.7,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,EviGround | Images / s,87.0,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,NPR | Images / s,181.8,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,AIDE | Images / s,12.6,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,TruFor (512 x 512) | Images / s,5.2,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,EviGround | Trainable (M),19.5,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,NPR | Trainable (M),1.4,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,AIDE | Trainable (M),54.4,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873
+efficiency_bars,TruFor (512 x 512) | Trainable (M),1.6,,,results/tables/t7_efficiency.md,5b04c2eaf3f4c27577e38905cbb780f06adddf4f91552d81e86f3f8e4b934873

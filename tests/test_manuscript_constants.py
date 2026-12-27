@@ -303,7 +303,7 @@ def test_v3_every_float_is_referenced():
 V4 = (ROOT / "paper" / "v4" / "eviground_manuscript_v4.tex").read_text(encoding="utf-8")
 V4_BODY = V4[V4.index(r"\begin{document}") : V4.index(r"\begin{thebibliography}")]
 # values no project file holds; each is printed as \MISSING{...} until a verified source is added
-V4_MISSING = ("verified citations: EU AI Act", "verified citation for metadata stripping")
+V4_MISSING = ("verified citations: EU AI Act",)
 
 
 def test_v4_source_comments_name_existing_code():
@@ -379,7 +379,8 @@ def test_v4_structure_follows_the_writing_prompt():
     keywords = V4[V4.index(r"\keywords{") + 10 :].split("}")[0].split(",")
     assert 4 <= len(keywords) <= 6
     for rq in ("RQ1", "RQ2", "RQ3", "RQ4"):
-        assert f"\\textbf{{{rq}}}" in V4_BODY and f"Answer to {rq}" in V4_BODY, rq
+        assert f"\\textbf{{{rq}}}" in V4_BODY, rq
+        assert f"Answer to {rq}" in V4_BODY, rq
     for c in ("C1", "C2", "C3", "C4"):
         assert f"\\textbf{{{c}}}" in V4_BODY, c
     for sec in ("Introduction", "Related Work", "Method", "Experimental Setup", "Results",
@@ -391,7 +392,8 @@ def test_v4_structure_follows_the_writing_prompt():
 def test_v4_notes_and_open_values():
     for g in re.findall(r"(?m)^% note: ([^\n]*)", V4):
         letters = re.findall(r"\b([a-z])\b(?=[ ,(;)]|$)", g)
-        assert letters and all("a" <= x <= "m" for x in letters), g
+        assert letters, g
+        assert all("a" <= x <= "m" for x in letters), g
     found = re.findall(r"\\MISSING\{([^}]*)\}", V4_BODY)
     assert len(found) == len(V4_MISSING)
     for f in found:

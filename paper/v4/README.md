@@ -19,7 +19,8 @@
   wording notes followed. A test fails if the file is stale or a number has no source.
 - **Open items:**
   1. `[MISSING]`: verified citations for the regulation sentence (EU AI Act Art. 50; India IT
-     Rules 2026) and for metadata stripping on upload. They are not in the verified reference list.
+     Rules 2026). They are not in the verified reference list. The metadata sentence cites
+     Castiglione et al. (2011) and Ossowski and Chaber (2026), both checked by DOI on 27 Dec 2026.
   2. `[PENDING]`: acknowledgements, funding, competing interests, ethics, data and code
      availability, CRediT roles and the AI-use disclosure, by the authors.
   3. The journal's length limit is unverified. Springer's Multimedia Systems page returned

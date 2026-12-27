@@ -40,12 +40,21 @@ def source_files() -> list[Path]:
     return files + [ROOT / "docs" / d for d in DOCS]
 
 
+def decimals(text: str) -> set[str]:
+    """Every <digits>.<digits> pair in the text, e.g. 2.14 and 14.1 from "2.14.1" (linear scan)."""
+    out = set()
+    for tok in re.findall(r"[\d.]+", text):
+        parts = tok.split(".")
+        out.update(f"{a}.{b}" for a, b in zip(parts, parts[1:], strict=False) if a and b)
+    return out
+
+
 def index_numbers(files: Sequence[Path]) -> dict[str, list[str]]:
     """Printed form -> the files holding a number that rounds to it."""
     where: dict[str, list[str]] = {}
     for f in files:
         rel = str(f.relative_to(ROOT))
-        for tok in set(re.findall(r"\d+\.\d+", f.read_text(encoding="utf-8"))):
+        for tok in decimals(f.read_text(encoding="utf-8")):
             forms = {tok} | {f"{float(tok):.{d}f}" for d in range(1, 5)}
             for form in forms:
                 lst = where.setdefault(form, [])
@@ -76,13 +85,57 @@ def sections(tex: str) -> list[tuple[str, str]]:
 
 def bib_ids(tex: str) -> dict[str, str]:
     out = {}
-    for key, entry in re.findall(
-        r"\\bibitem\{([^}]*)\}(.*?)(?=\\bibitem|\\end\{thebibliography\})", tex, flags=re.S
-    ):
-        doi = re.search(r"doi:\s*([^\s,]+?)\.?(?:\s|$)", entry)
+    bib = tex[tex.index(r"\begin{thebibliography}") : tex.index(r"\end{thebibliography}")]
+    for chunk in bib.split(r"\bibitem{")[1:]:
+        key, entry = chunk.split("}", 1)
+        doi = re.search(r"doi:\s*(\S+)", entry)
         arx = re.search(r"arXiv(?: preprint arXiv)?:\s*(\d{4}\.\d{4,5})", entry)
-        out[key] = f"doi:{doi.group(1)}" if doi else (f"arXiv:{arx.group(1)}" if arx else "no DOI")
+        if doi:
+            out[key] = "doi:" + doi.group(1).rstrip(".")
+        elif arx:
+            out[key] = "arXiv:" + arx.group(1)
+        else:
+            out[key] = "no DOI"
     return out
+
+
+def number_lines(name: str, text: str, where: dict[str, list[str]], unsourced: list[str]):
+    seen: dict[str, list[str] | None] = {}
+    for m in re.finditer(r"(\d+\.\d+)(\\%)?", clean(text)):
+        num, pct = m.group(1), m.group(2)
+        forms = [num]
+        if pct:
+            forms.append(f"{float(num) / 100:.{len(num.split('.')[1]) + 2}f}")
+        src = next((where[f] for f in forms if f in where), None)
+        if src is None and name not in CODE_SECTIONS:
+            unsourced.append(f"{name}: {m.group(0)}")
+        seen.setdefault(m.group(0).replace("\\%", "%"), src)
+    lines = [f"- **Numbers ({len(seen)} distinct):**"]
+    for n, src in seen.items():
+        if src:
+            lines.append(f"  - {n}: " + ", ".join(f"`{s}`" for s in src[:3]))
+        elif name in CODE_SECTIONS:
+            lines.append(f"  - {n}: code constant (`% source:` comment)")
+        else:
+            lines.append(f"  - {n}: **no source**")
+    return lines
+
+
+def other_lines(text: str, ids: dict[str, str]) -> list[str]:
+    keys: list[str] = []
+    for g in re.findall(r"\\cite\{([^}]*)\}", text):
+        keys += [k.strip() for k in g.split(",") if k.strip() not in keys]
+    cites = "; ".join(f"`{k}` {ids.get(k, '?')}" for k in keys) or "none"
+    missing = re.findall(r"\\MISSING\{([^}]*)\}", text)
+    notes = sorted(
+        {n for g in re.findall(r"% note: ([^\n]*)", text) for n in re.findall(r"\b([a-m])\b", g)}
+    )
+    return [
+        f"- **Citations ({len(keys)}):** {cites}",
+        "- **[MISSING]:** " + ("; ".join(missing) if missing else "none"),
+        "- **Wording notes followed:** " + (", ".join(notes) if notes else "none"),
+        "",
+    ]
 
 
 def report(tex: str) -> tuple[str, list[str]]:
@@ -99,49 +152,11 @@ def report(tex: str) -> tuple[str, list[str]]:
         "checked by the `% source:` comments (`tests/test_manuscript_constants.py`).",
         "",
     ]
-    unsourced = []
+    unsourced: list[str] = []
     for name, text in sections(tex):
         lines += [f"## {name}", ""]
-        nums = []
-        for m in re.finditer(r"(\d+\.\d+)(\\%)?", clean(text)):
-            num, pct = m.group(1), m.group(2)
-            forms = [num] + ([f"{float(num) / 100:.{len(num.split('.')[1]) + 2}f}"] if pct else [])
-            src = next((where[f] for f in forms if f in where), None)
-            if src is None and name not in CODE_SECTIONS:
-                unsourced.append(f"{name}: {m.group(0)}")
-            nums.append((m.group(0).replace("\\%", "%"), src))
-        seen = []
-        for n, src in nums:
-            if n not in [s for s, _ in seen]:
-                seen.append((n, src))
-        lines.append(f"- **Numbers ({len(seen)} distinct):**")
-        for n, src in seen:
-            if src:
-                lines.append(f"  - {n}: " + ", ".join(f"`{s}`" for s in src[:3]))
-            else:
-                lines.append(
-                    f"  - {n}: code constant (`% source:` comment)"
-                    if name in CODE_SECTIONS
-                    else f"  - {n}: **no source**"
-                )
-        keys = []
-        for g in re.findall(r"\\cite\{([^}]*)\}", text):
-            keys += [k.strip() for k in g.split(",") if k.strip() not in keys]
-        lines.append(
-            f"- **Citations ({len(keys)}):** "
-            + ("; ".join(f"`{k}` {ids.get(k, '?')}" for k in keys) or "none")
-        )
-        missing = re.findall(r"\\MISSING\{([^}]*)\}", text)
-        lines.append("- **[MISSING]:** " + ("; ".join(missing) if missing else "none"))
-        notes = sorted(
-            {
-                n
-                for g in re.findall(r"% note: ([^\n]*)", text)
-                for n in re.findall(r"\b([a-m])\b", g)
-            }
-        )
-        lines.append("- **Wording notes followed:** " + (", ".join(notes) if notes else "none"))
-        lines.append("")
+        lines += number_lines(name, text, where, unsourced)
+        lines += other_lines(text, ids)
     return "\n".join(lines) + "\n", unsourced
 
 

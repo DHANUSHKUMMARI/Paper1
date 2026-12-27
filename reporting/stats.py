@@ -194,6 +194,12 @@ def share_p(draws: Sequence[float]) -> dict[str, Any]:
             "p_rule": "min(1, 2*min(share<=0, share>=0))"}  # fmt: skip
 
 
+def share_p_holm_floor(m: int, n_boot: int = N_BOOT) -> float:
+    """Upper bound on a Holm-adjusted share-rule p when no draw crosses 0: the smallest
+    non-zero two-sided p is 2 / B, and Holm multiplies it by at most ``m``."""
+    return m * 2 / n_boot
+
+
 def _diff(a: float | None, b: float | None) -> float | None:
     return None if a is None or b is None else a - b
 

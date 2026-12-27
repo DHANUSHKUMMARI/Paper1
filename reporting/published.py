@@ -28,6 +28,14 @@ FAKESHIELD = "arXiv:2410.02761v4"
 EVIDET = "arXiv:2611.41218"
 EVIDET_SIDSET = {"acc_percent": 99.4, "auc_percent": 99.1, "f1_percent": 75.0, "iou_percent": 64.2}
 EVIDET_WHERE = "Table 1 and App. F.3"
+# DiffSeg30k paper (arXiv:2511.19111v3, read 27 Dec 2026): binary segmentation mIoU (background
+# excluded) when Glide and Kolors are held out, Table 4, p. 5; DeepLab v3+ (ResNet-50) and
+# SegFormer-B2. Its annotation keeps an AI-generated base's label on every unedited pixel
+# ("Annotations", p. 4), so its positive class is not our edited class. Quoted with its source in
+# the localization table's "published" block; never compared (ANALYSIS_PLAN, R2, Labels).
+DIFFSEG30K = "arXiv:2511.19111v3"
+DIFFSEG30K_GLIDE_KOLORS = {"DeepLab v3+": 0.927, "SegFormer-B2": 0.951}
+DIFFSEG30K_WHERE = "Table 4, p. 5"
 VERSION = "published; SID-Set test split of the SIDA paper (not our images); never tested"
 
 # (row, metric, value, source, where)

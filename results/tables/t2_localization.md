@@ -12,7 +12,11 @@ Pooled edited-pixel IoU; 95% bootstrap CIs (10,000 resamples, seed 42; P2 the im
 | *Gated by each model's own verdict (R3, SIDA's main reading)* | | | | | | |
 | EviGround, gated† | **0.523** |  | **0.388** |  | **0.395** |  |
 | SIDA-7B† (main reading) | 0.098 | [0.086, 0.111] | 0.052 | [0.046, 0.059] | 0.053 | [0.046, 0.061] |
+| *Published: DiffSeg30k paper, Glide + Kolors held out; own split and label* | | | | | | |
+| DeepLab v3+ (arXiv:2511.19111v3, Table 4, p. 5) | 0.927 |  |  |  |  |  |
+| SegFormer-B2 (arXiv:2511.19111v3, Table 4, p. 5) | 0.951 |  |  |  |  |  |
 
 - SIDA-7B (R3): released weights, not retrained; its mask is read with a fixed 'tampered' answer. Gated: a mask counts only when the model's own verdict is edited / tampered. SIDA's own CIs: the same bootstrap on CPU from its per-image files (tools/extra_cis.py); our gated row has no CI.
+- Published: the DiffSeg30k paper's binary mIoU with Glide and Kolors held out, on its own split. Its label keeps every pixel of an AI-generated base positive; ours marks edited pixels only, so the rows are not comparable (the label check rescores P2 under both).
 - Bold: best in its column and block, with the paired 95% CI against every other row of the block excluding 0.
 - †: post hoc (dated ANALYSIS_PLAN amendments); descriptive, CIs only.

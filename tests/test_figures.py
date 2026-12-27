@@ -108,7 +108,7 @@ def test_ablation_panels_and_holm_only_for_families():
     assert all("Holm" in x for x in labels[:8])
     assert all("descriptive" in x for x in labels[8:])
     assert "real" in labels[0]
-    assert "< 0.0001" in labels[0]
+    assert "Holm p < 0.001" in labels[0]  # no draw crossed 0: bound 5 x 2/B
 
 
 def test_hallucination_uses_holm_sets_and_stops_on_other_n():

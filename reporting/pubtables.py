@@ -190,6 +190,13 @@ NUMBER_FORMATS = {
 }
 
 
+AB2_TESTS = 5  # the ablation-2 / T3 Holm family (ANALYSIS_PLAN, 15 Dec 2026)
+PROBE_DATA = {
+    "detection": "trained on the detection-protocol data",
+    "unified": "trained on the unified model's data",
+}
+
+
 def _interval(v: Any, signed: bool) -> str:
     lo, hi = v
     if not (is_num(lo) and is_num(hi)):
@@ -198,8 +205,8 @@ def _interval(v: Any, signed: bool) -> str:
 
 
 def _p_text(v: float) -> str:
-    if v == 0:  # no bootstrap draw crossed 0: the p is below 1 / B
-        return f"< {1 / stats.N_BOOT:.1e}"
+    if v == 0:  # no bootstrap draw crossed 0 (ablation 2 / T3 share rule, Holm over five)
+        return f"< {stats.share_p_holm_floor(AB2_TESTS):.1e}"
     return f"{v:.1e}" if v < 1e-3 else f"{v:.3f}"
 
 
@@ -238,6 +245,9 @@ LOC_SETS = (
     ("p3", "P3 BR-Gen, 6,000"),
     ("p3u", "P3 unseen editors, 4,800"),
 )  # T2, T2b, T2c
+
+
+DIFFSEG_BLOCK = "Published: DiffSeg30k paper, Glide + Kolors held out; own split and label"
 
 
 def localization(src: Source) -> Table:
@@ -310,6 +320,16 @@ def localization(src: Source) -> Table:
             _sida_rows(src, rows, blocks, pairs, notes)
         except LookupError as e:  # an R3 part notebook 20 wrote as PENDING: left out, said so
             notes.append(f"SIDA-7B (R3) rows not shown: {R3_PENDING} ({e}).")
+    pub = [
+        Row(f"{name} ({published.DIFFSEG30K}, {published.DIFFSEG30K_WHERE})", {"p2_iou": Cell(v)})
+        for name, v in published.DIFFSEG30K_GLIDE_KOLORS.items()
+    ]
+    blocks.append(Block(DIFFSEG_BLOCK, pub, compare=False))
+    notes.append(
+        "Published: the DiffSeg30k paper's binary mIoU with Glide and Kolors held out, on its own "
+        "split. Its label keeps every pixel of an AI-generated base positive; ours marks edited "
+        "pixels only, so the rows are not comparable (the label check rescores P2 under both)."
+    )
     t = Table(
         "t2_localization", "Localization of edited pixels", notes[0], cols, blocks, pairs, notes[1:]
     )
@@ -561,7 +581,7 @@ def detection(src: Source) -> Table:
         cells, probe = _ours_p1(src, row)
         rows += [
             Row(ours[model], cells, ours=True),
-            Row(f"CLIP probe on the {model} model's features", probe),
+            Row(f"Linear probe on frozen CLIP, {PROBE_DATA[model]}", probe),
         ]
     for b in ("NPR", "AIDE"):
         label = f"{b} (released weights)"
@@ -574,8 +594,9 @@ def detection(src: Source) -> Table:
         "t1_detection",
         "Detection on P1 (eight GenImage generators)",
         "Mean accuracy over the eight generators, 95% bootstrap CIs (10,000 resamples, seed 42; "
-        "image unit stratified by generator × label). Holm p: McNemar against the CLIP probe on "
-        "the same model's features (pre-registered family). NPR and AIDE: released GenImage SD "
+        "image unit stratified by generator × label). Holm p: McNemar against a linear probe on "
+        "frozen CLIP ViT-L/14 features (no LoRA) trained on the same data as each model "
+        "(pre-registered family). NPR and AIDE: released GenImage SD "
         "v1.4 weights; ours − baseline paired CIs are descriptive (no tests). The detection "
         "protocol is like-for-like with the baselines (trained on GenImage SD v1.4). "
         f"{POST_HOC} NPR and AIDE on raw files are post hoc (R1); their harmonized values are "
@@ -658,8 +679,9 @@ ABL_CAPTION = (
     "(10,000 resamples, seed 42) and Holm-adjusted p over the five pre-registered metrics. "
     "Three-part rule (pre-registered): a difference is real only if its CI excludes 0, its "
     "Holm p is below 0.05 and |Δ| exceeds 2 × SD (the seed spread of the full model); the "
-    'rule\'s label for any other case is "no detectable difference". p < 1.0e-4: no '
-    "bootstrap draw crossed 0 (B = 10,000)."
+    'rule\'s label for any other case is "no detectable difference". p < 1.0e-3: no '
+    "bootstrap draw crossed 0; with B = 10,000 the smallest non-zero two-sided p of the share "
+    "rule is 2/B = 2.0e-4, and Holm over five tests multiplies it by at most 5."
 )
 
 
@@ -1564,6 +1586,12 @@ def faithfulness(src: Source) -> Table:
     )
 
 
+ERR_DEEPLAB = "ours: unified model, seed 42 - DeepLab v3+"
+ERR_SHARED = {  # rows the localization table and the forest plot also show: one bootstrap record
+    "P2 all": ("r2_deeplab", f"{ERR_DEEPLAB}, P2 rest", "diff_iou_edited"),
+    "P3 all": ("r2_deeplab", f"{ERR_DEEPLAB}, P3", "diff_iou_edited_all"),
+    "P3 unseen methods": ("r2_deeplab", f"{ERR_DEEPLAB}, P3", "diff_iou_edited_unseen_methods"),
+}
 ERR_ROWS = (
     (
         "P2",
@@ -1610,7 +1638,8 @@ def errors(src: Source) -> Table:
         rows = []
         for r, label in keys:
             g = lambda m, r=r: _val(src, "errors", r, m)  # noqa: E731
-            est, lo, hi = (src.get("errors", r, f"diff_iou_{c}") for c in ("estimate", "lo", "hi"))
+            tab, key, metric = ERR_SHARED.get(r, ("errors", r, "diff_iou"))
+            est, lo, hi = (src.get(tab, key, f"{metric}_{c}") for c in ("estimate", "lo", "hi"))
             rows.append(
                 Row(
                     label,
@@ -1633,7 +1662,9 @@ def errors(src: Source) -> Table:
         "Pooled edited IoU by subset; missed: share of edited pixels not marked; false marks: "
         "falsely marked pixels as a share of the edited area (the error table's own measure, "
         "not over-marking). Δ: paired bootstrap 95% CI on the same images (10,000 resamples, "
-        f"seed 42). Descriptive (no tests). {POST_HOC} DeepLab v3+ post hoc (R2).",
+        "seed 42); the rows All (1,948), All (6,000) and Unseen editors use the same bootstrap "
+        "record as the localization table and the forest plot. Descriptive (no tests). "
+        f"{POST_HOC} DeepLab v3+ post hoc (R2).",
         cols,
         blocks,
         stub="Subset",
@@ -1710,7 +1741,7 @@ NEEDS = {  # the notebook 20 tables each builder reads
     "t2_localization": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
     "t2b_localization_differences": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab"),
     "t2c_localization_f1": ("p2_rest", "phase_c_test", "baselines", "r2_deeplab", "errors"),
-    "t2d_errors": ("errors",),
+    "t2d_errors": ("errors", "r2_deeplab"),
     "t3_sid_set": ("p3b_postfreeze", "baselines"),
     "t4_robustness": ("p5_robustness", "p5_baselines"),
     "t5_ablation2": ("ablation2_rest", "ablation2"),

@@ -1,6 +1,6 @@
 ### Per-class precision, recall and F1 (seed 42)
 
-From the confusion counts behind the confusion-matrix figure (results/figures/confusion_values.csv, sha256 1960e52d013c): the final three-class decision rule at threshold 0.5. Pooled over images, so the P1 accuracy here is not the mean over generators of the detection table. Validation AUC: the in-domain validation split at the selected epoch (training logs). Descriptive; no tests.
+From the confusion counts behind the confusion-matrix figure (results/figures/confusion_values.csv, sha256 1960e52d013c): the final three-class decision rule at threshold 0.5 (P1: the raw files). Pooled over images under the three-class rule, so the P1 accuracy here is not the detection table's, which thresholds 1 − p_real at 0.5 per image and averages over the eight generators. Validation AUC: the in-domain validation split at the selected epoch (training logs). Descriptive; no tests.
 
 | Model / set | Class | Precision | Recall | F1 | Images |
 | :--- | :--- | ---: | ---: | ---: | ---: |

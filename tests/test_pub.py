@@ -98,7 +98,8 @@ def test_direction_lower_is_better():
 
 def test_formats():
     assert pubtables.fmt(2.6e-44, "p") == "2.6e-44"
-    assert pubtables.fmt(0.0, "p") == "< 1.0e-04"
+    # no draw crossed 0 (ablation 2 share rule): raw p < 2/B, Holm over five -> < 5 x 2/B
+    assert pubtables.fmt(0.0, "p") == "< 1.0e-03"
     assert pubtables.fmt(0.3333, "p") == "0.333"
     assert pubtables.fmt(37.473, "cu") == "37.47"
     assert pubtables.fmt((0.1, 0.2), "ci") == "[0.100, 0.200]"
@@ -395,3 +396,10 @@ def test_captions_name_no_internal_table_ids():
     src = Path(pubtables.__file__).read_text(encoding="utf-8")
     assert not re.findall(r"Tables? t\d", src)
     assert "damage photos" not in src  # the Claims-Edit rebuild edits COCO objects
+
+
+def test_share_rule_floor_is_holm_times_two_over_b():
+    from reporting import stats
+
+    assert stats.share_p_holm_floor(5) == 5 * 2 / stats.N_BOOT
+    assert stats.share_p_holm_floor(1, 10_000) == 2e-4

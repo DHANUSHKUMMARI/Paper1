@@ -1,0 +1,86 @@
+% =====================================================================
+% EviGround v4: Supplementary Information (27 Dec 2026).
+% Tables S1-S14 and Fig. S1, in the order the main text numbers them (\defS in the manuscript's
+% preamble; tests/test_manuscript_constants.py checks that the two orders agree).
+% The tables keep their audit captions (run names, notebooks, files), as the review of
+% 27 Dec 2026 (item C1) allows for the supplement; the glossary below explains every label.
+% =====================================================================
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+\usepackage{graphicx}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{xcolor}%
+\usepackage{booktabs}%
+\usepackage{array}%
+\usepackage{siunitx}%
+\sisetup{input-decimal-markers={.}, input-ignore={,}, group-separator={,}, group-minimum-digits=4}
+\usepackage[section]{placeins}%
+\usepackage{adjustbox}%
+% Some sn-jnl versions wrap every table float in threeparttable, which cannot sit inside a box
+% (adjustbox, resizebox). Where the class keeps the original float as \tableorg, restore it so
+% wide tables can be scaled; with any other class this does nothing.
+\makeatletter\@ifundefined{tableorg}{}{\let\table\tableorg\let\endtable\endtableorg}\makeatother
+
+\newcommand{\resdir}{../../results}
+\newcommand{\restable}[1]{\input{\resdir/tables/#1.tex}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\raggedbottom
+
+\begin{document}
+
+\title[EviGround: Supplementary Information]{Supplementary Information for ``EviGround: Evidence-Grounded, Rule-Verified Explanations for Detecting and Localizing AI-Generated and AI-Edited Images''}
+
+\author*[1]{\fnm{Dhanush} \sur{Kummari}}\email{dhanushkummari781@gmail.com}
+\author[1]{\fnm{Vijaya Krishna} \sur{Sonthi}}\email{vijayakrishna1990@gmail.com}
+\affil*[1]{\orgdiv{Department of Computer Science and Engineering}, \orgname{Koneru Lakshmaiah Education Foundation}, \orgaddress{\city{Vaddeswaram, Guntur}, \state{Andhra Pradesh}, \country{India}}}
+
+\abstract{Supplementary tables and one figure for the main text. Every table is generated from the run records and keeps the full audit caption, which names the runs, notebooks and files it was built from.}
+
+\maketitle
+
+\section*{Glossary of labels in the table captions}
+\begin{itemize}
+  \item \textbf{P1--P7}: the evaluation protocols of the main text (its Table 4).
+  \item \textbf{R1}: NPR and AIDE scored on the raw P1 files; \textbf{R2}: DeepLab v3+ trained on our split; \textbf{R3}: SIDA-7B. All three were added after the main results by dated amendments to the analysis plan (\textbf{ANALYSIS\_PLAN}) and are marked $\dagger$.
+  \item \textbf{T3}: the trace-only arm of the branch ablation, added the same way.
+  \item \textbf{Ablation 2}: the branch ablation (semantic branch only); \textbf{ablation 4}: the token-deletion comparison; \textbf{ablation 5}: the reporting ablations (no verifier, fixed template, image shown).
+  \item \textbf{CP4}: the pre-registered generalization gate, which failed and led to the one fix (context crops); its development hold-out is the 486 P2 images left out of the 1,948. \textbf{CP5}: the pre-registered evidence-map faithfulness gate (failed). \textbf{CP6}: the pre-registered read of 30 reports beside their images (criterion 2 failed).
+  \item \textbf{Phase C}: the frozen main test run. \textbf{Notebook N}: the run notebook of that number in the code repository; \textbf{docs/...} and \textbf{tools/...}: files of the repository. \textbf{The tagged results}: the release tag that holds the main-run outputs.
+\end{itemize}
+
+\FloatBarrier
+\section*{Detection}
+\restable{t10_per_class}
+\restable{t10b_seeds}
+\restable{t1b_chameleon}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{\resdir/figures/confusion.pdf}
+\caption{Confusion matrices at threshold 0.5 (seed 42), with the three-class rule. (a)~Detection-protocol model on P1 (raw files). (b)~Unified model on the P1 real and generated images (raw files) and the P2 edited images. (c)~Unified model on SID-Set (P3b). Colour: share of each true class; counts in brackets.}\label{fig:confusion}
+\end{figure}
+
+\FloatBarrier
+\section*{Localization}
+\restable{t2c_localization_f1}
+\restable{t2d_errors}
+\restable{t13_label_check}
+
+\FloatBarrier
+\section*{Ablations}
+\restable{t5_ablation2}
+\restable{t5d_trace_only}
+\restable{t5b_ablation5}
+\restable{t5c_ablation4}
+
+\FloatBarrier
+\section*{Explanations and case study}
+\restable{t6b_claim_flow}
+\restable{t6c_grounding}
+\restable{t8_r3_fidelity}
+\restable{t9_claims_edit}
+
+\FloatBarrier
+\end{document}

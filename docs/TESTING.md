@@ -6,6 +6,74 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AV, revision: v4 after the manuscript review of 27 Dec 2026
+
+**What changes** (presentation and CPU-only checks; no GPU run, and no pre-registered number,
+threshold or test changes)
+- `tools/review_checks.py` (new) works from saved per-image files, with every point value checked
+  against its run record (the script stops on a mismatch). It produces:
+  - P2 rescored under the DiffSeg30k label, plus a what-if;
+  - P3 by source with cluster-bootstrap CIs and paired differences;
+  - three-class shares from the committed confusion counts.
+- `reporting/papertext.py` (new): reader-facing captions and header terms for the main-text
+  tables (LaTeX only).
+- `reporting/pubtables.py`:
+  - probe labels;
+  - DiffSeg30k published block in Table 7;
+  - the error table reads the `r2_deeplab` record for its shared rows;
+  - the share-rule p floor.
+- `reporting/stats.share_p_holm_floor`; `reporting/msfigures.py` uses the same floor.
+- `reporting/pubrender.py`: `\scriptsize`, 3 pt column gaps, two-line headers, narrower wrapped
+  columns.
+- `reporting/published.py`: DiffSeg30k Table 4 numbers.
+- `paper/v4`:
+  - the revised manuscript;
+  - the new supplement;
+  - `REVIEW_RESPONSE.md` and `REFERENCES_CHECK.md`.
+
+**Checks**
+- **Rebuild baseline:** `tools/make_results.py` from the 24 manifest inputs, matched by SHA-256,
+  first reproduced the committed tables byte for byte (41 files); the presentation changes were
+  made after that.
+- **Tests:**
+  - `pytest -q tests/test_manuscript_constants.py tests/test_pub.py tests/test_figures.py`;
+  - new tests: no internal labels in the main text or its tables; the supplement order matches
+    the S-numbers; three contributions; the share-rule floor.
+- **Builds:**
+  - stand-in class: 0 errors, 0 undefined references, 0 overfull boxes;
+  - 2019 `sn-jnl` class (rstudio/rticles copy, in a build directory only): main text 0 errors,
+    42 pages; supplement 0 errors, 13 pages.
+
+## PR AV: manuscript v4 to the writing prompt, with a per-section self-check (27 Dec 2026)
+
+**What changes** (presentation only; no number, threshold or test of the analysis plan changes)
+- `paper/v4/eviground_manuscript_v4.tex`:
+  - RQ1–RQ4 and C1–C4;
+  - a design-comparison Table 1 from `docs/RESEARCH_SPEC.md` §11 and the literature notes;
+  - Fig. 1 with frozen and trained modules, tensor shapes and the "no pixels" boundary;
+  - Algorithm 1 (inference) and Algorithm 2 (verifier);
+  - equations E1–E16;
+  - metric definitions with their forensic meaning;
+  - results by RQ, each ending with its answer;
+  - limitations paired with fixes, and an ethics paragraph;
+  - Statements and Declarations.
+- `tools/make_v3_figures.py --health-*`: `t11_environment` from the two seed-42 session records.
+- `tools/v4_selfcheck.py`: `paper/v4/SELF_CHECK.md` (numbers and their sources, citations and
+  DOIs, `[MISSING]` and wording notes per section).
+
+**Checks**
+- `pytest -q tests/test_manuscript_constants.py`. New v4 tests:
+  - every decimal of the abstract, Related Work and Setup-to-appendix text has a source;
+  - source comments name existing code;
+  - no banned wording, and no "state-of-the-art";
+  - abstract ≤ 250 words with no citation; 4–6 keywords;
+  - every RQ answered and every contribution present, with the section order of the prompt;
+  - wording-note letters valid, and no `\MISSING` item left open;
+  - unique captions, and every float referenced;
+  - `SELF_CHECK.md` current.
+- Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes, 50 pages.
+  Fig. 1, Table 1, the record figure and the claim life cycle were inspected as rendered pages.
+
 ## PR AU: manuscript v3 in the reference-paper layout, with new figures from run records (27 Dec 2026)
 
 **What changes** (presentation only; no number, threshold or test of the analysis plan changes)

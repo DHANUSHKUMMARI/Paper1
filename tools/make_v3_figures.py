@@ -10,10 +10,11 @@
 Every plotted value is written to ``<figure>_values.csv`` with its source file and SHA-256, like
 the figures of ``tools/make_results.py``. Presentation only: no number is recomputed.
 
-Usage::
+Usage (paths must lie inside the repository or the current folder; run from the folder that
+holds the Drive copies)::
 
-    python tools/make_v3_figures.py --logs <folder with metrics_unified_s42.csv and
-        metrics_detection_s42.csv> --tables results/tables --out results/figures
+    python <repo>/tools/make_v3_figures.py --logs <folder with metrics_unified_s42.csv and
+        metrics_detection_s42.csv> --seeds <runs/report/tables/detection_seeds.csv>
 """
 
 from __future__ import annotations

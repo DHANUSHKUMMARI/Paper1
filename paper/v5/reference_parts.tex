@@ -1,0 +1,51 @@
+% Parts of copy 1 (reference-paper structure) that copy 2 does not have. tools/make_v5_reference_copy.py
+% inserts them into copy 2 to build eviground_v5_reference.tex; edit them here, never in the output.
+% Every fact about another system is taken from docs/LITERATURE_NOTES.md (papers read 22--27 Dec 2026).
+
+%%PART organization
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews the related research studies on detection, localization and explanation, summarizes them in Table~\ref{tab:litreview} and compares their designs with ours in Table~\ref{tab:positioning}. Section~\ref{sec:method} presents the system architecture step by step, with the equation behind each step and the inference procedure of Algorithms~\ref{alg:e2e} and~\ref{alg:verifier}. Section~\ref{sec:setup} describes the datasets, the implementation, the evaluation criteria and the statistical analysis. Section~\ref{sec:results} analyses the experimental results for RQ1--RQ4 and discusses failures, limitations and misuse, and Section~\ref{sec:conclusion} concludes with directions for future work.
+%%END
+
+%%PART explain
+Attribution maps such as Grad-CAM and Grad-CAM++ \cite{gradcam,gradcampp} and attention flow \cite{abnar2020} show where a detector looked, but a faithful map should change when the weights are randomized \cite{adebayo2018} and deleting its top-ranked pixels should lower the prediction \cite{rise,hooker2019,gomez2022}. Text explanations mostly come from MLLMs fine-tuned on forensic data, and the studies closest to ours are reviewed one by one below.
+
+Huang et al.~\cite{sida} proposed SIDA, a fine-tuned MLLM that detects, localizes and explains tampering in social-media images, together with the SID-Set benchmark of real, synthetic and tampered images; it reports a three-class accuracy of 93.5\% and a tampered-region IoU of 43.8\% on SID-Set, but its explanations are not checked against the detector's evidence. Xu et al.~\cite{fakeshield} proposed FakeShield, which outputs masks of edits and compares its explanations with reference descriptions written by GPT-4o. Xu et al.~\cite{manipshield} proposed ManipShield on InternVL3.5 (8B): three decoders give a label, unrealistic attributes and boxes of AI-edited regions, and their outputs form a structured prompt from which the MLLM, seeing the image again, writes the explanation; the text is scored by similarity to references and by five experts, and no claim is checked against the decoders' outputs.
+
+For fully generated images, Li et al.~\cite{fakescope} fine-tuned a 7B LLaVA-style model on two million visual instructions (FakeScope), which names regions in text only; Wen et al.~\cite{fakevlm} fine-tuned LLaVA-1.5-7B (FakeVLM) for real-versus-fake artifact explanations; Zhou et al.~\cite{aigiholmes} combined LLaVA with an NPR expert trained by preference optimization (AIGI-Holmes); and Kang et al.~\cite{legion} predicted artifact masks with explanations on fully synthetic images (LEGION). All four score their text by n-gram or embedding overlap with reference answers, and none localizes local edits. Ji et al.~\cite{fakexplain} trained Qwen2.5-VL with human boxes and captions on 8,772 generated images (FakeXplain) and report 98.2\% accuracy with a box IoU of 36.0\%. Kundu et al.~\cite{forge} interleaved PaliGemma2 with a DINOv2 patch stream (FORGE) for face-manipulated and fully synthetic images, and Cao et al.~\cite{reveal} distilled eight expert models into chains of evidence (REVEAL), which are not used at inference; other systems add forensic tools \cite{forgeryvcr,agentic2026}, retrieval \cite{vragdfd} or part-level reasoning \cite{vigil}. TriDF measures how often such models hallucinate \cite{tridf}.
+
+Three recent designs move toward checkable explanations. Zhang et al.~\cite{evidet} proposed EviDet, in which a DINOv3 detector with residual features produces an evidence map and a Qwen3-VL-8B explainer writes from the detector's features without its vision tower; it reports 99.4\% three-class accuracy and a 64.2\% IoU on SID-Set, but no claim of the explanation is checked one by one. Deng et al.~\cite{defakeo3} trained Defake-o3 with a learned verifier as its training reward, so the check acts during training and not at inference. Huang et al.~\cite{sofake} routed each case through a deterministic evidence gate before an MLLM writes the report (So-Fake-R1), but the final claims are not checked. None checks each claim of the final report against the evidence at inference, which is the third gap.
+%%END
+
+%%PART littable
+\subsection{Summary of the literature review}
+Table~\ref{tab:litreview} summarizes the studies reviewed above by model, data, reported evaluation and the gap each leaves for EviGround.
+
+\begin{table}
+\caption{Summary of the related research studies, as described in the cited papers. ``Reported evaluation'' gives the numbers a paper reports where they are recorded in our notes, otherwise the evaluation it describes; numbers are on each paper's own data and split and are not comparable with ours.}\label{tab:litreview}
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+Authors & Model & Data and task & Reported evaluation & Research gap \\
+\midrule
+Ci et al.~\cite{diffseg30k} & DeepLab v3+ (ResNet-50), SegFormer-B2 & DiffSeg30k; localization of diffusion edits & binary mIoU 0.927 and 0.951 with two editors held out & label keeps AI-base pixels positive; no explanation \\ \addlinespace[1pt]
+Huang et al.~\cite{sida} & SIDA-7B, fine-tuned MLLM that sees the image & SID-Set; detection, localization, explanation & three-class accuracy 93.5\%, tampered IoU 43.8\% & explanations not checked against evidence \\ \addlinespace[1pt]
+Zhang et al.~\cite{evidet} & DINOv3 ViT-L/16 + LoRA with residuals; Qwen3-VL-8B without vision tower & SID-Set, OpenSDID; detection, evidence map, explanation & 99.4\% three-class accuracy, 64.2\% IoU (SID-Set); 97.7\% on unseen OpenSDID generators & no per-claim check \\ \addlinespace[1pt]
+Xu et al.~\cite{manipshield} & InternVL3.5 (8B) + LoRA, three decoders & ManipBench, 25 editors; boxes of AI edits & similarity to reference text; ratings by five experts & writer sees the image; claims unchecked \\ \addlinespace[1pt]
+Xu et al.~\cite{fakeshield} & fine-tuned MLLM & masks of edits & compared with GPT-4o reference descriptions & claims unchecked \\ \addlinespace[1pt]
+Deng et al.~\cite{defakeo3} & Qwen3-VL-8B + LoRA with a crop tool & real versus fake; boxes & learned verifier as training reward & no check at inference; no local edits \\ \addlinespace[1pt]
+Huang et al.~\cite{sofake} & MLLM observer with a deterministic evidence gate & tampered boxes, scored as masks & ROUGE-L and CSS; human study & final claims unchecked \\ \addlinespace[1pt]
+Ji et al.~\cite{fakexplain} & Qwen2.5-VL (up to 32B), SFT then GRPO & 8,772 generated images with human boxes & 98.2\% accuracy, box IoU 36.0\% & fully generated images only \\ \addlinespace[1pt]
+Li et al.~\cite{fakescope} & 7B LLaVA-style MLLM, fully fine-tuned & FakeBench; fully generated images & BLEU, ROUGE, BERTScore, LLM judge & no localization; no claim check \\ \addlinespace[1pt]
+Kang et al.~\cite{legion} & GLaMM-based MLLM with pixel decoder & SynthScars; fully synthetic images & ROUGE-L, CSS; mask mIoU and F1 & no local edits \\ \addlinespace[1pt]
+Wen et al.~\cite{fakevlm} & LLaVA-1.5-7B, fully fine-tuned & FakeClue, LOKI; real versus fake & ROUGE-L, CSS & no localization \\ \addlinespace[1pt]
+Zhou et al.~\cite{aigiholmes} & LLaVA + NPR expert, SFT then DPO & fully generated images & BLEU, ROUGE, METEOR, CIDEr; MLLM judge; human ELO & no localization \\ \addlinespace[1pt]
+Kundu et al.~\cite{forge} & PaliGemma2 + DINOv2 patch stream & DD-VQA, DVF; face and fully synthetic images & human study; GPT-4o judge & no masks; no claim check \\ \addlinespace[1pt]
+Cao et al.~\cite{reveal} & LLaVA-1.5 or Qwen2.5-VL with expert evidence & binary detection & accuracy; human preference & no localization \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+The table shows the pattern that Table~\ref{tab:positioning} makes precise: every system that explains also lets its language model see the image or trains it, and none checks the final claims against the detector's evidence at inference.
+%%END

@@ -34,6 +34,7 @@ import make_v3_figures as v3  # noqa: E402
 import review_checks as rc  # noqa: E402
 
 from eviground import plot_style as style  # noqa: E402
+from reporting.plainnames import plain  # noqa: E402
 
 FIGURES = (
     "transfer_slope",
@@ -93,7 +94,7 @@ def transfer_slope(out: Path) -> list[Path]:
     for x, ha, items in ((-0.04, "right", left), (1.04, "left", right)):
         for y, text in spread(items, gap=0.028):
             ax.text(x, y, text, ha=ha, va="center", fontsize=6.5)
-    ax.set_xticks(xs, ["P2: held-out\nDiffSeg30k editors", "P3: BR-Gen,\nunseen editors"])
+    ax.set_xticks(xs, ["DiffSeg30k:\nheld-out editors", "BR-Gen:\nunseen editors"])
     ax.set_xlim(-0.35, 1.9)
     ax.set_ylim(0, 0.6)
     ax.set_ylabel("Pooled edited IoU")
@@ -340,7 +341,7 @@ def label_dumbbell(out: Path) -> list[Path]:
     ax.set_yticks([0, 1], [LOCALIZERS[0][1], LOCALIZERS[1][1]])
     ax.set_ylim(-0.7, 1.9)
     ax.set_xlim(0.2, 1.02)
-    ax.set_xlabel("P2 pooled IoU (1,948 images)")
+    ax.set_xlabel("Pooled IoU, DiffSeg30k held-out editors (1,948 images)")
     from matplotlib.lines import Line2D
 
     handles = [
@@ -382,7 +383,7 @@ def ablation_forest(out: Path) -> list[Path]:
         ax.text(hi + 0.004, y, f"{d:+.3f} [{lo:+.3f}, {hi:+.3f}]", va="center", fontsize=6)
         vals.add(r["Metric"], d, lo, hi, source=_rel(src), sha=v3.sha256(src))
     ax.axvline(0, color=style.PALETTE["grey"], lw=0.8, ls="--")
-    ax.set_yticks(range(len(rows)), [r["Metric"] for r in reversed(rows)], fontsize=6.5)
+    ax.set_yticks(range(len(rows)), [plain(r["Metric"]) for r in reversed(rows)], fontsize=6.5)
     ax.set_xlim(-0.02, 0.13)
     ax.set_xlabel("Full model − semantic-only ablation (paired, 95% CI)")
     ax.grid(axis="y", visible=False)
@@ -456,12 +457,12 @@ def seed_dots(out: Path) -> list[Path]:
                 ms=4,
                 capsize=2,
                 elinewidth=0.9,
-                label=name if y == 0 else None,
+                label=plain(name) if y == 0 else None,
             )
             vals.add(f"seed {r['Seed']} | {name}", m, lo, hi, source=_rel(src), sha=v3.sha256(src))
     ax.set_yticks(range(len(rows)), [f"seed {r['Seed']}" for r in rows])
     ax.set_xlim(0.75, 0.80)
-    ax.set_xlabel("P1 mean accuracy, detection protocol (95% bootstrap CI)")
+    ax.set_xlabel("GenImage mean accuracy, detection protocol (95% bootstrap CI)")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=6)
     png = style.save(fig, Path(out) / "seed_dots.pdf")
@@ -477,8 +478,8 @@ def perclass_isof1(out: Path) -> list[Path]:
     src = TABLES / "t10_per_class.md"
     rows = v3.read_md_table(src)
     blocks = (  # block prefix, label, colour key, filled
-        ("Detection-protocol model, P1", "Detection model, P1", "detection", True),
-        ("Unified model, P1", "Unified model, P1 + P2", "unified", True),
+        ("Detection-protocol model, P1", "Detection model, GenImage", "detection", True),
+        ("Unified model, P1", "Unified model, GenImage + DiffSeg30k", "unified", True),
         ("Unified model, SID-Set", "Unified model, SID-Set", "unified", False),
     )
     marks = {"real": "o", "generated": "^", "edited": "s"}

@@ -21,8 +21,9 @@ are read from the result files the notebooks write to Drive.
   seeds (`t10b_seeds`, from `detection_seeds.csv`). Every value is written with its source and
   SHA-256.
 - `tools/make_roc_pr.py`: ROC/PR, AUC-ROC, AP and EER on P1 (post hoc, descriptive). The per-image
-  file is 11.5 MB, above the Drive connector's limit, so Dhanush runs it on a Colab CPU runtime;
-  until then the manuscript prints `[VERIFY_FROM_LOG: ...]` in its place.
+  file is 11.5 MB, above the Drive connector's limit, so Dhanush ran it on a Colab CPU runtime
+  (27 Dec 2026, code `e0af825`, inputs a186a6b8… and 85363a87…); `results/figures/roc_pr*` are
+  that run's files, copied read-only from Drive.
 - `tools/make_views_figure.py`: Fig. 2 from `ForensicViews` for a licence-cleared photo; output
   only to the git-ignored `paper/v3/figs/`, and the manuscript draws a schematic while it is absent.
 
@@ -30,8 +31,8 @@ are read from the result files the notebooks write to Drive.
 - `pytest -q tests/test_manuscript_constants.py tests/test_v3_figures.py`: every decimal of the
   v3 abstract, Related Work and Setup-to-appendix text has a source at its printed precision;
   source comments name existing code; no text hides behind a comment; captions are unique; every
-  figure, table and algorithm is referenced; the only open values are the four known
-  `\VERIFY` items; ROC/AUC/AP/EER known-answer tests; bar values equal their table cells.
+  figure, table and algorithm is referenced; the only open values are the two known
+  `\VERIFY` items (machine details, training-index counts); ROC/AUC/AP/EER known-answer tests; bar values equal their table cells.
 - Stub build (article class): 0 errors, 0 undefined references, 0 overfull boxes; every new
   figure and table inspected as a rendered page.
 

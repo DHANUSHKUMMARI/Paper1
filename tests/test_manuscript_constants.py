@@ -207,8 +207,7 @@ def test_v2_comments_hide_no_text():
 # ----------------------------------------------------------------------------- manuscript v3
 V3 = (ROOT / "paper" / "v3" / "eviground_manuscript_v3.tex").read_text(encoding="utf-8")
 # The values that no run record holds yet; each is printed as \VERIFY{...} until it is supplied.
-V3_VERIFY = ("class counts of the unified training index", "CPU model, RAM, Python",
-             "run tools/make\\_roc\\_pr.py", "P1 AUC-ROC, AP and EER")  # fmt: skip
+V3_VERIFY = ("class counts of the unified training index", "CPU model, RAM, Python")  # fmt: skip
 V3_CLICHES = ("delve", "tapestry", "underscores the importance", "ever-evolving", "groundbreaking",
               "seamless", "paramount", "lightweight")  # fmt: skip
 

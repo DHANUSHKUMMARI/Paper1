@@ -1,0 +1,7 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+seed_dots,seed 42 | P1 raw,0.782,0.779,0.786,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1
+seed_dots,seed 123 | P1 raw,0.768,0.764,0.771,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1
+seed_dots,seed 2026 | P1 raw,0.778,0.775,0.782,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1
+seed_dots,seed 42 | P1 harmonized,0.775,0.772,0.779,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1
+seed_dots,seed 123 | P1 harmonized,0.761,0.758,0.765,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1
+seed_dots,seed 2026 | P1 harmonized,0.768,0.764,0.771,results/tables/t10b_seeds.md,0afe673ad9c69794eec45bcc24b4a69970c776ad9fd8d5ad92be0d41009725c1

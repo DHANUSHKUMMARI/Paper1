@@ -1,0 +1,40 @@
+figure,label,value,ci_lo,ci_hi,source,sha256
+robustness_radar,EviGround (detection) | Clean,0.788,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | JPEG quality 95,0.787,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | JPEG quality 75,0.767,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | JPEG quality 50,0.762,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Resize × 0.5,0.756,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Resize × 0.75,0.778,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Resize × 1.5,0.769,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Blur σ (px) 1,0.736,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Blur σ (px) 2,0.716,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Blur σ (px) 3,0.703,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Noise σ (0–255) 5,0.735,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Noise σ (0–255) 10,0.662,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,EviGround (detection) | Noise σ (0–255) 20,0.544,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Clean,0.871,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | JPEG quality 95,0.667,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | JPEG quality 75,0.67,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | JPEG quality 50,0.656,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Resize × 0.5,0.605,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Resize × 0.75,0.778,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Resize × 1.5,0.764,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Blur σ (px) 1,0.519,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Blur σ (px) 2,0.502,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Blur σ (px) 3,0.503,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Noise σ (0–255) 5,0.614,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Noise σ (0–255) 10,0.606,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,NPR† | Noise σ (0–255) 20,0.553,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Clean,0.869,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | JPEG quality 95,0.588,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | JPEG quality 75,0.6,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | JPEG quality 50,0.616,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Resize × 0.5,,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Resize × 0.75,0.785,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Resize × 1.5,0.714,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Blur σ (px) 1,0.811,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Blur σ (px) 2,0.676,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Blur σ (px) 3,0.649,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Noise σ (0–255) 5,0.697,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Noise σ (0–255) 10,0.646,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912
+robustness_radar,AIDE† | Noise σ (0–255) 20,0.543,,,results/tables/t4_robustness.md,c10f5a0450f9fcf25cf1d6650baee12fddfd6f978d04ab5c7710007af3350912

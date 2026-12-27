@@ -112,7 +112,7 @@ def test_results_images_only_named_data_figures(monkeypatch, tmp_path: Path) -> 
     from reporting import pubfigs
 
     v3 = []  # manuscript v3 tools (27 Dec 2026)
-    for tool in ("make_v3_figures", "make_roc_pr"):
+    for tool in ("make_v3_figures", "make_roc_pr", "make_v5_figures"):
         spec = importlib.util.spec_from_file_location(tool, root / "tools" / f"{tool}.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)

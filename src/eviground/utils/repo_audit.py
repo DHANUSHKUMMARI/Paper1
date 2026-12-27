@@ -44,6 +44,17 @@ RESULTS_FIGURES = frozenset(
         "sota_bars",
         "efficiency_bars",
         "roc_pr",
+        # manuscript v5 (27 Dec 2026; tools/make_v5_figures.py): table cells and per-image pixel
+        # counts only, no dataset pixels
+        "transfer_slope",
+        "robustness_radar",
+        "p3_source_heatmap",
+        "iou_violin",
+        "label_dumbbell",
+        "ablation_forest",
+        "efficiency_bubble",
+        "seed_dots",
+        "perclass_isof1",
     )
 )
 PARQUET_ALLOWED_PREFIX = "data/manifests/"

@@ -87,6 +87,7 @@
 \affil*[1]{\orgdiv{Department of Computer Science and Engineering}, \orgname{Koneru Lakshmaiah Education Foundation}, \orgaddress{\city{Vaddeswaram, Guntur}, \state{Andhra Pradesh}, \country{India}}}
 
 \abstract{Diffusion models generate whole images and repaint regions of photographs so realistically that people cannot tell. Forensic detectors rarely show which pixels were edited and explainable systems built on multimodal large language models (MLLMs) are costly to fine-tune and nothing checks their explanations against the detector's evidence. We propose EviGround, which separates measurement from explanation. A parameter-efficient detector-localizer (19.5\,M trainable parameters on a frozen CLIP encoder; 322.7\,M in all) fuses semantic features with noise and frequency traces, labels an image as real, fully generated or locally edited and predicts an edit mask. Its outputs form an identifier-tagged evidence record; a frozen language model that never sees the image writes the report from it and a rule-based verifier checks every claim. Under a pre-registered plan, with all systems run on the same images, we score reports and evidence maps against edit masks on GenImage, DiffSeg30k, BR-Gen, SID-Set and Chameleon. On BR-Gen, unseen in training, the pooled edited-pixel intersection over union (IoU) is 0.389, against 0.174 for a DeepLab v3+ trained on our split and 0.188 for TruFor; on held-out DiffSeg30k editors the lead is threshold-dependent. Against a general-purpose MLLM shown the image, region claims are wrong in 0.131 against 0.183 of cases (not significant); the overall gap, 0.158 against 0.591, comes mostly from verdict accuracy. Detection matches a linear probe on frozen CLIP features for one model and trails it for the other. Every kept claim cites a recorded item and matches its numbers; its wording is not checked.}
+% source: results/tables/t7_efficiency.md; results/tables/t2_localization.md; results/tables/t6_explanations.md
 % note: a (parameter-efficient wording); b (P2 lead threshold-dependent; P3 the robust claim); c (region claims first; total gap mostly verdict); j (on par with the probe)
 % review: A4 (both models against the probe), B3 (last sentence), C6 (same images)
 
@@ -137,10 +138,13 @@ Localization of local edits has its own benchmarks. DiffSeg30k provides multi-tu
 Attribution maps such as Grad-CAM and Grad-CAM++ \cite{gradcam,gradcampp} and attention flow \cite{abnar2020} show where a detector looked, but a faithful map should change when the weights are randomized \cite{adebayo2018} and deleting its top-ranked pixels should lower the prediction \cite{rise,hooker2019,gomez2022}. Text explanations mostly come from MLLMs fine-tuned on forensic data and the studies closest to ours are reviewed one by one below.
 
 Huang et al.~\cite{sida} proposed SIDA, a fine-tuned MLLM that detects, localizes and explains tampering in social-media images, together with the SID-Set benchmark of real, synthetic and tampered images; it reports a three-class accuracy of 93.5\% and a tampered-region IoU of 43.8\% on SID-Set, but its explanations are not checked against the detector's evidence. Xu et al.~\cite{fakeshield} proposed FakeShield, which outputs masks of edits and compares its explanations with reference descriptions written by GPT-4o. Xu et al.~\cite{manipshield} proposed ManipShield on InternVL3.5 (8B): three decoders give a label, unrealistic attributes and boxes of AI-edited regions and their outputs form a structured prompt from which the MLLM, seeing the image again, writes the explanation; the text is scored by similarity to references and by five experts and no claim is checked against the decoders' outputs.
+% source: docs/LITERATURE_NOTES.md
 
 For fully generated images, Li et al.~\cite{fakescope} fine-tuned a 7B LLaVA-style model on two million visual instructions (FakeScope), which names regions in text only; Wen et al.~\cite{fakevlm} fine-tuned LLaVA-1.5-7B (FakeVLM) for real-versus-fake artifact explanations; Zhou et al.~\cite{aigiholmes} combined LLaVA with an NPR expert trained by preference optimization (AIGI-Holmes); and Kang et al.~\cite{legion} predicted artifact masks with explanations on fully synthetic images (LEGION). All four score their text by n-gram or embedding overlap with reference answers and none localizes local edits. Ji et al.~\cite{fakexplain} trained Qwen2.5-VL with human boxes and captions on 8,772 generated images (FakeXplain) and report 98.2\% accuracy with a box IoU of 36.0\%. Kundu et al.~\cite{forge} interleaved PaliGemma2 with a DINOv2 patch stream (FORGE) for face-manipulated and fully synthetic images and Cao et al.~\cite{reveal} distilled eight expert models into chains of evidence (REVEAL), which are not used at inference; other systems add forensic tools \cite{forgeryvcr,agentic2026}, retrieval \cite{vragdfd} or part-level reasoning \cite{vigil}. TriDF measures how often such models hallucinate \cite{tridf}.
+% source: docs/LITERATURE_NOTES.md
 
 Three recent designs move toward checkable explanations. Zhang et al.~\cite{evidet} proposed EviDet, in which a DINOv3 detector with residual features produces an evidence map and a Qwen3-VL-8B explainer writes from the detector's features without its vision tower; it reports 99.4\% three-class accuracy and a 64.2\% IoU on SID-Set, but no claim of the explanation is checked one by one. Deng et al.~\cite{defakeo3} trained Defake-o3 with a learned verifier as its training reward, so the check acts during training and not at inference. Huang et al.~\cite{sofake} routed each case through a deterministic evidence gate before an MLLM writes the report (So-Fake-R1), but the final claims are not checked. None checks each claim of the final report against the evidence at inference, which is the third gap.
+% source: docs/LITERATURE_NOTES.md
 
 \subsection{Summary of the literature review}
 Table~\ref{tab:litreview} summarizes the studies reviewed above by model, data, reported evaluation and the gap each leaves for EviGround.
@@ -517,6 +521,7 @@ Figure~\ref{fig:evidence} applies two of the pre-registered faithfulness checks 
 \end{figure}
 
 The record cites the mask decoder's regions (Fig.~\ref{fig:evidence}). Deleting tokens in the decoder's order lowers the predicted probability faster than in Grad-CAM++'s order on every part (panel a), but after the trace branch is also re-initialized the decoder map's SSIM to the trained map rises to 0.546 on the validation set (panel b), above the 0.5 bar. The section \emph{\nameref{sec:res-faith}} reports the full test.
+% source: results/tables/t6d_faithfulness.md
 
 \subsection{Grounded report and rule-based verifier}\label{sec:report}
 The report must say only what the record supports and that property is checked, not assumed. The writer is Qwen2.5-7B-Instruct \cite{qwen25}, quantized to 4 bits with AWQ \cite{awq}, run at temperature 0 and never fine-tuned. From the record it returns a verdict, a confidence, typed claims that cite identifiers and a list of limitations. A claim is accepted only if its type is a schema claim type and
@@ -570,6 +575,7 @@ The report's verdict and confidence must also equal the record's within Eq.~\ref
 
 The example in Fig.~\ref{fig:record} marks both what the verifier guarantees and where it stops. The rejected claim quotes numbers while citing no identifier, so rule (b) cannot match them and the claim is dropped after the last retry; the kept claims cite existing regions and global items with their recorded values. The kept claims also show what the rules cannot see. The global claim calls the anomalies ``not significant enough to suggest manipulation'' under an edited verdict, the frequency anomalies 0.02 of E2 and 0.07 of E1 are both called ``moderate'' and the noise anomaly 0.68 of E1 is called ``high'' while the uncited region E4 has 2.24. Every one of these numbers is recorded, so the claims pass; nothing in the procedure compares the meaning of a claim with the image or with the rest of the record.
 % review: B2 (the verifier passed wording that conflicts with the verdict)
+% source: paper/figs/fig_record_example.pdf (the record printed in the figure)
 
 \textbf{Counterfactual consistency.} To test whether a cited region drives the decision, in the spirit of deletion tests \cite{rise} and of EviDet's keep-and-drop test \cite{evidet}, the tokens with at least 25\% of their pixels inside a cited region $E$, in every tile that $E$ covers, are replaced by their tile's mean token and fusion and the heads are run again:
 \begin{equation}\label{eq:cc}
@@ -671,6 +677,7 @@ Seeds & 42, 123, 2026; tables report seed 42 unless they state otherwise \\
 % review: B5 (the two time measures defined)
 
 Only 19.5\,M of the 322.7\,M parameters are trained (Table~\ref{tab:t7_efficiency}): the CLIP encoder is frozen apart from its LoRA adapters and the language model is never fine-tuned. On one L4 GPU the unified model trained for 2.0 GPU hours inside the training-step loop and the detection-protocol model for 1.0.
+% source: results/tables/t7_efficiency.md; results/tables/t11_environment.md
 
 Figure~\ref{fig:curves} shows how the two seed-42 runs trained, epoch by epoch.
 
@@ -758,7 +765,7 @@ The results follow the research questions. The subsections from \emph{\nameref{s
 Detection is measured on the GenImage test set, whose eight generators include seven that no model saw in training and on Chameleon, a set of real and generated images collected in the wild. Table~\ref{tab:t1_detection} compares our two models with the linear probe on their frozen CLIP features and with NPR and AIDE.
 \restable{t1_detection}
 On the raw GenImage files the unified model reaches 0.888 [0.884, 0.892] and the linear probe on frozen CLIP features trained on the same data 0.891 [0.887, 0.895] (McNemar, Holm $p=0.333$): on par, not better. The detection-protocol model is significantly worse than its probe, 0.782 [0.779, 0.786] against 0.813 (Holm $p=2.6\times10^{-44}$). On harmonized files the detection-protocol model leads NPR by $+0.017$ [$+0.010$, $+0.023$] and AIDE by $+0.168$ [$+0.163$, $+0.173$], but on raw files NPR (0.881) and AIDE (0.872) lead it by $0.098$ and $0.089^{\dagger}$. Both lose much of their accuracy once compression differences are removed (0.759 and 0.607), which is consistent with a reliance on format cues \cite{fakejpeg}.
-% source: results/tables/t1_detection.md
+% source: results/tables/t1_detection.md; results/figures/fig_forest_values.csv (paired differences)
 % note: g (never state-of-the-art detection); j (on par with the probe)
 
 A single training seed can flatter a model, so the detection-protocol model was trained with two more seeds; Table~\ref{tab:t10b_seeds} and Fig.~\ref{fig:seeds} give the accuracy of each.
@@ -817,13 +824,13 @@ Figure~\ref{fig:pr-class} places every class of the three settings in the precis
 \end{figure}
 % source: results/figures/perclass_isof1_values.csv (values from results/tables/t10_per_class.md)
 The generated class lies at the top left (precise, low recall) and the edited class of the combined GenImage and DiffSeg30k test at the bottom right (complete, imprecise). Both errors have one cause in the decision rule: an image is called edited as soon as one tile scores 0.5 or more for the edited class (Eq.~\ref{eq:decide}), which favours catching edits over sparing generated and real images. For a forensic report this is the safer direction, since a missed edit is never shown to the investigator, but it means that an ``edited'' verdict on an image from an unseen generator must be checked against its localization map. A rule that needs several edited tiles, or a higher edit threshold, would be expected to trade recall for precision; it is not tried here, because the analysis plan fixes 0.5 as the reported operating point and no threshold is tuned on test data. The counts use the three-class rule on the raw GenImage files, so the pooled real-versus-not-real accuracy there, 0.868, differs from the 0.888 of Table~\ref{tab:t1_detection}, which thresholds $1-p_{\mathrm{real}}$ at 0.5 per image and averages over generators.
-% source: results/tables/t12_review_checks.md (three-class decisions); results/tables/t10_per_class.md
+% source: results/tables/t12_review_checks.md (three-class decisions); results/tables/t10_per_class.md; results/tables/t1_detection.md
 
 \subsection{Localization of edited regions (RQ1)}\label{sec:res-loc}
 Localization is measured on two test sets that no model saw in training: the DiffSeg30k images edited by the two held-out editors (1,948 images) and BR-Gen, a different dataset with five editors, four of them absent from our training data. Table~\ref{tab:t2_localization} gives the pooled edited IoU of our unified model and of three baselines.
 \restable{t2_localization}
 On the DiffSeg30k test the unified model reaches 0.523 [0.510, 0.537], against 0.497 for DeepLab v3+ trained on our split$^{\dagger}$, 0.319 for TruFor and 0.309 for SIDA-7B's upper bound. On the 6,000 BR-Gen images the unified model's IoU is 0.389 [0.367, 0.406], against 0.188 for TruFor, 0.174 for DeepLab v3+ and 0.180 for SIDA-7B's upper bound; the lead over DeepLab v3+ is $+0.215$ [$+0.199$, $+0.229$].
-% source: results/tables/t2_localization.md
+% source: results/tables/t2_localization.md; results/figures/fig_forest_values.csv (paired differences)
 
 IoU depends on one threshold, so Table~\ref{tab:t2c_localization_f1} adds the pixel F1 on the same images and the threshold-free pixel AUC.
 \restable{t2c_localization_f1}
@@ -897,7 +904,7 @@ SID-Set is the training dataset of SIDA-7B, so its validation split measures SID
 On the authors' 2,000-image test subset, our run reaches a tampered-region cIoU of 42.69\% against the published 43.8\% and a class-mean accuracy of 95.10\% against 93.5\%, both within the pre-registered limits of 5 and 3 points. Table~\ref{tab:t3_sid_set} then compares the two systems on the validation split.
 \restable{t3_sid_set}
 SIDA-7B is far stronger in its own domain: accuracy 0.965 [0.960, 0.970] against 0.660 [0.648, 0.672] for our model and tampered IoU 0.504 against 0.267. Across datasets the order reverses: gated by its verdict, SIDA-7B's pooled IoU is 0.098 on DiffSeg30k and 0.052 on BR-Gen, so our model leads by $+0.425$ [$+0.408$, $+0.441$] and $+0.335$ [$+0.316$, $+0.351$]$^{\dagger}$ (Fig.~\ref{fig:forest}); on BR-Gen SIDA-7B calls 21.9\% of the edited images edited, our model 87.9\%. SIDA-7B's explanations were not scored, because the pre-registered run was stopped by its budget rule, so no comparison of explanation quality with it is made.
-% source: results/tables/t3_sid_set.md; results/tables/t8_r3_fidelity.md; results/tables/t8b_r3_cost.md
+% source: results/tables/t3_sid_set.md; results/tables/t8_r3_fidelity.md; results/tables/t8b_r3_cost.md; results/tables/t2_localization.md; results/figures/fig_forest_values.csv; docs/RESULTS.md (note i, verdict shares)
 
 \subsection{Robustness (RQ2)}\label{sec:res-rob}
 Robustness is measured on subsets of GenImage (4,000 images) and DiffSeg30k (500 images) under 12 perturbations: JPEG compression, Gaussian blur, resizing and additive noise, each at three strengths. Table~\ref{tab:t4_robustness} gives the accuracy of the three detectors and the edited IoU of our unified model under each condition and Fig.~\ref{fig:rob} draws the same values with their intervals.
@@ -998,7 +1005,7 @@ Figure~\ref{fig:hall} separates verdict claims from region claims and breaks the
 \caption{Hallucination against the ground truth (HR-GT, 95\% bootstrap intervals). (a)~The reporting-ablation systems on the sets of their Holm tests. (b)~All systems on the common 486-image subset. (c)~Verdict and region claims separately (descriptive). (d)~Grounded final reports on the explanation set by image source (descriptive).}\label{fig:hall}
 \end{figure}
 On like-for-like region claims the grounded reports are wrong in 0.131 of cases and the image-seeing model in 0.183, a paired difference of $-0.052$ [$-0.130$, $+0.026$] whose interval includes 0 (n.s.). The total gap, 0.158 against 0.591, therefore comes largely from verdict accuracy (Fig.~\ref{fig:hall}c). By source, the grounded reports err most on generated (0.609) and real images (0.432), where the detector's verdict is wrong for 0.473 and 0.280 of the images, against 0.052 to 0.221 on the three edited sources (Fig.~\ref{fig:hall}d).
-% source: results/tables/t6_explanations.md
+% source: results/tables/t6_explanations.md; results/figures/hallucination_values.csv; docs/RESULTS.md (note c, paired region-claim difference)
 
 The verifier checks each claim of the first-pass report and sends a report back for a rewrite when a claim fails. Table~\ref{tab:t6b_claim_flow} counts the claims at each stage and Fig.~\ref{fig:claims} draws the same counts as a flow.
 \restable{t6b_claim_flow}
@@ -1059,7 +1066,7 @@ NPR is two orders of magnitude cheaper than every other model. EviGround and AID
 
 \subsubsection{Failure analysis}\label{sec:disc-fail}
 Five failure modes stand out. (i)~\emph{Unseen generators}: the generated class carries almost all detection errors, with ADM and Midjourney the hardest (Fig.~\ref{fig:pergen}). (ii)~\emph{Generated and real images called edited}: under Eq.~\ref{eq:decide}, 3,026 of the 10,000 generated GenImage images and 573 of the 2,000 real SID-Set images are called edited, because one tile above 0.5 suffices. (iii)~\emph{AI-generated bases}: false marks per edited pixel are 0.529 on AI-generated bases against 0.089 on real bases (Table~\ref{tab:t2d_errors}). (iv)~\emph{Small edits and weak traces}: the IoU falls to 0.127 for edits covering 1-5\% of the image and LaMa and BrushNet edits on BR-Gen reach about 0.25 against 0.665 for MAT. (v)~\emph{Evidence maps}: the faithfulness gate failed and counterfactual consistency is 0.113.
-% source: results/tables/t2d_errors.md; results/tables/t10_per_class.md; results/tables/t12_review_checks.md
+% source: results/tables/t2d_errors.md; results/tables/t10_per_class.md; results/tables/t12_review_checks.md; results/tables/t6d_faithfulness.md
 
 \subsubsection{Limitations and threats to validity}\label{sec:disc-lim}
 Each limitation is paired with what would test or remove it.

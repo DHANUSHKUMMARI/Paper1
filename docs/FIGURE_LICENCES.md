@@ -113,8 +113,13 @@ Image figures are never committed (`.gitignore`). Before building or submitting:
 1. Run notebook 29 and check `runs/figures/figures_manifest.json` (tag, input hashes, chosen
    images, hardware of each shown mask).
 2. Copy the data-figure PDFs into `paper/figs/` (committed in PR E2).
-3. No image figure is in the manuscript now (localization examples not drawn; see above). If one
-   is drawn again: copy its PDF from Drive `Paper 1/runs/figures/` into `paper/figs/` (not
-   committed; `\figimage` stops the LaTeX build when it is absent), put the dataset line and each
-   photo's attribution into its caption, and add the PDF to the journal upload by hand.
+3. Notebook-29 figures print no dataset photo (localization examples not drawn; see above). The
+   qualitative-examples figure (28 Dec 2026) shows predicted masks, record regions, true-mask
+   outlines and report text only, like the record example. If an image figure is drawn again: copy
+   its PDF from Drive `Paper 1/runs/figures/` into `paper/figs/` (not committed; `\figimage` stops
+   the LaTeX build when it is absent), put the dataset line and each photo's attribution into its
+   caption, and add the PDF to the journal upload by hand.
+3b. **Word manuscript, Figs. 1 and 2** (drawn outside notebook 29, so the lint does not see them):
+   before submission check that each caption carries the attribution line of every image listed
+   under "Per-image clearances", and upload the two figure files with the manuscript by hand.
 4. Rerun notebook 25 so every caption number traces to `runs/report/tables/figures.csv`.

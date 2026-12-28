@@ -223,3 +223,85 @@ def record_example(pool: Sequence[str], seed: int = SEED) -> str:
         raise AssertionError("STOP: the record-example pool is empty")
     rng = np.random.default_rng(seed)
     return sorted(pool)[int(rng.integers(len(pool)))]
+
+
+QUALITATIVE_ROWS = ("real", "generated", "edited_right", "wrong_verdict")
+
+
+def region_claim_right(
+    claim: Mapping[str, Any], known: Mapping[str, Any], truth: np.ndarray | None
+) -> bool:
+    """An edited-region claim is right when it cites at least one region, none is missing and
+    every cited box has at least 10% inside the true edit (HR-GT's box rule, claim by claim).
+    Shared by the pools and the figure's ticks, so a chosen claim is always drawn right."""
+    from eviground.explain import verifier
+
+    if claim.get("claim_type") != "edited_region":
+        return False
+    boxes, missing = verifier._claim_boxes(claim, known)
+    if not boxes or missing:
+        return False
+    inside = [0.0 if truth is None else verifier.box_inside_fraction(b, truth) for b in boxes]
+    return all(f >= verifier.BOX_INSIDE_MIN for f in inside)
+
+
+def _has_right_region_claim(
+    result: Mapping[str, Any], record: Mapping[str, Any], truth: np.ndarray | None
+) -> bool:
+    """True when a final edited-region claim is right under ``region_claim_right``."""
+    from eviground.explain import verifier
+
+    if truth is None:
+        return False
+    known = verifier.entries(record)
+    return any(region_claim_right(c, known, truth) for c in result["final_report"]["claims"])
+
+
+def qualitative_pools(
+    results: Iterable[Mapping[str, Any]],
+    labels: Mapping[str, str],
+    records: Mapping[str, Mapping[str, Any]],
+    masks: Mapping[str, np.ndarray | None],
+    exclude: Iterable[str] = (),
+) -> dict[str, list[str]]:
+    """The four pools of the qualitative-examples figure (28 Dec 2026 rule), fixed before any draw.
+    Every pool holds unflagged P6 images (``exclude``: the flagged images and the record example):
+
+    - ``real``: a real image whose final verdict is real;
+    - ``generated``: a fully generated image whose final verdict is fully generated;
+    - ``edited_right``: a locally edited image whose final verdict is locally edited and whose final
+      report has at least one edited-region claim that ``region_claim_right`` accepts (every cited
+      region's box at least 10% inside the true edit);
+    - ``wrong_verdict``: any image whose final verdict differs from its true class.
+
+    The first three need a right verdict and the last a wrong one, so no image is in two pools."""
+    from eviground.explain import verifier
+
+    skip = set(exclude)
+    pools: dict[str, list[str]] = {k: [] for k in QUALITATIVE_ROWS}
+    for r in results:
+        u = r["uid"]
+        if u in skip or r.get("final_report") is None:
+            continue
+        label, verdict = labels[u], r["final_report"].get("verdict")
+        if verdict != verifier.TRUE_VERDICT[label]:
+            pools["wrong_verdict"].append(u)
+        elif label in ("real", "generated"):
+            pools[label].append(u)
+        elif _has_right_region_claim(r, records[u], masks.get(u)):
+            pools["edited_right"].append(u)
+    return {k: sorted(v) for k, v in pools.items()}
+
+
+def qualitative_examples(
+    pools: Mapping[str, Sequence[str]], seed: int = SEED
+) -> dict[str, str | None]:
+    """One seeded draw per pool, in the fixed row order (one generator for all rows, so the draw
+    does not depend on the order of a pool's input); an empty pool gives ``None`` (the row is
+    reported as having no eligible image, never filled from another pool)."""
+    rng = np.random.default_rng(seed)
+    out: dict[str, str | None] = {}
+    for k in QUALITATIVE_ROWS:
+        pool = sorted(pools.get(k, ()))
+        out[k] = pool[int(rng.integers(len(pool)))] if pool else None
+    return out

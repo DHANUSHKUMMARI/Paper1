@@ -705,6 +705,14 @@ def _joined(*names):   # the inputs a caption number is computed from (post-hoc 
 draw('record_example', mf.fig_record_example, REC_UID, REC_BUNDLE['evidence'], REC_BUNDLE['regions'], REC_RESULT,
      REC_MARKS, _joined('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',))),
      (len(REC_POOL), REC_ELIGIBLE), truth=MASK6[REC_UID])
+# qualitative examples (28 Dec 2026): one P6 image per row by a seeded rule fixed before drawing; masks and reports only
+QUAL_POOLS = figselect.qualitative_pools(CP6_RESULTS, LABELS, RECORDS6, MASK6, set(FLAGGED) | {REC_UID})
+QUAL = figselect.qualitative_examples(QUAL_POOLS, seed=SEED)
+print('qualitative examples:', QUAL, {k: len(v) for k, v in QUAL_POOLS.items()})
+assert DRY or all(QUAL.values()), f'STOP: an empty qualitative pool: { {k: len(v) for k, v in QUAL_POOLS.items()} }'
+_qb = {u: evidence.load_bundle(BUNDLES, u)['regions'] for u in QUAL.values() if u}
+draw('qualitative_examples', mf.fig_qualitative, QUAL, QUAL_POOLS, {r['uid']: r for r in CP6_RESULTS}, RECORDS6, _qb,
+     MASK6, LABELS, _joined('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',))))
 _flow_in = ('p6_grounded_reports', 'evidence_bundles', *(() if DRY else ('p6_tar',)), 'cp6_analysis')   # dry: fake masks
 CAPS.extend(mf.claim_flow_rows(REPRO, SPLIT, _joined(*_flow_in)))
 draw('faithfulness', mf.fig_faithfulness, rows('faithfulness'), _tok, src('cp5_token'), RAND_MAPS,
@@ -727,7 +735,7 @@ for name in DRAWN:   # every figure drew: move PDFs, SVGs and previews from the 
     shutil.move(str(STAGE / f'{name}.svg'), OUT / f'{name}.svg')
     DRAWN[name] = str(shutil.move(str(STAGE / 'previews' / f'{name}.png'), PREVIEWS / f'{name}.png'))
 FIG_CSV = tables.write_csv(CAPS, TABLES / 'figures.csv')
-MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN}, code_commit=info['git_commit'],
+MAN.write(MANIFEST, chosen={'p2': P2_CHOSEN, 'randomization': RAND_CHOSEN, 'qualitative': QUAL}, code_commit=info['git_commit'],
           licence_check=LICENCE_CHECK, hardware={'p2_masks': HARDWARE, 'randomization': RAND_HW}, figures=DRAWN,
           examples=EX_RECORDS, selection={'file': SELECTION.name, 'sha256': figinputs.sha256_file(SELECTION)},
           l4_recompute=L4_BACK['record'] if READ_BACK else None, prediction_column=not NO_PRED, not_drawn=NOT_DRAWN,
@@ -751,7 +759,7 @@ C06 = r"""# Cell 7: the compute record
 COMPUTE = session.finish(OUT, T0, gpu='L4' if RERUN_ON_L4 else 'cpu', name='compute_figures.json',
                          extra={'git_commit': info['git_commit'], 'hardware': HW})
 if DRY:
-    assert len(DRAWN) == 10 and all(Path(p).is_file() for p in DRAWN.values())
+    assert len(DRAWN) == 11 and all(Path(p).is_file() for p in DRAWN.values())
     assert {r['metric'] for r in CAPS if r['row'] == 'claim_flow'} >= {'first_checkable', 'final_wrong', 'dropped'}
     assert all((OUT / f'{n}.pdf').read_bytes()[:4] == b'%PDF' for n in DRAWN)
     assert all((OUT / f'{n}.svg').is_file() for n in DRAWN)   # SVG beside every PDF (PR B)

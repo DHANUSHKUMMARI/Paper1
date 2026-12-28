@@ -2196,6 +2196,241 @@ def fig_record_example(
     return fig, caps
 
 
+# row headings of the qualitative-examples figure (figselect.QUALITATIVE_ROWS order)
+QUAL_TITLES = {
+    "real": "Real image, verdict right",
+    "generated": "Fully generated image, verdict right",
+    "edited_right": "Locally edited image, region claim right",
+    "wrong_verdict": "Wrong verdict, restated faithfully by the report",
+}
+QUAL_A_W = 34.0  # mask panel width (mm)
+QUAL_TEXT_X = 44.0  # text panel left edge (mm)
+QUAL_WRAP = int((174 - QUAL_TEXT_X - 2) / 25.4 * 72 / (MONO_EM * MONO_FS))
+QUAL_MAX_CLAIMS = 4
+
+
+def qualitative_claim_marks(
+    result: Mapping[str, Any], record: Mapping[str, Any], truth: np.ndarray | None
+) -> list[dict[str, Any]]:
+    """The final report's claims with their HR-GT reading: an edited-region claim is right when
+    every box it cites has at least 10% inside the true edit (and it cites one); other claims are
+    not checkable against the masks (``verifier.hr_gt_counts``'s rule, claim by claim)."""
+    from eviground.explain import verifier
+    from reporting import figselect
+
+    known = verifier.entries(record)
+    return [
+        {"claim": c, "checkable": True, "right": figselect.region_claim_right(c, known, truth)}
+        if c.get("claim_type") == "edited_region"
+        else {"claim": c, "checkable": False, "right": None}
+        for c in result["final_report"]["claims"]
+    ]
+
+
+def _qual_sign(mark: Mapping[str, Any]) -> tuple[str, str]:
+    """A claim's mark and colour key: a dot when not checkable, else a tick or a cross."""
+    if not mark["checkable"]:
+        return "\u00b7", "plain"
+    if mark["right"]:
+        return TICK, "ok"
+    return CROSS, "bad"
+
+
+def qualitative_lines(
+    label: str,
+    result: Mapping[str, Any],
+    marks: Sequence[Mapping[str, Any]],
+    width: int = QUAL_WRAP,
+) -> list[tuple[str, str]]:
+    """(text, colour key) lines of one row: the true class, the final verdict with its HR-GT
+    reading, then up to four final claims (tick or cross when checkable, a dot otherwise)."""
+    import textwrap
+
+    from eviground.explain import verifier
+
+    final = result["final_report"]
+    ok = final["verdict"] == verifier.TRUE_VERDICT[label]
+    out = [
+        (
+            f"True class: {label}. Final verdict: {final['verdict']} "
+            f"(confidence {final['confidence']}).",
+            "plain",
+        ),
+        (
+            f"{TICK if ok else CROSS} Verdict claim {'right' if ok else 'wrong'} "
+            "against the true class.",
+            "ok" if ok else "bad",
+        ),
+    ]
+    for m in marks[:QUAL_MAX_CLAIMS]:
+        c = m["claim"]
+        ids = ", ".join(c.get("evidence_ids") or []) or "no ID"
+        sign, key = _qual_sign(m)
+        body = textwrap.wrap(
+            f"{sign} [{c.get('claim_type')}; {ids}] {c['text']}", width, subsequent_indent="    "
+        )
+        if len(body) > 2:
+            body = [*body[:1], body[1][: max(0, width - 3)] + "..."]
+        out += [(t, key) for t in body]
+    rest = len(marks) - QUAL_MAX_CLAIMS
+    if rest > 0:
+        out.append((f"... {rest} more claim{'s' * (rest != 1)} in the final report", "plain"))
+    return out
+
+
+def _qual_region_style(rid: str, cited: set[str]) -> tuple[str, str, bool]:
+    """(edge colour, line style, cited) of one record region: A attribution regions dotted blue,
+    cited E regions solid vermillion, other E regions dashed grey."""
+    on = rid in cited
+    if rid.startswith("A"):
+        return style.PALETTE["blue"], ":", on
+    if on:
+        return style.PALETTE["vermillion"], "-", True
+    return style.PALETTE["grey"], "--", False
+
+
+def _qual_mask_panel(a, record, regions, result, truth, shape) -> None:
+    """One row's mask panel: predicted mask (grey), E boxes (cited in colour), A attribution boxes
+    (dotted) and the true-mask outline; no dataset image."""
+    from matplotlib.patches import Rectangle
+
+    union = np.zeros(shape, bool)
+    for m in regions.values():
+        union |= m
+    a.imshow(union, cmap="Greys", vmin=0, vmax=1.6, interpolation="nearest")
+    cited = {str(e) for c in result["final_report"]["claims"] for e in c.get("evidence_ids") or []}
+    for e in record.get("regions", []):
+        x, y, w, h = e["bbox"]
+        colour, ls, on = _qual_region_style(str(e["id"]), cited)
+        a.add_patch(Rectangle((x, y), w, h, fill=False, lw=1.2 if on else 0.8, ls=ls, ec=colour))
+        a.text(
+            x + 3,
+            y + 3,
+            e["id"],
+            color=colour,
+            fontsize=FS,
+            va="top",
+            bbox=BACKED,
+            fontweight="bold" if on else "normal",
+        )
+    if truth is not None and np.asarray(truth).any():
+        a.contour(
+            np.asarray(truth, float), levels=[0.5], colors=[style.PALETTE["green"]], linewidths=0.9
+        )
+    _bare(a)
+    for sp in a.spines.values():
+        sp.set(visible=True, linewidth=0.6, color="black")
+
+
+def _qual_shape(regions_u: Mapping[str, np.ndarray], truth: np.ndarray | None) -> tuple:
+    """The mask shape of one row: from its regions, else its true mask, else a 64 x 64 frame."""
+    if regions_u:
+        return next(iter(regions_u.values())).shape
+    if truth is not None:
+        return np.asarray(truth).shape
+    return (64, 64)
+
+
+def _qual_row(k, u, results, records, regions, truths, labels, line_mm) -> tuple:
+    """(row key, uid, text lines, mask shape, row height in mm) of one row."""
+    if u is None:
+        return (k, None, [("No eligible image in this run.", "plain")], (1, 1), 6.0)
+    marks = qualitative_claim_marks(results[u], records[u], truths.get(u))
+    lines = qualitative_lines(labels[u], results[u], marks)
+    shape = _qual_shape(regions[u], truths.get(u))
+    return (k, u, lines, shape, max(QUAL_A_W * shape[0] / shape[1], len(lines) * line_mm))
+
+
+def _qual_legend(fig: Any, h_mm: float) -> None:
+    """The shared key below the rows."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    handles = [
+        Patch(fc=plt_grey(), ec="none", label="predicted edited"),
+        Line2D([], [], color=style.PALETTE["green"], lw=0.9, label="true edit (outline)"),
+        Patch(fill=False, ec=style.PALETTE["vermillion"], lw=1.2, label="E region cited"),
+        Patch(fill=False, ec=style.PALETTE["grey"], lw=0.8, ls="--", label="E region not cited"),
+        Patch(fill=False, ec=style.PALETTE["blue"], lw=0.8, ls=":", label="A attribution region"),
+    ]
+    fig.legend(
+        handles=handles,
+        loc="lower left",
+        bbox_to_anchor=(6 / 174, 1.5 / h_mm),
+        ncol=5,
+        frameon=False,
+        fontsize=FS,
+        handlelength=1.4,
+    )
+
+
+def _qual_caps(rows, pools, results, labels, src) -> list[dict[str, Any]]:
+    """The caption numbers of the qualitative-examples figure."""
+    from reporting import figselect
+
+    fname = "qualitative_examples"
+    caps = [
+        cap(fname, f"pool_{k}", len(pools.get(k, ())), *src) for k in figselect.QUALITATIVE_ROWS
+    ]
+    for k, u, *_ in rows:
+        caps.append(cap(fname, f"uid_{k}", u or "none", *src))
+        if u is not None:
+            caps.append(cap(fname, f"verdict_{k}", results[u]["final_report"]["verdict"], *src))
+            caps.append(cap(fname, f"label_{k}", labels[u], *src))
+    note = (
+        "one seeded draw (seed 42) per pool of unflagged P6 images, fixed before drawing "
+        "(28 Dec 2026); the record example and flagged images are excluded; no dataset "
+        "image is shown"
+    )
+    caps.append(cap(fname, "note_rule", note, *src))
+    return caps
+
+
+def fig_qualitative(
+    chosen: Mapping[str, str | None],
+    pools: Mapping[str, Sequence[str]],
+    results: Mapping[str, Mapping[str, Any]],
+    records: Mapping[str, Mapping[str, Any]],
+    regions: Mapping[str, Mapping[str, np.ndarray]],
+    truths: Mapping[str, np.ndarray | None],
+    labels: Mapping[str, str],
+    src: tuple[str, str],
+) -> tuple:
+    """Qualitative examples (28 Dec 2026): one explanation-set image per row, drawn by the seeded
+    rule of ``figselect.qualitative_examples``: (a) real, (b) fully generated, (c) locally
+    edited with a right region claim, (d) a wrong verdict. Left: the predicted mask with the
+    record's regions and the true edit outline; right: the final report read against the ground
+    truth. A row whose pool is empty says so. No dataset image is drawn."""
+    from reporting import figselect
+
+    plt = _plt()
+    line_mm = LEAD * MONO_FS / 72 * 25.4
+    rows, top, title, gap = [], 3.0, 6.0, 4.0
+    for k in figselect.QUALITATIVE_ROWS:
+        rows.append(_qual_row(k, chosen.get(k), results, records, regions, truths, labels, line_mm))
+    h_mm = top + sum(title + h + gap for *_, h in rows) + 10.0
+    fig = plt.figure(figsize=style.figsize("double", h_mm))
+
+    def box(x_mm: float, y_top_mm: float, w_mm: float, h: float) -> list[float]:
+        return [x_mm / 174, 1 - (y_top_mm + h) / h_mm, w_mm / 174, h / h_mm]
+
+    y = top
+    for i, (k, u, lines, shape, h) in enumerate(rows):
+        letter = "abcd"[i]
+        fig.text(1 / 174, 1 - y / h_mm, f"({letter})", fontsize=9, fontweight="bold", va="top")
+        head = QUAL_TITLES[k] + (f" ({len(pools.get(k, ()))} eligible)" if u else "")
+        fig.text(8 / 174, 1 - (y + 0.4) / h_mm, head, fontsize=FS, fontweight="bold", va="top")
+        if u is not None:
+            a = fig.add_axes(box(6.0, y + title, QUAL_A_W, QUAL_A_W * shape[0] / shape[1]))
+            _qual_mask_panel(a, records[u], regions[u], results[u], truths.get(u), shape)
+        t = fig.add_axes(box(QUAL_TEXT_X, y + title, 174 - QUAL_TEXT_X - 2, len(lines) * line_mm))
+        _text_block(t, lines)
+        y += title + h + gap
+    _qual_legend(fig, h_mm)
+    caps = _qual_caps(rows, pools, results, labels, src)
+    return fig, caps
+
+
 def claim_flow_rows(
     repro: Mapping[str, Any], split: Mapping[str, Any], src: tuple[str, str]
 ) -> list:
@@ -2238,4 +2473,5 @@ FIGURE_PANELS = {  # the panel letters each figure must carry (figlint)
     "faithfulness": "abc",
     "localization_examples": "",
     "record_example": "abc",
+    "qualitative_examples": "abcd",
 }

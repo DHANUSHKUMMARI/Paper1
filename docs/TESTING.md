@@ -6,6 +6,28 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR AZ: qualitative-examples figure in notebook 29 (28 Dec 2026)
+
+- **What:** a new data figure, `qualitative_examples`, with one explanation-set (P6) image per row.
+  - Rows: (a) a real image with a right verdict; (b) a fully generated image with a right verdict; (c) a locally edited image whose report has a region claim that HR-GT scores right; (d) a wrong verdict, restated by the report.
+  - Each row shows the predicted mask with the record's E and A regions and the true-edit outline, next to the final report's claims marked against the ground truth.
+  - No dataset image is drawn: masks and text only, as in the record example.
+- **Selection** (`figselect.qualitative_pools`, `qualitative_examples`):
+  - fixed before any draw;
+  - unflagged P6 images, excluding the record example;
+  - one seeded draw per pool (seed 42);
+  - an empty pool gives "no eligible image in this run" and is never filled from another pool.
+  - A real run STOPs if any pool is empty; the dry world has no fully generated image, so its row (b) is empty.
+- **Drawing:** `msfigures.fig_qualitative`, `qualitative_claim_marks` and `qualitative_lines`. The region-claim rule is `verifier.hr_gt_counts`'s, claim by claim.
+- **Notebook 29:** the new cell sits after the record example. The manifest's `chosen` gets `qualitative`, and the dry run expects 11 figures.
+- **Docs:** `FIGURE_LICENCES.md` checklist item 3 rewritten and 3b added for the Word Figs. 1 and 2 (the Codex finding on #220).
+- **Checks:**
+  - `pytest -q tests/test_figures.py -k qualitative` passed;
+  - `make_nb29.py --check` identical;
+  - `EVIGROUND_DRY_RUN=1` nbmake of notebook 29 passed;
+  - full pytest and ruff: see the PR.
+- **To run:** Dhanush runs notebook 29 on a CPU runtime (no GPU).
+
 ## PR AY: per-image licence clearances for Figs. 1 and 2 of the Word manuscript (28 Dec 2026)
 
 Docs only (`docs/FIGURE_LICENCES.md`); no code, no number, no figure file committed.

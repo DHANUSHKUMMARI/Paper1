@@ -1078,3 +1078,74 @@ def test_record_example_shows_truth_outline_not_pixels(tmp_path):
     assert "grey = predicted edited" in labels
     assert "true edit (outline)" in labels
     assert any(c["metric"].startswith("hrgt_E") for c in caps)
+
+
+# --- 28 Dec 2026: qualitative examples (one P6 image per row, masks and reports only) -------------
+
+
+def test_qualitative_examples_rule_draws_lint_clean(tmp_path):
+    from eviground.explain import evidence
+
+    cf, w, res, _, _, recs = _cp6(tmp_path)
+    rec_uid = figselect.record_example(cf.record_pool(res, {"u7"}))
+    by_uid = {r["uid"]: r for r in res}
+    # one wrong verdict, so that pool is not empty (the dry world's verdicts are all right)
+    wrong = next(u for u in sorted(by_uid) if w["label"][u] == "real" and u not in (rec_uid, "u7"))
+    by_uid[wrong] = {
+        **by_uid[wrong],
+        "final_report": {**by_uid[wrong]["final_report"], "verdict": "locally_edited"},
+    }
+    pools = figselect.qualitative_pools(
+        by_uid.values(), w["label"], recs, w["mask"], {"u7", rec_uid}
+    )
+    assert "u7" not in sum(pools.values(), [])
+    assert rec_uid not in sum(pools.values(), [])
+    assert pools["generated"] == []
+    assert pools["wrong_verdict"] == [wrong]
+    assert all(w["label"][u] == "real" for u in pools["real"])
+    flat = sum(pools.values(), [])
+    assert len(flat) == len(set(flat))  # no image in two pools
+    chosen = figselect.qualitative_examples(pools)
+    assert chosen == figselect.qualitative_examples(
+        {k: list(reversed(v)) for k, v in pools.items()}
+    )
+    assert chosen["generated"] is None
+    assert chosen["wrong_verdict"] == wrong
+    assert chosen["edited_right"] in pools["edited_right"]
+    regions = {u: evidence.load_bundle(w["bundles"], u)["regions"] for u in by_uid}
+    fig, caps = mf.fig_qualitative(
+        chosen, pools, by_uid, recs, regions, w["mask"], w["label"], ("s", "h")
+    )
+    assert figlint.lint(fig, mf.FIGURE_PANELS["qualitative_examples"]) == []
+    assert all(
+        np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images()
+    )  # masks only
+    got = {r["metric"]: r["value"] for r in caps}
+    assert got["uid_generated"] == "none"
+    assert got["uid_wrong_verdict"] == wrong
+    assert got["pool_edited_right"] == len(pools["edited_right"])
+    marks = mf.qualitative_claim_marks(
+        by_uid[chosen["edited_right"]],
+        recs[chosen["edited_right"]],
+        w["mask"][chosen["edited_right"]],
+    )
+    assert any(m["checkable"] and m["right"] for m in marks)
+    text = " ".join(
+        t
+        for t, _ in mf.qualitative_lines(
+            "real", by_uid[wrong], mf.qualitative_claim_marks(by_uid[wrong], recs[wrong], None)
+        )
+    )
+    assert "Verdict claim wrong" in text
+    # a claim citing one box inside and one box outside the edit is not right, in the pool or
+    # in the figure (the same rule; Codex on #221)
+    u = chosen["edited_right"]
+    both = {
+        "claim_type": "edited_region",
+        "text": "E1 and E2 look edited.",
+        "evidence_ids": ["E1", "E2"],
+    }
+    mixed = {**by_uid[u], "final_report": {**by_uid[u]["final_report"], "claims": [both]}}
+    p2 = figselect.qualitative_pools([mixed], w["label"], recs, w["mask"])
+    assert u not in p2["edited_right"]
+    assert mf.qualitative_claim_marks(mixed, recs[u], w["mask"][u])[0]["right"] is False

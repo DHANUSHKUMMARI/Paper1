@@ -223,3 +223,63 @@ def record_example(pool: Sequence[str], seed: int = SEED) -> str:
         raise AssertionError("STOP: the record-example pool is empty")
     rng = np.random.default_rng(seed)
     return sorted(pool)[int(rng.integers(len(pool)))]
+
+
+QUALITATIVE_ROWS = ("real", "generated", "edited_right", "wrong_verdict")
+
+
+def qualitative_pools(
+    results: Iterable[Mapping[str, Any]],
+    labels: Mapping[str, str],
+    records: Mapping[str, Mapping[str, Any]],
+    masks: Mapping[str, np.ndarray | None],
+    exclude: Iterable[str] = (),
+) -> dict[str, list[str]]:
+    """The four pools of the qualitative-examples figure (28 Dec 2026 rule), fixed before any draw.
+    Every pool holds unflagged P6 images (``exclude``: the flagged images and the record example):
+
+    - ``real``: a real image whose final verdict is real;
+    - ``generated``: a fully generated image whose final verdict is fully generated;
+    - ``edited_right``: a locally edited image whose final verdict is locally edited and whose final
+      report has at least one edited-region claim that HR-GT scores right (at least 10% of the cited
+      region's box inside the true edit);
+    - ``wrong_verdict``: any image whose final verdict differs from its true class.
+
+    The first three need a right verdict and the last a wrong one, so no image is in two pools."""
+    from eviground.explain import verifier
+
+    skip = set(exclude)
+    pools: dict[str, list[str]] = {k: [] for k in QUALITATIVE_ROWS}
+    for r in results:
+        u = r["uid"]
+        if u in skip or r.get("final_report") is None:
+            continue
+        label, verdict = labels[u], r["final_report"].get("verdict")
+        if verdict != verifier.TRUE_VERDICT[label]:
+            pools["wrong_verdict"].append(u)
+        elif label in ("real", "generated"):
+            pools[label].append(u)
+        else:
+            known, truth = verifier.entries(records[u]), masks.get(u)
+            for c in r["final_report"]["claims"]:
+                boxes, _ = verifier._claim_boxes(c, known)
+                if truth is not None and any(
+                    verifier.box_inside_fraction(b, truth) >= verifier.BOX_INSIDE_MIN for b in boxes
+                ):
+                    pools["edited_right"].append(u)
+                    break
+    return {k: sorted(v) for k, v in pools.items()}
+
+
+def qualitative_examples(
+    pools: Mapping[str, Sequence[str]], seed: int = SEED
+) -> dict[str, str | None]:
+    """One seeded draw per pool, in the fixed row order (one generator for all rows, so the draw
+    does not depend on the order of a pool's input); an empty pool gives ``None`` (the row is
+    reported as having no eligible image, never filled from another pool)."""
+    rng = np.random.default_rng(seed)
+    out: dict[str, str | None] = {}
+    for k in QUALITATIVE_ROWS:
+        pool = sorted(pools.get(k, ()))
+        out[k] = pool[int(rng.integers(len(pool)))] if pool else None
+    return out

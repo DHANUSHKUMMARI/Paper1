@@ -1098,8 +1098,10 @@ def test_qualitative_examples_rule_draws_lint_clean(tmp_path):
     pools = figselect.qualitative_pools(
         by_uid.values(), w["label"], recs, w["mask"], {"u7", rec_uid}
     )
-    assert "u7" not in sum(pools.values(), []) and rec_uid not in sum(pools.values(), [])
-    assert pools["generated"] == [] and pools["wrong_verdict"] == [wrong]
+    assert "u7" not in sum(pools.values(), [])
+    assert rec_uid not in sum(pools.values(), [])
+    assert pools["generated"] == []
+    assert pools["wrong_verdict"] == [wrong]
     assert all(w["label"][u] == "real" for u in pools["real"])
     flat = sum(pools.values(), [])
     assert len(flat) == len(set(flat))  # no image in two pools
@@ -1107,7 +1109,8 @@ def test_qualitative_examples_rule_draws_lint_clean(tmp_path):
     assert chosen == figselect.qualitative_examples(
         {k: list(reversed(v)) for k, v in pools.items()}
     )
-    assert chosen["generated"] is None and chosen["wrong_verdict"] == wrong
+    assert chosen["generated"] is None
+    assert chosen["wrong_verdict"] == wrong
     assert chosen["edited_right"] in pools["edited_right"]
     regions = {u: evidence.load_bundle(w["bundles"], u)["regions"] for u in by_uid}
     fig, caps = mf.fig_qualitative(
@@ -1118,7 +1121,8 @@ def test_qualitative_examples_rule_draws_lint_clean(tmp_path):
         np.ndim(im.get_array()) == 2 for ax in fig.axes for im in ax.get_images()
     )  # masks only
     got = {r["metric"]: r["value"] for r in caps}
-    assert got["uid_generated"] == "none" and got["uid_wrong_verdict"] == wrong
+    assert got["uid_generated"] == "none"
+    assert got["uid_wrong_verdict"] == wrong
     assert got["pool_edited_right"] == len(pools["edited_right"])
     marks = mf.qualitative_claim_marks(
         by_uid[chosen["edited_right"]],
@@ -1133,3 +1137,15 @@ def test_qualitative_examples_rule_draws_lint_clean(tmp_path):
         )
     )
     assert "Verdict claim wrong" in text
+    # a claim citing one box inside and one box outside the edit is not right, in the pool or
+    # in the figure (the same rule; Codex on #221)
+    u = chosen["edited_right"]
+    both = {
+        "claim_type": "edited_region",
+        "text": "E1 and E2 look edited.",
+        "evidence_ids": ["E1", "E2"],
+    }
+    mixed = {**by_uid[u], "final_report": {**by_uid[u]["final_report"], "claims": [both]}}
+    p2 = figselect.qualitative_pools([mixed], w["label"], recs, w["mask"])
+    assert u not in p2["edited_right"]
+    assert mf.qualitative_claim_marks(mixed, recs[u], w["mask"][u])[0]["right"] is False

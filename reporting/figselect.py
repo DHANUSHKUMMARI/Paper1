@@ -228,6 +228,35 @@ def record_example(pool: Sequence[str], seed: int = SEED) -> str:
 QUALITATIVE_ROWS = ("real", "generated", "edited_right", "wrong_verdict")
 
 
+def region_claim_right(
+    claim: Mapping[str, Any], known: Mapping[str, Any], truth: np.ndarray | None
+) -> bool:
+    """An edited-region claim is right when it cites at least one region, none is missing and
+    every cited box has at least 10% inside the true edit (HR-GT's box rule, claim by claim).
+    Shared by the pools and the figure's ticks, so a chosen claim is always drawn right."""
+    from eviground.explain import verifier
+
+    if claim.get("claim_type") != "edited_region":
+        return False
+    boxes, missing = verifier._claim_boxes(claim, known)
+    if not boxes or missing:
+        return False
+    inside = [0.0 if truth is None else verifier.box_inside_fraction(b, truth) for b in boxes]
+    return all(f >= verifier.BOX_INSIDE_MIN for f in inside)
+
+
+def _has_right_region_claim(
+    result: Mapping[str, Any], record: Mapping[str, Any], truth: np.ndarray | None
+) -> bool:
+    """True when a final edited-region claim is right under ``region_claim_right``."""
+    from eviground.explain import verifier
+
+    if truth is None:
+        return False
+    known = verifier.entries(record)
+    return any(region_claim_right(c, known, truth) for c in result["final_report"]["claims"])
+
+
 def qualitative_pools(
     results: Iterable[Mapping[str, Any]],
     labels: Mapping[str, str],
@@ -241,8 +270,8 @@ def qualitative_pools(
     - ``real``: a real image whose final verdict is real;
     - ``generated``: a fully generated image whose final verdict is fully generated;
     - ``edited_right``: a locally edited image whose final verdict is locally edited and whose final
-      report has at least one edited-region claim that HR-GT scores right (at least 10% of the cited
-      region's box inside the true edit);
+      report has at least one edited-region claim that ``region_claim_right`` accepts (every cited
+      region's box at least 10% inside the true edit);
     - ``wrong_verdict``: any image whose final verdict differs from its true class.
 
     The first three need a right verdict and the last a wrong one, so no image is in two pools."""
@@ -259,15 +288,8 @@ def qualitative_pools(
             pools["wrong_verdict"].append(u)
         elif label in ("real", "generated"):
             pools[label].append(u)
-        else:
-            known, truth = verifier.entries(records[u]), masks.get(u)
-            for c in r["final_report"]["claims"]:
-                boxes, _ = verifier._claim_boxes(c, known)
-                if truth is not None and any(
-                    verifier.box_inside_fraction(b, truth) >= verifier.BOX_INSIDE_MIN for b in boxes
-                ):
-                    pools["edited_right"].append(u)
-                    break
+        elif _has_right_region_claim(r, records[u], masks.get(u)):
+            pools["edited_right"].append(u)
     return {k: sorted(v) for k, v in pools.items()}
 
 

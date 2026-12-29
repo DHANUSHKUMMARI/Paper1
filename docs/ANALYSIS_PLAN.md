@@ -1202,3 +1202,56 @@ Presentation only, plus descriptive intervals; no number, threshold or test chan
   - our and SIDA-7B's P3b accuracy and macro F1.
   - No test is added. P3b pooled IoU has no CI: its per-image files store area shares, not
     pixel counts.
+
+### 29 Dec 2026 — localization references after the r14 review: a mark-every-pixel reference, pooled MCC, BR-Gen splits and held-out-editor pixels (post hoc; Dhanush); written before any of these is computed in the repository
+
+**Why.** A three-reviewer review of manuscript r14 (29 Dec 2026) found the following:
+- BR-Gen edits are large: about 56% of all pixels are edited.
+- A predictor that marks every pixel as edited would therefore score a pooled IoU of about 0.563 on BR-Gen. That is above every system we report, ours included (0.389).
+- IoU rewards large marked areas on such data. The Matthews correlation coefficient (MCC) does not.
+
+The reviewers' numbers were computed outside this repository from the saved per-image counts. This amendment fixes how the repository computes them. Any mismatch with the review is reported, and the repository's value stands.
+
+**Status.** Post hoc and descriptive.
+- Decided after every localization result and after the review's numbers were known. Labelled "post hoc (29 Dec 2026)" wherever it is reported.
+- No test, no Holm family, no decision rule.
+- No earlier rule, gate, threshold, number or verdict changes.
+- No new inference: only the saved per-image TP / FP / FN / TN at threshold 0.5 are used.
+
+**Definitions** (all pooled over the images of a set, from summed integer counts):
+- **IoU** = ΣTP / (ΣTP + ΣFP + ΣFN), as before (`rescore.pooled_iou`).
+- **MCC** = (TP·TN − FP·FN) / √((TP+FP)(TP+FN)(TN+FP)(TN+FN)), from the summed counts. When a factor under the root is 0, MCC is undefined and reported as 0 by convention, with the row marked.
+- **Mark-every-pixel reference:** every pixel of every image predicted edited, so TP = edited pixels, FP = unedited pixels, FN = TN = 0. Its IoU is Σ edited pixels / Σ pixels. Its MCC is undefined, hence 0 by the convention above. It is computed on exactly the images of each row it is compared with.
+- **Held-out-editor pixels (DiffSeg30k):** the saved `ho_*` counts (`tiled.mask_record`). Positives are the pixels edited by a held-out editor (Glide, Kolors). Negatives are unedited pixels. Pixels edited by a training editor are ignored. The mark-every-pixel reference on these pixels is Σ(ho_tp + ho_fn) / Σ(ho_tp + ho_fn + ho_fp + ho_tn) of the same images.
+
+**Sets.**
+- **DiffSeg30k (P2): the 1,948 images outside the CP4 dev hold-out** (main P2 set since 23 Dec 2026), with dev list hash as in `p2rest`. Rows: all, real-photo base, AI-generated base; each on all edited pixels and on held-out-editor pixels.
+- **BR-Gen (P3): all 6,000 images.** Rows:
+  - all;
+  - unseen editors (4,800);
+  - clean (the 3,200 ImageNet and Places images of unseen editors);
+  - by region (Stuff, Background) within the unseen editors;
+  - by source (COCO, ImageNet, Places) within the unseen editors.
+
+**Models** (each from the files its own table already reads, accepted by the same checks):
+- **Ours, unified:** seed 42 (main), and seeds 123 and 2026, each per seed with mean ± SD over the three (`rescore_counts_s{seed}_{p2,p3}.csv`).
+- **DeepLab v3+ (R2).**
+- **TruFor (T1-c):** on the images it scored. Its image count is printed, and paired differences use only the shared images.
+- **SIDA-7B (R3):** gated (main) and mask-always (upper bound, "told the image is tampered").
+  - Its P3 counts are rebuilt from rounded per-image shares within `r3.REBUILD_TOL`, as in the R3 table. Its MCC is labelled as computed from rebuilt counts.
+  - A model whose saved counts lack the held-out split shows PENDING with that reason for the held-out rows.
+
+**Paired differences.** Ours (seed 42) minus each baseline, on pooled IoU and pooled MCC, on the same images:
+- paired bootstrap 95% percentile CI, 10,000 resamples, seed 42 (`stats.paired_bootstrap_diff`);
+- image unit on P2, and the BR-Gen source image as cluster on P3, as before;
+- descriptive, no p.
+
+**Checks against the review.** The repository's values are compared with the review's and every difference larger than 0.001 is listed:
+- mark-every-pixel IoU 0.563 (BR-Gen, all) and 0.367 (DiffSeg30k, 1,948);
+- our MCC 0.254 (BR-Gen) and 0.492 (DiffSeg30k);
+- DeepLab v3+ MCC 0.160 and 0.548;
+- TruFor MCC 0.096 (BR-Gen).
+
+**Where it goes.**
+- A new notebook 20 table, `locref` (code in `reporting/locref.py`), built from the same inputs as the existing localization tables, with PENDING where an input is missing.
+- No manuscript text changes until the review's PRs 2 and 3 are done.

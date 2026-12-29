@@ -18,7 +18,15 @@ are read from the result files the notebooks write to Drive.
 - **Region-level recall (item 2b):** needs the masks, so **notebook 37** (CPU, generator `make_nb37.py`, cap 0.3 CU) exports, per unflagged edited image:
   - the 8-connected components with at least 0.1% of the pixels;
   - each record box's share inside each component.
-  - It STOPs unless the per-component shares add up to notebook 36's whole-mask share for every region. Pending Dhanush's run; the item is marked pending until then.
+  - It STOPs unless the per-component shares add up to notebook 36's whole-mask share for every region.
+  - **Run (Dhanush, 29 Dec 2026, CPU, commit 6ecf2ea, 0.019 CU):**
+    - the gate passed: 2,372 regions checked, 0 mismatches;
+    - 1,174 edited images, 2,367 true regions with at least 0.1% of the pixels; 23,820 smaller components were counted but not scored, 23,275 of them on BR-Gen.
+  - **Region-level recall** (true regions found by a region claim with at least 10% of its box inside), image bootstrap 95% CIs:
+    - ours 986 / 2,367 = 0.417 [0.388, 0.446] (BR-Gen 0.336, DiffSeg30k 0.478, SID-Set 0.465);
+    - fixed template 0.550 [0.517, 0.584];
+    - T-largest 0.425 [0.397, 0.452];
+    - T-same-count 0.423 [0.394, 0.452].
 - **"Concentrates" (item 6):** 824 claims, 320 at or below their area share, 54 with mass 0.00, on the reviewer's set by the amendment's definition. **Confirmed** by Dhanush's independent recomputation (29 Dec 2026): the reviewer's 807 / 309 / 48 wrongly excluded texts containing "no" or "not". Under eight other readings, 764-847 claims and about 39% at or below the area share.
 - **Independent check:** Dhanush's independent recomputation confirms the PR 3 numbers (29 Dec 2026).
 - **Additions (later amendment of 29 Dec 2026, 205f781, 14:15 UTC; added after seeing the reviewer's numbers):**

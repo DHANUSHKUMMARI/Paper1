@@ -2192,6 +2192,108 @@ def errors_caption(e: Any) -> str:
     ) + pending
 
 
+# ------------------------------- localization references after the r14 review (29 Dec 2026)
+LOCREF_TABLE = "locref"
+LOCREF_NOT_RUN = "localization references not computed (notebook 20 did not run reporting.locref)"
+LOCREF_SETS = {"p2": "P2 DiffSeg30k, 1,948", "p3": "P3 BR-Gen, 6,000"}
+
+
+def _locref_model_rows(x: Mapping[str, Any], m: str, add: Any, ver: str) -> None:
+    e = x["models"][m]
+    if registry.is_pending(e):
+        add(f"{m}_iou", e)
+        return
+    mv = ver + ("; counts rebuilt from rounded per-image shares" if e["rebuilt"] else "")
+    add(f"{m}_images", e["images"], v=mv)
+    add(f"{m}_iou", e["model"]["iou"], v=mv)
+    add(f"{m}_mcc", e["model"]["mcc"], v=mv)
+    add(f"{m}_mcc_defined", e["model"]["mcc_defined"], v=mv)
+    add(f"{m}_mark_all_iou", e["mark_all"]["iou"], v=mv)
+    for metric in ("iou", "mcc"):
+        for c in CI:
+            add(f"{m}_diff_{metric}_{c}", e[f"diff_{metric}"][c], v=mv)
+
+
+def _locref_subset_rows(x: Mapping[str, Any], name: str, info: Any) -> list[dict[str, Any]]:
+    """The rows of one set, pixel scope and subset."""
+    from reporting import locref as lmod
+
+    ver = "post hoc (29 Dec 2026); descriptive; pooled over images"
+    out: list[dict[str, Any]] = []
+
+    def add(metric: str, value: Any, v: str = ver) -> None:
+        out.append(_baseline_row(LOCREF_TABLE, name, metric, value, info, v, "test"))
+
+    add("images", x["images"])
+    add("mark_all_iou", x["mark_all"]["iou"])
+    add("mark_all_mcc_defined", x["mark_all"]["mcc_defined"])
+    for s, v in x["seeds"].items():
+        for m in ("iou", "mcc", "mcc_defined"):
+            add(f"ours_s{s}_{m}", v if registry.is_pending(v) else v[m])
+    for m, ss in (x.get("seed_summary") or {}).items():
+        add(f"ours_mean_{m}", ss["mean"])
+        add(f"ours_sd_{m}", ss["std"])
+    for m, _lab in lmod.MODELS:
+        _locref_model_rows(x, m, add, ver)
+    return out
+
+
+def locref(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Post-hoc localization references (ANALYSIS_PLAN, 29 Dec 2026): per set, pixel scope and
+    subset the mark-every-pixel IoU, our three seeds (IoU, MCC), each baseline's IoU and MCC on
+    the images it scored and ours - baseline (IoU, MCC) with paired 95% CIs. Descriptive."""
+    r = stats.get("locref")
+    if r is None or "pending" in r:
+        miss = registry.pending("reporting.locref", LOCREF_NOT_RUN) if r is None else r["pending"]
+        return [_baseline_row(LOCREF_TABLE, "locref", "value", miss, {}, "-", "test")]
+    inputs = r.get("inputs") or {}
+    hw = (stats.get("hardware") or {}).get("hardware", registry.PENDING_TEXT)
+    out: list[dict[str, Any]] = []
+    for kind, label in LOCREF_SETS.items():
+        out += _locref_set_rows(kind, label, r[kind], inputs, hw)
+    return out
+
+
+def _locref_set_rows(
+    kind: str, label: str, part: Mapping[str, Any], inputs: Mapping[str, Any], hw: str
+) -> list[dict[str, Any]]:
+    """The rows of one set, every pixel scope and subset."""
+    src = f"rescore_counts_s42_{kind}.csv"
+    info = {"file": src, "sha256": (inputs.get(src) or {}).get("sha256", ""), "hardware": hw}
+    out: list[dict[str, Any]] = []
+    for scope, rows in part.items():
+        for x in rows:
+            name = f"{label}, {scope.replace('_', ' ')}, {x['subset']}"
+            if "pending" in x:
+                miss = registry.pending(src, x["pending"])
+                ver = "post hoc (29 Dec 2026)"
+                out.append(_baseline_row(LOCREF_TABLE, name, "value", miss, {}, ver, "test"))
+            else:
+                out += _locref_subset_rows(x, name, info)
+    return out
+
+
+def locref_caption(r: Any) -> str:
+    pending = f" PENDING: {LOCREF_NOT_RUN}." if r is None else ""
+    if isinstance(r, dict) and "pending" in r:
+        pending = f" PENDING: {r['pending'].get('why', '')}."
+    return (
+        "Localization references, post hoc (ANALYSIS_PLAN amendment of 29 Dec 2026, after the r14 "
+        "review); descriptive, no tests; no new inference (saved per-image TP / FP / FN / TN "
+        "at 0.5). "
+        "mark_all_iou: every pixel marked edited, i.e. the edited share of the pixels of the same "
+        "images; its MCC is undefined (0 by convention). MCC pooled from summed counts; every MCC "
+        "has a *_mcc_defined row, False where it is undefined and shown as 0. P2: the "
+        "1,948 images outside the CP4 dev hold-out, all edited pixels and held-out-editor pixels "
+        "(Glide, Kolors; training-editor pixels ignored). P3: all 6,000 BR-Gen images, unseen "
+        "editors, clean (ImageNet + Places, unseen) and region / source within the unseen editors. "
+        "Each baseline on the images it scored (TruFor 5,995 of 6,000 on P3); ours - baseline on "
+        "the same images, bootstrap 95% CI (10,000 resamples, seed 42; P3 with the BR-Gen source "
+        "image as cluster). SIDA-7B gated is paired with ours gated. DeepLab v3+ and SIDA-7B on P3 "
+        "(and TruFor when read from its CSV) use counts rebuilt from rounded per-image shares."
+    ) + pending
+
+
 STATS_BUILDERS = {
     "baselines": baselines,
     "adapter_checks": adapter_checks,
@@ -2206,6 +2308,7 @@ STATS_BUILDERS = {
     "r2_deeplab": r2_deeplab,
     "errors": errors,
     "r3_sida": r3_sida,
+    "locref": locref,
 }
 
 # input name -> (the only tables its rows may appear in, its name in errors). The post-freeze

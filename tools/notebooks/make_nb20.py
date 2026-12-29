@@ -98,7 +98,7 @@ import datetime, json, math, shutil, tempfile, time
 from pathlib import Path
 from eviground.env import get_paths, session_info
 from eviground.utils import session
-from reporting import ablation2, ablation2_trace, ablation4, baselines, baselines_raw, efficiency, errors, fake, figures, imagesize, inputs, p2rest, phase_c_stats, published, r2, r3, registry, results_md, robustness, tables
+from reporting import ablation2, ablation2_trace, ablation4, baselines, baselines_raw, efficiency, errors, fake, figures, imagesize, inputs, locref, p2rest, phase_c_stats, published, r2, r3, registry, results_md, robustness, tables
 
 T0 = time.time()
 info = session_info(cu_per_hour=session.CU_RATES['cpu'])
@@ -173,6 +173,11 @@ PHASE_C['r3'] = r3.run(paths.runs / 'r3', baselines.ours_rescore(paths.runs / 'p
 # error breakdown, ours and DeepLab v3+ (descriptive; Dhanush, 24 Dec 2026): P2 by base type and edited share,
 # P3 by method and region; stored pixel AUCs only (no new inference)
 PHASE_C['errors'] = errors.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'checkpoints', n_boot=N_BOOT)
+# localization references after the r14 review (post hoc, ANALYSIS_PLAN 29 Dec 2026): mark-every-pixel IoU, pooled MCC,
+# BR-Gen region / source splits, DiffSeg30k held-out-editor pixels; saved counts only (descriptive, no tests)
+PHASE_C['locref'] = locref.run(paths.runs / 'phase_c', PHASE_C, paths.runs / 'checkpoints', paths.runs / 'r3',
+                               expected_dev=None if DRY else p2rest.DEV_SHA256,
+                               sizes=None if DRY else (p2rest.P2_ALL, p2rest.P2_DEV, p2rest.P2_REST), n_boot=N_BOOT)
 for name, build in tables.STATS_BUILDERS.items():
     ALL[name] = build(PHASE_C)
 ALL['efficiency'] = tables.efficiency(SRCS, PHASE_C)
@@ -221,6 +226,7 @@ CAPTIONS = {
     'ablation2_trace': tables.ablation2_trace_caption(PHASE_C.get('ablation2_trace')),
     'r2_deeplab': tables.r2_deeplab_caption(PHASE_C.get('r2')),
     'errors': tables.errors_caption(PHASE_C.get('errors')),
+    'locref': tables.locref_caption(PHASE_C.get('locref')),
     'r3_sida': tables.r3_sida_caption(PHASE_C.get('r3')),
     'baselines_raw': 'R1, post hoc (ANALYSIS_PLAN amendment of 23 Dec 2026; notebook 24c, run 23 Dec 2026): NPR and AIDE with their released GenImage SD v1.4 weights, not retrained, on the raw files of the same 20,000 P1 images as the harmonized comparison. Mean accuracy over the eight generators with a 95% bootstrap CI (10,000 resamples, seed 42, image unit stratified by generator x label); ours - baseline paired on the same images for the detection-protocol model (like-for-like: trained on GenImage SD v1.4, on a 40,000 + 40,000 subset) and the unified model (seed 42; trained on more data). Descriptive: no tests. The rerun adapter checks passed (in the result file).',
     'ablation4': tables.ablation4_caption(ABL4),
@@ -291,6 +297,8 @@ if DRY:
     # R2 (post hoc): no notebook 30 blocks in the dry run, so every part stays PENDING
     assert all(registry.is_pending(r['value']) for r in ALL['r2_deeplab']) and '0.927' in CAPTIONS['r2_deeplab']
     assert all(registry.is_pending(r['value']) for r in ALL['errors']) and 'Missed = FN' in CAPTIONS['errors']
+    # localization references (post hoc, 29 Dec 2026): PENDING in the dry run unless every input is in the fake world
+    assert ALL['locref'] and 'mark_all_iou' in CAPTIONS['locref']
     # R3 (post hoc): no notebook 35 files in the dry run, so every part stays PENDING
     assert all(registry.is_pending(r['value']) for r in ALL['r3_sida']) and 'SDXL' in CAPTIONS['r3_sida']
     assert ALL['ablation4'] and not tables.pending_rows(ALL['ablation4'])   # the fake notebook 27 file and CSV

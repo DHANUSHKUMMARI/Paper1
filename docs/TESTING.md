@@ -6,6 +6,24 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BA: localization references after the r14 review (post hoc, 29 Dec 2026)
+
+- **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 was committed and pushed (e795c73, 11:43 UTC; the gated-pairing clarification 41cb003, 11:45 UTC) before any of these values was computed in the repository.
+- **What:**
+  - `reporting/locref.py`: the mark-every-pixel reference, pooled MCC, the DiffSeg30k held-out-editor pixels and the BR-Gen splits (unseen, clean, region, source). It covers ours (three seeds), DeepLab v3+, TruFor and SIDA-7B (gated, paired with ours gated, and mask-always), with paired bootstrap CIs on IoU and MCC.
+  - The table `locref` in notebook 20 (generator), with its caption.
+  - The loaders reuse each table's own checks: dev list hash, our CSVs as the Phase C checks accepted them, the DeepLab / TruFor blocks and logs, and the R3 count files recomputing their blocks.
+- **Local run on read-only Drive copies** (`scratchpad` driver, not committed; same `compute`):
+  - every input check passed: the dev list hash; seed-42 P3 rows reproduce 0.3889379408203758 exactly; the DeepLab / TruFor CSV hashes equal their blocks'; the SIDA files reproduce their blocks (P2 exact, P3 within `r3.REBUILD_TOL`);
+  - DeepLab and TruFor on P3 were read from their CSVs (their logs exceed the Drive connector's 10 MB limit), so their counts are rebuilt from rounded shares; notebook 20 reads the logs' exact counts.
+  - All seven values checked against the merged review agree within 0.001 (largest difference 0.0005).
+- **Checks:**
+  - `pytest -q tests/test_locref.py` (11 tests); SonarCloud refactor checked: the old and new module give identical output on the real inputs (200 resamples, seed 42);
+  - `make_nb20.py --check` identical;
+  - `EVIGROUND_DRY_RUN=1` nbmake of notebook 20 passed;
+  - full pytest and ruff: see the PR.
+- **Not changed:** no manuscript text, no earlier number, rule or verdict.
+
 ## PR AZ: qualitative-examples figure in notebook 29 (28 Dec 2026)
 
 - **What:** a new data figure, `qualitative_examples`, with one explanation-set (P6) image per row.

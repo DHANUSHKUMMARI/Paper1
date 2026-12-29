@@ -19,8 +19,18 @@ are read from the result files the notebooks write to Drive.
   - the 8-connected components with at least 0.1% of the pixels;
   - each record box's share inside each component.
   - It STOPs unless the per-component shares add up to notebook 36's whole-mask share for every region. Pending Dhanush's run; the item is marked pending until then.
-- **"Concentrates" (item 6):** the reviewer's 807 / 309 / 48 is not reproduced exactly. By the amendment's definition, on the reviewer's set, it is 824 / 320 / 54. Eight other readings give 764-847 claims (for example attribution-type claims only: 809 / 318 / 53). Every reading gives about 39% at or below the area share and 6-7% with mass 0.00.
-- **Tests:** `tests/test_report_scores.py`, 10 tests, including one that runs the entry point on a small runs folder. They check that the slot scoring equals `hr_gt_counts` on real boxes and masks, plus the whole-image reference and thresholds, the CIs, both recalls, the MLLM rows with flagged images dropped, the "concentrates" counts and the reproduction STOP.
+- **"Concentrates" (item 6):** 824 claims, 320 at or below their area share, 54 with mass 0.00, on the reviewer's set by the amendment's definition. **Confirmed** by Dhanush's independent recomputation (29 Dec 2026): the reviewer's 807 / 309 / 48 wrongly excluded texts containing "no" or "not". Under eight other readings, 764-847 claims and about 39% at or below the area share.
+- **Independent check:** Dhanush's independent recomputation confirms the PR 3 numbers (29 Dec 2026).
+- **Additions (later amendment of 29 Dec 2026, 205f781, 14:15 UTC; added after seeing the reviewer's numbers):**
+  - **T-largest:** the largest confident E region only;
+  - **T-same-count:** a diagnostic, as many of the largest confident regions as our report has region claims, with 0 claims missing;
+  - both at 0.10, 0.25 and 0.50, by source;
+  - paired intervals by source of ours minus the template, T-largest, T-same-count and the whole-image box (3a).
+- **Every reviewer value reproduced exactly:**
+  - T-largest: 123/1,084, 394/2,558, recall 961/1,174, ours minus it +0.048 [+0.031, +0.065] in region error and +0.020 [+0.012, +0.027] in HR-GT;
+  - T-same-count: 183/1,233, recall 881/1,174, ours minus it +0.013 [+0.004, +0.022].
+- **Correction:** the first amendment's "874 edited images" is 1,174, corrected in a dated note.
+- **Tests:** `tests/test_report_scores.py`, 13 tests, including one that runs the entry point on a small runs folder and three for the new templates. They check that the slot scoring equals `hr_gt_counts` on real boxes and masks, plus the whole-image reference and thresholds, the CIs, both recalls, the MLLM rows with flagged images dropped, the "concentrates" counts and the reproduction STOP.
 - **Not committed:** results with claim texts. The numbers go to Dhanush. Not changed: v1, earlier numbers and the manuscript.
 
 ## PR BB: verifier v2 (post hoc, 29 Dec 2026)

@@ -164,3 +164,37 @@ def test_main_reads_the_runs_folder_and_writes_the_scores(tmp_path):
     assert out["region_recall"] == "pending: notebook 37"
     assert out["whole_image"]["same_claims"]["all"]["region_error"]["n"] == 0
     assert set(out["inputs_sha256"]) == set(S.INPUTS) - {"true_regions"}
+
+
+def _record_with(regions):
+    return {**RECORD, "regions": regions}
+
+
+def test_confident_regions_largest_first_above_the_threshold():
+    rec = _record_with([
+        {"id": "E1", "bbox": [0, 0, 1, 1], "area_pct": 5.0, "mask_conf": 0.9},
+        {"id": "E2", "bbox": [0, 0, 1, 1], "area_pct": 9.0, "mask_conf": 0.5},  # below 0.6
+        {"id": "E3", "bbox": [0, 0, 1, 1], "area_pct": 7.0, "mask_conf": 0.6},
+        {"id": "E4", "bbox": [0, 0, 1, 1], "area_pct": 7.0, "mask_conf": 0.7},  # tie: record order
+        {"id": "A1", "bbox": [0, 0, 1, 1], "area_pct": 50.0, "mask_conf": 0.9},
+    ])  # fmt: skip
+    assert S.confident_regions(rec) == ["E3", "E4", "E1"]
+
+
+def test_largest_and_same_count_templates():
+    rows = [_row()]  # our report has 3 region slots (E1, E2, no region)
+    largest = S.largest_rows(rows, {"u1": RECORD})
+    assert largest[0]["slots"] == ["E1"]
+    same, short = S.same_count_rows(rows, {"u1": RECORD})
+    assert same[0]["slots"] == ["E1", "E2", None]
+    assert short == 1
+    got = S.counts(same[0], S.region_share(SHARES))
+    assert (got["region_checkable"], got["region_wrong"]) == (3, 2)
+
+
+def test_paired_by_source_is_zero_against_itself():
+    rows = [_row(), _row(uid="u2", part="brgen")]
+    shares = {**SHARES, "u2": SHARES["u1"]}
+    out = S.paired_by_source(rows, S.region_share(shares), rows, S.region_share(shares), n_boot=50)
+    assert out["all"]["hr_gt"] == {"diff": 0.0, "ci": [0.0, 0.0]}
+    assert out["real"]["hr_gt"] is None

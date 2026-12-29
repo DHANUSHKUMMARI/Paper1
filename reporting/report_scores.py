@@ -286,6 +286,75 @@ def template_rows(uids, records, labels, parts) -> list[dict[str, Any]]:
             for u in uids]  # fmt: skip
 
 
+def confident_regions(record: Mapping[str, Any]) -> list[str]:
+    """E regions with ``mask_conf`` >= the verifier threshold, largest ``area_pct`` first (ties:
+    record order)."""
+    regs = [e for e in record.get("regions", [])
+            if e["id"].startswith("E") and float(e.get("mask_conf", 0.0)) >= v1.TAU_E]  # fmt: skip
+    return [e["id"] for e in sorted(regs, key=lambda e: -float(e.get("area_pct", 0.0)))]
+
+
+def largest_rows(ours, records) -> list[dict[str, Any]]:
+    """T-largest (later 29 Dec amendment): one region claim, for the largest confident E region;
+    the verdict claims are the template's, which equal ours."""
+    return [{**r, "slots": confident_regions(records[r["uid"]])[:1]} for r in ours]
+
+
+def same_count_rows(ours, records) -> tuple[list[dict[str, Any]], int]:
+    """T-same-count (a diagnostic, it uses our claim counts): the largest confident E regions, as
+    many as our report has region claims; a missing one is an empty box (wrong). Returns the
+    rows and the number of missing claims."""
+    rows, short = [], 0
+    for r in ours:
+        k, top = len(r["slots"]), confident_regions(records[r["uid"]])
+        short += max(0, k - len(top))
+        rows.append({**r, "slots": top[:k] + [None] * max(0, k - len(top))})
+    return rows, short
+
+
+def paired_by_source(a, share_a, b, share_b, t=MAIN_T, n_boot=N_BOOT, seed=SEED):
+    """Per source and in total: rows ``a`` minus rows ``b`` (same images, same order), in region
+    error and HR-GT, with image-paired bootstrap intervals."""
+    out = {}
+    for p in (*SOURCES, "all"):
+        idx = [i for i, r in enumerate(a) if p in ("all", r["part"])]
+        ca = [counts(a[i], share_a, t) for i in idx]
+        cb = [counts(b[i], share_b, t) for i in idx]
+        col = lambda c, k: [x[k] for x in c]  # noqa: E731
+        out[p] = {
+            "region_error": paired_diff_ci(col(ca, "region_wrong"), col(ca, "region_checkable"),
+                                           col(cb, "region_wrong"), col(cb, "region_checkable"),
+                                           n_boot, seed),
+            "hr_gt": paired_diff_ci(col(ca, "wrong"), col(ca, "checkable"),
+                                    col(cb, "wrong"), col(cb, "checkable"), n_boot, seed),
+        }  # fmt: skip
+    return out
+
+
+def post_hoc_templates(ours, tmpl, records, own, whole, components, n_boot=N_BOOT, seed=SEED):
+    """The later 29 Dec 2026 amendment: T-largest and T-same-count at every threshold, by source,
+    their recall, and ours minus each reference (template, both new ones, whole-image box 3a)."""
+    largest = largest_rows(ours, records)
+    same, short = same_count_rows(ours, records)
+    refs = {"template": (tmpl, own), "largest": (largest, own), "same_count": (same, own),
+            "whole_image_3a": (ours, whole)}  # fmt: skip
+    return {
+        "same_count_missing_claims": short,
+        "scores": {str(t): {"largest": by_source(largest, own, t, n_boot, seed),
+                            "same_count": by_source(same, own, t, n_boot, seed)}
+                   for t in THRESHOLDS},
+        "image_recall": {"largest": image_recall(largest, own, MAIN_T, n_boot, seed),
+                         "same_count": image_recall(same, own, MAIN_T, n_boot, seed)},
+        "region_recall": (
+            {"largest": region_recall(largest, components, MAIN_T, n_boot, seed),
+             "same_count": region_recall(same, components, MAIN_T, n_boot, seed)}
+            if components is not None else "pending: notebook 37"),
+        "ours_minus": {str(t): {name: paired_by_source(ours, own, rows, sh, t, n_boot, seed)
+                                for name, (rows, sh) in refs.items()}
+                       for t in THRESHOLDS},
+    }  # fmt: skip
+
+
 def reproduce(rows_ours, rows_template, shares, hashed) -> dict[str, Any]:
     """Local scoring against the hashed CP6 HR-GT (STOP on any difference)."""
     out = {}
@@ -360,6 +429,8 @@ def run(
                  "whole_image_same_claims": summary(ours, whole, t, n_boot, seed)}
         for t in THRESHOLDS
     }  # fmt: skip
+    out["post_hoc_templates"] = post_hoc_templates(ours, tmpl, records, own, whole, components,
+                                                   n_boot, seed)  # fmt: skip
     out["mllm"] = mllm_rows(per_image, flagged)
     out["concentrates"] = {
         name: concentrates({u: by[u]["final_report"] for u in sel}, records, keep, n_boot, seed)

@@ -146,7 +146,8 @@ def mutate(
         verdict = record.get("verdict")
         for p in v2.VERDICT_PHRASES.get(verdict, []):
             m = p.search(text)
-            if m and not v2.NOT_ASSERTED.search(v2.clause_at(text, m.start(), m.end())):
+            clause = v2.clause_at(text, m.start(), m.end()) if m else ""
+            if m and v2.SUBJECT.search(clause) and not v2.NOT_ASSERTED.search(clause):
                 others = [v for v in VERDICT_WORD if v != verdict]
                 o = others[int(rng.integers(len(others)))]
                 stated = re.match(v2.STATED, m.group(0), re.IGNORECASE)

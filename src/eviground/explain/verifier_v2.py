@@ -29,7 +29,10 @@ from eviground.explain import verifier as v1
 LABEL = "post hoc (29 Dec 2026)"
 ID_IN_TEXT = re.compile(r"\b(PRED|[GEA]\d+)\b")
 # clause boundaries: sentence ends, semicolons and the connectors that join two statements
-CLAUSE_SPLIT = re.compile(r";|\.\s|\.$|\s(?:and|while|whereas|but)\s", re.IGNORECASE)
+CLAUSE_SPLIT = re.compile(r";|,\s|\.\s|\.$|\s(?:and|while|whereas|but)\s", re.IGNORECASE)
+JOINERS = re.compile(r",\s|\s(?:and|while|whereas|but)\s", re.IGNORECASE)  # within a sentence
+RESPECTIVELY = re.compile(r"\brespectively\b", re.IGNORECASE)  # a list of values: field unclear
+BRACKETED = re.compile(r"\[[^\]]*\]")  # "[x, y, w, h]": box coordinates
 PROB_CONTEXT = re.compile(r"\b(probabilit\w*|confidence|score|likelihood|chance)\b", re.IGNORECASE)
 COUNT_AFTER = re.compile(r"^\s*(?:edited\s+|attribution\s+|predicted\s+|separate\s+)?regions?\b",
                          re.IGNORECASE)  # fmt: skip
@@ -62,6 +65,10 @@ FIELDS: dict[str, tuple[re.Pattern[str], list[tuple[str, str]]]] = {
         ),
         [("region", "attr_mass")],
     ),  # fmt: skip
+    "reliance": (
+        re.compile(r"\breliance\b", re.IGNORECASE),
+        [("branch_reliance", "semantic"), ("branch_reliance", "trace")],
+    ),
     "semantic": (re.compile(r"\bsemantic\b", re.IGNORECASE), [("branch_reliance", "semantic")]),
     "trace": (re.compile(r"\btrace\b", re.IGNORECASE), [("branch_reliance", "trace")]),
 }
@@ -72,39 +79,33 @@ PRED_FIELDS = {
         "fully_generated",
     ),  # fmt: skip
     "p_edited": (
-        re.compile(r"\b(?:locally[- ])?edited\b|\bmanipulat\w*", re.IGNORECASE),
+        re.compile(r"\b(?:locally[- ]|local )?edit\w*|\bmanipulat\w*", re.IGNORECASE),
         "locally_edited",
     ),  # fmt: skip
 }
 # verdict statements (fixed on the development split before the evaluation split is read)
 STATED = r"\b(?:is|was|appears to be|determined to be|classified as)"
 VERDICT_PHRASES: dict[str, list[re.Pattern[str]]] = {
-    "real": [
-        re.compile(p, re.IGNORECASE)
-        for p in (
-            r"\b(?:a |an )?(?:real|authentic|genuine) (?:photograph|photo|image|picture)\b",
-            STATED + r" (?:real|authentic|genuine)\b",
-        )
-    ],  # fmt: skip
+    "real": [re.compile(STATED + r" (?:a |an )?(?:real|authentic|genuine)\b", re.IGNORECASE)],
     "fully_generated": [
-        re.compile(p, re.IGNORECASE)
-        for p in (
-            r"\bfully[- ]generated\b",
-            r"\bentirely (?:ai[- ])?generated\b",
-            STATED + r" (?:ai[- ])?generated\b",
+        re.compile(
+            STATED + r" (?:a |an )?(?:fully |entirely |wholly )?(?:ai[- ])?"
+            r"(?:generated|synthetic)\b",
+            re.IGNORECASE,
         )
-    ],  # fmt: skip
+    ],
     "locally_edited": [
-        re.compile(p, re.IGNORECASE)
-        for p in (
-            r"\blocally[- ]edited\b",
-            STATED + r" (?:locally )?(?:edited|manipulated)\b",
+        re.compile(
+            STATED + r" (?:locally |partly |partially )?(?:edited|manipulated)\b", re.IGNORECASE
         )
-    ],  # fmt: skip
+    ],
 }
+SUBJECT = re.compile(
+    r"\b(?:image|photo\w*|picture)\b", re.IGNORECASE
+)  # the verdict is about the image
 NOT_ASSERTED = re.compile(
     r"\b(?:not|no|never|low|unlikely|probabilit\w*|confidence|score|chance|likelihood|than|rather|"
-    r"instead|if|whether|could|might|may)\b",
+    r"instead|if|whether|could|might|may|most|mostly|largely|partly|majority|portion|part|parts|rest)\b",
     re.IGNORECASE,
 )
 
@@ -156,15 +157,25 @@ def check_numbers(
     """(errors, numbers whose field is unclear) of one text against the ``cited`` items."""
     scrubbed = re.sub(r"\b[PGEA]\w*\d+\b", lambda m: " " * len(m.group(0)), text)
     errors, unclear = [], 0
+    boxes = [(b.start(), b.end()) for b in BRACKETED.finditer(scrubbed)]
     for m in v1.NUMBER.finditer(scrubbed):
         q, pct = float(m.group(1)), bool(m.group(2))
         token = m.group(0).strip()
+        if any(a <= m.start() < b for a, b in boxes):
+            errors.append(
+                ("bbox", f"the number {token} is a box coordinate, not an evidence value")
+            )
+            continue
         if not pct and float(q).is_integer() and COUNT_AFTER.match(scrubbed[m.end() :]):
             if v1._count_matches(q, ids, record):
                 continue
             errors.append(("b2", f"the count {token} is not the number of regions"))
             continue
-        fields = fields_in(clause_at(scrubbed, m.start(), m.end()))
+        clause = clause_at(scrubbed, m.start(), m.end())
+        sentence = clause_at(
+            JOINERS.sub(lambda j: " " * len(j.group(0)), scrubbed), m.start(), m.end()
+        )
+        fields = set() if RESPECTIVELY.search(sentence) else fields_in(clause)
         if len(fields) == 1:
             f = next(iter(fields))
             vals = [kv for i, e in cited.items() for kv in field_values(f, i, e)]
@@ -200,7 +211,8 @@ def asserted_verdicts(text: str) -> set[str]:
     for verdict, pats in VERDICT_PHRASES.items():
         for p in pats:
             for m in p.finditer(text):
-                if not NOT_ASSERTED.search(clause_at(text, m.start(), m.end())):
+                clause = clause_at(text, m.start(), m.end())
+                if SUBJECT.search(clause) and not NOT_ASSERTED.search(clause):
                     out.add(verdict)
     return out
 

@@ -134,7 +134,7 @@ def test_run_stops_unless_v1_reproduces_and_reports_on_the_evaluation_split():
     assert f["pass_v1_fail_v2"] == 8
     assert out["hr_gt"]["final, passing v2"]["region_checkable"] == 8
     assert out["removed_by_v2"]["final"]["removed_right"] == 8
-    assert out["false_rejections"]["rejected_by_v2"] == 8
+    assert out["newly_rejected"]["rejected_by_v2"] == 8
     bad = {v: {**x, "wrong_claims": 1} for v, x in good.items()}
     with pytest.raises(ValueError, match="do not reproduce"):
         E.run(results, records, labels, set(), shares, bad, n_boot=50, seed=1)

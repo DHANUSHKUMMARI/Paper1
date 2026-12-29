@@ -113,6 +113,8 @@ if DRY:
     FIG_MANIFEST.write_text(json.dumps({'inputs': {
         'p6_tar': {'sha256': json.loads(P6_MAN.read_text())['tar_sha256']},
         'p6_grounded_reports': {'sha256': sha256_file(GROUNDED)},
+        'ablation5_per_image': {'sha256': sha256_file(ABL5_CSV)},
+        'cp6_analysis': {'sha256': sha256_file(CP6_ANALYSIS)},
         'evidence_bundles': {'sha256': hashlib.sha256(''.join(f'{p.name} {sha256_file(p)}\n' for p in _files).encode()).hexdigest(),
                              'files': len(_files)}}}))"""
 
@@ -142,6 +144,9 @@ BUNDLES_SHA, N_BUNDLE_FILES = check_bundles(FIG['evidence_bundles'])
 RESULTS = claimflow.read_reports(GROUNDED.read_text())
 PARTS = {json.loads(l)['uid']: json.loads(l)['part'] for l in (BUNDLES / RECORD_INDEX).read_text().splitlines() if l.strip()}
 LABELS = {u: ('edited' if p in p6data.EDITED_PARTS else p) for u, p in PARTS.items()}
+# the flagged list and the hashed CP6 summary must be the files notebook 29 chained to the tag (Codex on #223)
+for _key, _path in (('ablation5_per_image', ABL5_CSV), ('cp6_analysis', CP6_ANALYSIS)):
+    assert sha256_file(_path) == FIG[_key]['sha256'], f'{_path.name} is not the file notebook 29 recorded: stop'
 FLAGGED = sorted({r['uid'] for r in registry.read_csv(ABL5_CSV) if r['flagged'] in ('1', 'True', 'true')})
 UIDS = [r['uid'] for r in RESULTS]
 assert set(UIDS) == set(PARTS) == set(P6M['entries']), 'reports, records and the P6 cache list other images: stop'

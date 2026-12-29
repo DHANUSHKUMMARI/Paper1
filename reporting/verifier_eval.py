@@ -5,7 +5,8 @@ model: v1 and v2 are run on the saved P6 reports.
   here is computed on the evaluation split only.
 - **Mutation test:** five mutation types made on claims that pass both v1 and v2 unmodified; catch
   rate per type for v1 and v2, bootstrap 95% CI with the image as unit.
-- **False rejections:** unmodified final claims that pass v1 and fail v2; 30 drawn for reading.
+- **Newly rejected claims:** unmodified final claims that pass v1 and fail v2 (whether each is wrong
+  is judged by reading); 30 drawn for reading.
 - **Filtering:** v2 on the saved first pass and final reports (no rewrites).
 - **HR-GT before and after filtering:** from the exported share of each region's box inside the true
   mask (notebook 36), with ``verifier.hr_gt_counts``'s rules; the hashed v1 values must reproduce.
@@ -344,7 +345,7 @@ def lost(
     return dict(t)
 
 
-def false_rejections(
+def newly_rejected(
     results: Sequence[Mapping[str, Any]],
     records: Mapping[str, Any],
     uids: set[str],
@@ -480,7 +481,7 @@ def run(
             for s, k in (("first pass", "first_report"), ("final", "final_report"))
         },
         "mutation": mutation_test(base, records, **boot),
-        "false_rejections": false_rejections(results, records, evs, **boot),
+        "newly_rejected": newly_rejected(results, records, evs, **boot),
         "hr_gt": hr,
         "removed_by_v2": {
             s: lost(results, k, ev_unflagged, labels, shares, records)

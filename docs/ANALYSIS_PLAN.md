@@ -1255,3 +1255,75 @@ The reviewers' numbers were computed outside this repository from the saved per-
 **Where it goes.**
 - A new notebook 20 table, `locref` (code in `reporting/locref.py`), built from the same inputs as the existing localization tables, with PENDING where an input is missing.
 - No manuscript text changes until the review's PRs 2 and 3 are done.
+
+### 29 Dec 2026 — verifier v2: field-aware rules, a mutation test and filtering-only HR-GT (post hoc; Dhanush); written before any v2 code runs on a report
+
+**Why.** The r14 review (29 Dec 2026, item M2) ran the released `check_claim` and found that it accepts three kinds of false claim:
+- "Region E1 covers 68% of the image", when the true area is 3.08%; the 68 matched the noise ratio 0.68;
+- a claim that names a non-existent region E9 in its text while citing E1;
+- "The image is a real photograph" under the verdict "locally edited".
+
+Rule (b) lets a number match any field of any cited item, identifiers inside the text are ignored, and the report's free-text `limitations` field is never checked.
+
+**Status.** Post hoc, descriptive and CPU only.
+- The current verifier stays unchanged as **v1**, and all v1 results stay the main record.
+- **v2** is new code (`eviground.explain.verifier_v2`), labelled "post hoc (29 Dec 2026)" wherever it is reported.
+- No language-model call is made. v2 runs on the saved first-pass and final reports, so it shows **filtering only**: it cannot show what a retry with v2's error messages would have written.
+- No test, no decision rule. No earlier number, rule or verdict changes.
+
+**v2 rules.** All v1 rules (schema, (a), (c), (c'), the limitation-claim rule) are kept. Rule (b) is replaced by (b2) and four rules are added:
+1. **(b2) field-aware numbers.**
+   - Each number in a claim's text is tied to the field the sentence names, from a fixed cue lexicon:
+     - area ("area", "covers", "covering", "of the image");
+     - mask confidence ("mask confidence", "confidence of the mask");
+     - frequency ("frequency");
+     - noise ("noise");
+     - attribution mass ("attribution", "evidence mass");
+     - branch reliance ("semantic", "trace", "reliance");
+     - the probability of a named class ("real", "generated", "edited", with "probability", "confidence" or "score").
+   - The number must match that field of a cited item, with v1's tolerances. If no cited item has that field, the claim fails.
+   - **Field unclear:** when no cue, or two conflicting cues, sit in the number's clause, v2 does not guess. The number is checked as in v1 (any field of a cited item) and counted as **field unclear**; these counts are reported.
+2. **(bbox) box coordinates never match.** `bbox` values are left out of every number check, in (b2) and in the field-unclear fallback.
+3. **(ids) identifiers in the text must be cited.** Every `PRED`, `G<n>`, `E<n>` and `A<n>` written in the text must be in the claim's `evidence_ids`, and must exist in the record.
+4. **(verdict) no other verdict.** A claim whose text states a verdict ("the image is a real photograph / fully generated / locally edited", and fixed synonyms) different from the record's verdict fails. A statement inside a negated or comparative clause ("not", "no", "low probability of") is not an assertion.
+5. **(limits) the `limitations` text is checked.** It must satisfy (b2), (bbox) and (verdict), with every record item counted as cited, and (ids) with "cited" read as "exists in the record". A failing `limitations` field is counted per report, apart from the claims.
+
+The cue lexicon and the verdict patterns are fixed on the development split (below) and frozen in a commit before the evaluation split is read.
+
+**Sample and split.**
+- All 1,500 P6 images and their saved reports (`p6_grounded_reports_seed42.jsonl`) with notebook 14's evidence records.
+- **Development split (20%):** the 300 images with the lowest SHA-256 of `"42:" + uid`; v2's lexicon and patterns may be written by reading these images' claims only.
+- **Evaluation split (80%):** the other 1,200 images. Every v2 result is reported on these only.
+- HR-GT uses the unflagged images of the evaluation split, as HR-GT does.
+
+**Inputs (notebook 36, CPU, Dhanush; no pixels).** One export, cap 0.3 CU by balance:
+- the 1,500 evidence records as one JSONL;
+- per image and region, the share of the region's box inside the true edit mask (`verifier.box_inside_fraction`), and whether a true mask exists;
+- the flagged list.
+
+The export must reproduce the hashed CP6 HR-GT of v1, else STOP (no tolerance): grounded final and no-verifier, `checkable_claims` and `wrong_claims`.
+
+**Mutation test.**
+- **Base claims:** claims of the evaluation split's final reports that pass both v1 and v2 unmodified.
+- Each applicable mutation is made once per base claim, with a seeded choice (seed 42) of the number or identifier changed:
+  - **M1 wrong number:** a quoted number is replaced by one that differs from every value of the cited items beyond tolerance (the original × 1.37 + 0.13, rounded to the same decimals, moved on until it matches nothing);
+  - **M2 right number, wrong field:** a quoted number is replaced by the value of another field of a cited item (not `bbox`), formatted with the same decimals and differing from the original beyond tolerance;
+  - **M3a non-existent identifier:** an identifier in the text is replaced by one not in the record (E9, G9, A9);
+  - **M3b uncited identifier:** an identifier in the text is replaced by an existing item the claim does not cite;
+  - **M4 changed verdict:** in a claim that states the record's verdict, the verdict phrase is replaced by another class's;
+  - **M5 reversed direction:** "high" ↔ "low", "higher" ↔ "lower", "strong" ↔ "weak", "increased" ↔ "decreased", "above" ↔ "below". v2 has no direction rule, so this type is expected to go uncaught; it is reported as such.
+- **Reported per type, for v1 and v2:** applicable claims, mutants made, caught (the mutant fails), catch rate with a bootstrap 95% CI (10,000 resamples, seed 42, the image as unit).
+
+**False rejections.**
+- Unmodified final-report claims of the evaluation split that pass v1 but fail v2: count, share with its CI, and the split by rule.
+- 30 of them drawn at random (seed 42) are listed with v2's reason, for Dhanush to judge each.
+
+**v2 on the saved reports (filtering only).** For the first pass and the final reports of the evaluation split: claims, claims passing v1, claims passing v2, and v2's rejections by rule; `limitations` fields checked and failing; field-unclear numbers and claims.
+
+**HR-GT before and after filtering.** On the unflagged evaluation images, for the final reports (and, beside them, the first pass):
+- HR-GT, checkable and wrong claims, with every claim kept, then with only the claims passing v2;
+- the right checkable claims lost and the wrong checkable claims removed.
+
+The report's verdict is scored once per report, as in HR-GT, so filtering changes only the region claims.
+
+**Not changed.** v1, its results and the manuscript.

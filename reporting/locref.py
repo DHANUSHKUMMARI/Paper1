@@ -150,6 +150,70 @@ def subsets(kind: str, meta: Mapping[str, Mapping[str, Any]]) -> list[tuple[str,
 
 
 # ------------------------------------------------------------------ the comparison
+def _seed_rows(
+    kind: str, uids: Sequence[str], seeds: Mapping[int, Mapping[str, Any]], heldout: bool
+) -> tuple[dict[int, Any], Any]:
+    """Each seed's pooled IoU / MCC on ``uids``, and their mean and SD (None if one is missing)."""
+    out: dict[int, Any] = {}
+    for s, rows in seeds.items():
+        cs = [counts_of(rows[u], heldout) for u in uids]
+        missing = any(c is None for c in cs)
+        why = "no held-out-pixel counts"
+        out[s] = (
+            registry.pending(f"rescore_counts_s{s}_{kind}.csv", why) if missing else summary(cs)
+        )
+    ok = [v for v in out.values() if not registry.is_pending(v)]
+    if len(ok) != len(seeds):
+        return out, None
+    return out, {m: stats.seed_summary([v[m] for v in ok]) for m in ("iou", "mcc")}
+
+
+def _model_counts(mc: Any, name: str, uids: Sequence[str], heldout: bool) -> Any:
+    """A model's counts on ``uids`` it scored (held-out split when asked), or PENDING."""
+    if mc is None or registry.is_pending(mc):
+        return mc if mc is not None else registry.pending(name, "not loaded")
+    got = {u: mc[u] for u in uids if u in mc}
+    if heldout:
+        if any(c.get("ho") is None for c in got.values()) or len(got) < len(uids):
+            return registry.pending(name, "its counts have no held-out split")
+        return {u: c["ho"] for u, c in got.items()}
+    got = {u: c["all"] for u, c in got.items()}
+    return got if got else registry.pending(name, "no shared images")
+
+
+def _pair_entry(
+    kind: str,
+    name: str,
+    shared: Sequence[str],
+    ours_c: Mapping[str, Mapping[str, int]],
+    ours: Mapping[str, Mapping[str, Any]],
+    got: Mapping[str, Mapping[str, int]],
+    meta: Mapping[str, Mapping[str, Any]],
+    rebuilt: bool,
+    **boot: Any,
+) -> dict[str, Any]:
+    """Ours - model on the shared images, IoU and MCC, with the model's own values."""
+    if name in GATED:
+        o = [gated(ours_c[u], ours[u]["label_pred"] == "edited") for u in shared]
+    else:
+        o = [ours_c[u] for u in shared]
+    b = [got[u] for u in shared]
+    kw = {"clusters": [meta[u].get("cluster") for u in shared]} if kind == "p3" else {}
+    entry = {
+        "images": len(shared),
+        "model": summary(b),
+        "ours": summary(o),
+        "mark_all": summary([mark_all(ours_c[u]) for u in shared]),
+        "rebuilt": rebuilt,
+    }
+    for metric in ("iou", "mcc"):
+        d = stats.paired_bootstrap_diff(
+            _stat(o, metric), _stat(b, metric), len(shared), **kw, **boot
+        )
+        entry[f"diff_{metric}"] = {k: d[k] for k in ("estimate", "lo", "hi")}
+    return entry
+
+
 def compare(
     kind: str,
     meta: Mapping[str, Mapping[str, Any]],
@@ -169,65 +233,40 @@ def compare(
         if any(c is None for c in ours_c.values()):
             out.append({"subset": name, "pending": "our rows have no held-out-pixel counts"})
             continue
+        seed_rows, seed_sum = _seed_rows(kind, uids, seeds, heldout)
         row: dict[str, Any] = {
             "subset": name,
             "images": len(uids),
             "mark_all": summary([mark_all(ours_c[u]) for u in uids]),
-            "seeds": {},
+            "seeds": seed_rows,
             "models": {},
         }
-        for s, rows in seeds.items():
-            cs = [counts_of(rows[u], heldout) for u in uids]
-            row["seeds"][s] = (
-                registry.pending(f"rescore_counts_s{s}_{kind}.csv", "no held-out-pixel counts")
-                if any(c is None for c in cs)
-                else summary(cs)
-            )
-        ok = [row["seeds"][s] for s in seeds if not registry.is_pending(row["seeds"][s])]
-        if len(ok) == len(seeds):
-            row["seed_summary"] = {
-                m: stats.seed_summary([v[m] for v in ok]) for m in ("iou", "mcc")
-            }
-        clusters_all = {u: meta[u].get("cluster") for u in uids}
+        if seed_sum is not None:
+            row["seed_summary"] = seed_sum
         for m, _label in MODELS:
             mc = models.get(m)
-            if mc is None or registry.is_pending(mc):
-                row["models"][m] = mc if mc is not None else registry.pending(m, "not loaded")
+            got = _model_counts(mc, m, uids, heldout)
+            if registry.is_pending(got):
+                row["models"][m] = got
                 continue
-            got = {u: mc[u] for u in uids if u in mc and not u.startswith("_")}
-            if heldout:
-                got = {u: c for u, c in got.items() if c.get("ho") is not None}
-                if len(got) < len(uids):
-                    row["models"][m] = registry.pending(m, "its counts have no held-out split")
-                    continue
-                got = {u: c["ho"] for u, c in got.items()}
-            else:
-                got = {u: c["all"] for u, c in got.items()}
             shared = [u for u in uids if u in got]
-            if not shared:
-                row["models"][m] = registry.pending(m, "no shared images")
-                continue
-            if m in GATED:
-                o = [gated(ours_c[u], ours[u]["label_pred"] == "edited") for u in shared]
-            else:
-                o = [ours_c[u] for u in shared]
-            b = [got[u] for u in shared]
-            kw = {"clusters": [clusters_all[u] for u in shared]} if kind == "p3" else {}
-            entry = {
-                "images": len(shared),
-                "model": summary(b),
-                "ours": summary(o),
-                "mark_all": summary([mark_all(ours_c[u]) for u in shared]),
-                "rebuilt": bool(mc.get("_rebuilt")),
-            }
-            for metric in ("iou", "mcc"):
-                d = stats.paired_bootstrap_diff(
-                    _stat(o, metric), _stat(b, metric), len(shared), **kw, **boot
-                )
-                entry[f"diff_{metric}"] = {k: d[k] for k in ("estimate", "lo", "hi")}
-            row["models"][m] = entry
+            rebuilt = bool(mc.get("_rebuilt"))
+            row["models"][m] = _pair_entry(
+                kind, m, shared, ours_c, ours, got, meta, rebuilt, **boot
+            )
         out.append(row)
     return out
+
+
+def _review_value(r: Mapping[str, Any] | None, what: str) -> float | None:
+    if r is None:
+        return None
+    if what == "mark_all_iou":
+        return r["mark_all"]["iou"]
+    if what == "ours_mcc":
+        return r["seeds"][MAIN_SEED]["mcc"]
+    e = r["models"].get(what.split("_")[0])
+    return None if e is None or registry.is_pending(e) else e["model"]["mcc"]
 
 
 def review_check(res: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -235,16 +274,7 @@ def review_check(res: Mapping[str, Any]) -> list[dict[str, Any]]:
     out = []
     for (kind, subset, what), ref in REVIEW.items():
         rows = {r["subset"]: r for r in res[kind]["all_pixels"] if "pending" not in r}
-        r = rows.get(subset)
-        got = None
-        if r is not None:
-            if what == "mark_all_iou":
-                got = r["mark_all"]["iou"]
-            elif what == "ours_mcc":
-                got = r["seeds"][MAIN_SEED]["mcc"]
-            else:
-                e = r["models"].get(what.split("_")[0])
-                got = None if e is None or registry.is_pending(e) else e["model"]["mcc"]
+        got = _review_value(rows.get(subset), what)
         diff = None if got is None else got - ref
         out.append(
             {
@@ -294,6 +324,87 @@ def model_counts_rebuilt(
     return out
 
 
+def _ours_seeds(
+    phase_c: Path,
+    main: Mapping[str, Any],
+    dev: Any,
+    sizes: tuple[int, int, int] | None,
+    res: dict[str, Any],
+) -> Any:
+    """Our rows per set and seed, as the Phase C checks accepted them (P2 outside the dev list)."""
+    seeds: dict[str, dict[int, Any]] = {"p2": {}, "p3": {}}
+    for kind in ("p2", "p3"):
+        for s in SEEDS:
+            entry = (main.get("pixel_ci") or {}).get(f"s{s}_{kind}")
+            if entry is None or registry.is_pending(entry):
+                return entry or registry.pending(f"rescore_s{s}_{kind}", "not accepted")
+            path = phase_c / entry["csv"]
+            rows = registry.read_csv(path)
+            if registry.is_pending(rows):
+                return rows
+            res["inputs"][entry["csv"]] = (main.get("inputs") or {}).get(entry["csv"]) or {
+                "file": str(path),
+                "sha256": registry.sha256(path),
+            }
+            if kind == "p2":
+                rows = (
+                    dev if registry.is_pending(dev) else p2rest.split_rows(rows, dev["uids"], sizes)
+                )
+                if registry.is_pending(rows):
+                    return rows
+            seeds[kind][s] = {r["uid"]: r for r in rows}
+    return seeds
+
+
+def _direct_or(x: Any) -> Any:
+    return x if registry.is_pending(x) else model_counts_direct(x)
+
+
+def _trufor(phase_c: Path, res: dict[str, Any]) -> dict[str, Any]:
+    """TruFor's P2 count CSV and P3 log, each recomputing its block."""
+    b2 = bl.load_block(phase_c, "t1c_trufor_p2_counts", res)
+    rows = b2 if registry.is_pending(b2) else bl.block_csv(phase_c, b2, res)
+    if not registry.is_pending(rows) and (why := bl._p2_mismatch(rows, b2["p2"]["all"])):
+        rows = registry.pending(b2["csv"], f"does not recompute its block: {why}")
+    b3 = bl.load_block(phase_c, "t1c_trufor_p3", res)
+    tru: Any = b3
+    if not registry.is_pending(b3):
+        rows3 = bl.block_csv(phase_c, b3, res)
+        recs = rows3
+        if not registry.is_pending(rows3):
+            recs = bl.log_records(phase_c, bl.LOGS["p3"], b3, res)
+        tru = recs
+        if not registry.is_pending(recs):
+            tru = paired._record_counts(recs)
+            if why := bl._log_mismatch(recs, tru, rows3, b3["p3"]):
+                tru = registry.pending(bl.LOGS["p3"], why)
+    return {"p2": _direct_or(rows), "p3": _direct_or(tru)}
+
+
+def _sida(
+    r3_dir: Path, kind: str, meta: Mapping[str, Any], pixels: Mapping[str, int], res: dict
+) -> dict[str, Any]:
+    """SIDA-7B's two heads from the R3 count CSVs, each recomputing its block."""
+    block = r3._load(r3_dir / f"block_{r3.BLOCKS[kind]}.json", res)
+    out: dict[str, Any] = {}
+    for head, name in (("sida", "sida_mask"), ("sida_gated", "sida_gated")):
+        if registry.is_pending(block):
+            out[name] = block
+            continue
+        rows = r3._csv(r3_dir / r3.csv_name(block, kind, head), res)
+        if registry.is_pending(rows):
+            out[name] = rows
+            continue
+        got = r3._head_counts(kind, block, {head: rows}, meta, [r["uid"] for r in rows])
+        if registry.is_pending(got):
+            out[name] = got
+        elif kind == "p2":
+            out[name] = model_counts_direct(rows)
+        else:
+            out[name] = model_counts_rebuilt(got[head], pixels)
+    return out
+
+
 def run(
     phase_c: Path,
     main: Mapping[str, Any],
@@ -308,83 +419,21 @@ def run(
     phase_c, r3_dir = Path(phase_c), Path(r3_dir)
     res: dict[str, Any] = {"inputs": {}}
     dev = p2rest.load_dev(checkpoints, expected_dev)
-    seeds: dict[str, dict[int, Any]] = {"p2": {}, "p3": {}}
-    for kind in ("p2", "p3"):
-        for s in SEEDS:
-            entry = (main.get("pixel_ci") or {}).get(f"s{s}_{kind}")
-            if entry is None or registry.is_pending(entry):
-                return {
-                    "pending": entry or registry.pending(f"rescore_s{s}_{kind}", "not accepted")
-                }
-            rows = registry.read_csv(phase_c / entry["csv"])
-            if registry.is_pending(rows):
-                return {"pending": rows}
-            res["inputs"][entry["csv"]] = main["inputs"].get(entry["csv"]) or {
-                "file": str(phase_c / entry["csv"]),
-                "sha256": registry.sha256(phase_c / entry["csv"]),
-            }
-            if kind == "p2":
-                if registry.is_pending(dev):
-                    return {"pending": dev}
-                rows = p2rest.split_rows(rows, dev["uids"], sizes)
-                if registry.is_pending(rows):
-                    return {"pending": rows}
-            seeds[kind][s] = {r["uid"]: r for r in rows}
+    seeds = _ours_seeds(phase_c, main, dev, sizes, res)
+    if registry.is_pending(seeds):
+        return {"pending": seeds}
     meta = {k: seeds[k][MAIN_SEED] for k in seeds}
     pixels = {k: {u: int(r["pixels"]) for u, r in meta[k].items()} for k in meta}
-    models: dict[str, dict[str, Any]] = {"p2": {}, "p3": {}}
-    # DeepLab v3+: both blocks from one run, CSV and P3 log checked against their blocks
-    dl = errors._deeplab(phase_c, res)
-    models["p2"]["deeplab"] = (
-        dl["p2"] if registry.is_pending(dl["p2"]) else model_counts_direct(dl["p2"])
-    )
-    models["p3"]["deeplab"] = (
-        dl["p3"] if registry.is_pending(dl["p3"]) else model_counts_direct(dl["p3"])
-    )
-    # TruFor: the P2 count CSV and the P3 log, each recomputing its block
-    b2 = bl.load_block(phase_c, "t1c_trufor_p2_counts", res)
-    rows = b2 if registry.is_pending(b2) else bl.block_csv(phase_c, b2, res)
-    if not registry.is_pending(rows) and (why := bl._p2_mismatch(rows, b2["p2"]["all"])):
-        rows = registry.pending(b2["csv"], f"does not recompute its block: {why}")
-    models["p2"]["trufor"] = rows if registry.is_pending(rows) else model_counts_direct(rows)
-    b3 = bl.load_block(phase_c, "t1c_trufor_p3", res)
-    tru: Any = b3
-    if not registry.is_pending(b3):
-        rows3 = bl.block_csv(phase_c, b3, res)
-        recs = (
-            rows3 if registry.is_pending(rows3) else bl.log_records(phase_c, bl.LOGS["p3"], b3, res)
-        )
-        if registry.is_pending(recs):
-            tru = recs
-        else:
-            tru = paired._record_counts(recs)
-            if why := bl._log_mismatch(recs, tru, rows3, b3["p3"]):
-                tru = registry.pending(bl.LOGS["p3"], why)
-    models["p3"]["trufor"] = tru if registry.is_pending(tru) else model_counts_direct(tru)
-    # SIDA-7B: the R3 count CSVs, each recomputing its block (P3 rebuilt within r3.REBUILD_TOL)
-    for kind in ("p2", "p3"):
-        block = r3._load(r3_dir / f"block_{r3.BLOCKS[kind]}.json", res)
-        heads = {
-            h: (
-                block
-                if registry.is_pending(block)
-                else r3._csv(r3_dir / r3.csv_name(block, kind, h), res)
-            )
-            for h in r3.HEADS
+    dl = errors._deeplab(phase_c, res)  # both blocks from one run, CSV and P3 log checked
+    tru = _trufor(phase_c, res)
+    models = {
+        k: {
+            "deeplab": _direct_or(dl[k]),
+            "trufor": tru[k],
+            **_sida(r3_dir, k, meta[k], pixels[k], res),
         }
-        for head, name in (("sida", "sida_mask"), ("sida_gated", "sida_gated")):
-            rows = heads[head]
-            if registry.is_pending(block) or registry.is_pending(rows):
-                models[kind][name] = block if registry.is_pending(block) else rows
-                continue
-            uids = [r["uid"] for r in rows]
-            got = r3._head_counts(kind, block, {head: rows}, meta[kind], uids)
-            if registry.is_pending(got):
-                models[kind][name] = got
-            elif kind == "p2":
-                models[kind][name] = model_counts_direct(rows)
-            else:
-                models[kind][name] = model_counts_rebuilt(got[head], pixels[kind])
+        for k in ("p2", "p3")
+    }
     out = compute(meta, seeds, models, **boot)
     out["inputs"] = res["inputs"]
     return out

@@ -18,7 +18,8 @@ def test_mcc_matches_the_formula_and_is_zero_when_undefined():
     assert L.mcc(c) == (pytest.approx(want), True)
     assert L.mcc(_c(0, 0, 5, 5)) == (0.0, False)  # nothing marked: undefined -> 0
     perfect = L.mcc(_c(10, 0, 0, 90))
-    assert perfect[0] == pytest.approx(1.0) and perfect[1]
+    assert perfect[0] == pytest.approx(1.0)
+    assert perfect[1]
 
 
 def test_mark_every_pixel_scores_the_edited_share_and_carries_no_information():
@@ -27,7 +28,8 @@ def test_mark_every_pixel_scores_the_edited_share_and_carries_no_information():
     edited = sum(c["tp"] + c["fn"] for c in rows)
     total = sum(sum(c.values()) for c in rows)
     assert m["iou"] == pytest.approx(edited / total)
-    assert m["mcc"] == 0.0 and not m["mcc_defined"]
+    assert m["mcc"] == 0.0
+    assert not m["mcc_defined"]
 
 
 def test_gated_counts_hide_the_mask_of_an_image_not_called_edited():
@@ -199,7 +201,11 @@ def test_table_rows_carry_every_value_and_label_rebuilt_counts():
     assert got[key]["value"] == pytest.approx(res["p3"]["all_pixels"][0]["mark_all"]["iou"])
     assert "rebuilt" in got[("P3 BR-Gen, 6,000, all pixels, all", "deeplab_mcc")]["version"]
     assert "post hoc" in got[key]["version"]
+    assert got[("P3 BR-Gen, 6,000, all pixels, all", "mark_all_mcc_defined")]["value"] is False
+    assert got[("P3 BR-Gen, 6,000, all pixels, all", "deeplab_mcc_defined")]["value"] is True
+    assert got[("P3 BR-Gen, 6,000, all pixels, all", "ours_s42_mcc_defined")]["value"] is True
     assert L.registry.is_pending(got[("P3 BR-Gen, 6,000, all pixels, all", "trufor_iou")]["value"])
     assert ("P2 DiffSeg30k, 1,948, heldout pixels, all", "deeplab_diff_iou_estimate") in got
     pend = tables.locref({})
-    assert len(pend) == 1 and L.registry.is_pending(pend[0]["value"])
+    assert len(pend) == 1
+    assert L.registry.is_pending(pend[0]["value"])

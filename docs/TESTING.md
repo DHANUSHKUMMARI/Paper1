@@ -18,7 +18,7 @@ are read from the result files the notebooks write to Drive.
   - DeepLab and TruFor on P3 were read from their CSVs (their logs exceed the Drive connector's 10 MB limit), so their counts are rebuilt from rounded shares; notebook 20 reads the logs' exact counts.
   - All seven values checked against the merged review agree within 0.001 (largest difference 0.0005).
 - **Checks:**
-  - `pytest -q tests/test_locref.py` (11 tests);
+  - `pytest -q tests/test_locref.py` (11 tests); SonarCloud refactor checked: the old and new module give identical output on the real inputs (200 resamples, seed 42);
   - `make_nb20.py --check` identical;
   - `EVIGROUND_DRY_RUN=1` nbmake of notebook 20 passed;
   - full pytest and ruff: see the PR.

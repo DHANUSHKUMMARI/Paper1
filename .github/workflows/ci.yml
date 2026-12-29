@@ -183,6 +183,10 @@ jobs:
         env:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/36_verifier_v2_inputs.ipynb
+      - name: Notebook 37 dry run (true regions for the report scores; fake P6 cache; notebook 36 shares must reproduce)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/37_true_regions.ipynb
 
       - name: Notebook 33 dry run (P7 scoring on the Claims-Edit rebuild; tiny model and tar)
         env:

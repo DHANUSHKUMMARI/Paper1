@@ -1327,3 +1327,71 @@ The export must reproduce the hashed CP6 HR-GT of v1, else STOP (no tolerance): 
 The report's verdict is scored once per report, as in HR-GT, so filtering changes only the region claims.
 
 **Not changed.** v1, its results and the manuscript.
+
+### 29 Dec 2026 — report scores after the r14 review: HR-GT by source, claims per report, recall, a whole-image-box reference, box-inside thresholds, the all-boxes MLLM row and "concentrates" claims (post hoc; Dhanush); written before any of these is computed in the repository
+
+**Why.** The r14 review (point M7) found that the HR-GT row hides what drives it: no counts, no per-source rows, no recall and no simple reference. Everything here is **post hoc and descriptive**: bootstrap 95% CIs only, no new p-values, no language-model call, CPU only. v1 and the CP6 record stay the main result, and the 10% box-inside rule stays the main threshold. Results that go against EviGround are reported in the same tables.
+
+**Sets and reports.**
+- **P6:** the 1,474 scorable images: 1,500 minus the 26 SID-Set images with mismatched masks. By source (`part` in notebook 14's P6 index): BR-Gen 400, DiffSeg30k held-out 400, SID-Set tampered 374, real 150, generated 150.
+- **Ours:** the grounded final reports as run (v1 verifier), scored as `verifier.hr_gt_counts` scores them:
+  - one verdict claim per report;
+  - one region claim per cited E box per claim, right when at least 10% of the box lies inside the true edit mask;
+  - no mask (real or generated image) counts as nothing inside.
+- **Fixed template:** `variants.template_report`, rebuilt from the evidence records and scored the same way, beside ours where stated.
+- **Inputs:** notebook 36's export, notebook 14's P6 index, the ablation-5 per-image CSV, and for item 2b notebook 37 below. The local scoring must reproduce the hashed CP6 HR-GT of ours and of the fixed template (`checkable_claims`, `wrong_claims`) exactly, else STOP.
+
+**CIs.** Bootstrap over images, 10,000 resamples, seed 42. A rate is resampled as the ratio of summed counts. A difference between two rows on the same images is paired: the same resampled images for both.
+
+**1. HR-GT by source (final reports).** Per source and in total:
+- images, checkable claims, wrong claims, HR-GT;
+- verdict errors (wrong verdicts / images) and region errors (wrong region claims / region claims), separately;
+- the same for the fixed template.
+
+**2. Claims per report and recall.**
+- **Claims per report:** mean and median claims per final report, and region claims per report, by source, for ours and the fixed template.
+- **2a. Image-level recall**, on the 874 unflagged edited images (BR-Gen, DiffSeg30k and SID-Set tampered): the share whose report makes at least one right region claim.
+- **2b. Region-level recall.**
+  - **True edited regions:** the 8-connected components of the true mask with at least 0.1% of the image's pixels. Smaller components are counted and reported, not scored.
+  - A true region is **found** when at least one region claim of the report has at least 10% of its box inside that component.
+  - **Recall** = found true regions / true regions, pooled, by source; for ours and the fixed template.
+  - This needs the masks. **Notebook 37** (CPU only, about 0.02 CU, run by Dhanush) exports, for every E region of every evidence record on those images, the share of its box inside each true component, plus each component's pixel count. It writes no image or mask, and it STOPs unless its per-region whole-mask shares equal notebook 36's.
+
+**3. Whole-image-box reference**, scored exactly like our region claims. A whole-image box is right when the true mask covers at least 10% of the image: `area_fraction` in the P6 index, which equals `verifier.box_inside_fraction` of the whole-image box. It is wrong when there is no mask.
+- **3a. Same claims:** each of our region claims is given the whole-image box instead of its own; same images and claim counts; our verdict claims kept.
+- **3b. One claim per image:** one whole-image region claim on each of the 1,474 images, with our verdicts.
+
+Reported for each: region claims, wrong, region error, HR-GT, by source, and the paired difference ours − 3a in region error.
+
+**4. Box-inside thresholds.** Region error and HR-GT at 0.25 and 0.5 beside the main 0.10, for ours, the fixed template and reference 3a. **0.10 stays the main result.**
+
+**5. All-boxes MLLM row.** On the 486 scorable images of P6_mllm, from the ablation-5 per-image CSV: the image-shown MLLM scored with all its boxes (`image_baseline_all_boxes`, already computed in notebook 18b and not printed) beside its first-box row and ours on the same images. Each row gives counts, HR-GT, verdict errors and region errors.
+
+**6. "Concentrates" claims** (added after seeing the reviewer's counts: 807 claims, 309 and 48).
+- **Claim:** a final-report claim whose text has a word starting "concentrat" (any case) and that cites at least one E region.
+- **Comparison:** the summed `attr_mass` of the cited E regions against their summed `area_pct` / 100, as recorded.
+- **Counted:** claims; claims whose mass is at or below the area share; claims whose summed mass is 0.00.
+- **Sets:**
+  - (i) the reviewer's: the 1,200 evaluation-split reports of the verifier-v2 study, final claims passing v2;
+  - (ii) the main record: all 1,500 final reports, all final claims (v1).
+- Shares are given with CIs.
+
+**Not changed.** v1, every earlier number, the 10% rule as the main threshold, and the manuscript.
+
+### 29 Dec 2026 (later) — report scores, additions: two largest-region templates and paired intervals by source (post hoc; Dhanush); added after seeing the reviewer's numbers for them
+
+**Why.** The independent check of the report scores proposed two simpler references, and gave its values for them, before this text was written. So these rows are **post hoc and added after seeing those numbers**; they are descriptive, with the same bootstrap as the amendment above (images, 10,000 resamples, seed 42, paired where two rows share images).
+
+**Two template references** (from the evidence record, no language model; verdict claims as the fixed template, which equal ours):
+- **T-largest:** the fixed template, keeping only one region claim, for the E region with the largest `area_pct` among those with `mask_conf` at or above the verifier threshold (`verifier.TAU_E`, 0.6). Ties go to the first region in record order. An image with no such region gets no region claim.
+- **T-same-count (a diagnostic, since it uses our claim counts):** per image, the largest such regions, as many as our final report has region claims. If there are fewer, each missing claim is scored on an empty box (wrong), and their number is reported.
+
+**Reported**, at box-inside thresholds 0.10 (main), 0.25 and 0.50, in total and by source:
+- region error, HR-GT and image-level recall of both;
+- paired intervals of ours minus each, in region error and HR-GT.
+
+**Also added: paired intervals by source** for ours minus the fixed template and ours minus the whole-image box (3a), in region error and HR-GT.
+
+**Region-level recall** (item 2b) is also given for both new templates once notebook 37 has run.
+
+**Correction to the amendment above** (written 29 Dec 2026, item 2a): it says "the 874 unflagged edited images". The correct number is **1,174**: BR-Gen 400, DiffSeg30k 400 and SID-Set tampered 374. The computed results already used 1,174; only the amendment's text was wrong.

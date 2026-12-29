@@ -87,80 +87,93 @@ def _replace(text: str, m: re.Match[str], new: str, group: int = 1) -> str:
     return text[: m.start(group)] + new + text[m.end(group) :]
 
 
+def _m1(text: str, ids: Sequence[str], record: Mapping[str, Any], rng: np.random.Generator):
+    nums = _numbers(text)
+    if not nums:
+        return None
+    m = nums[int(rng.integers(len(nums)))]
+    q, pct, dec = float(m.group(1)), bool(m.group(2)), _decimals(m.group(1))
+    step = 10.0**-dec if dec else 1.0
+    x = round(q * 1.37 + 0.13, dec)
+    vals = _all_values(record)
+    while v1.number_matches(x, pct, vals) or v1.number_matches(x, pct, [("q", q)]):
+        x = round(x + 7 * step, dec)
+    return _replace(text, m, _fmt(x, dec))
+
+
+def _m2(text: str, ids: Sequence[str], record: Mapping[str, Any], rng: np.random.Generator):
+    nums = [m for m in _numbers(text) if not m.group(2)]
+    if not nums:
+        return None
+    m = nums[int(rng.integers(len(nums)))]
+    q, dec = float(m.group(1)), max(_decimals(m.group(1)), 2)
+    known = v1.entries(record)
+    vals = [kv for i in ids if i in known for kv in v2._values_no_bbox(known[i])]
+    own = {k for k, v in vals if v1.number_matches(q, False, [(k, v)])}
+    cands = sorted(
+        {
+            round(v, dec)
+            for k, v in vals
+            if k not in own and not v1.number_matches(round(v, dec), False, [("q", q)])
+        }
+    )
+    return _replace(text, m, _fmt(cands[int(rng.integers(len(cands)))], dec)) if cands else None
+
+
+def _ghost(tid: str, known: Mapping[str, Any]) -> str:
+    prefix = "G" if tid == "PRED" else tid[0]
+    return next(f"{prefix}{n}" for n in (9, 99, 999) if f"{prefix}{n}" not in known)
+
+
+def _m3(text: str, ids: Sequence[str], record: Mapping[str, Any], rng: np.random.Generator,
+        ghost: bool):  # fmt: skip
+    named = list(v2.ID_IN_TEXT.finditer(text))
+    if not named:
+        return None
+    m = named[int(rng.integers(len(named)))]
+    tid, known = m.group(1), v1.entries(record)
+    if ghost:
+        return _replace(text, m, _ghost(tid, known))
+    same = sorted(i for i in known if i[:1] == tid[:1] and i not in ids)
+    other = same or sorted(i for i in known if i not in ids)
+    return _replace(text, m, other[int(rng.integers(len(other)))]) if other else None
+
+
+def _m4(text: str, ids: Sequence[str], record: Mapping[str, Any], rng: np.random.Generator):
+    verdict = record.get("verdict")
+    for p in v2.VERDICT_PHRASES.get(verdict, []):
+        m = p.search(text)
+        clause = v2.clause_at(text, m.start(), m.end()) if m else ""
+        if m and v2.SUBJECT.search(clause) and not v2.NOT_ASSERTED.search(clause):
+            others = [v for v in VERDICT_WORD if v != verdict]
+            o = others[int(rng.integers(len(others)))]
+            stated = re.match(v2.STATED, m.group(0), re.IGNORECASE)
+            repl = f"{stated.group(0)} {VERDICT_WORD[o]}" if stated else VERDICT_PHRASE[o]
+            return text[: m.start()] + repl + text[m.end() :]
+    return None
+
+
+def _m5(text: str, ids: Sequence[str], record: Mapping[str, Any], rng: np.random.Generator):
+    pairs = [(w, z) for a, b in DIRECTION for w, z in ((a, b), (b, a))]
+    hits = [(m, z) for w, z in pairs for m in re.finditer(rf"\b{w}\b", text, re.IGNORECASE)]
+    if not hits:
+        return None
+    m, z = min(hits, key=lambda t: t[0].start())
+    rep = z.capitalize() if m.group(0)[0].isupper() else z
+    return text[: m.start()] + rep + text[m.end() :]
+
+
 def mutate(
     claim: Mapping[str, Any], record: Mapping[str, Any], kind: str, rng: np.random.Generator
 ) -> dict[str, Any] | None:
     """One mutant of ``claim`` of type ``kind``, or None when the type does not apply."""
     text = str(claim.get("text", ""))
     ids = [str(i) for i in claim.get("evidence_ids") or []]
-    known = v1.entries(record)
-    new = None
-    if kind.startswith("M1"):
-        nums = _numbers(text)
-        if nums:
-            m = nums[int(rng.integers(len(nums)))]
-            q, pct, dec = float(m.group(1)), bool(m.group(2)), _decimals(m.group(1))
-            step = 10.0**-dec if dec else 1.0
-            x = round(q * 1.37 + 0.13, dec)
-            vals = _all_values(record)
-            while v1.number_matches(x, pct, vals) or v1.number_matches(x, pct, [("q", q)]):
-                x = round(x + 7 * step, dec)
-            new = _replace(text, m, _fmt(x, dec))
-    elif kind.startswith("M2"):
-        nums = [m for m in _numbers(text) if not m.group(2)]
-        if nums:
-            m = nums[int(rng.integers(len(nums)))]
-            q, dec = float(m.group(1)), max(_decimals(m.group(1)), 2)
-            cited = [known[i] for i in ids if i in known]
-            vals = [kv for e in cited for kv in v2._values_no_bbox(e)]
-            own = {k for k, v in vals if v1.number_matches(q, False, [(k, v)])}
-            cands = sorted(
-                {
-                    round(v, dec)
-                    for k, v in vals
-                    if k not in own and not v1.number_matches(round(v, dec), False, [("q", q)])
-                }
-            )
-            if cands:
-                new = _replace(text, m, _fmt(cands[int(rng.integers(len(cands)))], dec))
-    elif kind.startswith("M3"):
-        named = list(v2.ID_IN_TEXT.finditer(text))
-        if named:
-            m = named[int(rng.integers(len(named)))]
-            tid = m.group(1)
-            if kind.startswith("M3a"):
-                prefix = "PRED" if tid == "PRED" else tid[0]
-                ghost = next(
-                    f"{p}{n}"
-                    for p in ([prefix] if prefix != "PRED" else ["G"])
-                    for n in (9, 99, 999)
-                    if f"{p}{n}" not in known
-                )
-                new = _replace(text, m, ghost)
-            else:
-                same = sorted(i for i in known if i[:1] == tid[:1] and i not in ids)
-                other = same or sorted(i for i in known if i not in ids)
-                if other:
-                    new = _replace(text, m, other[int(rng.integers(len(other)))])
-    elif kind.startswith("M4"):
-        verdict = record.get("verdict")
-        for p in v2.VERDICT_PHRASES.get(verdict, []):
-            m = p.search(text)
-            clause = v2.clause_at(text, m.start(), m.end()) if m else ""
-            if m and v2.SUBJECT.search(clause) and not v2.NOT_ASSERTED.search(clause):
-                others = [v for v in VERDICT_WORD if v != verdict]
-                o = others[int(rng.integers(len(others)))]
-                stated = re.match(v2.STATED, m.group(0), re.IGNORECASE)
-                repl = f"{stated.group(0)} {VERDICT_WORD[o]}" if stated else VERDICT_PHRASE[o]
-                new = text[: m.start()] + repl + text[m.end() :]
-                break
-    elif kind.startswith("M5"):
-        pairs = [(w, z) for a, b in DIRECTION for w, z in ((a, b), (b, a))]
-        hits = [(m, z) for w, z in pairs for m in re.finditer(rf"\b{w}\b", text, re.IGNORECASE)]
-        if hits:
-            m, z = min(hits, key=lambda t: t[0].start())
-            rep = z.capitalize() if m.group(0)[0].isupper() else z
-            new = text[: m.start()] + rep + text[m.end() :]
+    if kind.startswith("M3"):
+        new = _m3(text, ids, record, rng, ghost=kind.startswith("M3a"))
+    else:
+        make = {"M1": _m1, "M2": _m2, "M4": _m4, "M5": _m5}[kind[:2]]
+        new = make(text, ids, record, rng)
     if new is None or new == text:
         return None
     return {**claim, "text": new}

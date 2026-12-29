@@ -151,45 +151,57 @@ def _values_no_bbox(entry: Mapping[str, Any]) -> list[tuple[str, float]]:
     return [(k, v) for k, v in v1._values(entry) if k != "bbox"]
 
 
+def _named_field_error(f: str, q: float, pct: bool, token: str, cited) -> tuple[str, str] | None:
+    """(b2) for a number tied to field ``f``: it must match that field of a cited item."""
+    vals = [kv for i, e in cited.items() for kv in field_values(f, i, e)]
+    if not vals:
+        return ("b2", f"the number {token} names {f}, which no cited item has")
+    if not v1.number_matches(q, pct, vals):
+        return ("b2", f"the number {token} does not match {f} of {list(cited)}")
+    return None
+
+
+def _unclear_error(q, pct, token, ids, cited, record) -> tuple[str, str] | None:
+    """The field-unclear fallback: v1's any-field rule, without box coordinates."""
+    vals = [kv for e in cited.values() for kv in _values_no_bbox(e)]
+    if v1.number_matches(q, pct, vals) or (not pct and v1._count_matches(q, ids, record)):
+        return None
+    return ("b", f"the number {token} matches no value of {list(cited)} (field unclear)")
+
+
+def _number_error(m, scrubbed: str, joined: str, boxes, ids, cited, record):
+    """(error or None, unclear 0 / 1) of one number in a text."""
+    q, pct = float(m.group(1)), bool(m.group(2))
+    token = m.group(0).strip()
+    if any(a <= m.start() < b for a, b in boxes):
+        return ("bbox", f"the number {token} is a box coordinate, not an evidence value"), 0
+    if not pct and float(q).is_integer() and COUNT_AFTER.match(scrubbed[m.end() :]):
+        ok = v1._count_matches(q, ids, record)
+        return (None if ok else ("b2", f"the count {token} is not the number of regions")), 0
+    sentence = clause_at(joined, m.start(), m.end())
+    fields = (
+        set()
+        if RESPECTIVELY.search(sentence)
+        else fields_in(clause_at(scrubbed, m.start(), m.end()))
+    )
+    if len(fields) == 1:
+        return _named_field_error(next(iter(fields)), q, pct, token, cited), 0
+    return _unclear_error(q, pct, token, ids, cited, record), 1
+
+
 def check_numbers(
     text: str, ids: Sequence[str], cited: Mapping[str, Mapping[str, Any]], record: Mapping[str, Any]
 ) -> tuple[list[tuple[str, str]], int]:
     """(errors, numbers whose field is unclear) of one text against the ``cited`` items."""
     scrubbed = re.sub(r"\b[PGEA]\w*\d+\b", lambda m: " " * len(m.group(0)), text)
-    errors, unclear = [], 0
+    joined = JOINERS.sub(lambda j: " " * len(j.group(0)), scrubbed)
     boxes = [(b.start(), b.end()) for b in BRACKETED.finditer(scrubbed)]
+    errors, unclear = [], 0
     for m in v1.NUMBER.finditer(scrubbed):
-        q, pct = float(m.group(1)), bool(m.group(2))
-        token = m.group(0).strip()
-        if any(a <= m.start() < b for a, b in boxes):
-            errors.append(
-                ("bbox", f"the number {token} is a box coordinate, not an evidence value")
-            )
-            continue
-        if not pct and float(q).is_integer() and COUNT_AFTER.match(scrubbed[m.end() :]):
-            if v1._count_matches(q, ids, record):
-                continue
-            errors.append(("b2", f"the count {token} is not the number of regions"))
-            continue
-        clause = clause_at(scrubbed, m.start(), m.end())
-        sentence = clause_at(
-            JOINERS.sub(lambda j: " " * len(j.group(0)), scrubbed), m.start(), m.end()
-        )
-        fields = set() if RESPECTIVELY.search(sentence) else fields_in(clause)
-        if len(fields) == 1:
-            f = next(iter(fields))
-            vals = [kv for i, e in cited.items() for kv in field_values(f, i, e)]
-            if not vals:
-                errors.append(("b2", f"the number {token} names {f}, which no cited item has"))
-            elif not v1.number_matches(q, pct, vals):
-                errors.append(("b2", f"the number {token} does not match {f} of {list(cited)}"))
-            continue
-        unclear += 1
-        vals = [kv for e in cited.values() for kv in _values_no_bbox(e)]
-        if not (v1.number_matches(q, pct, vals) or (not pct and v1._count_matches(q, ids, record))):
-            errors.append(
-                ("b", f"the number {token} matches no value of {list(cited)} (field unclear)")
-            )
+        err, u = _number_error(m, scrubbed, joined, boxes, ids, cited, record)
+        unclear += u
+        if err:
+            errors.append(err)
     return errors, unclear
 
 

@@ -81,6 +81,7 @@ paths.ensure()
 P6_TAR, P6_MAN = paths.runs / 'cache' / 'p6_images.tar', paths.runs / 'cache' / 'p6_images_manifest.json'
 BUNDLES = paths.runs / 'explain' / f'p6_unified_ctx_seed{SEED}'
 GROUNDED = paths.runs / 'cp6' / f'p6_grounded_reports_seed{SEED}.jsonl'
+RECORD_INDEX = 'p6_records.jsonl'   # notebook 14's index of the P6 images (uid, part)
 ABL5_CSV = paths.runs / 'cp6' / f'ablation5_per_image_seed{SEED}.csv'
 CP6_ANALYSIS = paths.runs / 'cp6' / f'cp6_analysis_seed{SEED}.json'
 FIG_MANIFEST = paths.runs / 'figures' / 'figures_manifest.json'   # notebook 29's input record
@@ -102,12 +103,12 @@ if DRY:
     _flagged = ['u7']
     W = figfake.cp6_world(paths.root, _parts, _flagged)
     p6data.write_cache([Item(u, W['images'][u], W['mask'][u]) for u in sorted(_parts)], P6_TAR, P6_MAN)
-    (BUNDLES / 'p6_records.jsonl').write_text(''.join(json.dumps({'uid': u, 'part': p}) + '\n' for u, p in sorted(_parts.items())))
+    (BUNDLES / RECORD_INDEX).write_text(''.join(json.dumps({'uid': u, 'part': p}) + '\n' for u, p in sorted(_parts.items())))
     with open(ABL5_CSV, 'w', newline='') as fh:
         w = csv.writer(fh)
         w.writerow(['uid', 'variant', 'flagged'])
         w.writerows([u, 'grounded_final', int(u in _flagged)] for u in sorted(_parts))
-    _files = sorted((p for p in BUNDLES.iterdir() if p.name != 'p6_records.jsonl'), key=lambda q: q.name)
+    _files = sorted((p for p in BUNDLES.iterdir() if p.name != RECORD_INDEX), key=lambda q: q.name)
     FIG_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     FIG_MANIFEST.write_text(json.dumps({'inputs': {
         'p6_tar': {'sha256': json.loads(P6_MAN.read_text())['tar_sha256']},
@@ -139,7 +140,7 @@ def check_bundles(want):
 check_cap()
 BUNDLES_SHA, N_BUNDLE_FILES = check_bundles(FIG['evidence_bundles'])
 RESULTS = claimflow.read_reports(GROUNDED.read_text())
-PARTS = {json.loads(l)['uid']: json.loads(l)['part'] for l in (BUNDLES / 'p6_records.jsonl').read_text().splitlines() if l.strip()}
+PARTS = {json.loads(l)['uid']: json.loads(l)['part'] for l in (BUNDLES / RECORD_INDEX).read_text().splitlines() if l.strip()}
 LABELS = {u: ('edited' if p in p6data.EDITED_PARTS else p) for u, p in PARTS.items()}
 FLAGGED = sorted({r['uid'] for r in registry.read_csv(ABL5_CSV) if r['flagged'] in ('1', 'True', 'true')})
 UIDS = [r['uid'] for r in RESULTS]

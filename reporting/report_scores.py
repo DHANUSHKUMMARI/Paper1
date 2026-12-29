@@ -1,0 +1,363 @@
+"""Report scores after the r14 review (ANALYSIS_PLAN amendment of 29 Dec 2026; post hoc,
+descriptive, CPU only, no language-model call).
+
+Everything is computed from saved files: the grounded reports, notebook 36's evidence records and
+per-region box-inside shares, notebook 14's P6 index (source and mask share of each image), the
+ablation-5 per-image CSV and, for region-level recall, notebook 37's per-component shares.
+
+A report is reduced to **region-claim slots**: one slot per box that ``verifier.hr_gt_counts``
+scores (each cited E box of an ``edited_region`` claim, or an empty box when it cites none). A
+slot is right when the share of its box inside the true mask reaches the threshold (0.10, the
+main rule). The verdict is one more checkable claim per report. Scoring slots with their region's
+share reproduces ``hr_gt_counts`` exactly (tested, and checked against the hashed CP6 HR-GT).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from statistics import median
+from typing import Any
+
+import numpy as np
+
+from eviground.explain import variants
+from eviground.explain import verifier as v1
+
+MAIN_T = v1.BOX_INSIDE_MIN  # 0.10, the pre-registered rule
+THRESHOLDS = (MAIN_T, 0.25, 0.5)
+SOURCES = ("brgen", "diffseg_heldout", "sidset_tampered", "real", "generated")
+EDITED_SOURCES = ("brgen", "diffseg_heldout", "sidset_tampered")
+CONCENTRATES = re.compile(r"\bconcentrat\w*", re.IGNORECASE)
+N_BOOT, SEED = 10_000, 42
+COUNT_KEYS = ("checkable", "wrong", "verdict_wrong", "region_checkable", "region_wrong")
+
+
+# ---------------------------------------------------------------- slots and scoring
+
+
+def slots(claims: Sequence[Mapping[str, Any]], record: Mapping[str, Any]) -> list[str | None]:
+    """The region ids a report's claims are scored on in HR-GT (None: a claim with no region)."""
+    known = v1.entries(record)
+    out: list[str | None] = []
+    for c in claims:
+        kind = c.get("claim_type")
+        ids = [str(i) for i in c.get("evidence_ids") or []]
+        if kind == "edited_region":
+            got = [i for i in ids if i.startswith("E") and "bbox" in known.get(i, {})]
+            out += got or [None]
+        elif kind is None:
+            out += [i for i in ids if "bbox" in known.get(i, {})]
+    return out
+
+
+def image_row(
+    uid: str,
+    report: Mapping[str, Any] | None,
+    record: Mapping[str, Any],
+    label: str,
+    part: str,
+) -> dict[str, Any]:
+    """One image's verdict error and region slots for one report (an unparsed report counts as
+    one wrong verdict and no region claim, as in ``hr_gt_counts``)."""
+    if report is None:
+        return {"uid": uid, "part": part, "verdict_wrong": 1, "slots": [], "claims": 0}
+    claims = report.get("claims", [])
+    return {
+        "uid": uid,
+        "part": part,
+        "verdict_wrong": int(report.get("verdict") != v1.TRUE_VERDICT[label]),
+        "slots": slots(claims, record),
+        "claims": len(claims),
+    }
+
+
+Share = Callable[[Mapping[str, Any], str | None], float]
+
+
+def region_share(shares: Mapping[str, Mapping[str, float]]) -> Share:
+    """Each slot scored on its own box: the region's inside share (0 for a claim with no region)."""
+    return lambda row, rid: 0.0 if rid is None else shares.get(row["uid"], {}).get(rid, 0.0)
+
+
+def whole_image_share(area: Mapping[str, float | None]) -> Share:
+    """Each slot scored on a whole-image box: the image's mask share (0 when there is no mask)."""
+    return lambda row, _rid: area.get(row["uid"]) or 0.0
+
+
+def counts(row: Mapping[str, Any], share: Share, t: float = MAIN_T) -> dict[str, int]:
+    region_wrong = sum(share(row, rid) < t for rid in row["slots"])
+    return {
+        "checkable": 1 + len(row["slots"]),
+        "wrong": row["verdict_wrong"] + region_wrong,
+        "verdict_wrong": row["verdict_wrong"],
+        "region_checkable": len(row["slots"]),
+        "region_wrong": region_wrong,
+    }
+
+
+def one_whole_box(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Reference 3b: one whole-image region claim per image, with the same verdicts."""
+    return [{**r, "slots": [None]} for r in rows]
+
+
+# ---------------------------------------------------------------- bootstrap
+
+
+def _boot_idx(n: int, n_boot: int, seed: int) -> np.ndarray:
+    return np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
+
+
+def ratio_ci(num, den, n_boot: int = N_BOOT, seed: int = SEED) -> list[float] | None:
+    """Image bootstrap 95% CI of sum(num) / sum(den)."""
+    num, den = np.asarray(num, float), np.asarray(den, float)
+    if len(num) == 0 or den.sum() == 0:
+        return None
+    idx = _boot_idx(len(num), n_boot, seed)
+    d = den[idx].sum(1)
+    r = np.divide(num[idx].sum(1), d, out=np.full(len(d), np.nan), where=d > 0)
+    return [float(np.nanpercentile(r, 2.5)), float(np.nanpercentile(r, 97.5))]
+
+
+def paired_diff_ci(num_a, den_a, num_b, den_b, n_boot: int = N_BOOT, seed: int = SEED):
+    """Point and image-paired bootstrap 95% CI of rate(a) - rate(b) on the same images."""
+    arrs = [np.asarray(x, float) for x in (num_a, den_a, num_b, den_b)]
+    if len(arrs[0]) == 0 or arrs[1].sum() == 0 or arrs[3].sum() == 0:
+        return None
+    point = arrs[0].sum() / arrs[1].sum() - arrs[2].sum() / arrs[3].sum()
+    idx = _boot_idx(len(arrs[0]), n_boot, seed)
+    s = [a[idx].sum(1) for a in arrs]
+    ok = (s[1] > 0) & (s[3] > 0)
+    diff = s[0][ok] / s[1][ok] - s[2][ok] / s[3][ok]
+    return {"diff": float(point), "ci": [float(np.percentile(diff, 2.5)),
+                                         float(np.percentile(diff, 97.5))]}  # fmt: skip
+
+
+def _rate(num, den, n_boot: int, seed: int) -> dict[str, Any]:
+    n, d = int(np.sum(num)), int(np.sum(den))
+    return {"n": n, "of": d, "rate": n / d if d else None, "ci": ratio_ci(num, den, n_boot, seed)}
+
+
+# ---------------------------------------------------------------- summaries
+
+
+def summary(
+    rows: Sequence[Mapping[str, Any]],
+    share: Share,
+    t: float = MAIN_T,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+) -> dict[str, Any]:
+    """HR-GT, verdict errors and region errors of ``rows`` (one per image), with CIs."""
+    c = [counts(r, share, t) for r in rows]
+    col = {k: [x[k] for x in c] for k in c[0]} if c else {}
+    if not c:
+        return {"images": 0}
+    return {
+        "images": len(rows),
+        "checkable": int(sum(col["checkable"])),
+        "wrong": int(sum(col["wrong"])),
+        "hr_gt": _rate(col["wrong"], col["checkable"], n_boot, seed),
+        "verdict_error": _rate(col["verdict_wrong"], [1] * len(rows), n_boot, seed),
+        "region_error": _rate(col["region_wrong"], col["region_checkable"], n_boot, seed),
+    }
+
+
+def by_source(rows, share, t: float = MAIN_T, n_boot: int = N_BOOT, seed: int = SEED):
+    out = {p: summary([r for r in rows if r["part"] == p], share, t, n_boot, seed)
+           for p in SOURCES}  # fmt: skip
+    out["all"] = summary(rows, share, t, n_boot, seed)
+    return out
+
+
+def claims_per_report(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    out = {}
+    for p in (*SOURCES, "all"):
+        sel = [r for r in rows if p in ("all", r["part"])]
+        if sel:
+            out[p] = {
+                "reports": len(sel),
+                "claims_mean": float(np.mean([r["claims"] for r in sel])),
+                "claims_median": float(median(r["claims"] for r in sel)),
+                "region_claims_mean": float(np.mean([len(r["slots"]) for r in sel])),
+                "region_claims_median": float(median(len(r["slots"]) for r in sel)),
+            }
+    return out
+
+
+def image_recall(rows, share, t: float = MAIN_T, n_boot: int = N_BOOT, seed: int = SEED):
+    """2a: share of edited images whose report makes at least one right region claim."""
+    out = {}
+    for p in (*EDITED_SOURCES, "all"):
+        sel = [r for r in rows if r["part"] in EDITED_SOURCES and p in ("all", r["part"])]
+        hit = [int(any(share(r, rid) >= t for rid in r["slots"])) for r in sel]
+        out[p] = _rate(hit, [1] * len(sel), n_boot, seed)
+    return out
+
+
+def region_recall(
+    rows: Sequence[Mapping[str, Any]],
+    components: Mapping[str, Mapping[str, Any]],
+    t: float = MAIN_T,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+) -> dict[str, Any]:
+    """2b: found true regions / true regions. ``components[uid]`` holds ``sizes`` (pixels of each
+    scored component), ``small`` (components below the size floor) and ``inside`` (region id ->
+    share of its box inside each scored component)."""
+    out = {}
+    for p in (*EDITED_SOURCES, "all"):
+        found, true, small = [], [], 0
+        for r in rows:
+            if r["part"] not in EDITED_SOURCES or p not in ("all", r["part"]):
+                continue
+            comp = components.get(r["uid"], {"sizes": [], "small": 0, "inside": {}})
+            small += int(comp["small"])
+            k = len(comp["sizes"])
+            hit = [any(rid is not None and comp["inside"].get(rid, [0.0] * k)[j] >= t
+                       for rid in r["slots"]) for j in range(k)]  # fmt: skip
+            found.append(sum(hit))
+            true.append(k)
+        out[p] = {**_rate(found, true, n_boot, seed), "small_components": small}
+    return out
+
+
+def mllm_rows(per_image: Sequence[Mapping[str, str]], flagged: set[str]) -> dict[str, Any]:
+    """Item 5: ours, the image-shown MLLM (first box) and the MLLM with all boxes, on the same
+    unflagged P6_mllm images, from the ablation-5 per-image CSV."""
+    by: dict[str, dict[str, Mapping[str, str]]] = {}
+    for r in per_image:
+        by.setdefault(r["variant"], {})[r["uid"]] = r
+    uids = sorted(u for u in by["image_baseline"] if u not in flagged)
+    out: dict[str, Any] = {"images": len(uids)}
+    for v in ("grounded_final", "image_baseline", "image_baseline_all_boxes"):
+        col = {k: [int(by[v][u][k]) for u in uids] for k in COUNT_KEYS}
+        out[v] = {
+            "checkable": sum(col["checkable"]),
+            "wrong": sum(col["wrong"]),
+            "hr_gt": _rate(col["wrong"], col["checkable"], N_BOOT, SEED),
+            "verdict_error": _rate(col["verdict_wrong"], [1] * len(uids), N_BOOT, SEED),
+            "region_error": _rate(col["region_wrong"], col["region_checkable"], N_BOOT, SEED),
+        }
+    return out
+
+
+def concentrates(
+    reports: Mapping[str, Mapping[str, Any] | None],
+    records: Mapping[str, Any],
+    keep: Callable[[Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+) -> dict[str, Any]:
+    """Item 6: claims saying the evidence 'concentrates' in cited E regions; the summed
+    attribution mass of those regions against their summed area share."""
+    per_image = []  # (claims, at or below the area share, mass 0.00)
+    for u, rep in sorted(reports.items()):
+        n = below = zero = 0
+        known = v1.entries(records[u])
+        for c in (rep or {}).get("claims", []):
+            regs = [known[i] for i in (str(j) for j in c.get("evidence_ids") or [])
+                    if i.startswith("E") and i in known]  # fmt: skip
+            if not regs or not CONCENTRATES.search(str(c.get("text", ""))):
+                continue
+            if keep is not None and not keep(c, records[u]):
+                continue
+            mass = sum(float(e.get("attr_mass", 0.0)) for e in regs)
+            area = sum(float(e.get("area_pct", 0.0)) for e in regs) / 100
+            n, below, zero = n + 1, below + int(mass <= area), zero + int(mass == 0)
+        per_image.append((n, below, zero))
+    n, below, zero = (np.array([x[i] for x in per_image]) for i in range(3))
+    return {
+        "reports": len(per_image),
+        "claims": int(n.sum()),
+        "at_or_below_area": _rate(below, n, n_boot, seed),
+        "mass_zero": _rate(zero, n, n_boot, seed),
+    }
+
+
+def template_rows(uids, records, labels, parts) -> list[dict[str, Any]]:
+    """The fixed template (``variants.template_report``), rebuilt from each evidence record."""
+    return [image_row(u, variants.template_report(records[u]), records[u], labels[u], parts[u])
+            for u in uids]  # fmt: skip
+
+
+def reproduce(rows_ours, rows_template, shares, hashed) -> dict[str, Any]:
+    """Local scoring against the hashed CP6 HR-GT (STOP on any difference)."""
+    out = {}
+    for name, rows, key in (("ours", rows_ours, "grounded_final"),
+                            ("template", rows_template, "template_fixed")):  # fmt: skip
+        c = [counts(r, region_share(shares)) for r in rows]
+        got = (sum(x["checkable"] for x in c), sum(x["wrong"] for x in c))
+        want = (hashed[key]["checkable_claims"], hashed[key]["wrong_claims"])
+        if got != want:
+            raise RuntimeError(f"{name}: local {got} != hashed {want}: stop")
+        out[name] = {"checkable": got[0], "wrong": got[1]}
+    return out
+
+
+def run(
+    results: Sequence[Mapping[str, Any]],
+    records: Mapping[str, Any],
+    labels: Mapping[str, str],
+    index: Mapping[str, Mapping[str, Any]],
+    flagged: set[str],
+    shares: Mapping[str, Mapping[str, float]],
+    hashed: Mapping[str, Any],
+    per_image: Sequence[Mapping[str, str]],
+    concentrates_sets: Mapping[str, tuple[Sequence[str], Callable | None]],
+    components: Mapping[str, Mapping[str, Any]] | None = None,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+) -> dict[str, Any]:
+    """Every item of the 29 Dec 2026 amendment; ``components`` (notebook 37) is optional, and
+    item 2b is marked pending without it."""
+    part = {u: r["part"] for u, r in index.items()}
+    area = {u: r.get("area_fraction") for u, r in index.items()}
+    uids = sorted(u for u in records if u not in flagged)
+    by = {r["uid"]: r for r in results}
+    ours = [image_row(u, by[u]["final_report"], records[u], labels[u], part[u]) for u in uids]
+    tmpl = template_rows(uids, records, labels, part)
+    own, whole = region_share(shares), whole_image_share(area)
+    out: dict[str, Any] = {"reproduce": reproduce(ours, tmpl, shares, hashed), "images": len(uids)}
+    out["by_source"] = {"ours": by_source(ours, own, MAIN_T, n_boot, seed),
+                        "template": by_source(tmpl, own, MAIN_T, n_boot, seed)}  # fmt: skip
+    out["claims_per_report"] = {
+        "ours": claims_per_report(ours),
+        "template": claims_per_report(tmpl),
+    }
+    out["image_recall"] = {"ours": image_recall(ours, own, MAIN_T, n_boot, seed),
+                           "template": image_recall(tmpl, own, MAIN_T, n_boot, seed)}  # fmt: skip
+    out["region_recall"] = (
+        {
+            "ours": region_recall(ours, components, MAIN_T, n_boot, seed),
+            "template": region_recall(tmpl, components, MAIN_T, n_boot, seed),
+        }  # fmt: skip
+        if components is not None
+        else "pending: notebook 37"
+    )
+    c_own = [counts(r, own) for r in ours]
+    c_whole = [counts(r, whole) for r in ours]
+    out["whole_image"] = {
+        "same_claims": by_source(ours, whole, MAIN_T, n_boot, seed),
+        "one_per_image": by_source(one_whole_box(ours), whole, MAIN_T, n_boot, seed),
+        "ours_minus_same_claims_region_error": paired_diff_ci(
+            [x["region_wrong"] for x in c_own],
+            [x["region_checkable"] for x in c_own],
+            [x["region_wrong"] for x in c_whole],
+            [x["region_checkable"] for x in c_whole],
+            n_boot,
+            seed,
+        ),
+    }
+    out["thresholds"] = {
+        str(t): {"ours": summary(ours, own, t, n_boot, seed),
+                 "template": summary(tmpl, own, t, n_boot, seed),
+                 "whole_image_same_claims": summary(ours, whole, t, n_boot, seed)}
+        for t in THRESHOLDS
+    }  # fmt: skip
+    out["mllm"] = mllm_rows(per_image, flagged)
+    out["concentrates"] = {
+        name: concentrates({u: by[u]["final_report"] for u in sel}, records, keep, n_boot, seed)
+        for name, (sel, keep) in concentrates_sets.items()
+    }
+    return out

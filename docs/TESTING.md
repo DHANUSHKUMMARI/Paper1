@@ -6,6 +6,22 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BC: report scores (post hoc, 29 Dec 2026)
+
+- **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (b976c4d, 13:50 UTC) was pushed before any of its items was computed in the repository. Item 6 ("concentrates" claims) was added after seeing the reviewer's counts and is labelled so.
+- **Code:** `reporting/report_scores.py` reduces each report to region-claim slots, scored as `verifier.hr_gt_counts` scores them. Thresholds, the whole-image box and recall all go through that one scoring path.
+- **Reproduction gate:** the local scoring reproduces the hashed CP6 HR-GT exactly, else it STOPs:
+  - ours: 2,707 checkable / 470 wrong;
+  - the fixed template, rebuilt from the records: 3,872 / 850.
+- **Whole-image box:** scored on `area_fraction` from notebook 14's P6 index. Wherever a cited box covers the whole image, it equals notebook 36's box-inside share exactly (for example 0.7722 and 0.9059).
+- **Region-level recall (item 2b):** needs the masks, so **notebook 37** (CPU, generator `make_nb37.py`, cap 0.3 CU) exports, per unflagged edited image:
+  - the 8-connected components with at least 0.1% of the pixels;
+  - each record box's share inside each component.
+  - It STOPs unless the per-component shares add up to notebook 36's whole-mask share for every region. Pending Dhanush's run; the item is marked pending until then.
+- **"Concentrates" (item 6):** the reviewer's 807 / 309 / 48 is not reproduced exactly. By the amendment's definition, on the reviewer's set, it is 824 / 320 / 54. Eight other readings give 764-847 claims (for example attribution-type claims only: 809 / 318 / 53). Every reading gives about 39% at or below the area share and 6-7% with mass 0.00.
+- **Tests:** `tests/test_report_scores.py`, 9 tests. They check that the slot scoring equals `hr_gt_counts` on real boxes and masks, plus the whole-image reference and thresholds, the CIs, both recalls, the MLLM rows with flagged images dropped, the "concentrates" counts and the reproduction STOP.
+- **Not committed:** results with claim texts. The numbers go to Dhanush. Not changed: v1, earlier numbers and the manuscript.
+
 ## PR BB: verifier v2 (post hoc, 29 Dec 2026)
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (4976d27, 12:46 UTC) was pushed before any v2 code ran on a report.

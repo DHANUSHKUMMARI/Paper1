@@ -6,6 +6,34 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BB: verifier v2 (post hoc, 29 Dec 2026)
+
+- **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (4976d27, 12:46 UTC) was pushed before any v2 code ran on a report.
+- **v1 unchanged:** `eviground/explain/verifier.py` has no diff, and all v1 results stay the main record.
+- **v2** (`eviground/explain/verifier_v2.py`) adds five rules:
+  - field-aware numbers, with numbers whose field is unclear counted rather than guessed;
+  - box coordinates never match;
+  - identifiers in the text must be cited;
+  - a claim may not state another verdict;
+  - the `limitations` text is checked.
+- **Unit tests:** the review's three false claims pass v1 and fail v2.
+- **Development and freeze:** the lexicon and the verdict patterns were refined on the 20% development split (300 images) only, and frozen in 01dfef4 (13:26 UTC) before the evaluation split was read.
+- **Inputs:** notebook 36 (CPU, about 0.017 CU) exported the evidence records and the per-region mask shares, with no pixels.
+  - It reproduced the hashed v1 HR-GT exactly: final 2,707 / 470 and no-verifier 2,735 / 482 on 1,474 images.
+  - Its cell 1 cloned `main` (9002a3b); the export calls only v1 code, which is identical there.
+- **Study** (`reporting/verifier_eval.py`), on the 80% evaluation split:
+  - mutation test with catch rates for v1 and v2;
+  - false rejections, with 30 shown to Dhanush;
+  - filtering only (no rewrites);
+  - HR-GT before and after filtering.
+  - The study STOPs unless the shares reproduce the hashed v1 HR-GT.
+  - The share-based HR-GT is tested equal to `verifier.hr_gt_counts` on random masks.
+- **Checks:**
+  - `pytest -q tests/test_verifier_v2.py tests/test_verifier_eval.py` (19 tests);
+  - `EVIGROUND_DRY_RUN=1` nbmake of notebook 36 passed;
+  - full pytest and ruff: see the PR.
+- **Not committed:** raw reports, claim texts and the 30 shown rejections. The repository is public, so they go to Dhanush only.
+
 ## PR BA: localization references after the r14 review (post hoc, 29 Dec 2026)
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 was committed and pushed (e795c73, 11:43 UTC; the gated-pairing clarification 41cb003, 11:45 UTC) before any of these values was computed in the repository.

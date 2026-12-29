@@ -12,9 +12,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_nb20 import C01  # noqa: E402  (cell 1, clone / install, CPU)
+# cell 1 (clone / install, CPU) is notebook 20's; cells 3 and 4 (dry-run world, input gate) are notebook 36's
+from make_nb20 import C01  # noqa: E402
 from make_nb36 import C02 as NB36_C02  # noqa: E402
-from make_nb36 import C03, C04  # noqa: E402  (dry-run world and the input gate: unchanged)
+from make_nb36 import C03, C04  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/37_true_regions.ipynb"

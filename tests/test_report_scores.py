@@ -73,7 +73,8 @@ def test_ratio_and_paired_ci():
     assert 0.0 <= ci[0] <= 0.25 <= ci[1] <= 0.5
     assert S.ratio_ci([], []) is None
     d = S.paired_diff_ci([1, 1], [2, 2], [0, 0], [2, 2], n_boot=200)
-    assert d["diff"] == pytest.approx(0.5) and d["ci"] == [0.5, 0.5]
+    assert d["diff"] == pytest.approx(0.5)
+    assert d["ci"] == [0.5, 0.5]
 
 
 def test_recall_image_and_region_level():
@@ -93,7 +94,8 @@ def test_mllm_rows_drop_flagged_images():
     variants = ("grounded_final", "image_baseline", "image_baseline_all_boxes")
     rows = [{"uid": u, "variant": v, **keys} for u in ("a", "b") for v in variants]
     out = S.mllm_rows(rows, flagged={"b"})
-    assert out["images"] == 1 and out["image_baseline_all_boxes"]["checkable"] == 1
+    assert out["images"] == 1
+    assert out["image_baseline_all_boxes"]["checkable"] == 1
 
 
 def test_concentrates_counts_mass_against_area():
@@ -122,4 +124,5 @@ def test_reproduce_stops_on_a_difference():
 
 def test_template_rows_score_the_template_report():
     row = S.template_rows(["u1"], {"u1": RECORD}, {"u1": "edited"}, {"u1": "brgen"})[0]
-    assert row["slots"] == ["E1", "E2"] and row["verdict_wrong"] == 0
+    assert row["slots"] == ["E1", "E2"]
+    assert row["verdict_wrong"] == 0

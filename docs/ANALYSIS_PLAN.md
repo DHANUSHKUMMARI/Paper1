@@ -1377,3 +1377,21 @@ Reported for each: region claims, wrong, region error, HR-GT, by source, and the
 - Shares are given with CIs.
 
 **Not changed.** v1, every earlier number, the 10% rule as the main threshold, and the manuscript.
+
+### 29 Dec 2026 (later) — report scores, additions: two largest-region templates and paired intervals by source (post hoc; Dhanush); added after seeing the reviewer's numbers for them
+
+**Why.** The independent check of the report scores proposed two simpler references, and gave its values for them, before this text was written. So these rows are **post hoc and added after seeing those numbers**; they are descriptive, with the same bootstrap as the amendment above (images, 10,000 resamples, seed 42, paired where two rows share images).
+
+**Two template references** (from the evidence record, no language model; verdict claims as the fixed template, which equal ours):
+- **T-largest:** the fixed template, keeping only one region claim, for the E region with the largest `area_pct` among those with `mask_conf` at or above the verifier threshold (`verifier.TAU_E`, 0.6). Ties go to the first region in record order. An image with no such region gets no region claim.
+- **T-same-count (a diagnostic, since it uses our claim counts):** per image, the largest such regions, as many as our final report has region claims. If there are fewer, each missing claim is scored on an empty box (wrong), and their number is reported.
+
+**Reported**, at box-inside thresholds 0.10 (main), 0.25 and 0.50, in total and by source:
+- region error, HR-GT and image-level recall of both;
+- paired intervals of ours minus each, in region error and HR-GT.
+
+**Also added: paired intervals by source** for ours minus the fixed template and ours minus the whole-image box (3a), in region error and HR-GT.
+
+**Region-level recall** (item 2b) is also given for both new templates once notebook 37 has run.
+
+**Correction to the amendment above** (written 29 Dec 2026, item 2a): it says "the 874 unflagged edited images". The correct number is **1,174**: BR-Gen 400, DiffSeg30k 400 and SID-Set tampered 374. The computed results already used 1,174; only the amendment's text was wrong.

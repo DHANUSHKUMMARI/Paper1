@@ -2250,16 +2250,25 @@ def locref(stats: Mapping[str, Any]) -> list[dict[str, Any]]:
     hw = (stats.get("hardware") or {}).get("hardware", registry.PENDING_TEXT)
     out: list[dict[str, Any]] = []
     for kind, label in LOCREF_SETS.items():
-        src = f"rescore_counts_s42_{kind}.csv"
-        info = {"file": src, "sha256": (inputs.get(src) or {}).get("sha256", ""), "hardware": hw}
-        for scope, rows in r[kind].items():
-            for x in rows:
-                name = f"{label}, {scope.replace('_', ' ')}, {x['subset']}"
-                if "pending" in x:
-                    miss = registry.pending(src, x["pending"])
-                    ver = "post hoc (29 Dec 2026)"
-                    out.append(_baseline_row(LOCREF_TABLE, name, "value", miss, {}, ver, "test"))
-                    continue
+        out += _locref_set_rows(kind, label, r[kind], inputs, hw)
+    return out
+
+
+def _locref_set_rows(
+    kind: str, label: str, part: Mapping[str, Any], inputs: Mapping[str, Any], hw: str
+) -> list[dict[str, Any]]:
+    """The rows of one set, every pixel scope and subset."""
+    src = f"rescore_counts_s42_{kind}.csv"
+    info = {"file": src, "sha256": (inputs.get(src) or {}).get("sha256", ""), "hardware": hw}
+    out: list[dict[str, Any]] = []
+    for scope, rows in part.items():
+        for x in rows:
+            name = f"{label}, {scope.replace('_', ' ')}, {x['subset']}"
+            if "pending" in x:
+                miss = registry.pending(src, x["pending"])
+                ver = "post hoc (29 Dec 2026)"
+                out.append(_baseline_row(LOCREF_TABLE, name, "value", miss, {}, ver, "test"))
+            else:
                 out += _locref_subset_rows(x, name, info)
     return out
 

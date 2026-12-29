@@ -324,6 +324,30 @@ def model_counts_rebuilt(
     return out
 
 
+def _ours_rows(
+    phase_c: Path,
+    main: Mapping[str, Any],
+    kind: str,
+    seed: int,
+    dev: Any,
+    sizes: tuple[int, int, int] | None,
+    res: dict[str, Any],
+) -> Any:
+    """One seed's rows of one set, as the Phase C checks accepted them, or PENDING."""
+    entry = (main.get("pixel_ci") or {}).get(f"s{seed}_{kind}")
+    if entry is None or registry.is_pending(entry):
+        return entry or registry.pending(f"rescore_s{seed}_{kind}", "not accepted")
+    path = phase_c / entry["csv"]
+    rows = registry.read_csv(path)
+    if registry.is_pending(rows):
+        return rows
+    rec = (main.get("inputs") or {}).get(entry["csv"])
+    res["inputs"][entry["csv"]] = rec or {"file": str(path), "sha256": registry.sha256(path)}
+    if kind != "p2":
+        return rows
+    return dev if registry.is_pending(dev) else p2rest.split_rows(rows, dev["uids"], sizes)
+
+
 def _ours_seeds(
     phase_c: Path,
     main: Mapping[str, Any],
@@ -331,27 +355,13 @@ def _ours_seeds(
     sizes: tuple[int, int, int] | None,
     res: dict[str, Any],
 ) -> Any:
-    """Our rows per set and seed, as the Phase C checks accepted them (P2 outside the dev list)."""
+    """Our rows per set and seed (P2 outside the dev list), or the first PENDING."""
     seeds: dict[str, dict[int, Any]] = {"p2": {}, "p3": {}}
-    for kind in ("p2", "p3"):
+    for kind in seeds:
         for s in SEEDS:
-            entry = (main.get("pixel_ci") or {}).get(f"s{s}_{kind}")
-            if entry is None or registry.is_pending(entry):
-                return entry or registry.pending(f"rescore_s{s}_{kind}", "not accepted")
-            path = phase_c / entry["csv"]
-            rows = registry.read_csv(path)
+            rows = _ours_rows(phase_c, main, kind, s, dev, sizes, res)
             if registry.is_pending(rows):
                 return rows
-            res["inputs"][entry["csv"]] = (main.get("inputs") or {}).get(entry["csv"]) or {
-                "file": str(path),
-                "sha256": registry.sha256(path),
-            }
-            if kind == "p2":
-                rows = (
-                    dev if registry.is_pending(dev) else p2rest.split_rows(rows, dev["uids"], sizes)
-                )
-                if registry.is_pending(rows):
-                    return rows
             seeds[kind][s] = {r["uid"]: r for r in rows}
     return seeds
 

@@ -67,7 +67,7 @@ are read from the result files the notebooks write to Drive.
     - 2 are paired lists "frequency and noise anomalies (x, y)" whose values are both right;
     - 2 are verdict misreads (no. 17 and one with the same text, both fully generated images).
   - Claude disagrees on two claims, judged "rejection right" in the table: no. 14 ("attribution mass in regions E2 and E3 is 0"; both are 0.0) and "evidence mass is 0.0 in both edited regions" (both are 0.0). The values are true; only the citation is missing.
-  - On that reading the totals are 24 right, 28 citation missing only, 10 wrong. The final count is Dhanush's.
+  - **Final (Dhanush, 29 Dec 2026): 24 right, 28 citation missing only, 10 wrong.**
 - **Wording:** 62 / 4,304 = 1.4% [1.1, 1.8] are **newly rejected** claims, not "false rejections". The code key is now `newly_rejected`; the amendment's "False rejections" heading is kept as dated.
 - **Catch rates by construction:** M1, M3a, M3b and M4 at 100% are checks by construction, not general accuracy. The mutants are made where v2's own parser finds a number, an identifier or a verdict statement.
 - **Gaps of frozen v2:**

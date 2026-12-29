@@ -14,8 +14,13 @@ share reproduces ``hr_gt_counts`` exactly (tested, and checked against the hashe
 
 from __future__ import annotations
 
+import argparse
+import csv
+import hashlib
+import json
 import re
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from statistics import median
 from typing import Any
 
@@ -361,3 +366,84 @@ def run(
         for name, (sel, keep) in concentrates_sets.items()
     }
     return out
+
+
+# ---------------------------------------------------------------- driver (Codex on #224)
+
+INPUTS = {  # relative to the Drive runs folder; notebook 37's file is optional (item 2b)
+    "records": "verifier_v2/p6_evidence_records_seed{seed}.jsonl",
+    "region_truth": "verifier_v2/p6_region_truth_seed{seed}.csv",
+    "true_regions": "verifier_v2/p6_true_regions_seed{seed}.json",
+    "reports": "cp6/p6_grounded_reports_seed{seed}.jsonl",
+    "cp6_analysis": "cp6/cp6_analysis_seed{seed}.json",
+    "ablation5": "cp6/ablation5_per_image_seed{seed}.csv",
+    "index": "explain/p6_unified_ctx_seed{seed}/p6_records.jsonl",
+}
+
+
+def load_inputs(runs: Path, seed: int = SEED) -> dict[str, Any]:
+    """Every input of :func:`run` from the runs folder (notebook 36's export, the CP6 files,
+    notebook 14's P6 index and, when present, notebook 37's true regions)."""
+    from eviground.explain import verifier_v2
+    from reporting import claimflow, verifier_eval  # local: verifier_eval pulls in v2
+
+    p = {k: runs / v.format(seed=seed) for k, v in INPUTS.items()}
+    ev = [json.loads(line) for line in p["records"].read_text().splitlines() if line.strip()]
+    shares: dict[str, dict[str, float]] = {}
+    with open(p["region_truth"], newline="") as fh:
+        for r in csv.DictReader(fh):
+            shares.setdefault(r["uid"], {})[r["region"]] = float(r["inside_share"])
+    with open(p["ablation5"], newline="") as fh:
+        per_image = list(csv.DictReader(fh))
+    index = [json.loads(line) for line in p["index"].read_text().splitlines() if line.strip()]
+    records = {e["uid"]: e["evidence"] for e in ev}
+    _, eval_uids = verifier_eval.split(sorted(records))
+    return {
+        "results": claimflow.read_reports(p["reports"].read_text()),
+        "records": records,
+        "labels": {e["uid"]: e["label"] for e in ev},
+        "index": {r["uid"]: r for r in index},
+        "flagged": {e["uid"] for e in ev if e["flagged"]},
+        "shares": shares,
+        "hashed": json.loads(p["cp6_analysis"].read_text())["hr_gt"]["P6"],
+        "per_image": per_image,
+        "concentrates_sets": {
+            "reviewer_eval_v2": (
+                eval_uids,
+                lambda c, rec: not verifier_v2.check_claim(c, rec)["errors"],
+            ),
+            "all_final_v1": (sorted(records), None),
+        },  # fmt: skip
+        "components": (
+            json.loads(p["true_regions"].read_text())["images"]
+            if p["true_regions"].exists()
+            else None
+        ),  # fmt: skip
+        "sha256": {
+            k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in p.items() if v.exists()
+        },
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """``python -m reporting.report_scores --runs "<Drive>/Paper 1/runs"`` writes every item of the
+    29 Dec 2026 amendment to ``report_scores/report_scores_seed42.json`` under the runs folder."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--runs", type=Path, required=True)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--n-boot", type=int, default=N_BOOT)
+    a = ap.parse_args(argv)
+    inp = load_inputs(a.runs)
+    sha = inp.pop("sha256")
+    out = run(**inp, n_boot=a.n_boot)
+    out["inputs_sha256"] = sha
+    dest = a.out or a.runs / "report_scores" / f"report_scores_seed{SEED}.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(out, indent=1))
+    print(f"wrote {dest} | reproduced {out['reproduce']} | region recall "
+          f"{'pending' if isinstance(out['region_recall'], str) else 'computed'}")  # fmt: skip
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

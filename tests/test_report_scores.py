@@ -126,3 +126,41 @@ def test_template_rows_score_the_template_report():
     row = S.template_rows(["u1"], {"u1": RECORD}, {"u1": "edited"}, {"u1": "brgen"})[0]
     assert row["slots"] == ["E1", "E2"]
     assert row["verdict_wrong"] == 0
+
+
+def test_main_reads_the_runs_folder_and_writes_the_scores(tmp_path):
+    import csv
+    import json
+
+    (tmp_path / "verifier_v2").mkdir()
+    (tmp_path / "cp6").mkdir()
+    (tmp_path / "explain" / "p6_unified_ctx_seed42").mkdir(parents=True)
+    ev = {"uid": "u1", "part": "diffseg_heldout", "label": "edited", "flagged": False,
+          "evidence": RECORD}  # fmt: skip
+    (tmp_path / "verifier_v2" / "p6_evidence_records_seed42.jsonl").write_text(json.dumps(ev))
+    with open(tmp_path / "verifier_v2" / "p6_region_truth_seed42.csv", "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["uid", "region", "bbox", "inside_share", "mask_present"])
+        w.writerows(["u1", k, "[]", repr(v), 1] for k, v in SHARES["u1"].items())
+    rep = {"uid": "u1", "first_report": REPORT, "final_report": REPORT}
+    (tmp_path / "cp6" / "p6_grounded_reports_seed42.jsonl").write_text(json.dumps(rep))
+    hashed = {"grounded_final": {"checkable_claims": 4, "wrong_claims": 2},
+              "template_fixed": {"checkable_claims": 3, "wrong_claims": 1}}  # fmt: skip
+    (tmp_path / "cp6" / "cp6_analysis_seed42.json").write_text(
+        json.dumps({"hr_gt": {"P6": hashed}})
+    )
+    with open(tmp_path / "cp6" / "ablation5_per_image_seed42.csv", "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["uid", "variant", *S.COUNT_KEYS])
+        for v in ("grounded_final", "image_baseline", "image_baseline_all_boxes"):
+            w.writerow(["u1", v, 4, 2, 0, 3, 2])
+    idx = {"uid": "u1", "part": "diffseg_heldout", "area_fraction": 0.25}
+    (tmp_path / "explain" / "p6_unified_ctx_seed42" / "p6_records.jsonl").write_text(
+        json.dumps(idx)
+    )
+    assert S.main(["--runs", str(tmp_path), "--n-boot", "50"]) == 0
+    out = json.loads((tmp_path / "report_scores" / "report_scores_seed42.json").read_text())
+    assert out["reproduce"]["template"] == {"checkable": 3, "wrong": 1}
+    assert out["region_recall"] == "pending: notebook 37"
+    assert out["whole_image"]["same_claims"]["all"]["region_error"]["n"] == 0
+    assert set(out["inputs_sha256"]) == set(S.INPUTS) - {"true_regions"}

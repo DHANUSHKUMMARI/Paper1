@@ -10,6 +10,7 @@ are read from the result files the notebooks write to Drive.
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (b976c4d, 13:50 UTC) was pushed before any of its items was computed in the repository. Item 6 ("concentrates" claims) was added after seeing the reviewer's counts and is labelled so.
 - **Code:** `reporting/report_scores.py` reduces each report to region-claim slots, scored as `verifier.hr_gt_counts` scores them. Thresholds, the whole-image box and recall all go through that one scoring path.
+- **Entry point (Codex on #224):** `python -m reporting.report_scores --runs "<Drive>/Paper 1/runs"` loads every input from the Drive layout and writes `report_scores/report_scores_seed42.json` with the inputs' SHA-256. Item 2b is included once notebook 37's file exists. On the real files, its output is identical to the results reported to Dhanush.
 - **Reproduction gate:** the local scoring reproduces the hashed CP6 HR-GT exactly, else it STOPs:
   - ours: 2,707 checkable / 470 wrong;
   - the fixed template, rebuilt from the records: 3,872 / 850.
@@ -19,7 +20,7 @@ are read from the result files the notebooks write to Drive.
   - each record box's share inside each component.
   - It STOPs unless the per-component shares add up to notebook 36's whole-mask share for every region. Pending Dhanush's run; the item is marked pending until then.
 - **"Concentrates" (item 6):** the reviewer's 807 / 309 / 48 is not reproduced exactly. By the amendment's definition, on the reviewer's set, it is 824 / 320 / 54. Eight other readings give 764-847 claims (for example attribution-type claims only: 809 / 318 / 53). Every reading gives about 39% at or below the area share and 6-7% with mass 0.00.
-- **Tests:** `tests/test_report_scores.py`, 9 tests. They check that the slot scoring equals `hr_gt_counts` on real boxes and masks, plus the whole-image reference and thresholds, the CIs, both recalls, the MLLM rows with flagged images dropped, the "concentrates" counts and the reproduction STOP.
+- **Tests:** `tests/test_report_scores.py`, 10 tests, including one that runs the entry point on a small runs folder. They check that the slot scoring equals `hr_gt_counts` on real boxes and masks, plus the whole-image reference and thresholds, the CIs, both recalls, the MLLM rows with flagged images dropped, the "concentrates" counts and the reproduction STOP.
 - **Not committed:** results with claim texts. The numbers go to Dhanush. Not changed: v1, earlier numbers and the manuscript.
 
 ## PR BB: verifier v2 (post hoc, 29 Dec 2026)

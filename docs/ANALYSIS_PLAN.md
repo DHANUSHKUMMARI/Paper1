@@ -1241,7 +1241,7 @@ The reviewers' numbers were computed outside this repository from the saved per-
   - Its P3 counts are rebuilt from rounded per-image shares within `r3.REBUILD_TOL`, as in the R3 table. Its MCC is labelled as computed from rebuilt counts.
   - A model whose saved counts lack the held-out split shows PENDING with that reason for the held-out rows.
 
-**Paired differences.** Ours (seed 42) minus each baseline, on pooled IoU and pooled MCC, on the same images:
+**Paired differences.** Ours (seed 42) minus each baseline, on pooled IoU and pooled MCC, on the same images. SIDA-7B gated is compared with ours gated, where an image our detector does not call edited shows no mask; this is the pairing of the R3 table (`r3.COMPARISONS`). Every other comparison uses our mask as scored. Details:
 - paired bootstrap 95% percentile CI, 10,000 resamples, seed 42 (`stats.paired_bootstrap_diff`);
 - image unit on P2, and the BR-Gen source image as cluster on P3, as before;
 - descriptive, no p.

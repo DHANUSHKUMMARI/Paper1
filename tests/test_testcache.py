@@ -106,3 +106,18 @@ def test_build_refuses_missing_files_and_duplicates(tmp_path):
         testcache.build(rows + rows[:1], "p2", tmp_path / "a")
     with pytest.raises(testcache.CacheError, match="missing"):
         testcache.build([{"uid": "y", "path": str(tmp_path / "nope.jpg")}], "p2", tmp_path / "b")
+
+
+def test_stage_members_reads_only_the_named_rows(tmp_path):
+    rows, _ = _published(tmp_path)
+    got = testcache.stage_members(
+        tmp_path / "drive", "p2", ["set/im2", "set/im0"], tmp_path / "data"
+    )
+    assert [r["uid"] for r in got] == ["set/im2", "set/im0"]
+    assert "mask_path" in got[0]
+    assert "mask_path" not in got[1]
+    with open(rows[2]["path"], "rb") as a, open(got[0]["path"], "rb") as b:
+        assert a.read() == b.read()
+    assert len(list((tmp_path / "data" / "p2").iterdir())) == 3  # 2 images and 1 mask, nothing else
+    with pytest.raises(testcache.CacheError, match="not in the manifest"):
+        testcache.stage_members(tmp_path / "drive", "p2", ["set/nope"], tmp_path / "data")

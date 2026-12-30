@@ -6,6 +6,22 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BG: notebook 40, the OpenSDID freeze (Stage 2 plan with A3-A5; CPU, nothing scored; 30 Dec 2026)
+
+- **Order:** runs only after PR #230 (the plan) is merged. Its frozen list is then committed before any OpenSDID image is scored. It counts against Stage 3d's cap (3.5 CU); CPU, estimate 0.05 CU.
+- **Code:** `eviground/data/opensdid.py`:
+  - **key parser:** bare SD1.5 keys are never used;
+  - **seeded order** per generator and cell: SHA-256 of `"42:" + key`;
+  - **`select`:** quotas 300 / 100 / 100. Exclusions, each counted: mask empty or full; exact or near duplicate of the training index (pHash ≤ 6); a partial real whose source photo is already used. It STOPs on a quota shortfall;
+  - **`pixel_changes` (A3):** luminance, inside and outside the mask, and the outside share with |dY| > 8; a generator is "regenerated" when its median share is above 0.5;
+  - **`formats` (A4):** a flag when format shares differ, or median JPEG quality differs by 5 or more;
+  - **`photo_repeats` (A5)**, `list_sha256`;
+  - **`ParquetStore`:** reads row groups by key.
+- **Notebook 40** (generator `make_nb40.py`, CPU):
+  - downloads the pinned revision `7e233eaf98fc` and reads the training hashes (`train_pool` rows of `manifest_cp1.csv.gz`);
+  - writes the 2,500 frozen images and masks as a verified Drive tar (`runs/cache/tests/opensdid.tar`; each member checked against the list), so the L4 session stages them;
+  - writes `runs/opensdid/opensdid_frozen_list.json`, with keys, hashes, cluster, edited share, nearest training distance and file facts, but no pixels.
+- **Checks:** `tests/test_opensdid.py` (8 tests: parse, seeded quota and order independence, the three exclusions, one photo per partial real, quota shortfall, A3 inside against outside and misaligned pairs, the A4 flag, A5, the parquet round trip). The `EVIGROUND_DRY_RUN=1` nbmake run passes, and is added to CI.
 ## PR BI: notebook 39, the unified checkpoint SHA-256 corrected (30 Dec 2026)
 
 - **What happened:** notebook 39 stopped at its input gate on the first run, as it should. The checkpoint was right; my constant was wrong. Its 13th character was `c`, while the recorded value is `d` (`48df4d47ee07d6c3…`).

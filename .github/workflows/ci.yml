@@ -193,6 +193,10 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/33_p7_claims_edit_scoring.ipynb
 
+      - name: Notebook 40 dry run (OpenSDID freeze; fake parquet and manifest)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/40_opensdid_freeze.ipynb
       - name: Notebook 39 dry run (precision check, fp32 vs bf16; tiny unified and detection models)
         env:
           EVIGROUND_DRY_RUN: "1"

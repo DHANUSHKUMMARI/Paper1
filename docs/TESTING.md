@@ -9,7 +9,7 @@ are read from the result files the notebooks write to Drive.
 ## PR BJ: notebook 42, OpenSDID language-model reports and region truth (Stage 3d part 2; batch 1, 30 Dec 2026)
 
 - **Approved:** Dhanush, 30 Dec 2026 (batch 1). It is on hold until the scoring result of notebook 41 is approved.
-- **Cap:** it shares OpenSDID's 3.5 CU by balance with notebooks 40 and 41, and stops with 0.4 to spare. Notebook 43's 0.34 is excluded, and balance use is estimated as rate × 1.48, as in notebook 41.
+- **Cap:** it shares OpenSDID's 4.6 CU by balance (raised from 3.5) with notebooks 40 and 41, and stops with 0.4 to spare. Notebook 43's 0.34 is excluded, and balance use is estimated as rate × 1.48, as in notebook 41.
 - **Estimate:** 1.2 CU, from the Stage 3 cost table.
 - **Gate:** notebook 41's result must show its bf16 scores and all bundles done.
 - **Input gate:** notebook 41's result scored the committed frozen list and the same `opensdid` tar. Every staged image and mask matches the list (`stage3d.check_staged`). There are 3 bundle files per image, and each bundle's regions are reproduced from its image (`claimflow.region_mismatches`, as notebook 34).

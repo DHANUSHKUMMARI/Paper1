@@ -151,6 +151,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     src = a.runs / "phase_c" / "p3b_unified_postfreeze_seed42.csv"
     rows = read_rows(src)
     res = table(rows)
+    pre = table(rows, PRESPECIFIED_BINS)  # follow-up amendment: the pre-specified bins as well
+    res["prespecified_bins"] = {cls: pre[cls]["bins"] for cls in CLASSES}
     res["input"] = {"file": src.name, "rows": len(rows),
                     "sha256": hashlib.sha256(src.read_bytes()).hexdigest()}  # fmt: skip
     out = a.out or a.runs / "review_stage1"

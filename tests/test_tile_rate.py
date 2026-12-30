@@ -86,3 +86,16 @@ def test_prespecified_bins():
     res = T.table(rows, T.PRESPECIFIED_BINS)
     assert list(res["real"]["bins"]) == ["1", "2-4", "5-9", "10-16", "17 or more"]
     assert res["real"]["bins"]["5-9"]["called_edited"] == 1
+
+
+def test_main_writes_prespecified_bins(tmp_path):
+    pc = tmp_path / "phase_c"
+    pc.mkdir()
+    rows = ["uid,label,label_pred,tiles", "a,real,edited,9", "b,generated,edited,16"]
+    (pc / "p3b_unified_postfreeze_seed42.csv").write_text("\n".join(rows) + "\n")
+    assert T.main(["--runs", str(tmp_path)]) == 0
+    import json
+
+    res = json.loads((tmp_path / "review_stage1" / "tile_rate_seed42.json").read_text())
+    assert res["prespecified_bins"]["real"]["5-9"]["called_edited"] == 1
+    assert res["real"]["bins"]["9-16"]["called_edited"] == 1

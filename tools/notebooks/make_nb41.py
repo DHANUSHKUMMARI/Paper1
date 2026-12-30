@@ -1,6 +1,6 @@
 """Generator for ``notebooks/41_opensdid_scoring.ipynb``: Stage 3d, the OpenSDID confirmation's scoring
 session on an L4 (Stage 2 plan, PR #230, and the 30 Dec 2026 night amendment): ours in bf16 (primary) and in
-full fp32 (sensitivity), TruFor, the evidence bundles and DeepLab v3+ if it fits. Cap 3.5 CU by balance for
+full fp32 (sensitivity), TruFor, the evidence bundles and DeepLab v3+ if it fits. Cap 4.6 CU by balance for
 OpenSDID, stopping with 0.4 to spare. Change notebook 41 only here, then run
 ``python tools/notebooks/make_nb41.py``.
 """
@@ -22,7 +22,7 @@ C00 = r"""# 41 · OpenSDID confirmation, scoring (Stage 3d), L4: ours in bf16 an
 
 **Plan:** ANALYSIS_PLAN, the Stage 2 plan (PR #230) and the 30 Dec 2026 (night) amendment. Both were written before any OpenSDID image was scored. Nothing here is tuned, and every result is reported whichever way it goes.
 
-**Cap:** **3.5 CU by balance** for OpenSDID (notebooks 40, 41 and 42 together), stopping with **0.4 to spare**.
+**Cap:** **4.6 CU by balance** for OpenSDID (notebooks 40, 41 and 42 together; raised from 3.5 by Dhanush after the estimate), stopping with **0.4 to spare**.
 - **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 does not.
 - **Inside the notebook:** balance use is estimated cautiously as rate × 1.48.
 
@@ -80,7 +80,7 @@ STEP = 'Stage 3d: OpenSDID scoring, bf16 (primary) and full fp32 (sensitivity) (
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 D_BALANCE_START = 33.59        # the balance before notebook 40 ran (Dhanush, 30 Dec 2026)
 EXCLUDED_CU = 0.34             # notebook 43's use, which does not count against OpenSDID (Dhanush, 30 Dec 2026)
-D_CAP = 3.5                    # OpenSDID, by balance (Dhanush, 30 Dec 2026)
+D_CAP = 4.6                    # OpenSDID, by balance (Dhanush, 30 Dec 2026; raised from 3.5 after the estimate)
 SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
 BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['L4']

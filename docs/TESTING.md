@@ -33,9 +33,9 @@ are read from the result files the notebooks write to Drive.
 ## PR BH: notebook 41, OpenSDID scoring (Stage 3d) after the cause test: bf16 primary, full-fp32 sensitivity (30 Dec 2026, night)
 
 - **Plan:** the Stage 2 plan (#230) and the 30 Dec night amendment (#241), both written before any scoring.
-- **Cap:** 3.5 CU by balance for OpenSDID, stopping with 0.4 to spare.
+- **Cap:** 4.6 CU by balance for OpenSDID (raised from 3.5 by Dhanush after the estimate), stopping with 0.4 to spare.
   - **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 is excluded (`EXCLUDED_CU`).
-  - **Formula:** `SPENT = 33.59 − balance now − 0.34` and `STOP_AT = 3.5 − SPENT − 0.4`. Balance use is estimated as rate × 1.48.
+  - **Formula:** `SPENT = 33.59 − balance now − 0.34` and `STOP_AT = 4.6 − SPENT − 0.4`. Balance use is estimated as rate × 1.48.
 - **Gate:** notebook 39's result (`054aa2e0…`) has `stop: true` **and** notebook 43's result (`353954a7…`) says PASS. Both files are checked by SHA-256 and neither is edited. The gate also checks the committed frozen list, the tar, every image and mask, and the checkpoint.
 - **View check on the GPU** (`stage3d.view_check`): on 4 frozen images, fixed bf16 views must equal views inherited under bf16 autocast, bit for bit, or the run stops. The largest CPU-to-GPU view difference is recorded.
 - **Order:**

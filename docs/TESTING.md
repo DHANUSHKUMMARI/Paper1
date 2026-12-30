@@ -29,6 +29,16 @@ are read from the result files the notebooks write to Drive.
 - **Not checked yet: views on L4, T4 and CPU.** CPU bf16 against GPU bf16 needs GPU time, which needs a cap. The CPU tests here show only that the code paths are identical.
 - **Plan reference:** `configs/base.yaml` gets a new blob hash. The OpenSDID plan fixed `beedb8920c3a`; scoring in bf16 on an L4 gives bit-identical views either way, as the tests show.
 - **Checks:** full `pytest -q` and ruff pass, including `test_pre_pr3_training_step` (the debug config keeps `inherit`).
+## PR BM: the precision cause test result (notebook 43; 30 Dec 2026, night)
+
+- **Recorded in:** ANALYSIS_PLAN (30 Dec night, result) and the compute log. No code change.
+- **Checked here from the result file** (`353954a7…`):
+  - reproduction passed;
+  - the four-setting table for both models;
+  - `cause_verdict` PASS (key setting − bf16: +0.0020 unified, −0.0059 detection);
+  - `cause_reading`: "the views explain the drop" for both models;
+  - TruFor on the 5 images: done, downscaled by 0.9793, per-image metrics only (the counts were not saved).
+- **Compute:** 0.34 CU by balance against 0.646 by rate. The balance factor of 1.48 overstated this run.
 
 ## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
 

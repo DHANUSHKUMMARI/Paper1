@@ -183,14 +183,26 @@ def reproduces(
     """Re-scored records against the stored ones: same verdict, and every class probability
     within ``tol``."""
     old = {r["uid"]: r for r in stored}
-    worst, wrong = 0.0, []
+    worst, wrong, diffs = 0.0, [], []
     for r in new:
         o = old[r["uid"]]
+        d = max(abs(r["probs"][c] - o["probs"][c]) for c in CLASSES)
         if r["label_pred"] != o["label_pred"]:
             wrong.append(r["uid"])
-        worst = max(worst, *(abs(r["probs"][c] - o["probs"][c]) for c in CLASSES))
+        if r["label_pred"] != o["label_pred"] or round(d, 9) > tol:
+            diffs.append(
+                {
+                    "uid": r["uid"],
+                    "max_abs_prob_diff": d,
+                    "stored": o["label_pred"],
+                    "now": r["label_pred"],
+                    "probs_stored": o["probs"],
+                    "probs_now": r["probs"],
+                }
+            )
+        worst = max(worst, d)
     return {"images": len(new), "verdicts_differing": wrong, "max_abs_prob_diff": worst,
-            "pass": not wrong and round(worst, 9) <= tol}  # fmt: skip
+            "pass": not diffs, "differences": diffs}  # fmt: skip
 
 
 def cause_summary(
@@ -230,3 +242,29 @@ def cause_verdict(
     ok = all(round(abs(g), 9) <= tol for g in gaps.values())
     rule = f"|key - bf16| <= {tol} for every model"
     return {"key_setting": KEY_SETTING, "rule": rule, "key_minus_bf16": gaps, "pass": ok}
+
+
+def cause_reading(
+    summaries: Mapping[str, Mapping[str, Mapping[str, Any]]], tol: float = STOP_DIFF
+) -> dict[str, Any]:
+    """How the four settings are read, per model (fixed before the run): "the views explain the
+    drop" when setting 4 stays within ``tol`` of the bf16 record and setting 3 falls to within
+    ``tol`` of the fp32 record; "partly explained" when exactly one holds; "cause not
+    established" when neither does."""
+    out = {}
+    for m, s in summaries.items():
+        acc = {k: v["p1_mean_acc"] for k, v in s.items()}
+        d4 = acc[KEY_SETTING] - acc["bf16_views_bf16_net"]
+        d3 = acc["fp32_views_bf16_net"] - acc["fp32_views_fp32_net"]
+        a, b = round(abs(d4), 9) <= tol, round(abs(d3), 9) <= tol
+        reading = ("the views explain the drop" if a and b
+                   else "partly explained" if a or b else "cause not established")  # fmt: skip
+        out[m] = {
+            "reading": reading,
+            "setting4_minus_bf16": d4,
+            "setting3_minus_fp32": d3,
+            "setting4_within_bf16": a,
+            "setting3_within_fp32": b,
+            "accuracy": acc,
+        }
+    return out

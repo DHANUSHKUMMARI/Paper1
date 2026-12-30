@@ -106,3 +106,23 @@ def test_reproduces_and_repro_uids():
     out = P.reproduces(far, bf)
     assert out["pass"] is False
     assert out["verdicts_differing"] == ["g0"]
+    assert out["differences"][0]["uid"] == "g0"
+    big = [{**bf[1], "probs": {**bf[1]["probs"], "edited": 0.02}}]
+    assert P.reproduces(big, bf)["differences"][0]["max_abs_prob_diff"] == 0.02
+
+
+def test_cause_reading():
+    from eviground.eval import precision as P
+
+    def s(b, f, s3, s4):
+        acc = {"bf16_views_bf16_net": b, "fp32_views_fp32_net": f, "fp32_views_bf16_net": s3}
+        return {
+            **{k: {"p1_mean_acc": v} for k, v in acc.items()},
+            P.KEY_SETTING: {"p1_mean_acc": s4},
+        }
+
+    r = P.cause_reading({"a": s(0.8, 0.7, 0.705, 0.795), "b": s(0.8, 0.7, 0.79, 0.795),
+                         "c": s(0.8, 0.7, 0.75, 0.75)})  # fmt: skip
+    assert r["a"]["reading"] == "the views explain the drop"
+    assert r["b"]["reading"] == "partly explained"
+    assert r["c"]["reading"] == "cause not established"

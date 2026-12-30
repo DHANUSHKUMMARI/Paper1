@@ -1,8 +1,8 @@
 """Generator for ``notebooks/41_opensdid_scoring.ipynb``: Stage 3d, the OpenSDID confirmation's scoring
-session on an L4 (plan of 30 Dec 2026, PR #230, with A1-A6), together with Stage 3a (TruFor on the 5 BR-Gen
-images it skipped for size, downscaled and labelled). Approved by Dhanush on 30 Dec 2026 (batch 1): d cap
-3.5 CU (with notebook 40's freeze), a cap 0.6 CU. The language-model reports are a later notebook. Change
-notebook 41 only here, then run ``python tools/notebooks/make_nb41.py``.
+session on an L4 (Stage 2 plan, PR #230, and the 30 Dec 2026 night amendment): ours in bf16 (primary) and in
+full fp32 (sensitivity), TruFor, the evidence bundles and DeepLab v3+ if it fits. Cap 3.5 CU by balance for
+OpenSDID, stopping with 0.4 to spare. Change notebook 41 only here, then run
+``python tools/notebooks/make_nb41.py``.
 """
 
 from __future__ import annotations
@@ -18,39 +18,46 @@ from nbgen import METADATA, code, main, md  # noqa: E402
 TARGET = "notebooks/41_opensdid_scoring.ipynb"
 META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance": []}}
 
-C00 = r"""# 41 · OpenSDID confirmation, scoring (Stage 3d) and TruFor on the 5 skipped BR-Gen images (Stage 3a), L4
+C00 = r"""# 41 · OpenSDID confirmation, scoring (Stage 3d), L4: ours in bf16 and in full fp32, TruFor, evidence bundles, DeepLab v3+
 
-**Approved by Dhanush, 30 Dec 2026 (batch 1):**
-- **3d:** **cap 3.5 CU** by balance, counted from `D_BALANCE_START`, the balance before notebook 40 ran.
-- **3a:** **cap 0.6 CU**, run in this session.
+**Plan:** ANALYSIS_PLAN, the Stage 2 plan (PR #230) and the 30 Dec 2026 (night) amendment. Both were written before any OpenSDID image was scored. Nothing here is tuned, and every result is reported whichever way it goes.
+
+**Cap:** **3.5 CU by balance** for OpenSDID (notebooks 40, 41 and 42 together), stopping with **0.4 to spare**.
+- **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 does not.
+- **Inside the notebook:** balance use is estimated cautiously as rate × 1.48.
 
 **It refuses to start unless:**
-- the precision check (notebook 39) exists and did not say STOP;
-- the frozen list committed in the repository equals the one notebook 40 wrote;
-- the `opensdid` tar on Drive matches that list, image by image.
+- notebook 39's STOP is on record **and** notebook 43 says PASS;
+- the committed frozen list equals notebook 40's, and the `opensdid` tar matches it image by image;
+- the checkpoint is the main run's;
+- **on the L4**, fixed bf16 views are bit-identical to views inherited under bf16 autocast. The CPU-to-L4 view difference is also recorded, for information only.
 
-**The plan** (ANALYSIS_PLAN, Stage 2, PR #230) fixes every rule, threshold, template and the prompt. Nothing here is tuned. Every result is reported whichever way it goes.
+**Order:**
+1. **ours in bf16** (network bf16, views bf16; this decides the primary outcome) on all 2,500 frozen images;
+2. **TruFor** on the 1,500 partial fakes;
+3. **ours in full fp32** (network fp32, views fp32, set explicitly) on all 2,500;
+4. the **evidence bundles** (bf16) of all 2,500, for notebook 42's reports;
+5. **DeepLab v3+** (our R2 checkpoint) on the partial fakes, **only if it fits**.
 
-**What it scores:**
-1. **EviGround** (unified seed 42, L4 bf16, as Phase C), on all 2,500 frozen images:
-   - verdict and probabilities;
-   - pixel counts on the partial fakes, with the mask binarized at > 127;
-   - **per-tile class scores** (A6; max over tiles stays the rule);
-   - the evidence bundles of all 2,500 images, for the reports (HR-GT on the partial fakes; verdict accuracy on all 2,500, as the plan reports it).
-2. **TruFor** (released weights, whole image, as Tranche 1) on the 1,500 partial fakes.
-3. **3a:** TruFor on the 5 BR-Gen images it skipped for size (one ImageNet photo, five editors). Each is **downscaled** to fit TruFor's measured pixel limit, and its map resized back. These results are labelled "downscaled" and kept apart from the 5,995.
-4. **DeepLab v3+** (our R2 checkpoint) on the 1,500 partial fakes, **only if it fits the cap**. Otherwise it is left out and the result says so.
+**Saving:**
+- Every system writes its per-image records to Drive while it runs, and a restart resumes on the same frozen list.
+- A DeepLab error affects nothing else.
+- The compute record is always written, and the runtime always released.
+
+**At the end, for bf16 and for fp32:**
+- pooled MCC, ours − TruFor, with a paired 95% CI clustered by photo id ("confirmed" only if the lower bound is above 0);
+- per-image MCC;
+- verdict accuracy by class.
+
+The reports (notebook 42) are not re-run in fp32.
 
 **Results** (send to Claude):
-- `Paper 1/runs/opensdid/opensdid_scoring_seed42.json`;
-- the per-image files next to it;
+- `Paper 1/runs/opensdid/opensdid_scoring_seed42.json` and the `.jsonl` files beside it;
 - `compute_opensdid_scoring.json`;
-- the balance after the run.
+- the balance, read after you **disconnect the runtime**."""
 
-The language-model reports and the analysis come next."""
-
-C02 = r"""# Cell 2: settings (type CU_BALANCE_START and D_BALANCE_START first), then TruFor's and DeepLab's dependencies
-import csv, datetime, json, logging, os, shutil, subprocess, sys, tempfile, time
+C02 = r"""# Cell 2: settings (type CU_BALANCE_START first), then TruFor's and DeepLab's dependencies
+import datetime, json, logging, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ.setdefault('PYTORCH_CUDA_ALLOC_CONF', 'expandable_segments:True')
 logging.basicConfig(level=logging.INFO, force=True)
@@ -63,18 +70,26 @@ from eviground.config import load_config
 from eviground.data import opensdid, pack, testcache
 from eviground.env import get_paths, session_info
 from eviground.eval import cp8, phasec, precision, runner, stage3d
+from eviground.explain import evidence
 from eviground.utils import session
+sys.path.insert(0, REPO)
+from reporting import opensdid_outcomes
 
 SEED = 42
-STEP = 'Stage 3d: OpenSDID confirmation, scoring (plan of 30 Dec 2026, PR #230); Stage 3a: TruFor on 5 BR-Gen images'
+STEP = 'Stage 3d: OpenSDID scoring, bf16 (primary) and full fp32 (sensitivity) (plan of 30 Dec 2026)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
-D_BALANCE_START = None         # REQUIRED: the balance before notebook 40 (the freeze) ran; 3d's cap counts from it
-D_CAP = 3.5                    # Dhanush, 30 Dec 2026 (batch 1)
-A_CAP = 0.6                    # Dhanush, 30 Dec 2026 (batch 1), run in this session
-RESERVE_CU = 0.1
+D_BALANCE_START = 33.59        # the balance before notebook 40 ran (Dhanush, 30 Dec 2026)
+EXCLUDED_CU = 0.34             # notebook 43's use, which does not count against OpenSDID (Dhanush, 30 Dec 2026)
+D_CAP = 3.5                    # OpenSDID, by balance (Dhanush, 30 Dec 2026)
+SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
+BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['L4']
-EST_CU = 1.05                  # estimate by rate: setup and staging 0.35, ours and bundles 0.35, TruFor 0.15, DeepLab 0.2
-DL_EST_CU = 0.3                # DeepLab starts only if this much is left before the deadline
+EST_CU = 2.9                   # by balance (rate x 1.48): setup 0.5, ours bf16 0.25, TruFor 0.35, ours fp32 0.75, bundles 0.85, DeepLab 0.2
+DL_EST_CU = 0.3                # DeepLab starts only if this much (by balance) is left before the stop
+CHUNK = 64                     # images per write to Drive
+VIEW_CHECK_IMAGES = 4
+PRECISION_SHA = '054aa2e05efb432e73c575cba2c1fb68f1285f87fdba4fb4152a8af5a3c05514'   # notebook 39 (STOP)
+CAUSE_SHA = '353954a7379a177c86ad243d58e2fc75cd13a9598fd08e402cd8f459308bbc4a'       # notebook 43 (PASS)
 BASELINES = ['trufor']
 STAGE_TRIES = 3
 CALIBRATION = {'lo': 32, 'hi': 512, 'step': 4}   # dry run only: the real run reuses run 4's pixel limit
@@ -95,7 +110,7 @@ if DRY:
     _dry = Path(tempfile.gettempdir()) / 'eviground_opensdid_scoring_dry'
     shutil.rmtree(_dry, ignore_errors=True)
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
-    CU_BALANCE_START = D_BALANCE_START = 34.0
+    CU_BALANCE_START = 33.24
     EST_CU, DL_EST_CU = 0.0, 0.0
 paths.ensure()
 CONFIG = 'debug' if DRY else 'base'
@@ -116,25 +131,27 @@ CACHE = paths.runs / 'cache' / 'tests'
 BASELINE_DIR = paths.runs / 'baselines'
 LIMIT_FILE = paths.runs / 'phase_c' / 'trufor_pixel_limit.json'
 PRECISION_FILE = CK / f'precision_check_seed{SEED}.json'
+CAUSE_FILE = CK / f'precision_cause_seed{SEED}.json'
 OUT = paths.runs / 'opensdid'
 FROZEN_DRIVE = OUT / 'opensdid_frozen_list.json'
 FROZEN_REPO = Path(REPO) / 'docs' / 'frozen' / 'opensdid_frozen_list.json'
 BUNDLES = paths.runs / 'explain' / f'opensdid_unified_ctx_seed{SEED}'
 RESULT = OUT / f'opensdid_scoring_seed{SEED}.json'
 COMPUTE_NAME = 'compute_opensdid_scoring.json'
+LOGS = {'ours_bf16': OUT / f'opensdid_ours_bf16_seed{SEED}.jsonl', 'trufor': OUT / 'opensdid_trufor.jsonl',
+        'ours_fp32': OUT / f'opensdid_ours_fp32_seed{SEED}.jsonl', 'deeplab': OUT / 'opensdid_deeplab.jsonl'}
+PREC = {'ours_bf16': {'network': 'bf16', 'views': 'bf16'}, 'ours_fp32': {'network': 'fp32', 'views': 'fp32'},
+        'trufor': {'network': 'as Tranche 1', 'views': None}, 'deeplab': {'network': 'bf16 autocast (as R2)', 'views': None}}
 LOCAL = paths.local_data / 'opensdid_scoring'
 UPSTREAM_DIR = (LOCAL / 'upstream') if DRY else Path('/content/upstream')
-TARS = ['opensdid', 'p3_brgen']
-BRGEN_SKIPPED = [f'BR-Gen/Forged/{m}/Stuff/ImageNet/n03666591_1674_stuff.png'
-                 for m in ('BrushNet', 'LaMa', 'MAT', 'PowerPaint', 'SDXL')]
+TARS = ['opensdid']
 for d in (OUT, LOCAL, BUNDLES):
     d.mkdir(parents=True, exist_ok=True)
 print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| device', DEVICE)"""
 
 C03 = r"""# Cell 3: in the dry run, a fake world (tiny unified model, tiny DeepLab, an opensdid tar with its frozen list,
-# a P3 tar with the five skipped photos, a precision-check result); then the caps and the pre-flight
+# notebook 39's STOP and notebook 43's PASS); then the cap and the pre-flight
 if DRY:
-    import io
     from PIL import Image
     from eviground.data.cp1 import CP1Config, run_cp1
     from eviground.data.download import ensure_data
@@ -179,40 +196,47 @@ if DRY:
                'tar': {'name': 'opensdid', 'tar_sha256': _tar['tar_sha256']}}
     FROZEN_DRIVE.write_text(json.dumps(_frozen)); FROZEN_REPO = LOCAL / 'repo_frozen_list.json'
     FROZEN_REPO.write_text(json.dumps(_frozen))
-    _p3 = []
-    for i, u in enumerate(BRGEN_SKIPPED):   # 200 x 150 = 30,000 pixels: above the fake TruFor's limit
-        ip = SRC / f'brgen{i}.png'; Image.fromarray(_img(True, 150, 200)).save(ip)
-        mp = SRC / f'brgen{i}_mask.png'; Image.fromarray(_mask(150, 200), 'L').save(mp)
-        _p3.append({'uid': u, 'source': 'brgen', 'label': 'edited', 'path': str(ip), 'mask_path': str(mp)})
-    testcache.publish(testcache.build(_p3, 'p3_brgen', _build), _build, CACHE, seed=SEED)
     PRECISION_FILE.parent.mkdir(parents=True, exist_ok=True)
-    PRECISION_FILE.write_text(json.dumps({'verdict': {'stop': False, 'crossed': []}}))
+    PRECISION_FILE.write_text(json.dumps({'verdict': {'stop': True, 'crossed': ['detection/p1']}}))
+    CAUSE_FILE.write_text(json.dumps({'stopped': None, 'cause_test': {'pass': True}}))
+    PRECISION_SHA, CAUSE_SHA = testcache.sha256_file(PRECISION_FILE), testcache.sha256_file(CAUSE_FILE)
 GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'L4', f'runs on an L4 (bf16, as Phase C); the runtime has {GPU}'
-    assert isinstance(CU_BALANCE_START, (int, float)) and isinstance(D_BALANCE_START, (int, float)), \
-        'type CU_BALANCE_START and D_BALANCE_START (cell 2)'
-    assert not RESULT.exists(), f'{RESULT.name} exists: the scoring runs once (tell Claude)'
-CAP = phasec.session_cap(D_CAP, D_BALANCE_START, CU_BALANCE_START)
-assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
-DEADLINE = T0 + (CAP - RESERVE_CU) / RATE * 3600
+    assert isinstance(CU_BALANCE_START, (int, float)), 'type CU_BALANCE_START (cell 2)'
+SPENT = round(D_BALANCE_START - CU_BALANCE_START - EXCLUDED_CU, 2)   # OpenSDID's use so far, by balance
+STOP_AT = round(D_CAP - SPENT - SPARE_CU, 2)                            # this session stops here, by balance
+assert EST_CU <= STOP_AT, f'the estimate {EST_CU} CU does not fit: {STOP_AT} CU left before the stop (tell Claude)'
+DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+
+
+def used_by_balance():
+    return (time.time() - T0) / 3600 * RATE * BALANCE_FACTOR
+
+
+def left_by_balance():
+    return (DEADLINE - time.time()) / 3600 * RATE * BALANCE_FACTOR
 
 
 def check_cap():
     if not DRY and time.time() > DEADLINE:
-        raise RuntimeError(f'cap: {CAP} CU (minus the reserve) reached: stop (tell Claude)')
+        raise RuntimeError(f'stop: about {used_by_balance():.2f} CU used by balance, the stop is {STOP_AT} '
+                           f'(cap {D_CAP}, {SPENT} spent, {SPARE_CU} spare); what is done is saved and resumes')
 
 
 PREFLIGHT = session.preflight(
-    {'notebook': '41 OpenSDID scoring (3d) + TruFor on 5 BR-Gen images (3a)', 'result file': RESULT,
-     'cap this session (CU)': CAP},
-    paths={'unified checkpoint': BEST, 'precision check (notebook 39)': PRECISION_FILE,
-           'frozen list (notebook 40)': FROZEN_DRIVE, 'frozen list (committed)': FROZEN_REPO, 'DeepLab R2': DL_FINAL},
+    {'notebook': '41 OpenSDID scoring', 'result file': RESULT, 'OpenSDID spent (CU, by balance)': SPENT,
+     'this session stops at (CU, by balance)': STOP_AT},
+    paths={'unified checkpoint': BEST, 'notebook 39 result': PRECISION_FILE, 'notebook 43 result': CAUSE_FILE,
+           'frozen list (committed)': FROZEN_REPO, 'DeepLab R2': DL_FINAL},
     est_cu=EST_CU, cu_left=CU_BALANCE_START)"""
 
 C05 = r"""# Cell 5: the input gate (nothing is scored unless every check passes)
-PREC = json.loads(PRECISION_FILE.read_text())
-assert not PREC['verdict']['stop'], f"the precision check said STOP ({PREC['verdict']}): nothing runs; tell Claude"
+assert testcache.sha256_file(PRECISION_FILE) == PRECISION_SHA, 'notebook 39\'s result is not the recorded one: stop'
+assert json.loads(PRECISION_FILE.read_text())['verdict']['stop'] is True, 'notebook 39\'s STOP is not on record: stop'
+assert testcache.sha256_file(CAUSE_FILE) == CAUSE_SHA, 'notebook 43\'s result is not the recorded one: stop'
+_cause = json.loads(CAUSE_FILE.read_text())
+assert _cause['stopped'] is None and _cause['cause_test']['pass'] is True, 'notebook 43 does not say PASS: stop'
 FROZEN = json.loads(FROZEN_REPO.read_text())
 assert json.loads(FROZEN_DRIVE.read_text())['list_sha256'] == FROZEN['list_sha256'], \
     'the frozen list on Drive differs from the committed one: stop'
@@ -220,132 +244,232 @@ assert TAR_SHA['opensdid'] == FROZEN['tar']['tar_sha256'], 'the opensdid tar is 
 ROWS_OSD = stage3d.check_staged(ROWS['opensdid'], FROZEN)   # every image and mask against the list
 assert testcache.sha256_file(BEST) == CKPT_SHA, 'the unified checkpoint is not the main run\'s: stop'
 DL_SHA = testcache.sha256_file(DL_FINAL)
-BR5 = [r for r in ROWS['p3_brgen'] if r['uid'] in BRGEN_SKIPPED]
-assert len(BR5) == 5, [r['uid'] for r in BR5]
-INPUTS = {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TAR_SHA['opensdid'],
-          'p3_brgen_tar_sha256': TAR_SHA['p3_brgen'], 'unified_sha256': CKPT_SHA, 'deeplab_sha256': DL_SHA,
-          'trufor': UP['trufor'], 'precision_check': PREC['verdict'], 'images': len(ROWS_OSD)}
 PARTIAL = [r for r in ROWS_OSD if r['cell'] == opensdid.PARTIAL_FAKE]
-print(f"inputs verified: {len(ROWS_OSD)} images ({len(PARTIAL)} partial fakes) | list {FROZEN['list_sha256'][:12]}")
-check_cap()"""
-
-C06 = r"""# Cell 6: EviGround on all frozen images (verdict, pixel counts, per-tile scores), then the evidence bundles of
-# every frozen image, for the reports
-model = runner.load_trained(cfg.model, BEST, DEVICE)
-PRED = runner.joint_predictor(model, None, DEVICE)
-runner.set_amp_dtype('bf16')
-OURS, t = [], time.time()
-for i in range(0, len(ROWS_OSD), 64):
-    check_cap()
-    OURS += precision.score(PRED, [stage3d.opensdid_item(r) for r in ROWS_OSD[i:i + 64]], DEVICE)
 META = {r['uid']: r for r in ROWS_OSD}
-for rec in OURS:
-    rec.update(cell=META[rec['uid']]['cell'], cluster=META[rec['uid']]['cluster'])
-SECONDS = {'ours': round(time.time() - t, 1)}
-t = time.time()
-for r in ROWS_OSD:   # all frozen images: the reports' verdict accuracy covers all 2,500
-    check_cap()
-    cp8.score_item(model, stage3d.opensdid_item(r), DEVICE, AMP, BUNDLES)
-SECONDS['bundles'] = round(time.time() - t, 1)
-print(f"ours: {len(OURS)} images in {SECONDS['ours']} s; bundles for {len(ROWS_OSD)} images in {SECONDS['bundles']} s")
-del model, PRED
-if torch.cuda.is_available():
-    torch.cuda.empty_cache()"""
+INPUTS = {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TAR_SHA['opensdid'],
+          'unified_sha256': CKPT_SHA, 'deeplab_sha256': DL_SHA, 'trufor': UP['trufor'],
+          'precision_check_sha256': PRECISION_SHA, 'precision_cause_sha256': CAUSE_SHA, 'images': len(ROWS_OSD)}
+STATUS, STOPPED, CHECK_VIEWS, SECONDS = {k: 'not started' for k in LOGS}, None, None, {}
+STATUS['bundles'] = 'not started'
+HEADER = lambda name: {'frozen_list_sha256': FROZEN['list_sha256'], 'system': name, **PREC[name]}  # noqa: E731
 
-C07 = r"""# Cell 7: TruFor on the partial fakes (whole image, within its pixel limit), then 3a: the 5 skipped BR-Gen images,
-# downscaled to fit and labelled
-TF = trufor.build(ROOTS['trufor'], WEIGHTS['trufor'], DEVICE)
-TF_PRED = trufor.predictor(TF, DEVICE)
-if LIMIT_FILE.is_file():
-    CAL = json.loads(LIMIT_FILE.read_text())
-else:   # the dry run measures the fake model's limit; the real run reuses run 4's (L4)
-    CAL = budget.calibrate(trufor.blank_fits(TF, DEVICE), **CALIBRATION)
-PIXEL_LIMIT = CAL['pixel_limit']
-over = [r['uid'] for r in PARTIAL if np.prod(budget.header_size(r['path'])) > PIXEL_LIMIT]
-assert not over, f'{len(over)} OpenSDID images above TruFor\'s limit (the plan expected none): stop, e.g. {over[0]}'
-t = time.time()
-TRUFOR = []
-for i in range(0, len(PARTIAL), 64):
-    check_cap()
-    recs, _ = wholeimage.score(TF_PRED, [stage3d.opensdid_item(r) for r in PARTIAL[i:i + 64]], 'trufor')
-    TRUFOR += recs
-SECONDS['trufor'] = round(time.time() - t, 1)
-t_a = time.time()
-A_RECS, _ = wholeimage.score(stage3d.downscaled(TF_PRED, PIXEL_LIMIT),
-                             [phasec.item_from_row(r, None, None, phasec.KEEP) for r in BR5], 'trufor')
-A_SCALES = {r['uid']: stage3d.downscaled(lambda im: {'probs': {}, 'label': '', 'prob_map': None}, PIXEL_LIMIT)(
-    np.zeros(budget.header_size(r['path']) + (3,), np.uint8))['scale'] for r in BR5}
-A_CU = (time.time() - t_a) / 3600 * RATE
-assert A_CU <= A_CAP, f'3a used {A_CU:.3f} CU, above its cap {A_CAP}'
-SECONDS['brgen5'] = round(time.time() - t_a, 1)
-print(f"TruFor: {len(TRUFOR)} partial fakes in {SECONDS['trufor']} s | 3a: 5 BR-Gen images (downscaled, scales "
-      f"{sorted(set(A_SCALES.values()))}) in {SECONDS['brgen5']} s")
-del TF, TF_PRED
-if torch.cuda.is_available():
-    torch.cuda.empty_cache()"""
 
-C08 = r"""# Cell 8: DeepLab v3+ (our R2 checkpoint) on the partial fakes, only if it fits the cap
-DEEPLAB, DL_STATUS = [], 'not run: it did not fit the cap'
-left = (DEADLINE - time.time()) / 3600 * RATE
-if DRY or left >= DL_EST_CU:
-    DLM = dl.build(pretrained=False).to(DEVICE)
-    DLM.load_state_dict(torch.load(DL_FINAL, map_location='cpu', weights_only=True)['model'])
-    DLM.eval()
-    DL_PRED = dl.predictor(DLM, DEVICE)
-    t = time.time()
-    try:
-        for i in range(0, len(PARTIAL), 64):
-            check_cap()
-            recs, _ = wholeimage.score(DL_PRED, [stage3d.opensdid_item(r) for r in PARTIAL[i:i + 64]], 'deeplab')
-            DEEPLAB += recs
-        DL_STATUS = 'done'
-    except RuntimeError as e:   # the cap: what was scored is kept but reported as incomplete
-        DL_STATUS = f'stopped by the cap after {len(DEEPLAB)} of {len(PARTIAL)} images ({e})'
-    SECONDS['deeplab'] = round(time.time() - t, 1)
-print('DeepLab v3+:', DL_STATUS, f'| {len(DEEPLAB)} images')"""
-
-C09 = r"""# Cell 9: the per-image files, the result file, the compute record, release
-def counts(rec):
+def counts_of(rec):
     c = rec.get('counts') or rec.get('mask') or {}
     return {k: int(c[k]) for k in ('tp', 'fp', 'fn', 'tn')} if c else None
 
 
-def write_jsonl(name, recs):
-    path = OUT / name
-    with open(path, 'w') as fh:
-        for r in recs:
-            fh.write(json.dumps({k: v for k, v in r.items() if k not in ('mask',)} | {'counts': counts(r)}, default=str) + '\n')
-    return {'file': name, 'sha256': testcache.sha256_file(path), 'records': len(recs)}
+def tidy(rec, name):
+    # one record as written to Drive: the class scores, the counts at 0.5, the frozen-list fields, both precisions
+    out = {k: v for k, v in rec.items() if k not in ('mask', 'counts')}
+    out.update(counts=counts_of(rec), cell=META[rec['uid']]['cell'], cluster=META[rec['uid']]['cluster'],
+               label=META[rec['uid']]['label'], generator=META[rec['uid']]['generator'], precision=PREC[name])
+    return out
 
 
-FILES = {'ours': write_jsonl(f'opensdid_ours_seed{SEED}.jsonl', OURS),
-         'trufor': write_jsonl('opensdid_trufor.jsonl', TRUFOR),
-         'deeplab': write_jsonl('opensdid_deeplab.jsonl', DEEPLAB),
-         'brgen5_trufor_downscaled': write_jsonl('brgen5_trufor_downscaled.jsonl',
-                                                 [{**r, 'scale': A_SCALES[r['uid']]} for r in A_RECS])}
-RESULT.write_text(json.dumps({
-    'step': STEP, 'dry_run': DRY, 'seed': SEED, 'hardware': {'gpu': GPU or 'cpu', 'ours': 'bf16 autocast'},
-    'inputs': INPUTS, 'files': FILES, 'bundles': str(BUNDLES), 'seconds': SECONDS,
-    'trufor_pixel_limit': PIXEL_LIMIT, 'deeplab': DL_STATUS,
-    'labels': {'brgen5': 'downscaled to fit TruFor\'s pixel limit; reported beside the 5,995, not merged',
-               'deeplab': 'DeepLab v3+ (our R2 checkpoint), secondary system (A2)'},
-    'session': info, 'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')},
-    indent=1, default=str))
-print('saved', RESULT)
+def save():
+    RESULT.write_text(json.dumps({
+        'step': STEP, 'dry_run': DRY, 'seed': SEED, 'hardware': {'gpu': GPU or 'cpu'}, 'inputs': INPUTS,
+        'precisions': PREC, 'view_check': CHECK_VIEWS, 'status': STATUS, 'stopped': STOPPED, 'seconds': SECONDS,
+        'files': {k: {'file': p.name, 'sha256': testcache.sha256_file(p)} for k, p in LOGS.items() if p.is_file()},
+        'bundles': str(BUNDLES), 'outcomes': OUTCOMES, 'reports_in_fp32': 'not run (notebook 42 reports are bf16 only)',
+        'budget': {'d_cap_cu': D_CAP, 'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT, 'spare_cu': SPARE_CU,
+                   'balance_factor': BALANCE_FACTOR, 'used_by_balance_estimate': round(used_by_balance(), 3)},
+        'session': info, 'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')},
+        indent=1, default=str))
+
+
+OUTCOMES = None
+save()
+print(f"inputs verified: {len(ROWS_OSD)} images ({len(PARTIAL)} partial fakes) | list {FROZEN['list_sha256'][:12]} | "
+      f"OpenSDID spent {SPENT} CU, this session stops at {STOP_AT}")"""
+
+C06 = r"""# Cell 6: ours in bf16 (network bf16, views bf16): first the view check on the L4, then all frozen images, written
+# to Drive as they are scored
+def score_ours(name, amp, views):
+    log = stage3d.ResumableLog(LOGS[name], HEADER(name))
+    todo = [r for r in ROWS_OSD if r['uid'] not in log.done]
+    runner.set_amp_dtype(amp); MODEL.views.eval_precision = views
+    t = time.time()
+    for i in range(0, len(todo), CHUNK):
+        check_cap()
+        recs = precision.score(PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], DEVICE)
+        log.add(tidy(r, name) for r in recs)
+    SECONDS[name] = round(time.time() - t, 1)
+    return log
+
+
+MODEL = runner.load_trained(cfg.model, BEST, DEVICE)
+PRED = runner.joint_predictor(MODEL, None, DEVICE)
+_imgs = [torch.from_numpy(stage3d.opensdid_item(r).image).permute(2, 0, 1).float() / 255.0
+         for r in ROWS_OSD[:VIEW_CHECK_IMAGES]]
+CHECK_VIEWS = stage3d.view_check(MODEL.views, _imgs, DEVICE)
+print('view check:', CHECK_VIEWS)
+if not CHECK_VIEWS['identical']:
+    STOPPED = 'view check failed: fixed bf16 views differ from inherited bf16 views on this GPU'
+    STATUS['ours_bf16'] = 'not run: ' + STOPPED
+else:
+    try:
+        OURS = score_ours('ours_bf16', 'bf16', 'bf16').records
+        STATUS['ours_bf16'] = 'done'
+    except RuntimeError as e:
+        STOPPED = f'ours bf16: {e}'
+        STATUS['ours_bf16'] = 'stopped: ' + str(e)
+save()
+print('ours bf16:', STATUS['ours_bf16'])"""
+
+C07 = r"""# Cell 7: TruFor on the partial fakes (whole image, as Tranche 1), written to Drive as it goes
+if STOPPED:
+    STATUS['trufor'] = 'not run: ' + STOPPED
+else:
+    try:
+        TF = trufor.build(ROOTS['trufor'], WEIGHTS['trufor'], DEVICE)
+        TF_PRED = trufor.predictor(TF, DEVICE)
+        CAL = json.loads(LIMIT_FILE.read_text()) if LIMIT_FILE.is_file() else \
+            budget.calibrate(trufor.blank_fits(TF, DEVICE), **CALIBRATION)
+        over = [r['uid'] for r in PARTIAL if np.prod(budget.header_size(r['path'])) > CAL['pixel_limit']]
+        if over:
+            raise RuntimeError(f'{len(over)} OpenSDID images above TruFor\'s pixel limit (none expected), e.g. {over[0]}')
+        log = stage3d.ResumableLog(LOGS['trufor'], HEADER('trufor'))
+        todo = [r for r in PARTIAL if r['uid'] not in log.done]
+        t = time.time()
+        for i in range(0, len(todo), CHUNK):
+            check_cap()
+            recs, _ = wholeimage.score(TF_PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], 'trufor')
+            log.add(tidy(r, 'trufor') for r in recs)
+        SECONDS['trufor'] = round(time.time() - t, 1)
+        TRUFOR = log.records
+        STATUS['trufor'] = 'done'
+        del TF, TF_PRED
+    except RuntimeError as e:
+        STOPPED = f'TruFor: {e}'
+        STATUS['trufor'] = 'stopped: ' + str(e)
+    finally:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+save()
+print('TruFor:', STATUS['trufor'])"""
+
+C08 = r"""# Cell 8: ours in full fp32 (network fp32 AND views fp32, set explicitly), written to Drive as it goes
+if STOPPED:
+    STATUS['ours_fp32'] = 'not run: ' + STOPPED
+else:
+    try:
+        OURS32 = score_ours('ours_fp32', 'fp32', 'fp32').records
+        STATUS['ours_fp32'] = 'done'
+    except RuntimeError as e:
+        STOPPED = f'ours fp32: {e}'
+        STATUS['ours_fp32'] = 'stopped: ' + str(e)
+    finally:
+        runner.set_amp_dtype('bf16'); MODEL.views.eval_precision = None
+save()
+print('ours fp32:', STATUS['ours_fp32'])"""
+
+C09 = r"""# Cell 9: the evidence bundles (bf16, as the main record) of every frozen image, for notebook 42; a restart skips
+# the bundles already written
+if STOPPED:
+    STATUS['bundles'] = 'not run: ' + STOPPED
+else:
+    try:
+        runner.set_amp_dtype('bf16'); MODEL.views.eval_precision = 'bf16'
+        t, n = time.time(), 0
+        for r in ROWS_OSD:
+            if (BUNDLES / f"{evidence._stem(r['uid'])}.json").is_file():   # the bundle's own file name
+                continue
+            check_cap()
+            cp8.score_item(MODEL, stage3d.opensdid_item(r), DEVICE, AMP, BUNDLES)
+            n += 1
+        SECONDS['bundles'] = round(time.time() - t, 1)
+        STATUS['bundles'] = f'done ({n} written in this session)'
+    except RuntimeError as e:
+        STOPPED = f'bundles: {e}'
+        STATUS['bundles'] = 'stopped: ' + str(e)
+    finally:
+        MODEL.views.eval_precision = None
+del MODEL, PRED
+if torch.cuda.is_available():
+    torch.cuda.empty_cache()
+save()
+print('bundles:', STATUS['bundles'])"""
+
+C10 = r"""# Cell 10: DeepLab v3+ (our R2 checkpoint) on the partial fakes, only if it fits; any error is recorded and affects
+# nothing else
+if STOPPED:
+    STATUS['deeplab'] = 'not run: ' + STOPPED
+elif not DRY and left_by_balance() < DL_EST_CU:
+    STATUS['deeplab'] = f'not run: {left_by_balance():.2f} CU left before the stop, {DL_EST_CU} needed'
+else:
+    try:
+        DLM = dl.build(pretrained=False).to(DEVICE)
+        DLM.load_state_dict(torch.load(DL_FINAL, map_location='cpu', weights_only=True)['model'])
+        DLM.eval()
+        DL_PRED = dl.predictor(DLM, DEVICE)
+        log = stage3d.ResumableLog(LOGS['deeplab'], HEADER('deeplab'))
+        todo = [r for r in PARTIAL if r['uid'] not in log.done]
+        t = time.time()
+        for i in range(0, len(todo), CHUNK):
+            check_cap()
+            recs, _ = wholeimage.score(DL_PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], 'deeplab')
+            log.add(tidy(r, 'deeplab') for r in recs)
+        SECONDS['deeplab'] = round(time.time() - t, 1)
+        STATUS['deeplab'] = 'done' if len(log.done) == len(PARTIAL) else f'partial: {len(log.done)} of {len(PARTIAL)}'
+    except Exception as e:   # recorded, never raised: it does not affect the other systems or the release
+        STATUS['deeplab'] = f'failed: {type(e).__name__}: {e}'
+    finally:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+save()
+print('DeepLab v3+:', STATUS['deeplab'])"""
+
+C11 = r"""# Cell 11: the outcomes (bf16 decides the primary outcome; fp32 is a sensitivity pass), the result file, the compute
+# record and the release (always reached)
+def outcomes(ours_name):
+    ours = stage3d.ResumableLog(LOGS[ours_name], HEADER(ours_name)).records
+    out = {'precision': PREC[ours_name], 'verdict_accuracy': opensdid_outcomes.verdict_accuracy(ours)}
+    if STATUS['trufor'] == 'done':
+        out['vs_trufor'] = opensdid_outcomes.primary(ours, stage3d.ResumableLog(LOGS['trufor'], HEADER('trufor')).records)
+    if ours_name == 'ours_bf16' and STATUS['deeplab'] == 'done':
+        out['vs_deeplab'] = opensdid_outcomes.primary(ours, stage3d.ResumableLog(LOGS['deeplab'], HEADER('deeplab')).records)
+    return out
+
+
+try:
+    OUTCOMES = {n: outcomes(n) for n in ('ours_bf16', 'ours_fp32') if STATUS[n] == 'done'}
+    for n, o in OUTCOMES.items():
+        if 'vs_trufor' in o:
+            pm = o['vs_trufor']['pooled_mcc']
+            print(f"{n}: pooled MCC ours {pm['ours']:.4f} TruFor {pm['other']:.4f} | difference "
+                  f"{pm['difference']['estimate']:+.4f} [{pm['difference']['lo']:+.4f}, {pm['difference']['hi']:+.4f}] | "
+                  f"confirmed {pm['confirmed']}")
+except Exception as e:   # the outcomes can be recomputed on CPU from the saved records
+    OUTCOMES = {'error': f'{type(e).__name__}: {e}'}
+save()
+print('saved', RESULT, '| status', STATUS, '| stopped', STOPPED)
 COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP,
-                                'd_balance_start': D_BALANCE_START, 'a_cap_cu': A_CAP, 'a_cu_by_rate': round(A_CU, 4)})
-if DRY:
-    n_p = len(PARTIAL)   # the dry world: 2 generators x (partial fake, entire fake, partial real)
-    assert n_p == 2 and len(OURS) == len(ROWS_OSD) == 6 and all(r['tile_probs'] for r in OURS)
-    assert sum(counts(r) is not None for r in OURS) == n_p and len(TRUFOR) == n_p
-    assert len(A_RECS) == 5 and all(s < 1 for s in A_SCALES.values()), A_SCALES
-    assert DL_STATUS == 'done' and len(DEEPLAB) == n_p
-    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == len(ROWS_OSD)
+                                'd_balance_start': D_BALANCE_START, 'excluded_cu': EXCLUDED_CU, 'spent_before_cu': SPENT,
+                                'stop_at_cu': STOP_AT, 'balance_factor': BALANCE_FACTOR, 'stopped': STOPPED,
+                                'status': STATUS})
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()
-RELEASED = session.release(DRY)"""
+RELEASED = session.release(DRY)
+if DRY:
+    _s = json.loads(RESULT.read_text())
+    assert _s['stopped'] is None and CHECK_VIEWS['identical'], (_s['stopped'], CHECK_VIEWS)
+    assert all(v == 'done' or v.startswith('done') for v in STATUS.values()), STATUS
+    for name, want in (('ours_bf16', {'network': 'bf16', 'views': 'bf16'}), ('ours_fp32', {'network': 'fp32', 'views': 'fp32'})):
+        recs = stage3d.ResumableLog(LOGS[name], HEADER(name)).records
+        assert len(recs) == len(ROWS_OSD) and all(r['precision'] == want and r['tile_probs'] for r in recs), name
+        assert _s['precisions'][name] == want
+    assert sum(r['counts'] is not None for r in stage3d.ResumableLog(LOGS['ours_bf16'], HEADER('ours_bf16')).records) == len(PARTIAL)
+    assert len(stage3d.ResumableLog(LOGS['trufor'], HEADER('trufor')).records) == len(PARTIAL)
+    assert set(_s['outcomes']) == {'ours_bf16', 'ours_fp32'} and 'vs_trufor' in _s['outcomes']['ours_fp32']
+    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == len(ROWS_OSD)
+    _again = stage3d.ResumableLog(LOGS['ours_bf16'], HEADER('ours_bf16'))   # a restart resumes: nothing left to do
+    assert _again.done == {r['uid'] for r in ROWS_OSD}
+    assert all((BUNDLES / f"{evidence._stem(r['uid'])}.json").is_file() for r in ROWS_OSD)   # a restart skips them
+print('Now disconnect the runtime, then read the balance.')"""
 
 CELLS = [
     md("c00", C00),
@@ -358,6 +482,8 @@ CELLS = [
     code("c07", C07),
     code("c08", C08),
     code("c09", C09),
+    code("c10", C10),
+    code("c11", C11),
 ]
 
 

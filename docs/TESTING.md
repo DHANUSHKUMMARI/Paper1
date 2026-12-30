@@ -8,7 +8,10 @@ are read from the result files the notebooks write to Drive.
 
 ## PR BJ: notebook 42, OpenSDID language-model reports and region truth (Stage 3d part 2; batch 1, 30 Dec 2026)
 
-- **Approved:** Dhanush, 30 Dec 2026 (batch 1). It shares notebook 41's cap of 3.5 CU, counted from `D_BALANCE_START` (the balance before notebook 40). Its estimate is 1.2 CU on a T4, from the Stage 3 cost table.
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1). It is on hold until the scoring result of notebook 41 is approved.
+- **Cap:** it shares OpenSDID's 3.5 CU by balance with notebooks 40 and 41, and stops with 0.4 to spare. Notebook 43's 0.34 is excluded, and balance use is estimated as rate × 1.48, as in notebook 41.
+- **Estimate:** 1.2 CU, from the Stage 3 cost table.
+- **Gate:** notebook 41's result must show its bf16 scores and all bundles done.
 - **Input gate:** notebook 41's result scored the committed frozen list and the same `opensdid` tar. Every staged image and mask matches the list (`stage3d.check_staged`). There are 3 bundle files per image, and each bundle's regions are reproduced from its image (`claimflow.region_mismatches`, as notebook 34).
 - **Reports:** Qwen2.5-7B AWQ with verifier v1 on all frozen images, exactly as notebooks 18 and 34 (temperature 0, batch 128). The resume fingerprint covers the bundles, the model and the report code.
 - **Region truth:** `stage3d.true_regions`, numbers only. For each partial fake it records:
@@ -22,26 +25,111 @@ are read from the result files the notebooks write to Drive.
   - the generator byte check;
   - the dry run (mock LLM, fake tar, list and bundles), which is added to CI and checks that a report from another input stops a resume.
 
-## PR BH: notebook 41, OpenSDID scoring (Stage 3d) and TruFor on 5 BR-Gen images (3a; batch 1, 30 Dec 2026)
+## PR BN: forensic views at a fixed bf16 precision, independent of the outer autocast (the fix after the cause test; 30 Dec 2026)
 
-- **Approved:** Dhanush, 30 Dec 2026 (batch 1). d cap 3.5 CU, counted from `D_BALANCE_START` (before notebook 40), so the freeze is included; a cap 0.6 CU in the same session.
-- **Order:** it runs only after notebook 40 has frozen the sample and the frozen list is committed at `docs/frozen/opensdid_frozen_list.json`.
-- **Input gate:** the notebook refuses to start unless:
-  - notebook 39's result exists without STOP;
-  - the committed list equals notebook 40's (`list_sha256`);
-  - the `opensdid` tar equals the list's tar;
-  - every staged image and mask has the list's SHA-256 (`stage3d.check_staged`);
-  - the unified checkpoint is the main run's.
-- **Scoring:**
-  - **ours** on all frozen images (`precision.score`: verdict, counts at 0.5, per-tile scores), plus evidence bundles for all frozen images (`cp8.score_item`), since the plan reports the reports' verdict accuracy on all 2,500;
-  - **TruFor** on the partial fakes, after asserting that none is above its pixel limit;
-  - **3a:** the 5 skipped BR-Gen images through `stage3d.downscaled` (Lanczos to the limit, even sides, map resized back), labelled "downscaled";
-  - **DeepLab v3+** (R2 `final.pt`, SHA-256 recorded) only if at least 0.3 CU is left; otherwise "not run", and a cap stop is reported as incomplete.
-- **`stage3d.opensdid_item`:** binarizes OpenSDID masks at > 127. DiffSeg30k's reader would use > 0.
+- **Why:** the cause test passed (ANALYSIS_PLAN, 30 Dec night). The bf16/fp32 gap comes from the precision of the views (SRM conv, block DCT), not the network. Both final models were trained and recorded with bf16 views.
+- **Change:**
+  - `ForensicViews(precision=...)`, default `"bf16"`: the views are always computed in their own bf16 autocast, whatever the caller set, and returned as float32.
+  - `precision=None` keeps the old behaviour (the caller's autocast).
+  - `eval_precision` still overrides, with `"inherit"` for the caller's autocast.
+  - `model.view_precision` in `configs/base.yaml` (`bf16`) feeds `build_model`.
+  - `configs/debug.yaml` sets `inherit`, so CPU fp32 tests and dry runs behave exactly as before.
+  - `precision.CAUSE_SETTINGS` now names the view precision of settings 1 and 2 explicitly (`bf16`, `fp32`). These are exactly what those settings computed when notebook 43 ran.
+- **What does not change:**
+  - **The bf16 path is bit-identical.** The new `tests/test_views_precision.py` (8 tests) checks:
+    - `inherit` equals a frozen copy of the old forward, with and without an outer bf16 autocast;
+    - the default bf16, under an outer bf16 autocast, gives the same values, and the `trace` and `rgb` tensors the network reads are identical, dtype included;
+    - without an outer autocast it reproduces the bf16 record exactly;
+    - `fp32` under an outer bf16 autocast equals plain fp32;
+    - unknown values are refused;
+    - **the whole debug model** under a bf16 autocast gives identical outputs with fixed bf16 views and with inherited views.
+  - **Checkpoints:** the views have no stored state, so checkpoints load unchanged.
+- **What changes:** an fp32 or fp16 run now gets bf16 views, the views the models were trained with. The cause test predicts this removes most of the gap: setting 4 against bf16 was +0.0020 (unified) and −0.0059 (detection).
+- **Not checked yet: views on L4, T4 and CPU.** CPU bf16 against GPU bf16 needs GPU time, which needs a cap. The CPU tests here show only that the code paths are identical.
+- **Plan reference:** `configs/base.yaml` gets a new blob hash. The OpenSDID plan fixed `beedb8920c3a`; scoring in bf16 on an L4 gives bit-identical views either way, as the tests show.
+- **Checks:** full `pytest -q` and ruff pass, including `test_pre_pr3_training_step` (the debug config keeps `inherit`).
+
+## PR BH: notebook 41, OpenSDID scoring (Stage 3d) after the cause test: bf16 primary, full-fp32 sensitivity (30 Dec 2026, night)
+
+- **Plan:** the Stage 2 plan (#230) and the 30 Dec night amendment (#241), both written before any scoring.
+- **Cap:** 3.5 CU by balance for OpenSDID, stopping with 0.4 to spare.
+  - **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 is excluded (`EXCLUDED_CU`).
+  - **Formula:** `SPENT = 33.59 − balance now − 0.34` and `STOP_AT = 3.5 − SPENT − 0.4`. Balance use is estimated as rate × 1.48.
+- **Gate:** notebook 39's result (`054aa2e0…`) has `stop: true` **and** notebook 43's result (`353954a7…`) says PASS. Both files are checked by SHA-256 and neither is edited. The gate also checks the committed frozen list, the tar, every image and mask, and the checkpoint.
+- **View check on the GPU** (`stage3d.view_check`): on 4 frozen images, fixed bf16 views must equal views inherited under bf16 autocast, bit for bit, or the run stops. The largest CPU-to-GPU view difference is recorded.
+- **Order:**
+  1. ours bf16: network bf16, views `eval_precision="bf16"`;
+  2. TruFor;
+  3. ours **full fp32**: network fp32, views `eval_precision="fp32"` set explicitly;
+  4. bundles (bf16);
+  5. DeepLab v3+ only if 0.3 CU is left.
+- **Saving:**
+  - each system writes per-image JSON lines to Drive every 64 images through `stage3d.ResumableLog`, whose header holds the frozen list, the system and both precisions;
+  - a restart resumes, and a file from another list is refused;
+  - bundles already written are skipped (`evidence._stem` names);
+  - a DeepLab error is recorded as "failed: …";
+  - the stop or an error ends the scoring, but the result, the compute record and the release always run.
+- **Removed:** the TruFor step for the 5 BR-Gen images, which notebook 43 did.
+- **Outcomes** (`reporting.opensdid_outcomes`, 2 tests), for bf16 and for fp32:
+  - pooled MCC, ours − TruFor, with a paired bootstrap CI clustered by photo ("confirmed" only if the lower bound is above 0);
+  - per-image MCC (an undefined value counts as 0);
+  - verdict accuracy by class;
+  - ours − DeepLab in bf16 when DeepLab ran.
+  The reports are not re-run in fp32.
 - **Checks:**
-  - `tests/test_stage3d.py` (3 tests: the gate and its refusals, the > 127 mask, downscaling);
-  - the generator byte check;
-  - the dry run (tiny unified model and DeepLab, fake TruFor, fake tars and list) passes, and is added to CI.
+  - `tests/test_stage3d.py`, 4 tests including the resumable log and the view check;
+  - the dry run, which asserts both precisions on every record and in the result, all 2,500 records per pass, the outcomes, the bundles and a clean resume.
+
+## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
+
+- **File:** `docs/frozen/opensdid_frozen_list.json`, byte-identical to Drive `runs/opensdid/opensdid_frozen_list.json` (SHA-256 `a8cb0e94a93c067d6105e3fae99cd7b18a376d04f34c5694be036ac9bb79c7dd`).
+- **What it holds:** keys, SHA-256 of the image and mask bytes, pHash, sizes, format and edited shares. **No pixels.** The `session` block has only the generic Colab paths, and no personal data.
+- **Run:** notebook 40 on main `b6a01b0`, CPU, 0.15 h: 0.01 CU by balance (33.59 → 33.58) and 0.012 CU by rate.
+- **Checked here:**
+  - `list_sha256` recomputes to `edd1f1e709c7…`;
+  - 2,500 items: 300 partial fakes, 100 entire fakes and 100 partial reals per generator (flux, sd15, sd2, sd3, sdxl);
+  - 500 distinct source photos among the partial reals;
+  - the closest selected image is at pHash distance 8 from the training index (the rule excludes ≤ 6);
+  - edited shares 1.0% to 98.4%;
+  - tar `8e96c5c920ea…` with 2,500 images and 1,500 masks.
+- **Exclusions:** 3 partial fakes and 1 partial real as near duplicates of a training image.
+- **A3, pixel change outside the mask:** no generator regenerated the background. The median outside-changed share is 0.006 to 0.020, far below the 0.5 rule.
+  - **Limitation:** only 231 of 1,500 pairs are aligned (flux 21, sd15 13, sd2 53, sd3 88, sdxl 56), so the claim holds only for those pairs, and the paper gives the count.
+  - **Cause** (`tools/opensdid_a3_diagnosis.py`, CPU, reading the committed list and the pinned dataset): all 1,269 unaligned fakes have no partial real with the same photo id under any generator. None is unaligned because of a size difference.
+  - **The dataset's partial reals are mostly not the fakes' sources:** only 4,094 of 25,000 partial-fake ids have a same-id real. The Stage 2 plan's description is corrected (ANALYSIS_PLAN, 30 Dec night).
+  - **Masks:** all 1,500 sampled masks have their image's size.
+- **A4, file format:** every class is JPEG. Median quality is 85 to 88 in every class, and no class differs from the partial reals by 5 or more, so there is no "possibly affected by file format" label.
+- **A5, source photos:** the 1,500 partial fakes come from 1,500 different photos, with none repeated across generators.
+- **Scoring:** none. OpenSDID waits for the cause-test review (ANALYSIS_PLAN, 30 Dec 2026 evening).
+## PR BK: notebook 43, the precision cause test and TruFor on the 5 skipped BR-Gen images (30 Dec 2026, evening)
+
+- **Plan:** ANALYSIS_PLAN, 30 Dec 2026 (evening), merged before this runs. One L4 session with a combined cap of 1.5 CU by balance (raised from 1.2 by Dhanush). It stops at 1.1: the cap minus the 0.4 spare, estimated as rate × 1.48, notebook 39's measured balance/rate ratio.
+- **`ForensicViews.eval_precision`** is an evaluation-only switch.
+  - `None` (the default, the only value training uses) keeps the old code path.
+  - `"bf16"`, `"fp16"` or `"fp32"` computes the views in their own autocast and returns float32 tensors.
+  - `tests/test_views_precision.py` (5 tests) checks four things:
+    - the default is bit-identical to a frozen copy of the old forward, with and without an outer bf16 autocast;
+    - `"bf16"` without an outer autocast reproduces the bf16 views exactly;
+    - `"fp32"` under an outer bf16 autocast equals plain fp32;
+    - an unknown value is refused.
+- **`precision`:**
+  - `CAUSE_SETTINGS`: the four (network autocast, view precision) pairs;
+  - `repro_uids` and `reproduces`: same verdict, class probabilities within 0.01, and every image that differs is kept with both probability sets;
+  - `cause_summary`: mean P1 accuracy, generated recall, changed verdicts and agreement with the bf16 record, per generator too;
+  - `cause_verdict`: the key setting within 0.01 of the bf16 record for both models;
+  - `cause_reading`, fixed before the run and applied per model: "the views explain the drop" (setting 4 within 0.01 of bf16 and setting 3 within 0.01 of fp32), "partly explained" (one of the two) or "cause not established" (neither).
+  - 3 new tests.
+- **`testcache.stage_members`:** reads only the named members of a large tar on Drive, each checked against the manifest. The 5 BR-Gen images are read without copying the 6,000-image tar. 1 test.
+- **`budget.downscaled`:** Lanczos to the pixel limit with even sides, the map resized back, `scale` recorded. 1 test.
+- **Notebook 43:**
+  - **gate:** the checkpoint SHA-256 (full values printed on a mismatch), notebook 39's result SHA-256 `054aa2e0…`, its 512-image list and the P1 tar;
+  - **reproduction:** setting 1 (bf16) on all 512 images in list order, because the evaluator batches 32 tiles across images; setting 2 (fp32) on 8 images per model. On a failure it saves the differences, runs no new setting and still writes the compute record and releases the runtime;
+  - **saving:** each model's finished settings are written to Drive at once, and the full cause-test result before TruFor starts;
+  - **new settings:** 3 and 4 on all 512 images;
+  - **TruFor:** only if 0.25 CU by balance is left, and only after the P3 tar's recorded SHA-256 is checked. Any error is recorded as "failed: <reason>" and never blocks the saving, the compute record or the release;
+  - the result and compute records.
+- **Dry run:** tiny models, a fake notebook 39 result scored in the dry world, fake TruFor and a 6-image P3 tar. It is added to CI.
+- **Failure path, checked once by hand:** a copy of the notebook with reproduction forced to fail saves the differences, marks TruFor "not run" and reaches the release.
 
 ## PR BG: notebook 40, the OpenSDID freeze (Stage 2 plan with A3-A5; CPU, nothing scored; 30 Dec 2026)
 

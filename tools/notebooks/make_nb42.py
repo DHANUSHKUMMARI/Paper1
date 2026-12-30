@@ -19,10 +19,12 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "T4", "provenance
 
 C00 = r"""# 42 · OpenSDID confirmation, part 2: language-model reports and region truth (T4)
 
-**Approved by Dhanush, 30 Dec 2026 (batch 1).** It shares notebook 41's **cap of 3.5 CU**, counted from `D_BALANCE_START`: the balance before notebook 40 (the freeze) ran.
+**Approved by Dhanush, 30 Dec 2026 (batch 1); on hold until Dhanush approves notebook 41's scoring result.**
+- **Cap:** it shares OpenSDID's **3.5 CU by balance** with notebooks 40 and 41, and stops with **0.4 to spare**. Notebook 43's 0.34 does not count.
+- **Estimate inside the notebook:** rate × 1.48, the cautious factor.
 
 **It refuses to start unless:**
-- notebook 41's result exists;
+- notebook 41's result exists, with its bf16 scores and all bundles done;
 - the frozen list and tar it scored match the committed list;
 - each image has an evidence bundle whose regions are reproduced from the image.
 
@@ -51,11 +53,13 @@ from eviground.utils import session
 SEED = 42
 STEP = 'Stage 3d part 2: OpenSDID language-model reports and region truth (plan of 30 Dec 2026, PR #230, A1)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
-D_BALANCE_START = None         # REQUIRED: the balance before notebook 40 ran (the same value notebook 41 used)
-D_CAP = 3.5                    # Dhanush, 30 Dec 2026 (batch 1): notebooks 40, 41 and 42 together
-RESERVE_CU = 0.05
+D_BALANCE_START = 33.59        # the balance before notebook 40 ran (Dhanush, 30 Dec 2026)
+EXCLUDED_CU = 0.34             # notebook 43's use, which does not count against OpenSDID
+D_CAP = 3.5                    # OpenSDID, by balance: notebooks 40, 41 and 42 together (Dhanush, 30 Dec 2026)
+SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
+BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['T4']
-EST_CU = 1.2                   # estimate by rate (Stage 3 cost table): 2,500 reports on a T4
+EST_CU = 1.2                   # by balance (rate x 1.48): 2,500 reports on a T4 (Stage 3 cost table 1.2 by rate, cautious)
 BATCH = 128                    # as notebooks 18 and 34
 
 
@@ -74,7 +78,7 @@ if DRY:
     _dry = Path(tempfile.gettempdir()) / 'eviground_opensdid_reports_dry'
     shutil.rmtree(_dry, ignore_errors=True)
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
-    CU_BALANCE_START = D_BALANCE_START = 34.0
+    CU_BALANCE_START = 33.24
     EST_CU, BATCH = 0.0, 2
 paths.ensure()
 CACHE = paths.runs / 'cache' / 'tests'
@@ -120,22 +124,25 @@ if DRY:
     FROZEN_REPO = LOCAL / 'repo_frozen_list.json'
     FROZEN_REPO.write_text(json.dumps({'items': _items, 'list_sha256': opensdid.list_sha256(_items),
                                        'tar': {'name': 'opensdid', 'tar_sha256': _tar['tar_sha256']}}))
-    SCORING.write_text(json.dumps({'dry_run': True, 'inputs': {'frozen_list_sha256': opensdid.list_sha256(_items),
-                                                               'opensdid_tar_sha256': _tar['tar_sha256'], 'images': len(_rows)}}))
+    SCORING.write_text(json.dumps({'dry_run': True, 'status': {'ours_bf16': 'done', 'bundles': 'done (6 written in this session)'},
+                                   'inputs': {'frozen_list_sha256': opensdid.list_sha256(_items),
+                                              'opensdid_tar_sha256': _tar['tar_sha256'], 'images': len(_rows)}}))
 GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'T4', f'the reports run on a T4 (float16), as notebooks 18 and 34; the runtime has {GPU}'
-    assert isinstance(CU_BALANCE_START, (int, float)) and isinstance(D_BALANCE_START, (int, float)), \
-        'type CU_BALANCE_START and D_BALANCE_START (cell 2)'
-CAP = phasec.session_cap(D_CAP, D_BALANCE_START, CU_BALANCE_START)
-assert EST_CU <= CAP, f'the estimate {EST_CU} CU is above what is left of the cap ({CAP} CU): stop and ask'
-print(f'cap {D_CAP} CU from {D_BALANCE_START}; this session at most {CAP} CU (estimate {EST_CU})')
+    assert isinstance(CU_BALANCE_START, (int, float)), 'type CU_BALANCE_START (cell 2)'
+SPENT = round(D_BALANCE_START - CU_BALANCE_START - EXCLUDED_CU, 2)   # OpenSDID's use so far, by balance
+CAP = STOP_AT = round(D_CAP - SPENT - SPARE_CU, 2)                     # this session stops here, by balance
+assert EST_CU <= STOP_AT, f'the estimate {EST_CU} CU does not fit: {STOP_AT} CU left before the stop (tell Claude)'
+DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+print(f'OpenSDID cap {D_CAP} CU by balance, {SPENT} spent; this session stops at {STOP_AT} (estimate {EST_CU})')
 
 
 def check_cap():
-    used = (time.time() - T0) / 3600 * RATE
-    if not DRY and used >= CAP - RESERVE_CU:
-        raise RuntimeError(f'cap: {used:.3f} CU used of {CAP} CU: stop; written reports are kept and resume (tell Claude)')
+    used = (time.time() - T0) / 3600 * RATE * BALANCE_FACTOR
+    if not DRY and time.time() > DEADLINE:
+        raise RuntimeError(f'stop: about {used:.2f} CU used by balance, the stop is {STOP_AT}; '
+                           'written reports are kept and resume (tell Claude)')
     return used
 
 
@@ -148,6 +155,8 @@ C04 = r"""# Cell 4: the input gate: notebook 41's list and tar, each image again
 # are reproduced from its image
 SCORE = json.loads(SCORING.read_text())
 assert DRY or not SCORE.get('dry_run'), 'notebook 41 result is a dry run: stop'
+assert SCORE['status']['ours_bf16'] == 'done' and str(SCORE['status']['bundles']).startswith('done'), \
+    f"notebook 41 did not finish its bf16 scores and bundles ({SCORE['status']}): stop"
 FROZEN = json.loads(FROZEN_REPO.read_text())
 assert SCORE['inputs']['frozen_list_sha256'] == FROZEN['list_sha256'], 'notebook 41 scored another frozen list: stop'
 assert testcache.is_ready(CACHE, 'opensdid'), 'opensdid: no verified tar on Drive'
@@ -249,7 +258,8 @@ RESULT.write_text(json.dumps({
 print('saved', RESULT)
 COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP,
-                                'd_balance_start': D_BALANCE_START})
+                                'd_balance_start': D_BALANCE_START, 'excluded_cu': EXCLUDED_CU, 'spent_before_cu': SPENT,
+                                'stop_at_cu': STOP_AT, 'balance_factor': BALANCE_FACTOR})
 if DRY:
     assert len(GROUNDED) == 6 and len(TRUE) == 2 and N_RETRIED >= 1
     assert all(t['sizes'] == [24 * 32, 10 * 20] and t['small'] == 0 for t in TRUE.values()), TRUE

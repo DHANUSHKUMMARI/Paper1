@@ -15,6 +15,7 @@ data:
 
 model:
   d: 64
+  view_precision: inherit     # CPU fp32 test runs keep the views under the caller's autocast, as before 30 Dec 2026
   semantic:
     pretrained: false         # a tiny random CLIP with the real code path (no download)
     tiny: {hidden_size: 64, intermediate_size: 128, num_hidden_layers: 4, num_attention_heads: 4}

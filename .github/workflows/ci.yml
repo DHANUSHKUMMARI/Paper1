@@ -202,10 +202,14 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/39_precision_check.ipynb
 
-      - name: Notebook 41 dry run (OpenSDID scoring and TruFor on 5 BR-Gen images; tiny models, fake TruFor)
+      - name: Notebook 41 dry run (OpenSDID scoring, bf16 and full fp32, resumable; tiny models, fake TruFor)
         env:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/41_opensdid_scoring.ipynb
+      - name: Notebook 43 dry run (precision cause test and TruFor on 5 BR-Gen images; tiny models, fake TruFor)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/43_precision_cause.ipynb
 
       - name: Notebook 42 dry run (OpenSDID language-model reports and region truth; mock LLM)
         env:

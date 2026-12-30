@@ -65,3 +65,64 @@ def test_compare_refuses_different_images():
     a, b = [_rec("a")], [_rec("b")]
     with pytest.raises(ValueError, match="different images"):
         P.compare(a, b, "unified")
+
+
+def _crec(uid, label, gen, p_real, pred):
+    return {"uid": uid, "label": label, "generator": gen, "p_real": p_real, "label_pred": pred,
+            "probs": {"real": p_real, "generated": 1 - p_real, "edited": 0.0}}  # fmt: skip
+
+
+def test_cause_summary_and_verdict():
+    from eviground.eval import precision as P
+
+    bf = [
+        _crec("a", "generated", "g1", 0.2, "generated"),
+        _crec("b", "real", "g1", 0.9, "real"),
+        _crec("c", "generated", "g2", 0.3, "generated"),
+        _crec("d", "real", "g2", 0.8, "real"),
+    ]
+    key = [_crec("a", "generated", "g1", 0.6, "real"), *bf[1:]]
+    sb, sk = P.cause_summary(bf, bf, "m"), P.cause_summary(key, bf, "m")
+    assert sb["p1_mean_acc"] == 1.0
+    assert sk["p1_mean_acc"] == 0.75
+    assert sk["generated_recall"] == 0.5
+    assert sk["verdicts_changed_vs_bf16"] == 1
+    assert sk["per_generator"]["g1"]["generated_recall"] == 0.0
+    v = P.cause_verdict({"m": {"bf16_views_bf16_net": sb, P.KEY_SETTING: sk}})
+    assert v["pass"] is False
+    assert v["key_minus_bf16"]["m"] == -0.25
+    assert P.cause_verdict({"m": {"bf16_views_bf16_net": sb, P.KEY_SETTING: sb}})["pass"] is True
+
+
+def test_reproduces_and_repro_uids():
+    from eviground.eval import precision as P
+
+    bf = [_crec(f"g{i}", "generated", "x", 0.2, "generated") for i in range(5)] + \
+         [_crec(f"r{i}", "real", "x", 0.9, "real") for i in range(5)]  # fmt: skip
+    assert P.repro_uids(bf, 2) == ["g0", "g1", "r0", "r1"]
+    near = [{**r, "probs": {**r["probs"], "real": r["probs"]["real"] + 0.005}} for r in bf[:2]]
+    assert P.reproduces(near, bf)["pass"] is True
+    far = [{**bf[0], "label_pred": "real"}]
+    out = P.reproduces(far, bf)
+    assert out["pass"] is False
+    assert out["verdicts_differing"] == ["g0"]
+    assert out["differences"][0]["uid"] == "g0"
+    big = [{**bf[1], "probs": {**bf[1]["probs"], "edited": 0.02}}]
+    assert P.reproduces(big, bf)["differences"][0]["max_abs_prob_diff"] == 0.02
+
+
+def test_cause_reading():
+    from eviground.eval import precision as P
+
+    def s(b, f, s3, s4):
+        acc = {"bf16_views_bf16_net": b, "fp32_views_fp32_net": f, "fp32_views_bf16_net": s3}
+        return {
+            **{k: {"p1_mean_acc": v} for k, v in acc.items()},
+            P.KEY_SETTING: {"p1_mean_acc": s4},
+        }
+
+    r = P.cause_reading({"a": s(0.8, 0.7, 0.705, 0.795), "b": s(0.8, 0.7, 0.79, 0.795),
+                         "c": s(0.8, 0.7, 0.75, 0.75)})  # fmt: skip
+    assert r["a"]["reading"] == "the views explain the drop"
+    assert r["b"]["reading"] == "partly explained"
+    assert r["c"]["reading"] == "cause not established"

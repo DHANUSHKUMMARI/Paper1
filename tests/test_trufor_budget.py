@@ -337,3 +337,25 @@ def test_throughput_recomputes_a_saved_resumed_block():
             "images_per_s": phasec.NOT_MEASURED_RESUMED,
             "resumed": True,
         }
+
+
+def test_downscaled_fits_the_limit_and_maps_back():
+    import numpy as np
+
+    from eviground.baselines import budget as B
+
+    seen = {}
+
+    def predict(img):
+        seen["shape"] = img.shape
+        return {"probs": {"real": 0.5, "generated": 0.0, "edited": 0.5}, "label": "edited",
+                "prob_map": np.ones(img.shape[:2], np.float32)}  # fmt: skip
+
+    run = B.downscaled(predict, max_pixels=100)
+    out = run(np.zeros((40, 60, 3), np.uint8))
+    assert seen["shape"][0] * seen["shape"][1] <= 100
+    assert seen["shape"][0] % 2 == 0
+    assert seen["shape"][1] % 2 == 0
+    assert out["prob_map"].shape == (40, 60)
+    assert 0 < out["scale"] < 1
+    assert run(np.zeros((5, 5, 3), np.uint8))["scale"] == 1.0

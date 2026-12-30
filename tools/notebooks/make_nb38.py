@@ -153,40 +153,45 @@ def _plain(s):
     s = re.sub(r'\\textbf\{([^{}]*)\}', r'**\1**', s)
     return s.replace('|', '\\|').strip()
 
+def _cells(line):
+    return [_plain(c) for c in line.split('&')]
+
+def _header(head):
+    # the last header line, with each group header put before its columns ("Group · column")
+    lines = [l for l in (re.sub(r'\\cmidrule\(\w*\)\{[\d-]+\}', '', l).strip() for l in head.split('\\\\')) if l]
+    header = _cells(lines[-1])
+    for line in lines[:-1]:
+        col = 0
+        for part in line.split('&'):
+            m = re.match(r'\s*\\multicolumn\{(\d+)\}\{\w\}\{([^{}]*)\}\s*$', part)
+            span = int(m.group(1)) if m else 1
+            for j in range(col, col + span) if m else ():
+                header[j] = f'{_plain(m.group(2))} · {header[j]}'
+            col += span
+    return header
+
+def _md_row(line, width):
+    # one body row; a group row (\multicolumn over the whole table) becomes a row of its own
+    m = re.match(r'\\multicolumn\{\d+\}\{\w\}\{(.*)\}$', line)
+    if m:
+        return '| ' + _plain(m.group(1)) + ' |' + ' |' * (width - 1)
+    c = _cells(line)
+    assert len(c) == width, c
+    return '| ' + ' | '.join(c) + ' |'
+
 def tex_table(tex):
     # a LaTeX-only table of results/ (written by tools/review_checks.py) as a Markdown table
     caption = _plain(_braced(tex, tex.index('\\caption{') + len('\\caption')))
     body = tex[tex.index('\\toprule') + len('\\toprule'):tex.index('\\bottomrule')]
     head, rows = body.split('\\midrule')
-    def cells(line):
-        return [_plain(c) for c in line.split('&')]
-    head_lines = [l for l in (re.sub(r'\\cmidrule\(\w*\)\{[\d-]+\}', '', l).strip() for l in head.split('\\\\')) if l]
-    header = cells(head_lines[-1])
-    for l in head_lines[:-1]:                       # group headers: "Group · column", as the .md tables
-        col = 0
-        for part in l.split('&'):
-            m = re.match(r'\s*\\multicolumn\{(\d+)\}\{\w\}\{([^{}]*)\}\s*$', part)
-            span = int(m.group(1)) if m else 1
-            if m:
-                for j in range(col, col + span):
-                    header[j] = f'{_plain(m.group(2))} · {header[j]}'
-            col += span
-    out = [f'**{caption}**', '']
-    out += ['| ' + ' | '.join(header) + ' |', '| ' + ' | '.join(['---'] * len(header)) + ' |']
-    for l in rows.split('\\\\'):
-        l = l.replace('\\addlinespace', '').strip()
-        if not l:
-            continue
-        m = re.match(r'\\multicolumn\{\d+\}\{\w\}\{(.*)\}$', l)
-        if m:
-            out.append('| ' + _plain(m.group(1)) + ' |' + ' |' * (len(header) - 1))
-            continue
-        c = cells(l)
-        assert len(c) == len(header), (header, c)
-        out.append('| ' + ' | '.join(c) + ' |')
+    header = _header(head)
+    lines = [l.replace('\\addlinespace', '').strip() for l in rows.split('\\\\')]
+    body_md = [_md_row(l, len(header)) for l in lines if l]
     num = r'[+−-]?\d[\d,]*\.?\d*'
     tex_rows = re.sub(r'\\multicolumn\{\d+\}\{\w\}', '', rows).replace('$-$', '-')
-    assert re.findall(num, '\n'.join(out[4:]).replace('−', '-')) == re.findall(num, tex_rows), 'numbers changed'
+    assert re.findall(num, '\n'.join(body_md).replace('−', '-')) == re.findall(num, tex_rows), 'numbers changed'
+    out = [f'**{caption}**', '', '| ' + ' | '.join(header) + ' |', '| ' + ' | '.join(['---'] * len(header)) + ' |']
+    out += body_md
     note = re.search(r'\\begin\{minipage\}\{\\linewidth\}\\scriptsize(.*?)\\end\{minipage\}', tex, re.S)
     if note:
         out += ['', _plain(note.group(1).replace('\\par', ' '))]

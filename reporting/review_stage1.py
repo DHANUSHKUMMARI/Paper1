@@ -248,6 +248,8 @@ def analyse(
     res: dict[str, Any] = {"subsets": []}
     for name, uids in locref.subsets(kind, meta):
         row: dict[str, Any] = {"subset": name, "images": len(uids), "systems": {}, "pairs": {}}
+        if kind == "p3":
+            row["scope"] = scope(kind, name)
         for s, cs in sysc.items():
             us = [u for u in uids if u in cs]
             counts = [cs[u] for u in us]
@@ -386,7 +388,10 @@ def compute(
     models: Mapping[str, Mapping[str, Any]],
     **boot: Any,
 ) -> dict[str, Any]:
-    return {kind: analyse(kind, meta[kind], models[kind], **boot) for kind in ("p2", "p3")}
+    out = {kind: analyse(kind, meta[kind], models[kind], **boot) for kind in ("p2", "p3")}
+    if "trufor" in _system_counts(meta["p3"], models["p3"]):
+        out["p3"]["region_source_cells"] = region_source_cells(meta["p3"], models["p3"], **boot)
+    return out
 
 
 def run(

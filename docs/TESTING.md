@@ -6,6 +6,18 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BD: notebook 38, implementation and results overview (30 Dec 2026)
+
+- **Why:** the committed notebooks carry no outputs (they are generated), so there was no single notebook that shows the results. Notebook 38 (generator `make_nb38.py`, CPU, no Drive, no token) gathers the implementation and every table and figure of `results/` in one place.
+- **Presentation only:** it reads the committed `results/` folder and computes no number.
+  - It STOPs unless the 24 figure files copied from notebook 29 match the SHA-256 in `results/MANIFEST.md`.
+  - The implementation map is read from the code and the notebooks themselves: the first docstring line of each documented module in `src/eviground`, and the title of each run notebook.
+  - The last cell STOPs unless every table and every figure of `results/` was shown exactly once.
+- **Run here (30 Dec 2026, CPU, commit `e58f203` of main plus this change):** 6.8 s; manifest check passed (24 run-output inputs recorded, 24 figure files identical); 105 documented modules; 53 run notebooks; 26 tables and 23 figures shown, none twice, no error.
+- **CI:** a new step runs it with `EVIGROUND_DRY_RUN=1`. In that mode it reads this checkout, which is also what it reads in a full run, so the CI step runs the whole notebook.
+- **Not included:** dataset images, the raw run logs on Drive and the review analyses of 29 Dec 2026; their numbers are in the PR BA-BC entries below and in the manuscript.
+
+
 ## PR BC: report scores (post hoc, 29 Dec 2026)
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (b976c4d, 13:50 UTC) was pushed before any of its items was computed in the repository. Item 6 ("concentrates" claims) was added after seeing the reviewer's counts and is labelled so.

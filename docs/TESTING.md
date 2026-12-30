@@ -6,6 +6,21 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BF: notebook 39, precision check (Stage 3P, batch 1; 30 Dec 2026)
+
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1): cap **1.0 CU**, run first. bfloat16 stays the main record.
+- **Code:** `eviground/eval/precision.py`:
+  - `p1_sample`: the seeded P1 subset, 32 real and 32 generated images per generator with the lowest SHA-256 of `"42:" + uid` (512 in all);
+  - `score`: one record per image with the per-tile class probabilities and boxes, and pixel counts for an image with a mask;
+  - `compare` and `verdict`: the stop rule, "more than 0.01" in P1 mean accuracy or pooled edited IoU, compared at 9 decimals.
+- **Notebook 39** (generator `make_nb39.py`, L4):
+  - checks both checkpoints against the main run's SHA-256 (`48df4d47ee07…`, `adb170e31f5f…`), the frozen `T4_parity` sample and the P1 tar (`b9d659ed5f4e…`);
+  - reads the 600 parity images once from the shards on Drive (no shard staging) and stages the P1 tar;
+  - scores unified/parity, unified/P1 and detection/P1, each in bf16 then fp32;
+  - writes `precision_check_seed42.json` (comparisons, verdict, every record with per-tile scores) and the compute record;
+  - stops itself before the cap.
+- **Checks:** `tests/test_precision.py` (5 tests: seeded sample, pooled IoU, P1 accuracy, the stop rule and its boundary, image mismatch); the generator byte check; the `EVIGROUND_DRY_RUN=1` nbmake run passes (also added to CI). The dry world has no edited validation image, so the pooled-IoU path is covered by the unit tests.
+
 ## PR BD: Stage 1 of the pre-submission review (post hoc, 30 Dec 2026)
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 30 Dec 2026 (216666f, 10:30 UTC; #227) was pushed before any item was computed in the repository. Two additions were also written before computing:

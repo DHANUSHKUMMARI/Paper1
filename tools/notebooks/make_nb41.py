@@ -335,11 +335,12 @@ COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_s
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP,
                                 'd_balance_start': D_BALANCE_START, 'a_cap_cu': A_CAP, 'a_cu_by_rate': round(A_CU, 4)})
 if DRY:
-    assert len(OURS) == 10 and all(r['tile_probs'] for r in OURS)
-    assert sum(counts(r) is not None for r in OURS) == 4 and len(TRUFOR) == 4
+    n_p = len(PARTIAL)   # the dry world: 2 generators x (partial fake, entire fake, partial real)
+    assert n_p == 2 and len(OURS) == len(ROWS_OSD) == 6 and all(r['tile_probs'] for r in OURS)
+    assert sum(counts(r) is not None for r in OURS) == n_p and len(TRUFOR) == n_p
     assert len(A_RECS) == 5 and all(s < 1 for s in A_SCALES.values()), A_SCALES
-    assert DL_STATUS == 'done' and len(DEEPLAB) == 4
-    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == 4
+    assert DL_STATUS == 'done' and len(DEEPLAB) == n_p
+    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == n_p
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

@@ -6,6 +6,27 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BH: notebook 41, OpenSDID scoring (Stage 3d) and TruFor on 5 BR-Gen images (3a; batch 1, 30 Dec 2026)
+
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1). d cap 3.5 CU, counted from `D_BALANCE_START` (before notebook 40), so the freeze is included; a cap 0.6 CU in the same session.
+- **Order:** it runs only after notebook 40 has frozen the sample and the frozen list is committed at `docs/frozen/opensdid_frozen_list.json`.
+- **Input gate:** the notebook refuses to start unless:
+  - notebook 39's result exists without STOP;
+  - the committed list equals notebook 40's (`list_sha256`);
+  - the `opensdid` tar equals the list's tar;
+  - every staged image and mask has the list's SHA-256 (`stage3d.check_staged`);
+  - the unified checkpoint is the main run's.
+- **Scoring:**
+  - **ours** on all frozen images (`precision.score`: verdict, counts at 0.5, per-tile scores), plus evidence bundles for the partial fakes (`cp8.score_item`);
+  - **TruFor** on the partial fakes, after asserting that none is above its pixel limit;
+  - **3a:** the 5 skipped BR-Gen images through `stage3d.downscaled` (Lanczos to the limit, even sides, map resized back), labelled "downscaled";
+  - **DeepLab v3+** (R2 `final.pt`, SHA-256 recorded) only if at least 0.3 CU is left; otherwise "not run", and a cap stop is reported as incomplete.
+- **`stage3d.opensdid_item`:** binarizes OpenSDID masks at > 127. DiffSeg30k's reader would use > 0.
+- **Checks:**
+  - `tests/test_stage3d.py` (3 tests: the gate and its refusals, the > 127 mask, downscaling);
+  - the generator byte check;
+  - the dry run (tiny unified model and DeepLab, fake TruFor, fake tars and list) passes, and is added to CI.
+
 ## PR BG: notebook 40, the OpenSDID freeze (Stage 2 plan with A3-A5; CPU, nothing scored; 30 Dec 2026)
 
 - **Order:** runs only after PR #230 (the plan) is merged. Its frozen list is then committed before any OpenSDID image is scored. It counts against Stage 3d's cap (3.5 CU); CPU, estimate 0.05 CU.

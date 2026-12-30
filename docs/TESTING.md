@@ -6,6 +6,30 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BN: forensic views at a fixed bf16 precision, independent of the outer autocast (the fix after the cause test; 30 Dec 2026)
+
+- **Why:** the cause test passed (ANALYSIS_PLAN, 30 Dec night). The bf16/fp32 gap comes from the precision of the views (SRM conv, block DCT), not the network. Both final models were trained and recorded with bf16 views.
+- **Change:**
+  - `ForensicViews(precision=...)`, default `"bf16"`: the views are always computed in their own bf16 autocast, whatever the caller set, and returned as float32.
+  - `precision=None` keeps the old behaviour (the caller's autocast).
+  - `eval_precision` still overrides, with `"inherit"` for the caller's autocast.
+  - `model.view_precision` in `configs/base.yaml` (`bf16`) feeds `build_model`.
+  - `configs/debug.yaml` sets `inherit`, so CPU fp32 tests and dry runs behave exactly as before.
+  - `precision.CAUSE_SETTINGS` now names the view precision of settings 1 and 2 explicitly (`bf16`, `fp32`). These are exactly what those settings computed when notebook 43 ran.
+- **What does not change:**
+  - **The bf16 path is bit-identical.** The new `tests/test_views_precision.py` (8 tests) checks:
+    - `inherit` equals a frozen copy of the old forward, with and without an outer bf16 autocast;
+    - the default bf16, under an outer bf16 autocast, gives the same values, and the `trace` and `rgb` tensors the network reads are identical, dtype included;
+    - without an outer autocast it reproduces the bf16 record exactly;
+    - `fp32` under an outer bf16 autocast equals plain fp32;
+    - unknown values are refused;
+    - **the whole debug model** under a bf16 autocast gives identical outputs with fixed bf16 views and with inherited views.
+  - **Checkpoints:** the views have no stored state, so checkpoints load unchanged.
+- **What changes:** an fp32 or fp16 run now gets bf16 views, the views the models were trained with. The cause test predicts this removes most of the gap: setting 4 against bf16 was +0.0020 (unified) and −0.0059 (detection).
+- **Not checked yet: views on L4, T4 and CPU.** CPU bf16 against GPU bf16 needs GPU time, which needs a cap. The CPU tests here show only that the code paths are identical.
+- **Plan reference:** `configs/base.yaml` gets a new blob hash. The OpenSDID plan fixed `beedb8920c3a`; scoring in bf16 on an L4 gives bit-identical views either way, as the tests show.
+- **Checks:** full `pytest -q` and ruff pass, including `test_pre_pr3_training_step` (the debug config keeps `inherit`).
+
 ## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
 
 - **File:** `docs/frozen/opensdid_frozen_list.json`, byte-identical to Drive `runs/opensdid/opensdid_frozen_list.json` (SHA-256 `a8cb0e94a93c067d6105e3fae99cd7b18a376d04f34c5694be036ac9bb79c7dd`).

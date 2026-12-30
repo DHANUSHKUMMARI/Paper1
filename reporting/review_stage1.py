@@ -248,6 +248,8 @@ def analyse(
     res: dict[str, Any] = {"subsets": []}
     for name, uids in locref.subsets(kind, meta):
         row: dict[str, Any] = {"subset": name, "images": len(uids), "systems": {}, "pairs": {}}
+        if kind == "p3":
+            row["scope"] = scope(kind, name)
         for s, cs in sysc.items():
             us = [u for u in uids if u in cs]
             counts = [cs[u] for u in us]
@@ -332,12 +334,64 @@ def _drivers(sysc: Mapping[str, Any], meta: Mapping[str, Any]) -> dict[str, Any]
     return out
 
 
+UNSEEN_SCOPE = "four unseen editors"
+ALL_SCOPE = "all five editors"
+
+
+def scope(kind: str, name: str) -> str | None:
+    """The editor scope of a BR-Gen subset label (follow-up amendment, item 3)."""
+    if kind != "p3":
+        return None
+    return ALL_SCOPE if name == "all" else UNSEEN_SCOPE
+
+
+def region_source_cells(
+    meta: Mapping[str, Mapping[str, Any]], models: Mapping[str, Any], **boot: Any
+) -> list[dict[str, Any]]:
+    """Ours against TruFor in each region x source cell of the four unseen editors, on the images
+    TruFor scored: pooled and per-image mean MCC, and paired differences clustered by source image
+    (follow-up amendment of 30 Dec 2026, item 2)."""
+    sysc = _system_counts(meta, models)
+    tru = sysc["trufor"]
+    unseen = [
+        u for u in sorted(meta) if meta[u]["method"] != locref.rescore.SEEN_EDITOR and u in tru
+    ]
+    out = []
+    for region in sorted({meta[u]["region"] for u in unseen}):
+        for source in sorted({meta[u]["source"] for u in unseen}):
+            us = [u for u in unseen if meta[u]["region"] == region and meta[u]["source"] == source]
+            if not us:
+                continue
+            o, t = [sysc["ours"][u] for u in us], [tru[u] for u in us]
+            cl = [meta[u]["cluster"] for u in us]
+            d = stats.paired_bootstrap_diff(
+                locref._stat(o, "mcc"), locref._stat(t, "mcc"), len(us), clusters=cl, **boot
+            )
+            out.append({
+                "region": region,
+                "source": source,
+                "scope": UNSEEN_SCOPE,
+                "images": len(us),
+                "source_images": len(set(cl)),
+                "ours": {"pooled_mcc": locref.mcc(locref.summed(o))[0],
+                         "per_image_mcc": per_image_summary(o)["mean_mcc"]},
+                "trufor": {"pooled_mcc": locref.mcc(locref.summed(t))[0],
+                           "per_image_mcc": per_image_summary(t)["mean_mcc"]},
+                "ours_minus_trufor_pooled_mcc": {k: d[k] for k in ("estimate", "lo", "hi")},
+                "ours_minus_trufor_per_image_mcc": per_image_diff(o, t, cl, **boot)["mcc"],
+            })  # fmt: skip
+    return out
+
+
 def compute(
     meta: Mapping[str, Mapping[str, Mapping[str, Any]]],
     models: Mapping[str, Mapping[str, Any]],
     **boot: Any,
 ) -> dict[str, Any]:
-    return {kind: analyse(kind, meta[kind], models[kind], **boot) for kind in ("p2", "p3")}
+    out = {kind: analyse(kind, meta[kind], models[kind], **boot) for kind in ("p2", "p3")}
+    if "trufor" in _system_counts(meta["p3"], models["p3"]):
+        out["p3"]["region_source_cells"] = region_source_cells(meta["p3"], models["p3"], **boot)
+    return out
 
 
 def run(

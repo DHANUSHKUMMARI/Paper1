@@ -22,6 +22,35 @@ are read from the result files the notebooks write to Drive.
   - writes the 2,500 frozen images and masks as a verified Drive tar (`runs/cache/tests/opensdid.tar`; each member checked against the list), so the L4 session stages them;
   - writes `runs/opensdid/opensdid_frozen_list.json`, with keys, hashes, cluster, edited share, nearest training distance and file facts, but no pixels.
 - **Checks:** `tests/test_opensdid.py` (8 tests: parse, seeded quota and order independence, the three exclusions, one photo per partial real, quota shortfall, A3 inside against outside and misaligned pairs, the A4 flag, A5, the parquet round trip). The `EVIGROUND_DRY_RUN=1` nbmake run passes, and is added to CI.
+## PR BE: Stage 1 follow-up (post hoc, 30 Dec 2026, afternoon)
+
+- **Plan first:** ANALYSIS_PLAN follow-up amendment (6d488c2, 11:55 UTC), pushed before the two new computations. The GenImage tile table was read from its block before the amendment was written; it is a stored value.
+- **Code:**
+  - `tile_rate.from_block`: GenImage real images from notebook 17's stored `false_edited_real` table. Notebook 17 appends a copy of every raw real record as "harmonized", so the stored counts are halved; it STOPs on odd counts.
+  - `tile_rate.PRESPECIFIED_BINS`: the bins of `locdiag.tile_bin`.
+  - `review_stage1.region_source_cells`: ours against TruFor in the six region × source cells of the four unseen editors, pooled and per-image MCC, clustered paired CIs.
+  - `review_stage1.scope`: "four unseen editors" or "all five editors".
+- **Results (read-only Drive copies; 10,000 resamples, seed 42):**
+  - **GenImage real images, final unified model** (`block_s42_p1.json`, SHA-256 `dfeafc75e715…`):
+    - 1 tile: 2 / 118 (1.69%);
+    - 2-4 tiles: 332 / 9,000 (3.69%);
+    - 5-9 tiles: 58 / 492 (11.79%);
+    - 10-16 tiles: 42 / 255 (16.47%);
+    - 17+ tiles: 30 / 135 (22.22%);
+    - all: 464 / 10,000 (4.64%).
+    - The rate rises with tile count, as for the CP3 model (0.68% to 21.64%).
+  - **SID-Set in the same bins:**
+    - real images: 6 / 30 at 5-9 tiles, 566 / 1,969 at 10-16 and 1 / 1 at 17+;
+    - synthetic images: all 2,000 at 16 tiles (866 called edited).
+    - SID-Set therefore cannot test a trend.
+  - **Region × source, four unseen editors**, as pooled MCC, ours − TruFor:
+    - Background: COCO +0.488, ImageNet +0.411, Places +0.097;
+    - Stuff: COCO +0.234, ImageNet +0.160, **Places −0.314 [−0.380, −0.250]** (ours 0.219, TruFor 0.533). This matches Dhanush's recalculation.
+- **Record checks:**
+  - The 5 images TruFor did not score are `n03666591_1674_stuff.png` from all five editors.
+  - The P1 tar `p1_subset.tar` and its manifest have been unchanged on Drive since 24 Nov 2026, 20:12 UTC. Notebook 17 re-hashes the tar on staging (`testcache.stage`), and the L4 block records `b9d659ed5f4e…`. So the T4 run (1 Dec, 0.719) and the L4 run (3 Dec, 0.7825) scored the same 20,000 images. The T4 block itself was replaced on 3 Dec.
+- **Tests:** 6 new tests across `tests/test_tile_rate.py` and `tests/test_review_stage1.py`, including empty cells and odd stored counts.
+- **Not changed:** v1, earlier numbers and rules, the manuscript.
 
 ## PR BD: Stage 1 of the pre-submission review (post hoc, 30 Dec 2026)
 

@@ -1452,3 +1452,127 @@ This is done for all of BR-Gen, the unseen editors, the clean subset, each regio
 - what the T4 gate of 1 December failed, from `docs/CHECKPOINTS.md`.
 
 **Not changed.** v1, verifier v2, every earlier number and table, the 10% rule and the manuscript.
+
+### 30 Dec 2026 (afternoon) — Stage 1 follow-up: false-"edited" rate on GenImage by tile count, ours against TruFor by region × source, wording and record checks (post hoc; Dhanush); written before the two new computations
+
+Dhanush accepted Stage 1 after an independent recalculation and asked for these follow-ups. All are post hoc and descriptive (no test, no decision rule).
+
+**1. False "edited" rate on GenImage real images by tile count (final unified model, seed 42, L4).**
+- Source: the `false_edited_real` table that notebook 17 stored in `block_s42_p1.json` at run time (`cp4.false_edited`, the pre-specified bins 1, 2-4, 5-9, 10-16, 17+). This table was read before this amendment was written; it is a stored value, not a new computation.
+- Notebook 17 appends a copy of every raw real record as a "harmonized" record with the same prediction and tile count, so each raw real image is counted twice. The rates are therefore the raw-real rates. The counts reported are half the stored counts (10,000 raw real images).
+- Reported beside it: the CP3 unified model's rates from `docs/CHECKPOINTS.md` (1 tile 0.68% to 17+ 21.64%). Wilson 95% intervals on the halved counts.
+- The SID-Set result is re-binned with the same pre-specified bins (from the same per-image P3b records). Its conclusion is limited to SID-Set: all 2,000 synthetic SID-Set images have 16 tiles, so SID-Set cannot test a trend for synthetic images.
+
+**2. Ours against TruFor by region × source (BR-Gen, the four unseen editors: BrushNet, LaMa, MAT, PowerPaint).**
+- Six cells: region (Background, Stuff) × source (COCO, ImageNet, Places), on the images TruFor scored.
+- Per cell: pooled MCC and per-image mean MCC for ours (seed 42, ungated) and TruFor, and ours − TruFor for both, with paired bootstrap 95% intervals (10,000 resamples, seed 42, clustered by source image).
+- Same counts, rules and code path as item 1-2 of the morning amendment (`reporting.review_stage1`).
+
+**3. Labels and record checks (no computation).**
+- Every BR-Gen subset is labelled with its scope: "four unseen editors" (4,800 images; 2,400 per region) or "all five editors" (6,000; 3,000 per region). The 2,400 Stuff images are not "all" Stuff images.
+- The source shares (Places 44.0%, COCO 32.6%, ImageNet 23.4%) are shares of all pixels of the 6,000 images, not of edited pixels.
+- The 5 images TruFor did not score are named from the files.
+- T4 gate: whether the detection model's P1 score on the L4 (0.7825) and on the T4 (0.719) used the same 20,000 images, from the run records (the cached P1 tar, its manifest and its SHA-256).
+- Number check wording: "almost none" for errors of 1% or less; about 35% at 2%; 216 of 226 missed at +50% for values of 0.02 or less; the near-complete catch of the study's M1 mutants covers only large mutations.
+- OpenSDI reference: pages 4291-4301 from the official dataset card.
+
+**Not changed.** v1, every earlier number and rule, the manuscript.
+
+### 30 Dec 2026 — Stage 2: OpenSDID confirmation, plan (pre-registered before any OpenSDID image is scored; Dhanush)
+
+**Status.** Written before any OpenSDID image is scored by any system. The scoring run is Stage 3d, which needs its own estimate and a cap approved by Dhanush. Nothing here is tuned on OpenSDID, and every result is reported whichever way it goes.
+
+**Data and the checks already made** (30 Dec 2026, on a sample, no model run):
+- **Dataset:** OpenSDID test set, `nebula/OpenSDI_test` on Hugging Face (revision `7e233eaf98fc`), 100,000 rows: five generators (SD1.5, SD2.1, SDXL, SD3, Flux.1) × 20,000. Licence CC BY-SA 4.0 ("for academic use"). The real photographs come from megalith-10m (Flickr images marked no known copyright restrictions, US Government work, CC0 or Public Domain Mark).
+- **Structure (all 100,000 keys and the parquet footers read):** per generator, 5,000 `partial/<gen>/fake` (locally edited), 5,000 `partial/<gen>/real` (their source photos, same id), 5,000 `entire/<gen>/fake` (fully generated) and 5,000 `entire/<gen>/real`. SD1.5 has 4,000 rows with bare keys instead of 2,000 entire fakes and 2,000 entire reals. These bare rows are not used, because their type is not stated.
+- **Masks present:** each generator has exactly 5,000 non-null masks, the number of its partial fakes. In a seeded sample, all 60 masked rows read from the parquet were `partial/*/fake`; all 40 partial fakes had a mask; no entire fake or real image had one.
+- **Polarity:** white (> 127) = edited. Checked visually on 3 images (the masks cover the inserted objects) and on 60 masks, whose edited share ranges from 1.0% to 89.1%.
+- **Format:** masks are PNG, 8-bit grey, with soft edges; at most 1.5% of a mask's pixels lie strictly between 10 and 245. They are binarized at > 127. Mask size equals image size in every sampled row. The edited images are JPEG.
+- **Partial edits separable from fully generated images:** yes, by the key prefix (`partial/` or `entire/`), which agrees with mask presence.
+- **Image sizes:** 504 to 1,264 px per side in the sample (for example 1024 × 683, 1168 × 880). All are far below TruFor's measured pixel limit (5,898,240 pixels), so no image is skipped or downscaled for TruFor.
+
+**Which editors are new to our model.** Our localization training editors (DiffSeg30k, `data/inpaint.TRAINING_EDITORS`) are SDXL, FLUX, SD 3.5, SD 2, HunyuanDiT and Kandinsky 2.2.
+- **SD1.5 is the only OpenSDID editor outside our training set.**
+- SD2.1 and SD3 are related versions of training editors (SD 2, SD 3.5), not the same models.
+- SDXL and FLUX are training editors.
+- GenImage SD v1.4, a whole-image generator in our training data, is SD1.5's direct predecessor.
+- The paper states all of this, and reports SD1.5 apart from the other four.
+
+**Frozen sample** (built by a CPU step before any scoring; Stage 3d prepares it):
+- **Images:** per generator, 300 partial fakes (primary set: 1,500 in total), plus 100 entire fakes and 100 partial reals (verdict and false-edit secondaries: 1,000 in total). Total 2,500.
+- **Selection:** within each generator × type, the images with the lowest SHA-256 of `"42:" + key`, taken in that order after the exclusions below until the quota is met.
+- **Exclusions, applied in this order:**
+  1. bare SD1.5 keys;
+  2. a partial fake whose binarized mask has 0 edited pixels or edits the whole image;
+  3. a near-duplicate of any image of our training index: pHash Hamming distance ≤ 6 (CP1's rule, `hashing.NEAR_DUP_PRIMARY`), using the training index's stored pHashes.
+  - Each exclusion is counted and reported.
+- **Why this size:** on BR-Gen, a paired pooled-MCC difference on 1,600 images from 400 source images had a 95% CI half-width of about 0.04 to 0.05. With 1,500 partial edits, mostly from distinct source photos, the expected half-width is about 0.03 to 0.04, enough to separate a difference of 0.05 from 0. Per generator (300 images) it is about 0.07, so the per-generator results are descriptive. This is a planning approximation from BR-Gen, not a power analysis.
+- **Clusters:** the source-photo id (the file stem, shared by a partial fake, its partial real and the same photo edited by another generator; 4,094 ids recur across generators). Every interval is clustered by it.
+- **The frozen list is committed before scoring:** key, generator, type, cluster id, SHA-256 of the image bytes and of the mask bytes, the mask's edited share, and the exclusion counts. No pixels are committed.
+
+**Systems and fixed settings** (fixed now; blob hashes at `main`):
+- **EviGround:** unified seed 42, the final checkpoint (`48df4d47ee07…`). Tiling and the edit threshold 0.5 (`configs/base.yaml` `beedb8920c3a`), L4 bf16. Masks ungated as in the main tables, with the gated reading as a secondary.
+- **TruFor:** released weights, run as in Tranche 1 on the whole image, threshold 0.5.
+- **Reports, all from the same evidence records:**
+  - **default:** the largest-region template (`report_scores.largest_rows`, one region claim for the largest E region with `mask_conf` ≥ `TAU_E` = 0.6; `report_scores.py` `aaf6dc4e8ab4`);
+  - **compared with it:** the language model with verifier v1 (Qwen2.5-7B-Instruct-AWQ at revision `b25037543e93`, temperature 0; `prompts.py` `4d833e1a4422`, `llm.py` `d044f9acf7cc`, `verifier.py` `eee71d60d733` with ABS_TOL 0.01, REL_TOL 0.02, PCT_TOL 1.0, TAU_E 0.6), and the original template (`variants.template_report`, `variants.py` `123704df9c19`);
+  - the evidence records come from `evidence.py` `b1a635b9da25`.
+- **HR-GT:** the 10% box rule (`BOX_INSIDE_MIN` = 0.10) is the main threshold, with 0.25 and 0.5 secondary, as before.
+
+**Primary outcome.** Pooled MCC on the 1,500 partial fakes, EviGround − TruFor, with a paired bootstrap 95% CI (10,000 resamples, seed 42, clustered by source-photo id). **"Confirmed" only if the lower bound is above 0.** Otherwise the paper says the BR-Gen MCC lead was not confirmed on OpenSDID.
+
+**Required secondary outcomes** (descriptive; no test):
+- per-image mean MCC (an undefined MCC counts as 0);
+- pooled and per-image IoU;
+- the mark-every-pixel IoU;
+- all of these per generator, with SD1.5 apart;
+- ours gated;
+- on the reports, HR-GT of the three report systems on the partial fakes, and the verdict accuracy on all 2,500 images (partial fakes, entire fakes and partial reals).
+- **If pooled and per-image MCC disagree** (opposite signs, or one CI excludes 0 and the other does not), both go into the abstract.
+
+**Not allowed.** No threshold, rule, prompt, checkpoint or sample change after any OpenSDID score is seen. If the run fails part-way, it resumes on the same frozen list.
+
+#### Additions to the Stage 2 plan (Dhanush, 30 Dec 2026; still before any OpenSDID image is scored)
+
+**A1. Report comparison, declared now.**
+- **Main report outcome:** region error at the 10% rule on the 1,500 partial fakes, defined as wrong region claims / checkable region claims (`verifier.hr_gt_counts` rules).
+- **Comparison:** the largest-region template minus the language model (with verifier v1), as a difference of ratios with a paired bootstrap 95% CI (10,000 resamples, seed 42, clustered by source-photo id).
+- **"Template advantage confirmed"** only if the CI is below 0.
+- **Also reported for all three report systems** (largest-region template, language model, original template), because the template makes fewer claims:
+  - HR-GT (verdict plus region claims);
+  - image recall: the share of partial fakes with at least one region claim whose box has ≥ 10% inside the true mask;
+  - region recall: true regions found by a region claim with ≥ 10% of its box inside, where true regions are the 8-connected mask components with at least 0.1% of the image's pixels (notebook 37's definitions).
+
+**A2. Secondary localization systems.**
+- **Systems:** DeepLab v3+ (our R2 checkpoint), RADAR and Mesorch.
+- **Same frozen images and the same metrics** as ours and TruFor: pooled and per-image MCC and IoU, the mark-every-pixel reference, per generator.
+- **When they run:** DeepLab v3+ runs in the Stage 3d session if it fits that cap. RADAR and Mesorch run in Stage 3b, with their own cap.
+- **Overlap statement:**
+  - DeepLab v3+ was trained on our training split, so it shares our training editors (SDXL, FLUX, SD 3.5, SD 2, HunyuanDiT, Kandinsky 2.2).
+  - RADAR's and Mesorch's training data (editors and photo sources) are listed from their papers and repositories before Stage 3b, together with any overlap with OpenSDID's editors or with megalith-10m photos.
+- **If any secondary system beats us:** a higher pooled MCC than ours, with its paired 95% CI excluding 0, or a higher point estimate described as such. The text says so.
+
+**A3. What the editors changed outside the mask (CPU, before scoring).**
+- **Pairs:** each sampled partial fake against its partial real (same id and generator). A pair counts as aligned when the two images have the same size; otherwise it is counted as "not aligned" and skipped.
+- **Measured** on luminance Y (0-255):
+  - the mean |ΔY| inside the binarized mask;
+  - the mean |ΔY| outside it;
+  - the share of outside pixels with |ΔY| > 8.
+- **Reported per generator.**
+- **Rule fixed now:** if the median outside share exceeds 0.5 for a generator, the paper states that this generator also regenerated the area outside the mask, and that localization there measures the mask against a regenerated background.
+- **The primary outcome does not change.**
+
+**A4. File format.**
+- **Reported** by class (partial fake, entire fake, partial real) and generator: file format, JPEG quality (estimated from the quantization tables, `imageinfo.jpeg_quality`), file size and image size.
+- **If real and fake files differ** (a different format share, or median JPEG quality differing by 5 or more), verdict accuracy is labelled "possibly affected by file format".
+
+**A5. Source photos.**
+- **Each source photo is used at most once** among the 500 partial reals: the selection goes in SHA-256 order and skips a photo id already taken.
+- **Reported:** how many source photos recur across generators among the 1,500 partial fakes (intervals stay clustered by photo).
+
+**A6. Per-tile scores.**
+- **Saved:** the per-tile class probabilities and the tile positions, in this run and in the precision check (Stage 3P).
+- **Max over tiles stays the main image rule.** No other rule is chosen on OpenSDID.
+- **Limitation:** the rise in false "edited" calls with tile count (GenImage real images: 1.69% at 1 tile to 22.22% at 17 or more) is stated as a limitation.
+
+**Order.** This plan PR is merged, then the CPU freeze runs and the frozen list (with A3, A4 and A5) is committed. Only then is any OpenSDID image scored.

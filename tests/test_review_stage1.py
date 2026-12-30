@@ -64,3 +64,56 @@ def test_pixel_shares_and_leave_one_out():
     w = R.without_source({"a": big, "b": B}, {"a": B, "b": B}, "mcc", meta, "COCO")
     assert w["images"] == 1
     assert math.isclose(w["difference"], 0.0)
+
+
+def test_scope_labels():
+    assert R.scope("p3", "all") == R.ALL_SCOPE
+    assert R.scope("p3", "unseen, region Stuff") == R.UNSEEN_SCOPE
+    assert R.scope("p2", "all") is None
+
+
+def test_region_source_cells(monkeypatch):
+    meta, ours, tru = {}, {}, {}
+    for i, (region, source, method) in enumerate(
+        [("Stuff", "Places", "LaMa"), ("Stuff", "Places", "MAT"), ("Stuff", "Places", "SDXL"),
+         ("Background", "COCO", "LaMa"), ("Background", "COCO", "MAT")]
+    ):  # fmt: skip
+        u = f"u{i}"
+        meta[u] = {"region": region, "source": source, "method": method, "cluster": f"s{i % 2}",
+                   "label_pred": "edited"}  # fmt: skip
+        ours[u], tru[u] = A, B
+    monkeypatch.setattr(R, "_system_counts", lambda m, mo: {"ours": ours, "trufor": tru})
+    cells = R.region_source_cells(meta, {}, n_boot=50, seed=1)
+    assert [(c["region"], c["source"], c["images"]) for c in cells] == [
+        ("Background", "COCO", 2),
+        ("Stuff", "Places", 2),
+    ]  # the seen editor (SDXL) is left out
+    assert cells[0]["scope"] == R.UNSEEN_SCOPE
+    assert cells[0]["trufor"]["pooled_mcc"] == 0.0
+    assert cells[0]["ours_minus_trufor_pooled_mcc"]["estimate"] > 0
+
+
+def test_compute_adds_scope_and_cells(monkeypatch):
+    calls = {}
+    monkeypatch.setattr(R, "analyse", lambda kind, m, mo, **b: {"subsets": [], "kind": kind})
+    monkeypatch.setattr(R, "_system_counts", lambda m, mo: {"ours": {}, "trufor": {}})
+    monkeypatch.setattr(
+        R, "region_source_cells", lambda m, mo, **b: calls.setdefault("cells", ["c"])
+    )
+    out = R.compute({"p2": {}, "p3": {}}, {"p2": {}, "p3": {}}, n_boot=10)
+    assert out["p3"]["region_source_cells"] == ["c"]
+    assert "region_source_cells" not in out["p2"]
+
+
+def test_analyse_rows_carry_scope(monkeypatch):
+    meta = {"u0": {"method": "LaMa", "source": "COCO", "region": "Stuff", "cluster": "s0",
+                   "label_pred": "edited"}}  # fmt: skip
+    monkeypatch.setattr(
+        R, "_system_counts", lambda m, mo: {"ours": {"u0": A}, "mark_all": {"u0": A}}
+    )
+    monkeypatch.setattr(R, "_drivers", lambda s, m: {})
+    monkeypatch.setattr(R, "per_image_ci", lambda c, cl, **b: {})  # some subsets are empty here
+    res = R.analyse("p3", meta, {}, n_boot=10, seed=1)
+    scopes = {r["subset"]: r["scope"] for r in res["subsets"]}
+    assert scopes["all"] == R.ALL_SCOPE
+    assert scopes["unseen editors"] == R.UNSEEN_SCOPE

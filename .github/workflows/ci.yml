@@ -187,6 +187,10 @@ jobs:
         env:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/37_true_regions.ipynb
+      - name: Notebook 38 run (results overview; reads results/ only, checks the manifest and shows every table and figure once)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/38_results_overview.ipynb
 
       - name: Notebook 33 dry run (P7 scoring on the Claims-Edit rebuild; tiny model and tar)
         env:

@@ -1592,9 +1592,9 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
 - **Estimating balance use inside a notebook:** the notebook cannot read the balance. It multiplies its rate count by notebook 39's measured ratio, 1.05 / 0.709 = **1.48**.
 
 **Hypothesis (not a finding).** `ForensicViews` runs inside the outer autocast, so its SRM `conv2d` and DCT `matmul` run in bf16.
-- **Dhanush's CPU test on 4 photos:** the rounding error was 15-21% of the noise-view signal in bf16 and 2-3% in fp16. For the frequency view it was 6-9% in bf16 and about 1% in fp16.
+- **A separate CPU check on 4 sample photos, not in the repository:** the rounding error was 15-21% of the noise-view signal in bf16 and 2-3% in fp16. For the frequency view it was 6-9% in bf16 and about 1% in fp16.
 
-**Cause test (one L4 session, combined cap 1.2 CU by balance with the TruFor step below; it stops at 0.8).**
+**Cause test (one L4 session, combined cap 1.5 CU by balance with the TruFor step below; it stops at 1.1).** The cap was raised from 1.2 by Dhanush before the run.
 - **Images:** the same 512 P1 images as notebook 39 (list `0839e114fe75…`, P1 tar `b9d659ed5f4e…`), both final models.
 - **Four settings:**
   1. bf16 views + bf16 network (notebook 39's bf16 record);
@@ -1602,21 +1602,31 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
   3. fp32 views + bf16 network (new);
   4. **bf16 views + fp32 network (new, the key setting).**
 - **The switch is evaluation-only.** It is an attribute of `ForensicViews` that runs the views at a fixed precision inside their own autocast, whatever the outer one is. Left unset (the default), the code path is unchanged and bit-identical. A test proves this.
-- **Reproduction first.** Before the new settings run, the session re-scores 8 images per model (the first 4 generated and the first 4 real of the list), in settings 1 and 2.
+- **Reproduction first.** Before the new settings run, the session re-scores images in the two stored settings.
+  - **Setting 1 (bf16):** all 512 images, in list order. The tiled evaluator batches 32 tiles across images, so re-scoring a few images would batch differently from notebook 39, and in bf16 that alone can move a probability by more than 0.01.
+  - **Setting 2 (fp32):** 8 images per model (the first 4 generated and the first 4 real of the list).
   - **Pass:** each re-scored image has the stored verdict, and its class probabilities are within 0.01 of the stored ones.
-  - **Otherwise:** the session stops and reports.
+  - **Otherwise:** the session saves the differences, writes the compute record and releases the runtime. No new setting runs.
+- **Saving:** each model's finished settings are written to Drive as soon as they are done. The full cause-test result is written before TruFor starts, and TruFor then updates the file. A TruFor error is recorded as "failed: <reason>", and it does not block the saving, the compute record or the release.
 - **Reported per model and setting:**
   - mean P1 accuracy (the mean over generators of per-generator accuracy, as notebook 39);
   - generated recall;
   - the number of changed verdicts against the bf16 record;
   - verdict agreement with the bf16 record;
   - and the same per generator.
-- **PASS rule:** in the key setting (4), mean P1 accuracy is within 0.01 of the bf16 record for **both** models.
+- **How the four settings are read** (fixed before the run; each model is judged separately):
+  - **"The views explain the drop"** needs both of these:
+    - setting 4 (bf16 views, fp32 network) stays within 0.01 of the bf16 record;
+    - setting 3 (fp32 views, bf16 network) falls to within 0.01 of the full fp32 record.
+  - **"Partly explained"** means exactly one of the two holds.
+  - **"Cause not established"** means neither holds.
+  - Each reading is reported with its numbers.
+- **PASS rule (for adopting the fix; unchanged):** in the key setting (4), mean P1 accuracy is within 0.01 of the bf16 record for **both** models.
 - **If PASS:** a PR makes the bf16 view computation an explicit, fixed preprocessing step, independent of the outer autocast. The current bf16 path stays bit-identical, with a test that proves it. The views are then compared on L4, T4 and CPU; no GPU time is used for this without a cap from Dhanush.
 - **If FAIL:** the four settings are reported. If they do not explain the drop, the record says "cause not established", and no other variant is tried.
 - **Either way:** the report says whether the result fits the failed T4 parity gate (fp16, 0.719).
 
-**TruFor on the 5 BR-Gen images it skipped for size (Stage 3a)** runs in the same session, after the cause test, and only if what remains of the 0.8 CU allows it. These are `n03666591_1674_stuff.png` from all five editors.
+**TruFor on the 5 BR-Gen images it skipped for size (Stage 3a)** runs in the same session, after the cause test, and only if what remains before the 1.1 CU stop allows it. These are `n03666591_1674_stuff.png` from all five editors.
 - **Method:** each image is downscaled (Lanczos, aspect kept) to fit TruFor's measured pixel limit, and its map is resized back.
 - **Labelling:** the results are labelled "downscaled" and reported beside the 5,995, not merged with them.
 

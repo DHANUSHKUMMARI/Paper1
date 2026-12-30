@@ -1641,3 +1641,26 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
 - **Precision:** state the precision used for training and for testing, and that the model's detection results depend on it.
 - **fp32 results:** report the full fp32 results, including the per-generator losses, whatever the cause test shows.
 - **Detection claims:** do not claim a detection lead over NPR or AIDE, or on Chameleon, unless it holds in both bf16 and fp32.
+### 30 Dec 2026 (night) — OpenSDID after the freeze, before any scoring: the A3 limit, its cause, and a correction to the Stage 2 data description (Dhanush)
+
+**Unchanged:** the sample (frozen list `edd1f1e709c7…`), the primary outcome, and the original A3 result.
+
+**A3 limit.**
+- **Aligned pairs:** only 231 of the 1,500 sampled partial fakes have an aligned real image (flux 21, sd15 13, sd2 53, sd3 88, sdxl 56).
+- **What can be claimed:** "the area outside the mask was not regenerated" holds only for these 231 pairs. The paper gives this count.
+
+**Why the other 1,269 pairs are not aligned** (CPU diagnosis, `tools/opensdid_a3_diagnosis.py`, reading the pinned dataset; no pixel kept):
+
+| Reason | Pairs |
+|---|---|
+| No partial real with the same photo id under any generator | **1,269** |
+| Fake and real images of different sizes | 0 |
+| Mask and fake image of different sizes | 0 |
+
+- **The cause is the dataset, not resizing.** OpenSDID's partial reals are mostly not the source photos of its partial fakes. Of 5,000 partial-fake ids per generator, only some have a partial real with the same id: flux 427, sd15 281, sd2 968, sd3 1,463, sdxl 955 (4,094 of 25,000 in all). The Stage 2 plan's description, "5,000 `partial/<gen>/real` (their source photos, same id)", is therefore wrong for about 84% of the partial images. This is corrected here.
+- **Masks:** all 1,500 sampled masks (8-bit grey PNG) have exactly the size of their image. Scoring is not affected.
+- **No supplementary A3.** A resize-based A3 was to be proposed only if the cause were a resize, and it is not. The 1,269 fakes have no counterpart image to compare with, so A3 stays as measured, on 231 pairs.
+
+**What this means for the other outcomes** (no change to any rule):
+- **Partial reals:** the 500 partial reals in the sample are real photographs, as before, but mostly not the sources of the sampled fakes. They serve the verdict-accuracy and false-edit secondaries, as planned; nothing paired them with the fakes.
+- **Clusters:** clusters stay the photo id. With 1,500 distinct photos among the partial fakes (A5), the clustered bootstrap is effectively per image for the primary outcome.

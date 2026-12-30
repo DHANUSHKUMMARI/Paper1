@@ -83,7 +83,8 @@ def test_graded_mutants_skip_round_back_and_keep_decimals():
     g = NS.graded_mutants(base, {"u1": RECORD})
     assert [m["text"] for _, m in g[0.005]["mutants"]] == ["E1 covers 3.10% of the image."]
     short = NS.graded_mutants([("u1", _c("E1 covers 3.1% of the image.", ["E1"]))], {"u1": RECORD})
-    assert short[0.005]["mutants"] == [] and short[0.005]["skipped"] == 1  # 3.1155 -> 3.1
+    assert short[0.005]["mutants"] == []  # 3.1155 -> 3.1
+    assert short[0.005]["skipped"] == 1
     texts = {r: [m["text"] for _, m in g[r]["mutants"]] for r in (0.1, -0.5)}
     assert texts[0.1] == ["E1 covers 3.39% of the image."]
     assert texts[-0.5] == ["E1 covers 1.54% of the image."]

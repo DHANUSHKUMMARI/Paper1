@@ -82,28 +82,35 @@ def rescore(results: Sequence[Mapping[str, Any]], records: Mapping[str, Any]) ->
     out: dict[str, Any] = {}
     for stage, key in (("first pass", "first_report"), ("final", "final_report")):
         t: Counter[str] = Counter()
-        examples = []
+        examples: list[dict[str, Any]] = []
         for r in results:
             rep = r.get(key)
-            if rep is None:
-                continue
-            rec = records[r["uid"]]
-            for c in rep.get("claims", []):
-                t["claims"] += 1
-                if v1.check_claim(c, rec):
-                    continue
-                t["pass_v1"] += 1
-                strict = check_claim_strict(c, rec)
-                if strict:
-                    t["pass_v1_fail_strict"] += 1
-                    t[f"type:{c.get('claim_type')}"] += 1
-                    if len(examples) < 10:
-                        examples.append({"uid": r["uid"], "text": c.get("text"),
-                                         "errors": [m for _, m in strict]})  # fmt: skip
-                else:
-                    t["pass_strict"] += 1
+            if rep is not None:
+                for c in rep.get("claims", []):
+                    _rescore_claim(r["uid"], c, records[r["uid"]], t, examples)
         out[stage] = {**dict(t), "examples": examples}
     return out
+
+
+def _rescore_claim(
+    uid: str,
+    claim: Mapping[str, Any],
+    rec: Mapping[str, Any],
+    t: Counter[str],
+    examples: list[dict[str, Any]],
+) -> None:
+    t["claims"] += 1
+    if v1.check_claim(claim, rec):
+        return
+    t["pass_v1"] += 1
+    strict = check_claim_strict(claim, rec)
+    if not strict:
+        t["pass_strict"] += 1
+        return
+    t["pass_v1_fail_strict"] += 1
+    t[f"type:{claim.get('claim_type')}"] += 1
+    if len(examples) < 10:
+        examples.append({"uid": uid, "text": claim.get("text"), "errors": [m for _, m in strict]})
 
 
 # ------------------------------------------------------------------ graded mutants

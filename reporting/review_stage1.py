@@ -47,7 +47,8 @@ def image_mcc(c: Mapping[str, int]) -> tuple[float, bool]:
 
 def _per_image_arrays(counts: Sequence[Mapping[str, int]]) -> tuple[np.ndarray, np.ndarray]:
     """Per-image IoU (NaN where undefined) and MCC (0 where undefined)."""
-    ious = np.array([np.nan if (v := image_iou(c)) is None else v for c in counts], dtype=float)
+    vals = [image_iou(c) for c in counts]
+    ious = np.array([np.nan if v is None else v for v in vals], dtype=float)
     mccs = np.array([image_mcc(c)[0] for c in counts], dtype=float)
     return ious, mccs
 

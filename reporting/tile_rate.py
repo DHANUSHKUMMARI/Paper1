@@ -33,7 +33,9 @@ def wilson(k: int, n: int, z: float = Z) -> tuple[float, float] | None:
 
 
 def bin_label(lo: int, hi: int | None) -> str:
-    return f"{lo}" if hi == lo else (f"{lo}-{hi}" if hi is not None else f"{lo} or more")
+    if hi == lo:
+        return f"{lo}"
+    return f"{lo} or more" if hi is None else f"{lo}-{hi}"
 
 
 def _in_bin(t: int, lo: int, hi: int | None) -> bool:

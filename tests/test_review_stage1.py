@@ -20,8 +20,10 @@ def test_image_scores():
 
 def test_per_image_summary_skips_undefined_iou():
     s = R.per_image_summary([A, B, C])
-    assert s["iou_images"] == 2 and s["mean_iou"] == pytest.approx(0.3)
-    assert s["mcc_undefined"] == 2  # B and C
+    assert s["iou_images"] == 2
+    assert s["mean_iou"] == pytest.approx(0.3)
+    assert s["mcc_undefined"] == 2  # B
+    assert C
 
 
 def test_per_image_ci_and_diff_shapes():
@@ -36,8 +38,10 @@ def test_complement_and_polarity():
     inv = {"tp": 10, "fp": 50, "fn": 30, "tn": 10}  # a mostly inverted mask
     assert R.complement(inv) == {"tp": 30, "fp": 10, "fn": 10, "tn": 50}
     p = R.polarity_invariant([inv])
-    assert p["mcc"] < 0 and p["mcc_inv"] == pytest.approx(-p["mcc"])
-    assert p["complement_better"] and p["iou_inv"] == pytest.approx(0.6)
+    assert p["mcc"] < 0
+    assert p["mcc_inv"] == pytest.approx(-p["mcc"])
+    assert p["complement_better"]
+    assert p["iou_inv"] == pytest.approx(0.6)
 
 
 def test_gated_counts_move_pixels_to_negatives():
@@ -58,4 +62,5 @@ def test_pixel_shares_and_leave_one_out():
     assert lo["difference"] == pytest.approx(full)
     assert lo["largest_changes"][0]["change"] == pytest.approx(-full)
     w = R.without_source({"a": big, "b": B}, {"a": B, "b": B}, "mcc", meta, "COCO")
-    assert w["images"] == 1 and math.isclose(w["difference"], 0.0)
+    assert w["images"] == 1
+    assert math.isclose(w["difference"], 0.0)

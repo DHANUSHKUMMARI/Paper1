@@ -7,7 +7,8 @@ from reporting import tile_rate as T
 
 def test_wilson_known_values():
     lo, hi = T.wilson(573, 2000)
-    assert lo == pytest.approx(0.2671, abs=1e-4) and hi == pytest.approx(0.3067, abs=1e-4)
+    assert lo == pytest.approx(0.2671, abs=1e-4)
+    assert hi == pytest.approx(0.3067, abs=1e-4)
     assert T.wilson(0, 0) is None
     assert T.wilson(1, 1)[1] == 1.0
 
@@ -26,7 +27,8 @@ def test_table_bins_and_exact_counts():
         {"label": "edited", "label_pred": "edited", "tiles": "16"},  # not a scored class
     ]
     res = T.table(rows)
-    assert res["real"]["all"]["called_edited"] == 2 and res["real"]["all"]["images"] == 3
+    assert res["real"]["all"]["called_edited"] == 2
+    assert res["real"]["all"]["images"] == 3
     assert res["real"]["bins"]["9-16"]["images"] == 2
     assert res["real"]["bins"]["17 or more"]["rate"] == 1.0
     assert res["real"]["bins"]["1"]["rate"] is None

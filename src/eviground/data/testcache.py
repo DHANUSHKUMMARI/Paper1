@@ -183,3 +183,45 @@ def stage(drive_dir: Path, name: str, local_dir: Path) -> list[dict[str, Any]]:
             row["mask_path"] = str(local_dir / rec["mask"])
         rows.append(row)
     return rows
+
+
+def stage_members(
+    drive_dir: Path, name: str, uids: Iterable[str], local_dir: Path
+) -> list[dict[str, Any]]:
+    """Like :func:`stage`, for a few rows of a large tar: only the members of ``uids`` are read
+    from the tar on Drive (no full copy), each checked against the manifest's SHA-256. The whole
+    tar's hash is not recomputed; the caller checks the manifest's ``tar_sha256`` against its
+    record. Returns the rows in the order of ``uids``."""
+    tar_src, man_src = paths(drive_dir, name)
+    if not is_ready(drive_dir, name):
+        raise CacheError(f"{name}: no verified tar on Drive at {tar_src}")
+    entries = json.loads(man_src.read_text())["entries"]
+    uids = list(uids)
+    if unknown := [u for u in uids if u not in entries]:
+        raise CacheError(f"{name}: {len(unknown)} rows not in the manifest, e.g. {unknown[0]}")
+    want = {entries[u][k]: entries[u][f"{k}_sha256"] for u in uids for k in ("image", "mask")
+            if k in entries[u]}  # fmt: skip
+    local_dir = Path(local_dir) / name
+    local_dir.mkdir(parents=True, exist_ok=True)
+    seen = set()
+    with tarfile.open(tar_src) as tf:
+        for m in tf:
+            if m.name not in want:
+                continue
+            data = tf.extractfile(m).read()
+            if hashlib.sha256(data).hexdigest() != want[m.name]:
+                raise CacheError(f"{name}: member {m.name} differs from the manifest")
+            (local_dir / m.name).write_bytes(data)
+            seen.add(m.name)
+            if seen == set(want):
+                break
+    if missing := sorted(set(want) - seen):
+        raise CacheError(f"{name}: {len(missing)} members missing from the tar, e.g. {missing[0]}")
+    rows = []
+    for u in uids:
+        rec = entries[u]
+        row = dict(rec["row"], uid=u, path=str(local_dir / rec["image"]))
+        if "mask" in rec:
+            row["mask_path"] = str(local_dir / rec["mask"])
+        rows.append(row)
+    return rows

@@ -6,6 +6,33 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BK: notebook 43, the precision cause test and TruFor on the 5 skipped BR-Gen images (30 Dec 2026, evening)
+
+- **Plan:** ANALYSIS_PLAN, 30 Dec 2026 (evening), merged before this runs. One L4 session with a combined cap of 1.2 CU by balance. It stops at 0.8: the cap minus the 0.4 spare, estimated as rate × 1.48, notebook 39's measured balance/rate ratio.
+- **`ForensicViews.eval_precision`** is an evaluation-only switch.
+  - `None` (the default, the only value training uses) keeps the old code path.
+  - `"bf16"`, `"fp16"` or `"fp32"` computes the views in their own autocast and returns float32 tensors.
+  - `tests/test_views_precision.py` (5 tests) checks four things:
+    - the default is bit-identical to a frozen copy of the old forward, with and without an outer bf16 autocast;
+    - `"bf16"` without an outer autocast reproduces the bf16 views exactly;
+    - `"fp32"` under an outer bf16 autocast equals plain fp32;
+    - an unknown value is refused.
+- **`precision`:**
+  - `CAUSE_SETTINGS`: the four (network autocast, view precision) pairs;
+  - `repro_uids` and `reproduces`: same verdict, class probabilities within 0.01;
+  - `cause_summary`: mean P1 accuracy, generated recall, changed verdicts and agreement with the bf16 record, per generator too;
+  - `cause_verdict`: the key setting within 0.01 of the bf16 record for both models.
+  - 2 new tests.
+- **`testcache.stage_members`:** reads only the named members of a large tar on Drive, each checked against the manifest. The 5 BR-Gen images are read without copying the 6,000-image tar. 1 test.
+- **`budget.downscaled`:** Lanczos to the pixel limit with even sides, the map resized back, `scale` recorded. 1 test.
+- **Notebook 43:**
+  - **gate:** the checkpoint SHA-256 (full values printed on a mismatch), notebook 39's result SHA-256 `054aa2e0…`, its 512-image list and the P1 tar;
+  - **reproduction:** 8 images per model in settings 1 and 2. On a failure it writes the result and stops;
+  - **new settings:** 3 and 4 on all 512 images;
+  - **TruFor:** only if 0.25 CU by balance is left, and only after the P3 tar's recorded SHA-256 is checked;
+  - the result and compute records.
+- **Dry run:** tiny models, a fake notebook 39 result scored in the dry world, fake TruFor and a 6-image P3 tar. It is added to CI.
+
 ## PR BI: notebook 39, the unified checkpoint SHA-256 corrected (30 Dec 2026)
 
 - **What happened:** notebook 39 stopped at its input gate on the first run, as it should. The checkpoint was right; my constant was wrong. Its 13th character was `c`, while the recorded value is `d` (`48df4d47ee07d6c3…`).

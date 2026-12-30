@@ -91,3 +91,26 @@ def coverage(total: int, scored: Sequence[str], size_skips: Sequence[Mapping[str
         "skipped_size": list(size_skips),
         "skipped_oom": list(oom_skips),
     }
+
+
+def downscaled(predict: Callable[[Any], Mapping[str, Any]], max_pixels: int):
+    """``predict`` on images shrunk (Lanczos, aspect kept, even sides) so that W x H <=
+    ``max_pixels``; the map is resized back (bilinear) to the input size. The result carries
+    ``scale`` (1.0 for an image already within the limit, passed unchanged). For the images a
+    baseline skipped for size, reported as "downscaled" and never merged with the others."""
+    import numpy as np
+
+    def run(image: Any) -> dict[str, Any]:
+        h, w = image.shape[:2]
+        if h * w <= max_pixels:
+            return {**predict(image), "scale": 1.0}
+        s = math.sqrt(max_pixels / (h * w))
+        nh, nw = max(2, int(h * s) // 2 * 2), max(2, int(w * s) // 2 * 2)
+        small = np.asarray(Image.fromarray(image).resize((nw, nh), Image.Resampling.LANCZOS))
+        res = dict(predict(small))
+        if res.get("prob_map") is not None:
+            pm = Image.fromarray(np.asarray(res["prob_map"], np.float32), mode="F")
+            res["prob_map"] = np.asarray(pm.resize((w, h), Image.Resampling.BILINEAR), np.float32)
+        return {**res, "scale": round(s, 6)}
+
+    return run

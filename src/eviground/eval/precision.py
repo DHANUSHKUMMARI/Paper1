@@ -152,3 +152,81 @@ def verdict(comparisons: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     """STOP if any comparison crossed the rule; the parts that did, by name."""
     crossed = sorted(n for n, c in comparisons.items() if c.get("stop"))
     return {"stop": bool(crossed), "crossed": crossed, "rule": f"|fp32 - bf16| > {STOP_DIFF}"}
+
+
+# ---- the cause test (ANALYSIS_PLAN, 30 Dec 2026 evening) ----
+
+# setting -> (network autocast for runner.set_amp_dtype, ForensicViews.eval_precision)
+CAUSE_SETTINGS = {
+    "bf16_views_bf16_net": ("bf16", None),  # notebook 39's bf16 record
+    "fp32_views_fp32_net": ("fp32", None),  # notebook 39's fp32 record
+    "fp32_views_bf16_net": ("bf16", "fp32"),
+    "bf16_views_fp32_net": ("fp32", "bf16"),  # the key setting
+}
+KEY_SETTING = "bf16_views_fp32_net"
+STORED = {"bf16_views_bf16_net": "bf16", "fp32_views_fp32_net": "fp32"}
+REPRO_PER_LABEL = 4  # re-scored images per model and label, in the two stored settings
+REPRO_TOL = 0.01
+
+
+def repro_uids(records: Sequence[Mapping[str, Any]], per_label: int = REPRO_PER_LABEL) -> list[str]:
+    """The first ``per_label`` generated and the first ``per_label`` real images, in list order."""
+    out: list[str] = []
+    for lab in ("generated", "real"):
+        out += [r["uid"] for r in records if r["label"] == lab][:per_label]
+    return out
+
+
+def reproduces(
+    new: Sequence[Mapping[str, Any]], stored: Sequence[Mapping[str, Any]], tol: float = REPRO_TOL
+) -> dict[str, Any]:
+    """Re-scored records against the stored ones: same verdict, and every class probability
+    within ``tol``."""
+    old = {r["uid"]: r for r in stored}
+    worst, wrong = 0.0, []
+    for r in new:
+        o = old[r["uid"]]
+        if r["label_pred"] != o["label_pred"]:
+            wrong.append(r["uid"])
+        worst = max(worst, *(abs(r["probs"][c] - o["probs"][c]) for c in CLASSES))
+    return {"images": len(new), "verdicts_differing": wrong, "max_abs_prob_diff": worst,
+            "pass": not wrong and round(worst, 9) <= tol}  # fmt: skip
+
+
+def cause_summary(
+    records: Sequence[Mapping[str, Any]], bf16: Sequence[Mapping[str, Any]], name: str
+) -> dict[str, Any]:
+    """One setting's records against the bf16 record of the same model and images: mean P1
+    accuracy (``cp4.p1_table``), generated recall (1 − P(real) ≥ 0.5), changed verdicts and
+    verdict agreement, and the same accuracy and recall per generator."""
+    ref = {r["uid"]: r for r in bf16}
+    if {r["uid"] for r in records} != set(ref):
+        raise ValueError(f"{name}: not the bf16 record's images")
+    tab = cp4.p1_table([{**r, "head": name, "version": "raw"} for r in records])[name]["raw"]
+    gen = [r for r in records if r["label"] == "generated"]
+    changed = sum(r["label_pred"] != ref[r["uid"]]["label_pred"] for r in records)
+    return {
+        "images": len(records),
+        "p1_mean_acc": tab["mean_acc"],
+        "generated_recall": float(np.mean([1 - r["p_real"] >= 0.5 for r in gen])) if gen else None,
+        "verdicts_changed_vs_bf16": changed,
+        "agreement_with_bf16": 1 - changed / len(records),
+        "per_generator": {
+            g: {"acc": v["acc"], "generated_recall": v["acc_generated"]}
+            for g, v in tab["per_generator"].items()
+        },
+    }
+
+
+def cause_verdict(
+    summaries: Mapping[str, Mapping[str, Mapping[str, Any]]], tol: float = STOP_DIFF
+) -> dict[str, Any]:
+    """``summaries[model][setting]``. PASS if, in the key setting, mean P1 accuracy is within
+    ``tol`` of the bf16 record for every model."""
+    gaps = {
+        m: s[KEY_SETTING]["p1_mean_acc"] - s["bf16_views_bf16_net"]["p1_mean_acc"]
+        for m, s in summaries.items()
+    }
+    ok = all(round(abs(g), 9) <= tol for g in gaps.values())
+    rule = f"|key - bf16| <= {tol} for every model"
+    return {"key_setting": KEY_SETTING, "rule": rule, "key_minus_bf16": gaps, "pass": ok}

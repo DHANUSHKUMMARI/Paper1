@@ -249,7 +249,8 @@ META = {r['uid']: r for r in ROWS_OSD}
 INPUTS = {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TAR_SHA['opensdid'],
           'unified_sha256': CKPT_SHA, 'deeplab_sha256': DL_SHA, 'trufor': UP['trufor'],
           'precision_check_sha256': PRECISION_SHA, 'precision_cause_sha256': CAUSE_SHA, 'images': len(ROWS_OSD)}
-STATUS, STOPPED, CHECK_VIEWS, SECONDS = {k: 'not started' for k in LOGS}, None, None, {}
+NOT_RUN, HALTED = 'not run: ', 'stopped: '   # status prefixes
+STATUS, STOPPED, CHECK_VIEWS, SECONDS = dict.fromkeys(LOGS, 'not started'), None, None, {}
 STATUS['bundles'] = 'not started'
 HEADER = lambda name: {'frozen_list_sha256': FROZEN['list_sha256'], 'system': name, **PREC[name]}  # noqa: E731
 
@@ -307,20 +308,20 @@ CHECK_VIEWS = stage3d.view_check(MODEL.views, _imgs, DEVICE)
 print('view check:', CHECK_VIEWS)
 if not CHECK_VIEWS['identical']:
     STOPPED = 'view check failed: fixed bf16 views differ from inherited bf16 views on this GPU'
-    STATUS['ours_bf16'] = 'not run: ' + STOPPED
+    STATUS['ours_bf16'] = NOT_RUN + STOPPED
 else:
     try:
         OURS = score_ours('ours_bf16', 'bf16', 'bf16').records
         STATUS['ours_bf16'] = 'done'
     except RuntimeError as e:
         STOPPED = f'ours bf16: {e}'
-        STATUS['ours_bf16'] = 'stopped: ' + str(e)
+        STATUS['ours_bf16'] = HALTED + str(e)
 save()
 print('ours bf16:', STATUS['ours_bf16'])"""
 
 C07 = r"""# Cell 7: TruFor on the partial fakes (whole image, as Tranche 1), written to Drive as it goes
 if STOPPED:
-    STATUS['trufor'] = 'not run: ' + STOPPED
+    STATUS['trufor'] = NOT_RUN + STOPPED
 else:
     try:
         TF = trufor.build(ROOTS['trufor'], WEIGHTS['trufor'], DEVICE)
@@ -343,7 +344,7 @@ else:
         del TF, TF_PRED
     except RuntimeError as e:
         STOPPED = f'TruFor: {e}'
-        STATUS['trufor'] = 'stopped: ' + str(e)
+        STATUS['trufor'] = HALTED + str(e)
     finally:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -352,14 +353,14 @@ print('TruFor:', STATUS['trufor'])"""
 
 C08 = r"""# Cell 8: ours in full fp32 (network fp32 AND views fp32, set explicitly), written to Drive as it goes
 if STOPPED:
-    STATUS['ours_fp32'] = 'not run: ' + STOPPED
+    STATUS['ours_fp32'] = NOT_RUN + STOPPED
 else:
     try:
         OURS32 = score_ours('ours_fp32', 'fp32', 'fp32').records
         STATUS['ours_fp32'] = 'done'
     except RuntimeError as e:
         STOPPED = f'ours fp32: {e}'
-        STATUS['ours_fp32'] = 'stopped: ' + str(e)
+        STATUS['ours_fp32'] = HALTED + str(e)
     finally:
         runner.set_amp_dtype('bf16'); MODEL.views.eval_precision = None
 save()
@@ -368,7 +369,7 @@ print('ours fp32:', STATUS['ours_fp32'])"""
 C09 = r"""# Cell 9: the evidence bundles (bf16, as the main record) of every frozen image, for notebook 42; a restart skips
 # the bundles already written
 if STOPPED:
-    STATUS['bundles'] = 'not run: ' + STOPPED
+    STATUS['bundles'] = NOT_RUN + STOPPED
 else:
     try:
         runner.set_amp_dtype('bf16'); MODEL.views.eval_precision = 'bf16'
@@ -383,7 +384,7 @@ else:
         STATUS['bundles'] = f'done ({n} written in this session)'
     except RuntimeError as e:
         STOPPED = f'bundles: {e}'
-        STATUS['bundles'] = 'stopped: ' + str(e)
+        STATUS['bundles'] = HALTED + str(e)
     finally:
         MODEL.views.eval_precision = None
 del MODEL, PRED
@@ -395,9 +396,9 @@ print('bundles:', STATUS['bundles'])"""
 C10 = r"""# Cell 10: DeepLab v3+ (our R2 checkpoint) on the partial fakes, only if it fits; any error is recorded and affects
 # nothing else
 if STOPPED:
-    STATUS['deeplab'] = 'not run: ' + STOPPED
+    STATUS['deeplab'] = NOT_RUN + STOPPED
 elif not DRY and left_by_balance() < DL_EST_CU:
-    STATUS['deeplab'] = f'not run: {left_by_balance():.2f} CU left before the stop, {DL_EST_CU} needed'
+    STATUS['deeplab'] = NOT_RUN + f'{left_by_balance():.2f} CU left before the stop, {DL_EST_CU} needed'
 else:
     try:
         DLM = dl.build(pretrained=False).to(DEVICE)

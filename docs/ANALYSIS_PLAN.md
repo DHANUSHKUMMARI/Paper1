@@ -1664,3 +1664,57 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
 **What this means for the other outcomes** (no change to any rule):
 - **Partial reals:** the 500 partial reals in the sample are real photographs, as before, but mostly not the sources of the sampled fakes. They serve the verdict-accuracy and false-edit secondaries, as planned; nothing paired them with the fakes.
 - **Clusters:** clusters stay the photo id. With 1,500 distinct photos among the partial fakes (A5), the clustered bootstrap is effectively per image for the primary outcome.
+
+### 30 Dec 2026 (night, after the cause test) — OpenSDID scoring: gate, full-fp32 sensitivity pass, view check, order, saving and cap (Dhanush); written before any OpenSDID image is scored
+
+**Status.** The cause test (notebook 43) was approved, and its PASS accepted. bf16 stays the main record. Retraining (E2) is dropped. Nothing here changes the frozen list, the primary outcome or any threshold.
+
+**Gate (replaces "notebook 41 stops if notebook 39 says STOP"):** notebook 41 runs only if both hold:
+- notebook 39's STOP is on record (`precision_check_seed42.json` `054aa2e0…`, verdict `stop: true`);
+- `precision_cause_seed42.json` (`353954a7…`) says PASS.
+
+Neither result file is edited.
+
+**Full-fp32 sensitivity pass.**
+- **Settings:** the network runs in fp32 and the views are set to fp32 explicitly (`eval_precision = "fp32"`). After the fix (#240), `set_amp_dtype('fp32')` alone keeps bf16 views, so it is not enough.
+- **Recorded:** every record and result carries both precisions (network, views).
+- **Outputs, on the same frozen images:**
+  - the pooled-MCC difference to TruFor, with its paired 95% CI clustered by photo id;
+  - per-image MCC;
+  - verdict accuracy by class.
+- **bf16 decides the primary outcome.** If the primary conclusion differs in fp32, the abstract says so.
+- **The reports are not re-run in fp32**, and the paper states this.
+
+**View check on the L4, before scoring.**
+- **Gate:** on a few frozen images, the fixed bf16 views must be bit-identical to the views inherited under a bf16 autocast. If they are not, the run stops.
+- **For information only:** the CPU-to-L4 difference of the views on the same images is recorded.
+
+**Order:**
+1. ours in bf16;
+2. TruFor;
+3. ours in full fp32;
+4. the evidence bundles;
+5. DeepLab v3+, only if it fits.
+
+The TruFor step for the 5 BR-Gen images is removed here, since notebook 43 did it.
+
+**Saving.**
+- Each system's results are written to Drive as soon as that system finishes. Our scores are also written during the run.
+- The compute record is always written, and the runtime always released.
+- A DeepLab error does not affect the rest.
+- A restart resumes on the same frozen list. Results made from another list are refused.
+
+**Cap.**
+- **Amount:** 3.5 CU by balance for OpenSDID, with notebooks 40, 41 and 42 together. Each notebook stops with 0.4 CU to spare.
+- **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 does not.
+- **Estimate inside a notebook:** rate × 1.48 is kept as the cautious estimate.
+
+**Config hash.**
+- **Old:** the Stage 2 plan fixed `configs/base.yaml` at `beedb8920c3a`.
+- **New:** #240 adds `model.view_precision: bf16`, which gives blob `7ffac960c017` (`7ffac960c0172e5467bb0d0debb2ead84516004d`).
+- **Reason:** the forensic views are computed in bf16 whatever the outer autocast is (the cause test's fix).
+- **Effect:** on an L4 in bf16 the views, and so the bf16 scores, are bit-identical under either hash. #240's tests show this on CPU, and the view check above shows it on the L4.
+
+**Rules for r19 (recorded now).**
+- Write "the precision of the forensic views accounts for the gap".
+- For the T4 parity gate, write "consistent with", never "caused by".

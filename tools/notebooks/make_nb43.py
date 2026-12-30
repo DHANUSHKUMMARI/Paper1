@@ -63,8 +63,8 @@ CAP_CU = 1.2                   # Dhanush, 30 Dec 2026: the cause test and TruFor
 SPARE_CU = 0.4                 # every new notebook stops with 0.4 CU to spare (Dhanush, 30 Dec 2026)
 BALANCE_FACTOR = 1.48          # balance CU per rate CU, measured on notebook 39 (1.05 / 0.709)
 RATE = session.CU_RATES['L4']
-EST_CU = 0.75                  # estimate by balance: setup 0.35, cause test 0.2, TruFor 0.2
-TF_EST_CU = 0.25               # TruFor starts only if this much (by balance) is left before the stop
+EST_CU = 0.65                  # cause test, by balance (rate x 1.48): setup about 0.45, the four settings 0.2
+TF_EST_CU = 0.25               # TruFor (pip, clone, weights, 5 images) starts only if this much is left before the stop
 CKPT_SHA = {'unified': '48df4d47ee07d6c32826824037eda040cacd311b69beb2ff5702c8065a202498',
             'detection': 'adb170e31f5f0d33594099aba188c75132229bc268b887af4a29b13016f80fd1'}
 P1_TAR_SHA = 'b9d659ed5f4e6db0d62386d3be3597eb22f648bcd325fe59290dd11a65e5af61'

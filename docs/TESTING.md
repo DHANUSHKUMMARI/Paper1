@@ -6,6 +6,12 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BI: notebook 39, the unified checkpoint SHA-256 corrected (30 Dec 2026)
+
+- **What happened:** notebook 39 stopped at its input gate on the first run, as it should. The checkpoint was right; my constant was wrong. Its 13th character was `c`, while the recorded value is `d` (`48df4d47ee07d6c3…`).
+- **Fix:** the constant now equals the value recorded in `runs/phase_c/block_det_p1.json` (`_provenance.checkpoints.unified_s42`) and in notebook 29's `figures_manifest.json` (chained to `v1.0-results`).
+- **Also checked against `block_det_p1.json`:** the detection SHA-256 and the P1 tar SHA-256 match. Nothing was scored before the stop.
+
 ## PR BF: notebook 39, precision check (Stage 3P, batch 1; 30 Dec 2026)
 
 - **Approved:** Dhanush, 30 Dec 2026 (batch 1): cap **1.0 CU**, run first. bfloat16 stays the main record.

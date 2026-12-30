@@ -1395,3 +1395,55 @@ Reported for each: region claims, wrong, region error, HR-GT, by source, and the
 **Region-level recall** (item 2b) is also given for both new templates once notebook 37 has run.
 
 **Correction to the amendment above** (written 29 Dec 2026, item 2a): it says "the 874 unflagged edited images". The correct number is **1,174**: BR-Gen 400, DiffSeg30k 400 and SID-Set tampered 374. The computed results already used 1,174; only the amendment's text was wrong.
+
+### 30 Dec 2026 — Stage 1 of the pre-submission review: matched TruFor images, per-image localization scores, a polarity-invariant score, gated masks, the false-"edited" rate by tile count and a decimal-exact number check (post hoc; Dhanush); written before any of these is computed in the repository
+
+**Why.** The pre-submission review of r17 (30 Dec 2026) found that some localization comparisons mix image sets, that pooled pixel scores may depend on a few large images, that the masks' gating is unstated, that the false-"edited" rate on SID-Set synthetic images is not examined, and that the number tolerance of the verifier is loose for small values. Everything here is **post hoc and descriptive**:
+- bootstrap 95% CIs only: no new p-value, family or decision rule;
+- CPU only, from saved per-image files: no training, no inference, no language-model call;
+- every earlier number, v1, verifier v2 and the 10% box-inside rule stay as they are;
+- results that go against EviGround are reported in the same tables.
+
+**Bootstrap.** 10,000 resamples, seed 42. BR-Gen (P3) is resampled by source image (`cluster`), DiffSeg30k (P2, the 1,948 images outside the CP4 dev hold-out) by image. Differences between two systems on the same images are paired.
+
+**1. TruFor on matched images.** TruFor scored 5,995 of the 6,000 BR-Gen images (five exceed its pixel limit). Every TruFor comparison is given on those 5,995 images:
+- pooled IoU and MCC of ours (seed 42), DeepLab v3+, SIDA-7B (both readings), TruFor and mark-every-pixel;
+- ours minus TruFor, with the source-clustered interval.
+
+This is done for all of BR-Gen, the unseen editors, the clean subset, each region type and each source. The 6,000-image values of the other systems are kept beside them, labelled.
+
+**2. Per-image scores.** For each system on BR-Gen and DiffSeg30k:
+- per-image IoU = TP / (TP + FP + FN), on images where that sum is positive (the others are counted and left out);
+- per-image MCC from the image's TP, FP, FN, TN, with an undefined value set to 0 as in the pooled score (counted);
+- mean over images with the interval above, and ours minus each baseline on the same images (paired).
+
+**3. What drives the pooled scores (BR-Gen).**
+- the share of the pooled pixels in the largest 1%, 5% and 10% of images, and the pixel count per source dataset;
+- for ours minus TruFor in pooled MCC, and for ours minus mark-every-pixel in pooled IoU on Stuff edits, the change when each single image is left out; the ten images with the largest changes, named by file;
+- the same differences with the images of the largest source dataset (by pixels) left out.
+
+**4. Polarity-invariant score (sensitivity analysis).** For each system and set, applied to all systems alike on the pooled counts:
+- MCC_inv = |MCC|, since the complement of a mask has MCC equal to −MCC;
+- IoU_inv = the larger of IoU(mask) and IoU(complement), where the complement has TP' = FN, FP' = TN, FN' = TP.
+
+**5. Gated masks.** Our saved masks are ungated: an image whose verdict is not "edited" keeps its mask. The gated reading sets such an image's prediction to no pixel (TP = FP = 0; FN and TN take the edited and unedited pixels). Pooled and per-image IoU and MCC, both readings, BR-Gen and DiffSeg30k, seed 42, with the share of images called edited.
+
+**6. False "edited" rate by tile count (SID-Set, P3b, 6,000 validation images).**
+- From the per-image records of the post-freeze P3b run: label, predicted label and number of tiles.
+- Counted: real and synthetic images called edited.
+- The rate is given by tile-count bin (1, 2-4, 5-8, 9-16, 17 or more), with Wilson 95% intervals and a plot.
+- **No aggregation rule is chosen here.** Per-tile scores were not saved, so any alternative to the maximum over tiles needs a new inference run on validation data (Stage 3). No rule is chosen on SID-Set or on any test set.
+
+**7. Decimal-exact number check (verifier, post hoc; v1 stays the main record).**
+- **The rule:** a quoted number with d decimals matches a cited value v when v rounded half-up to d decimals equals it. A percentage with d decimals matches when 100·v, or the stored area percent of a cited region, rounded to d decimals equals it. Counts keep the v1 rule.
+- **Applied to:**
+  - the saved first-pass and final claims of the 1,500 P6 reports: how many v1-accepted claims the rule would reject, and why;
+  - the mutation test of the verifier-v2 study: the relative error |x' − x| / |x| of each numeric mutation, and the share caught by v1 and by the decimal-exact rule, by relative-error bin (below 1%, 1-5%, 5-20%, 20-50%, 50% or more).
+
+**Checks of text and records (no computation).** Each is answered from the code and run records:
+- what the detection score counts and what the CLIP probe predicts;
+- which MLLM claims are scored (only claims typed `edited_region`; "all boxes" scores every claim with a box);
+- what the claim counts of the verifier-v2 study include;
+- what the T4 gate of 1 December failed, from `docs/CHECKPOINTS.md`.
+
+**Not changed.** v1, verifier v2, every earlier number and table, the 10% rule and the manuscript.

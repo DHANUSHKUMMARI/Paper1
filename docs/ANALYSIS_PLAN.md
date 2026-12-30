@@ -1763,7 +1763,7 @@ The TruFor step for the 5 BR-Gen images is removed here, since notebook 43 did i
 - A restart resumes on the same frozen list. Results made from another list are refused.
 
 **Cap.**
-- **Amount:** 3.5 CU by balance for OpenSDID, with notebooks 40, 41 and 42 together. Each notebook stops with 0.4 CU to spare.
+- **Amount:** **4.6 CU** by balance for OpenSDID, with notebooks 40, 41 and 42 together (raised from 3.5 by Dhanush on 30 Dec 2026 after the estimate: notebook 41 about 3.5 and notebook 42 about 1.2 by the cautious factor). Each notebook stops with 0.4 CU to spare.
 - **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 does not.
 - **Estimate inside a notebook:** rate × 1.48 is kept as the cautious estimate.
 

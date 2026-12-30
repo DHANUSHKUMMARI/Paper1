@@ -6,6 +6,36 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BK: notebook 43, the precision cause test and TruFor on the 5 skipped BR-Gen images (30 Dec 2026, evening)
+
+- **Plan:** ANALYSIS_PLAN, 30 Dec 2026 (evening), merged before this runs. One L4 session with a combined cap of 1.5 CU by balance (raised from 1.2 by Dhanush). It stops at 1.1: the cap minus the 0.4 spare, estimated as rate × 1.48, notebook 39's measured balance/rate ratio.
+- **`ForensicViews.eval_precision`** is an evaluation-only switch.
+  - `None` (the default, the only value training uses) keeps the old code path.
+  - `"bf16"`, `"fp16"` or `"fp32"` computes the views in their own autocast and returns float32 tensors.
+  - `tests/test_views_precision.py` (5 tests) checks four things:
+    - the default is bit-identical to a frozen copy of the old forward, with and without an outer bf16 autocast;
+    - `"bf16"` without an outer autocast reproduces the bf16 views exactly;
+    - `"fp32"` under an outer bf16 autocast equals plain fp32;
+    - an unknown value is refused.
+- **`precision`:**
+  - `CAUSE_SETTINGS`: the four (network autocast, view precision) pairs;
+  - `repro_uids` and `reproduces`: same verdict, class probabilities within 0.01, and every image that differs is kept with both probability sets;
+  - `cause_summary`: mean P1 accuracy, generated recall, changed verdicts and agreement with the bf16 record, per generator too;
+  - `cause_verdict`: the key setting within 0.01 of the bf16 record for both models;
+  - `cause_reading`, fixed before the run and applied per model: "the views explain the drop" (setting 4 within 0.01 of bf16 and setting 3 within 0.01 of fp32), "partly explained" (one of the two) or "cause not established" (neither).
+  - 3 new tests.
+- **`testcache.stage_members`:** reads only the named members of a large tar on Drive, each checked against the manifest. The 5 BR-Gen images are read without copying the 6,000-image tar. 1 test.
+- **`budget.downscaled`:** Lanczos to the pixel limit with even sides, the map resized back, `scale` recorded. 1 test.
+- **Notebook 43:**
+  - **gate:** the checkpoint SHA-256 (full values printed on a mismatch), notebook 39's result SHA-256 `054aa2e0…`, its 512-image list and the P1 tar;
+  - **reproduction:** setting 1 (bf16) on all 512 images in list order, because the evaluator batches 32 tiles across images; setting 2 (fp32) on 8 images per model. On a failure it saves the differences, runs no new setting and still writes the compute record and releases the runtime;
+  - **saving:** each model's finished settings are written to Drive at once, and the full cause-test result before TruFor starts;
+  - **new settings:** 3 and 4 on all 512 images;
+  - **TruFor:** only if 0.25 CU by balance is left, and only after the P3 tar's recorded SHA-256 is checked. Any error is recorded as "failed: <reason>" and never blocks the saving, the compute record or the release;
+  - the result and compute records.
+- **Dry run:** tiny models, a fake notebook 39 result scored in the dry world, fake TruFor and a 6-image P3 tar. It is added to CI.
+- **Failure path, checked once by hand:** a copy of the notebook with reproduction forced to fail saves the differences, marks TruFor "not run" and reaches the release.
+
 ## PR BG: notebook 40, the OpenSDID freeze (Stage 2 plan with A3-A5; CPU, nothing scored; 30 Dec 2026)
 
 - **Order:** runs only after PR #230 (the plan) is merged. Its frozen list is then committed before any OpenSDID image is scored. It counts against Stage 3d's cap (3.5 CU); CPU, estimate 0.05 CU.

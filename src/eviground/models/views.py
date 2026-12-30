@@ -72,11 +72,21 @@ def dct_matrix(n: int = 8) -> torch.Tensor:
     return d.float()
 
 
+VIEW_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": None}
+
+
 class ForensicViews(nn.Module):
-    """The three M1 views; fixed buffers, no trainable parameters."""
+    """The three M1 views; fixed buffers, no trainable parameters.
+
+    ``eval_precision`` is an evaluation-only switch (precision cause test, ANALYSIS_PLAN 30 Dec
+    2026 evening). ``None`` (the default, and the only value training uses) leaves the views
+    under whatever autocast the caller set: that path is unchanged. ``"bf16"``, ``"fp16"`` or
+    ``"fp32"`` computes the views in their own autocast of that dtype (``"fp32"``: none),
+    whatever the outer autocast is, and returns float32 tensors."""
 
     def __init__(self, clip_size: int = 224, dct_block: int = 8) -> None:
         super().__init__()
+        self.eval_precision: str | None = None
         self.clip_size = clip_size
         self.block = dct_block
         self.register_buffer("mean", torch.tensor(CLIP_MEAN).view(1, 3, 1, 1), persistent=False)
@@ -122,6 +132,18 @@ class ForensicViews(nn.Module):
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         """``x``: (B, 3, H, W) float in [0, 1]."""
+        if self.eval_precision is None:
+            return self._views(x)
+        if self.eval_precision not in VIEW_DTYPES:
+            raise ValueError(
+                f"eval_precision {self.eval_precision!r}: one of {sorted(VIEW_DTYPES)}"
+            )
+        dtype = VIEW_DTYPES[self.eval_precision]
+        with torch.autocast(x.device.type, dtype=dtype or torch.float32, enabled=dtype is not None):
+            out = self._views(x.float())
+        return {k: v.float() for k, v in out.items()}
+
+    def _views(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         grey = self.grey(x)
         noise = self.noise_view(grey)
         freq = self.freq_view(grey)

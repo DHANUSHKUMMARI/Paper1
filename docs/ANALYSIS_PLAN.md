@@ -1452,3 +1452,28 @@ This is done for all of BR-Gen, the unseen editors, the clean subset, each regio
 - what the T4 gate of 1 December failed, from `docs/CHECKPOINTS.md`.
 
 **Not changed.** v1, verifier v2, every earlier number and table, the 10% rule and the manuscript.
+
+### 30 Dec 2026 (afternoon) — Stage 1 follow-up: false-"edited" rate on GenImage by tile count, ours against TruFor by region × source, wording and record checks (post hoc; Dhanush); written before the two new computations
+
+Dhanush accepted Stage 1 after an independent recalculation and asked for these follow-ups. All are post hoc and descriptive (no test, no decision rule).
+
+**1. False "edited" rate on GenImage real images by tile count (final unified model, seed 42, L4).**
+- Source: the `false_edited_real` table that notebook 17 stored in `block_s42_p1.json` at run time (`cp4.false_edited`, the pre-specified bins 1, 2-4, 5-9, 10-16, 17+). This table was read before this amendment was written; it is a stored value, not a new computation.
+- Notebook 17 appends a copy of every raw real record as a "harmonized" record with the same prediction and tile count, so each raw real image is counted twice. The rates are therefore the raw-real rates. The counts reported are half the stored counts (10,000 raw real images).
+- Reported beside it: the CP3 unified model's rates from `docs/CHECKPOINTS.md` (1 tile 0.68% to 17+ 21.64%). Wilson 95% intervals on the halved counts.
+- The SID-Set result is re-binned with the same pre-specified bins (from the same per-image P3b records). Its conclusion is limited to SID-Set: all 2,000 synthetic SID-Set images have 16 tiles, so SID-Set cannot test a trend for synthetic images.
+
+**2. Ours against TruFor by region × source (BR-Gen, the four unseen editors: BrushNet, LaMa, MAT, PowerPaint).**
+- Six cells: region (Background, Stuff) × source (COCO, ImageNet, Places), on the images TruFor scored.
+- Per cell: pooled MCC and per-image mean MCC for ours (seed 42, ungated) and TruFor, and ours − TruFor for both, with paired bootstrap 95% intervals (10,000 resamples, seed 42, clustered by source image).
+- Same counts, rules and code path as item 1-2 of the morning amendment (`reporting.review_stage1`).
+
+**3. Labels and record checks (no computation).**
+- Every BR-Gen subset is labelled with its scope: "four unseen editors" (4,800 images; 2,400 per region) or "all five editors" (6,000; 3,000 per region). The 2,400 Stuff images are not "all" Stuff images.
+- The source shares (Places 44.0%, COCO 32.6%, ImageNet 23.4%) are shares of all pixels of the 6,000 images, not of edited pixels.
+- The 5 images TruFor did not score are named from the files.
+- T4 gate: whether the detection model's P1 score on the L4 (0.7825) and on the T4 (0.719) used the same 20,000 images, from the run records (the cached P1 tar, its manifest and its SHA-256).
+- Number check wording: "almost none" for errors of 1% or less; about 35% at 2%; 216 of 226 missed at +50% for values of 0.02 or less; the near-complete catch of the study's M1 mutants covers only large mutations.
+- OpenSDI reference: pages 4291-4301 from the official dataset card.
+
+**Not changed.** v1, every earlier number and rule, the manuscript.

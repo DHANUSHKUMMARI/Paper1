@@ -1439,6 +1439,11 @@ This is done for all of BR-Gen, the unseen editors, the clean subset, each regio
 - **Applied to:**
   - the saved first-pass and final claims of the 1,500 P6 reports: how many v1-accepted claims the rule would reject, and why;
   - the mutation test of the verifier-v2 study: the relative error |x' − x| / |x| of each numeric mutation, and the share caught by v1 and by the decimal-exact rule, by relative-error bin (below 1%, 1-5%, 5-20%, 20-50%, 50% or more).
+- **Graded mutations** (added before computing, after reading the mutation code; same day). The wrong-number mutation (M1) of the verifier-v2 study is built to fall outside v1's tolerance: its generator moves the number until v1 no longer accepts it. Its catch rate is therefore 100% for v1 by construction and says nothing about small errors. So each base claim of that mutation test (evaluation split; final claims that pass v1 and v2 unmodified) that quotes a non-count number gets graded mutants:
+  - one quoted number, chosen with a seeded generator (seed 42) and the same for every size, is replaced by q·(1 + r), rounded to the decimals it was quoted with;
+  - r ∈ {±0.5%, ±1%, ±2%, ±5%, ±10%, ±20%, ±50%};
+  - a mutant that rounds back to q is skipped and counted.
+  - Reported per r: mutants, and the share caught by v1 and by the decimal-exact rule, with image-unit bootstrap 95% CIs.
 
 **Checks of text and records (no computation).** Each is answered from the code and run records:
 - what the detection score counts and what the CLIP probe predicts;

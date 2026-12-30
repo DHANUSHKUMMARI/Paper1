@@ -50,7 +50,7 @@ RESERVE_CU = 0.05
 RATE = session.CU_RATES['L4']
 EST_CU = 0.85                  # estimate by rate from the runtime's start (setup, P1 tar, 3 x 2 scoring passes)
 # the checkpoints of the main run (block provenance, notebook 17 on the L4, 3 Dec 2026)
-CKPT_SHA = {'unified': '48df4d47ee07c6c32826824037eda040cacd311b69beb2ff5702c8065a202498',
+CKPT_SHA = {'unified': '48df4d47ee07d6c32826824037eda040cacd311b69beb2ff5702c8065a202498',
             'detection': 'adb170e31f5f0d33594099aba188c75132229bc268b887af4a29b13016f80fd1'}
 P1_TAR_SHA = 'b9d659ed5f4e6db0d62386d3be3597eb22f648bcd325fe59290dd11a65e5af61'
 

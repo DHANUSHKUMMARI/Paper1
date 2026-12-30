@@ -60,6 +60,16 @@ are read from the result files the notebooks write to Drive.
 - **Checks:**
   - `tests/test_stage3d.py`, 4 tests including the resumable log and the view check;
   - the dry run, which asserts both precisions on every record and in the result, all 2,500 records per pass, the outcomes, the bundles and a clean resume.
+## PR BM: the precision cause test result (notebook 43; 30 Dec 2026, night)
+
+- **Recorded in:** ANALYSIS_PLAN (30 Dec night, result) and the compute log. No code change.
+- **Checked here from the result file** (`353954a7…`):
+  - reproduction passed;
+  - the four-setting table for both models;
+  - `cause_verdict` PASS (key setting − bf16: +0.0020 unified, −0.0059 detection);
+  - `cause_reading`: "the views explain the drop" for both models;
+  - TruFor on the 5 images: done, downscaled by 0.9793, per-image metrics only (the counts were not saved).
+- **Compute:** 0.34 CU by balance against 0.646 by rate. The balance factor of 1.48 overstated this run.
 
 ## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
 

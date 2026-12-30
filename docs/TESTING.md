@@ -21,7 +21,7 @@ are read from the result files the notebooks write to Drive.
 - **Exclusions:** 3 partial fakes and 1 partial real as near duplicates of a training image.
 - **A3, pixel change outside the mask:** no generator regenerated the background. The median outside-changed share is 0.006 to 0.020, far below the 0.5 rule.
   - **Limitation:** only 231 of 1,500 pairs are aligned (flux 21, sd15 13, sd2 53, sd3 88, sdxl 56), so the claim holds only for those pairs, and the paper gives the count.
-  - **Cause** (`tools/opensdid_a3_diagnosis.py`, CPU, reading the pinned dataset): all 1,269 unaligned fakes have no partial real with the same photo id under any generator. None is unaligned because of a size difference.
+  - **Cause** (`tools/opensdid_a3_diagnosis.py`, CPU, reading the committed list and the pinned dataset): all 1,269 unaligned fakes have no partial real with the same photo id under any generator. None is unaligned because of a size difference.
   - **The dataset's partial reals are mostly not the fakes' sources:** only 4,094 of 25,000 partial-fake ids have a same-id real. The Stage 2 plan's description is corrected (ANALYSIS_PLAN, 30 Dec night).
   - **Masks:** all 1,500 sampled masks have their image's size.
 - **A4, file format:** every class is JPEG. Median quality is 85 to 88 in every class, and no class differs from the partial reals by 5 or more, so there is no "possibly affected by file format" label.

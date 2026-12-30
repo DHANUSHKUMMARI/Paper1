@@ -35,7 +35,7 @@ from eviground.models.fusion import BiFusion
 from eviground.models.heads import CLASSES, ClassHead, MaskDecoder
 from eviground.models.semantic import DEFAULT_BACKBONE, SemanticBranch
 from eviground.models.trace import TraceBranch
-from eviground.models.views import ForensicViews
+from eviground.models.views import DEFAULT_PRECISION, ForensicViews
 
 EDITED = CLASSES.index("edited")
 REAL = CLASSES.index("real")
@@ -55,6 +55,7 @@ class EviGround(nn.Module):
         head_dropout: float = 0.1,
         edit_threshold: float = 0.5,
         branches: str = "fused",
+        view_precision: str | None = DEFAULT_PRECISION,
     ) -> None:
         super().__init__()
         if branches not in BRANCHES:
@@ -63,7 +64,7 @@ class EviGround(nn.Module):
         trace = dict(trace or {})
         fusion = dict(fusion or {})
         self.branches = branches
-        self.views = ForensicViews(clip_size=clip_size)
+        self.views = ForensicViews(clip_size=clip_size, precision=view_precision)
         if branches == "trace_only":  # ablation 2's trace-only arm: no SemanticBranch, no BiFusion
             self.trace = TraceBranch(d=d, **trace)
             self.cls_head = ClassHead(d, dropout=head_dropout)
@@ -282,4 +283,11 @@ def build_model(cfg: Mapping[str, Any]) -> EviGround:
         head_dropout=float(cfg.get("head_dropout", 0.1)),
         edit_threshold=float(cfg.get("edit_threshold", 0.5)),
         branches=str(cfg.get("branches", "fused")),
+        view_precision=_view_precision(cfg.get("view_precision", DEFAULT_PRECISION)),
     )
+
+
+def _view_precision(value: Any) -> str | None:
+    """``model.view_precision``: "bf16" (default), "fp16", "fp32", or "inherit" (the caller's
+    autocast, the behaviour before 30 Dec 2026)."""
+    return None if value in (None, "inherit") else str(value)

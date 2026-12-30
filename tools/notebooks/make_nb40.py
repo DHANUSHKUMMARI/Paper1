@@ -89,7 +89,7 @@ if DRY:
             _rows[f'entire/{g}/fake/e{g}{k}.jpg'] = {'image': _enc(rng.integers(0, 255, (40, 48, 3)), 'JPEG'), 'mask': None}
     _rows['4085469.png'] = {'image': _enc(rng.integers(0, 255, (8, 8, 3)), 'PNG'), 'mask': None}
     FILES = opensdid.write_fake_parquet(DATA, _rows)
-    QUOTAS = {'partial/fake': 2, 'entire/fake': 1, 'partial/real': 1}
+    QUOTAS = {opensdid.PARTIAL_FAKE: 2, opensdid.ENTIRE_FAKE: 1, opensdid.PARTIAL_REAL: 1}
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(MANIFEST, 'wt', newline='') as fh:
         w = csv.DictWriter(fh, fieldnames=['uid', 'role', 'sha256', 'phash', 'phash_prepared'])
@@ -132,12 +132,13 @@ from eviground.data import testcache
 _files = paths.local_data / 'opensdid_files'
 _files.mkdir(parents=True, exist_ok=True)
 _rows = []
+LABEL_OF = {opensdid.PARTIAL_FAKE: 'edited', opensdid.ENTIRE_FAKE: 'generated', opensdid.PARTIAL_REAL: 'real'}
 for k, (r, got) in enumerate(zip(ITEMS, (STORE([r['key']])[r['key']] for r in ITEMS), strict=True)):
     ext = r['key'].rsplit('.', 1)[-1].lower()
     img = _files / f'{k:05d}.image.{ext}'
     img.write_bytes(got['image'])
     row = {'uid': r['key'], 'path': str(img), 'generator': r['generator'], 'cell': r['cell'], 'cluster': r['cluster'],
-           'label': 'edited' if r['cell'] == 'partial/fake' else ('generated' if r['cell'] == 'entire/fake' else 'real')}
+           'label': LABEL_OF[r['cell']]}
     if got['mask'] is not None:
         m = _files / f'{k:05d}.mask.png'
         m.write_bytes(got['mask'])
@@ -171,7 +172,7 @@ COMPUTE = session.finish(OUT, T0, gpu='cpu', name='compute_opensdid_freeze.json'
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU})
 if DRY:
     assert len(ITEMS) == 5 * 4 and FROZEN['images'] == 20
-    assert all(r['cell'] != 'partial/fake' or 'mask_sha256' in r for r in ITEMS)
+    assert all(r['cell'] != opensdid.PARTIAL_FAKE or 'mask_sha256' in r for r in ITEMS)
     assert all(v['aligned'] == 2 for v in A3.values()), A3
     assert '4085469.png' not in {r['key'] for r in ITEMS}
     assert testcache.is_ready(CACHE, TAR_NAME) and TAR['images'] == 20 and TAR['masks'] == 10

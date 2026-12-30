@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_nb24b import C01, C04  # noqa: E402  (clone / install; TruFor code, weights, staging)
+# notebook 24b's cells: clone and install (C01); TruFor code, weights and staging (C04)
+from make_nb24b import C01, C04  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/41_opensdid_scoring.ipynb"

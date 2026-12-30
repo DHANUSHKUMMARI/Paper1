@@ -217,11 +217,14 @@ print('STOP: tell Claude before any other run' if VERDICT['stop'] else 'no diffe
 COMPUTE = session.finish(CK, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'cap_cu': CAP_CU})
 if DRY:
-    assert set(CMP) == {'unified/parity', 'unified/p1', 'detection/p1'}, CMP
+    _names = [f'{mk}/{s}' for mk, s, _ in JOBS]
+    assert sorted(CMP) == sorted(_names), CMP
     assert all(r['tile_probs'] and r['boxes'] for rs in RECS.values() for r in rs)
     # the dry world's validation split has no edited image, so pooled IoU appears only on the real sample
-    assert ('pooled_iou' in CMP['unified/parity']) == any('counts' in r for r in RECS[('unified', 'parity', 'bf16')])
-    assert 'p1_mean_acc' in CMP['detection/p1'], CMP['detection/p1']
+    _par = CMP[_names[0]]
+    assert ('pooled_iou' in _par) == any('counts' in r for r in RECS[('unified', 'parity', 'bf16')])
+    _det = CMP[_names[-1]]
+    assert 'p1_mean_acc' in _det, _det
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

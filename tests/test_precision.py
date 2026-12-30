@@ -62,5 +62,6 @@ def test_compare_within_rule_and_metric_choice():
 
 
 def test_compare_refuses_different_images():
+    a, b = [_rec("a")], [_rec("b")]
     with pytest.raises(ValueError, match="different images"):
-        P.compare([_rec("a")], [_rec("b")], "unified")
+        P.compare(a, b, "unified")

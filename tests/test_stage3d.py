@@ -48,17 +48,22 @@ def test_check_staged_refuses_changes(tmp_path):
         S.check_staged([], frozen)
 
 
-def test_downscaled_keeps_size_and_records_scale():
-    seen = {}
+def test_resumable_log(tmp_path):
+    head = {"frozen_list_sha256": "abc", "system": "ours", "network": "bf16", "views": "bf16"}
+    log = S.ResumableLog(tmp_path / "o.jsonl", head)
+    log.add([{"uid": "a", "x": 1}])
+    again = S.ResumableLog(tmp_path / "o.jsonl", head)
+    assert again.done == {"a"}
+    with pytest.raises(ValueError, match="other inputs"):
+        S.ResumableLog(tmp_path / "o.jsonl", {**head, "frozen_list_sha256": "zzz"})
 
-    def predict(img):
-        seen["shape"] = img.shape
-        return {"probs": {"real": 0.5, "generated": 0.0, "edited": 0.5}, "label": "edited",
-                "prob_map": np.ones(img.shape[:2], np.float32)}  # fmt: skip
 
-    run = S.downscaled(predict, max_pixels=100)
-    out = run(np.zeros((40, 60, 3), np.uint8))
-    assert seen["shape"][0] * seen["shape"][1] <= 100
-    assert out["prob_map"].shape == (40, 60)
-    assert 0 < out["scale"] < 1
-    assert run(np.zeros((5, 5, 3), np.uint8))["scale"] == 1.0
+def test_view_check_on_cpu():
+    import torch
+
+    from eviground.models.views import ForensicViews
+
+    g = torch.Generator().manual_seed(0)
+    out = S.view_check(ForensicViews(), [torch.rand(3, 40, 48, generator=g)], torch.device("cpu"))
+    assert out["identical"] is True
+    assert out["cpu_vs_device_max_abs"]["trace"] == 0.0

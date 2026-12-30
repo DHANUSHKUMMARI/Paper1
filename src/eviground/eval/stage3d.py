@@ -4,15 +4,17 @@
   with the same image (and mask) SHA-256, and nothing in the list is missing.
 - :func:`opensdid_item`: one OpenSDID image as an :class:`~eviground.eval.tiled.Item`, with the mask
   binarized at > 127 (the plan's rule; DiffSeg30k's mask reader would use > 0).
-- :func:`downscaled`: Stage 3a, a whole-image predictor run on an image shrunk to fit a pixel
-  limit (aspect kept, even sides), its map resized back to the image; the result carries
-  ``scale`` (labelled "downscaled" in every output).
+- :class:`ResumableLog`: one system's per-image records on Drive, appended as they are made; a
+  restart resumes on the same frozen list and refuses records made from another.
+- :func:`view_check`: fixed bf16 views against views inherited under a bf16 autocast (bit-identity
+  gate before scoring), and the largest CPU-to-device difference of the views (information).
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Mapping, Sequence
+import json
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -69,21 +71,61 @@ def opensdid_item(row: Mapping[str, Any]) -> Item:
     return Item(row["uid"], image, mask, None, meta)
 
 
-def downscaled(predict: Callable[[np.ndarray], Mapping[str, Any]], max_pixels: int):
-    """``predict`` on images shrunk (Lanczos) so that W x H <= ``max_pixels``; the map is resized
-    back (bilinear) to the input size. Images already within the limit are passed unchanged."""
+# ---- per-system logs and the view check (ANALYSIS_PLAN, 30 Dec 2026 night) ----
 
-    def run(image: np.ndarray) -> dict[str, Any]:
-        h, w = image.shape[:2]
-        if h * w <= max_pixels:
-            return {**predict(image), "scale": 1.0}
-        s = (max_pixels / (h * w)) ** 0.5
-        nh, nw = max(2, int(h * s) // 2 * 2), max(2, int(w * s) // 2 * 2)  # even sides
-        small = np.asarray(Image.fromarray(image).resize((nw, nh), Image.Resampling.LANCZOS))
-        res = dict(predict(small))
-        if res.get("prob_map") is not None:
-            pm = Image.fromarray(np.asarray(res["prob_map"], np.float32), mode="F")
-            res["prob_map"] = np.asarray(pm.resize((w, h), Image.Resampling.BILINEAR), np.float32)
-        return {**res, "scale": round(s, 6)}
 
-    return run
+class ResumableLog:
+    """``path``: JSON lines, the first a header (frozen list, system, precisions). Records are
+    appended as they are made; on a restart :attr:`done` holds the uids already written. A file
+    made from another frozen list, system or precision is refused (nothing is mixed)."""
+
+    def __init__(self, path: Path | str, header: Mapping[str, Any]) -> None:
+        self.path, self.header = Path(path), dict(header)
+        self.records: list[dict[str, Any]] = []
+        if self.path.is_file():
+            lines = [json.loads(x) for x in self.path.read_text().splitlines() if x.strip()]
+            if not lines or lines[0].get("header") != self.header:
+                raise ValueError(f"{self.path.name} was made from other inputs: move it aside")
+            self.records = lines[1:]
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps({"header": self.header}) + "\n")
+
+    @property
+    def done(self) -> set[str]:
+        return {r["uid"] for r in self.records}
+
+    def add(self, records: Iterable[Mapping[str, Any]]) -> None:
+        new = [dict(r) for r in records]
+        with open(self.path, "a") as fh:
+            for r in new:
+                fh.write(json.dumps(r, default=str) + "\n")
+        self.records += new
+
+
+def view_check(views: Any, images: Sequence[Any], device: Any) -> dict[str, Any]:
+    """``views``: a ``ForensicViews``; ``images``: float (3, H, W) tensors in [0, 1]. Gate: the
+    fixed bf16 views equal the views inherited under a bf16 autocast, bit for bit. Information:
+    the largest |CPU - device| of the fixed bf16 views, per view."""
+    import torch
+
+    saved = views.eval_precision
+    out: dict[str, Any] = {"images": len(images), "identical": True, "cpu_vs_device_max_abs": {}}
+    try:
+        for img in images:
+            x = img.unsqueeze(0).to(device)
+            views.eval_precision = "bf16"
+            fixed = views(x)
+            views.eval_precision = "inherit"
+            with torch.autocast(device.type, dtype=torch.bfloat16):
+                inherited = {k: t.float() for k, t in views(x).items()}
+            out["identical"] &= all(torch.equal(fixed[k], inherited[k]) for k in fixed)
+            views.eval_precision = "bf16"
+            cpu = views.to("cpu")(img.unsqueeze(0).cpu())
+            views.to(device)
+            for k in fixed:
+                d = float((fixed[k].cpu() - cpu[k]).abs().max())
+                out["cpu_vs_device_max_abs"][k] = max(out["cpu_vs_device_max_abs"].get(k, 0.0), d)
+    finally:
+        views.eval_precision = saved
+    return out

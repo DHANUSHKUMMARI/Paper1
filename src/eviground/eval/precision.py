@@ -1,0 +1,154 @@
+"""Stage 3P: float32 against bfloat16 on the final models, L4 (Dhanush, 30 Dec 2026; cap 1.0 CU).
+
+bfloat16 stays the main record. Fixed here and in notebook 39 before the run:
+
+- **Images:**
+  - the frozen ``T4_parity`` sample (300 edited and 300 real validation images, notebook 17b),
+    unified model;
+  - a seeded P1 subset, :func:`p1_sample`: per GenImage generator, the 32 real and 32 generated
+    images of the frozen 20,000-image P1 test subset with the lowest SHA-256 of
+    ``"42:" + uid`` (512 images), scored with the unified and the detection-protocol model.
+- **Reported:** verdict agreement; median and largest |ΔP(class)|; pooled edited IoU on the
+  parity edited images; P1 mean accuracy over the 8 generators (real against non-real,
+  ``cp4.p1_table``); all for both precisions, with the differences.
+- **Stop rule:** if float32 and bfloat16 differ by more than :data:`STOP_DIFF` in P1 mean
+  accuracy (either model) or in pooled edited IoU, the result says STOP, and no later run starts
+  before Dhanush has seen it.
+- **Per-tile class scores** are saved for every image (ANALYSIS_PLAN Stage 2, A6).
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any
+
+import numpy as np
+import torch
+
+from eviground.eval import cp4
+from eviground.eval.tiled import Item, TiledEvaluator, mask_record
+
+PRECISIONS = ("bf16", "fp32")
+STOP_DIFF = 0.01
+P1_PER_CLASS = 32  # per generator and label
+SEED = 42
+CLASSES = ("real", "generated", "edited")
+
+
+def p1_sample(
+    rows: Iterable[Mapping[str, Any]], per_class: int = P1_PER_CLASS, seed: int = SEED
+) -> list[str]:
+    """Per generator and label, the ``per_class`` uids with the lowest SHA-256 of ``seed:uid``."""
+    groups: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for r in rows:
+        groups[(str(r["generator"]), str(r["label"]))].append(str(r["uid"]))
+    key = lambda u: hashlib.sha256(f"{seed}:{u}".encode()).hexdigest()  # noqa: E731
+    out: list[str] = []
+    for g in sorted(groups):
+        out += sorted(groups[g], key=key)[:per_class]
+    return sorted(out)
+
+
+def list_sha256(uids: Sequence[str]) -> str:
+    return hashlib.sha256("\n".join(sorted(uids)).encode()).hexdigest()
+
+
+def score(
+    predict: Callable, items: Iterable[Item], device: torch.device, head: str = "model"
+) -> list[dict[str, Any]]:
+    """One record per image: label, generator, image-level probabilities and verdict (max over
+    tiles for P(edited), as in every run), the per-tile class probabilities with their boxes,
+    and, for an image with a mask, the pixel counts at threshold 0.5."""
+    out: list[dict[str, Any]] = []
+
+    def on_image(item: Item, res: Mapping[str, Mapping[str, Any]]) -> None:
+        r = res[head]
+        probs = {c: float(r["probs"][c]) for c in CLASSES}
+        rec: dict[str, Any] = {
+            "uid": item.uid,
+            "label": item.meta.get("label"),
+            "generator": item.meta.get("generator"),
+            "probs": probs,
+            "p_real": probs["real"],
+            "label_pred": r["label"],
+            "tiles": r["tiles"],
+            "tile_probs": np.round(r["tile_probs"], 6).tolist(),
+            "boxes": [list(map(int, b)) for b in r["boxes"]],
+        }
+        if item.mask is not None and item.mask.any():
+            m = mask_record(r["prob_map"], item.mask)
+            rec["counts"] = {k: m[k] for k in ("tp", "fp", "fn", "tn")}
+        out.append(rec)
+
+    ev = TiledEvaluator(predict, on_image, device=device, want_maps=True)
+    for it in items:
+        ev.add(it)
+    ev.close()
+    return sorted(out, key=lambda r: r["uid"])
+
+
+def pooled_iou(records: Sequence[Mapping[str, Any]]) -> float | None:
+    c = [r["counts"] for r in records if "counts" in r]
+    if not c:
+        return None
+    tp, fp, fn = (sum(x[k] for x in c) for k in ("tp", "fp", "fn"))
+    return tp / (tp + fp + fn) if tp + fp + fn else None
+
+
+def p1_accuracy(records: Sequence[Mapping[str, Any]], name: str) -> float | None:
+    """P1 mean accuracy over generators (``cp4.p1_table``: real against non-real, 1 − P(real))."""
+    recs = [{**r, "head": name, "version": "raw"} for r in records if r.get("generator")]
+    if not recs:
+        return None
+    return cp4.p1_table(recs)[name]["raw"]["mean_acc"]
+
+
+METRICS = {"parity": ("pooled_iou",), "p1": ("p1_mean_acc",)}
+
+
+def compare(
+    a: Sequence[Mapping[str, Any]],
+    b: Sequence[Mapping[str, Any]],
+    name: str,
+    metrics: Sequence[str] = ("pooled_iou", "p1_mean_acc"),
+) -> dict[str, Any]:
+    """bf16 records ``a`` against fp32 records ``b`` of the same images and model; ``metrics``
+    are the set's gated metrics (:data:`METRICS`)."""
+    ba = {r["uid"]: r for r in a}
+    bb = {r["uid"]: r for r in b}
+    if set(ba) != set(bb):
+        raise ValueError(f"{name}: the two precisions scored different images")
+    uids = sorted(ba)
+    agree = sum(ba[u]["label_pred"] == bb[u]["label_pred"] for u in uids)
+    diffs = {
+        c: np.array([abs(ba[u]["probs"][c] - bb[u]["probs"][c]) for u in uids]) for c in CLASSES
+    }
+    out: dict[str, Any] = {
+        "images": len(uids),
+        "verdict_agreement": agree / len(uids) if uids else None,
+        "verdicts_differing": len(uids) - agree,
+        "abs_diff": {
+            c: {"median": float(np.median(d)), "max": float(d.max())} for c, d in diffs.items()
+        },
+    }
+    fns = {"pooled_iou": pooled_iou, "p1_mean_acc": lambda r: p1_accuracy(r, name)}
+    for key in metrics:
+        va, vb = fns[key](a), fns[key](b)
+        if va is None or vb is None:
+            continue
+        out[key] = {"bf16": va, "fp32": vb, "fp32_minus_bf16": vb - va}
+    # "more than 0.01", compared at 9 decimals so float error cannot turn exactly 0.01 into a stop
+    out["stop"] = any(
+        round(abs(out[k]["fp32_minus_bf16"]), 9) > STOP_DIFF
+        for k in ("pooled_iou", "p1_mean_acc")
+        if k in out
+    )
+    return out
+
+
+def verdict(comparisons: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """STOP if any comparison crossed the rule; the parts that did, by name."""
+    crossed = sorted(n for n, c in comparisons.items() if c.get("stop"))
+    return {"stop": bool(crossed), "crossed": crossed, "rule": f"|fp32 - bf16| > {STOP_DIFF}"}

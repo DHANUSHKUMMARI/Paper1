@@ -300,9 +300,11 @@ for mk, ss in SUMMARY.items():
     for st, v in ss.items():
         print(f"{mk:9} {st:21} acc {v['p1_mean_acc']:.4f} | generated recall {v['generated_recall']:.4f} | "
               f"changed vs bf16 {v['verdicts_changed_vs_bf16']:3d} | agreement {v['agreement_with_bf16']:.4f}")
-print('STOPPED:', STOPPED) if STOPPED else print('cause test:', 'PASS' if CAUSE['pass'] else 'FAIL',
-                                                 CAUSE['key_minus_bf16'], '| reading:',
-                                                 {m: r['reading'] for m, r in READING.items()})"""
+if STOPPED:
+    print('STOPPED:', STOPPED)
+else:
+    _word = 'PASS' if CAUSE['pass'] else 'FAIL'
+    print('cause test:', _word, CAUSE['key_minus_bf16'], '| reading:', {m: r['reading'] for m, r in READING.items()})"""
 
 C06 = r"""# Cell 6: TruFor on the 5 BR-Gen images it skipped for size (downscaled, labelled), only if the cause test finished
 # and the budget allows. Any error is recorded as "failed: <reason>"; it never blocks the saving or the release.
@@ -326,7 +328,8 @@ else:
         upstream.check_commit('trufor', _root)
         _file = upstream.PINS['trufor']['weights']['file']
         _hits = sorted(p for p in BASELINE_DIR.rglob(_file) if p.is_file())
-        assert _hits, f'trufor: {_file} not found under {BASELINE_DIR}'
+        if not _hits:
+            raise FileNotFoundError(f'trufor: {_file} not found under {BASELINE_DIR}')
         _rec = upstream.check_weights('trufor', _hits[0])
         _wpath = _hits[0]
         if 'member' in upstream.PINS['trufor']['weights']:
@@ -336,13 +339,15 @@ else:
         TF_PRED = trufor.predictor(TF, DEVICE)
         if LIMIT_FILE.is_file():
             CAL = json.loads(LIMIT_FILE.read_text())
-            assert CAL['gpu'] == GPU, f"the pixel limit was measured on {CAL['gpu']}, this runtime has {GPU}"
-        else:
-            assert DRY, 'TruFor\'s pixel limit file (run 4) is missing'
+            if CAL['gpu'] != GPU:
+                raise RuntimeError(f"the pixel limit was measured on {CAL['gpu']}, this runtime has {GPU}")
+        elif DRY:
             CAL = budget.calibrate(trufor.blank_fits(TF, DEVICE), **CALIBRATION)
+        else:
+            raise FileNotFoundError('TruFor\'s pixel limit file (run 4) is missing')
         PIXEL_LIMIT = CAL['pixel_limit']
-        assert json.loads(testcache.paths(CACHE, 'p3_brgen')[1].read_text())['tar_sha256'] == P3_TAR_SHA, \
-            'the P3 tar is not the main run\'s'
+        if json.loads(testcache.paths(CACHE, 'p3_brgen')[1].read_text())['tar_sha256'] != P3_TAR_SHA:
+            raise RuntimeError('the P3 tar is not the main run\'s')
         BR5 = testcache.stage_members(CACHE, 'p3_brgen', BRGEN_SKIPPED, LOCAL / 'p3')   # only these 5, each checked
         check_cap()
         t = time.time()
@@ -369,8 +374,11 @@ COMPUTE = session.finish(CK, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_st
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'cap_cu': CAP_CU,
                                 'spare_cu': SPARE_CU, 'balance_factor': BALANCE_FACTOR, 'stopped': STOPPED,
                                 'trufor': TRUFOR['status']})
-print('saved', RESULT, '|', 'STOPPED: ' + STOPPED if STOPPED else 'cause test ' + ('PASS' if CAUSE['pass'] else 'FAIL'),
-      '| TruFor', TRUFOR['status'])
+if STOPPED:
+    _outcome = 'STOPPED: ' + STOPPED
+else:
+    _outcome = 'cause test ' + ('PASS' if CAUSE['pass'] else 'FAIL')
+print('saved', RESULT, '|', _outcome, '| TruFor', TRUFOR['status'])
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

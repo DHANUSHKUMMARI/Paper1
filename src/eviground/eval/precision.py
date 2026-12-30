@@ -257,8 +257,12 @@ def cause_reading(
         d4 = acc[KEY_SETTING] - acc["bf16_views_bf16_net"]
         d3 = acc["fp32_views_bf16_net"] - acc["fp32_views_fp32_net"]
         a, b = round(abs(d4), 9) <= tol, round(abs(d3), 9) <= tol
-        reading = ("the views explain the drop" if a and b
-                   else "partly explained" if a or b else "cause not established")  # fmt: skip
+        if a and b:
+            reading = "the views explain the drop"
+        elif a or b:
+            reading = "partly explained"
+        else:
+            reading = "cause not established"
         out[m] = {
             "reading": reading,
             "setting4_minus_bf16": d4,

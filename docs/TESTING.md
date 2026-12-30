@@ -13,6 +13,7 @@ are read from the result files the notebooks write to Drive.
   - It STOPs unless the 24 figure files copied from notebook 29 match the SHA-256 in `results/MANIFEST.md`.
   - The implementation map is read from the code and the notebooks themselves: the first docstring line of each documented module in `src/eviground`, and the title of each run notebook.
   - The last cell STOPs unless every table and every figure of `results/` was shown exactly once.
+  - The two tables that exist only as LaTeX (`t12_p3_sources`, `t13_label_check`, written by `tools/review_checks.py`) are converted to Markdown tables. The conversion STOPs unless every number of the LaTeX rows appears, in the same order, in the shown table (Codex on #226).
 - **Run here (30 Dec 2026, CPU, commit `e58f203` of main plus this change):** 6.8 s; manifest check passed (24 run-output inputs recorded, 24 figure files identical); 105 documented modules; 53 run notebooks; 26 tables and 23 figures shown, none twice, no error.
 - **CI:** a new step runs it with `EVIGROUND_DRY_RUN=1`. In that mode it reads this checkout, which is also what it reads in a full run, so the CI step runs the whole notebook.
 - **Not included:** dataset images, the raw run logs on Drive and the review analyses of 29 Dec 2026; their numbers are in the PR BA-BC entries below and in the manuscript.

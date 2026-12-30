@@ -135,13 +135,71 @@ display(pd.DataFrame(nbs))"""
 C05 = r"""# Cell 5: show a table or a figure of results/ (each exactly once; checked at the end)
 SHOWN_T, SHOWN_F = [], []
 
+def _braced(s, start):
+    # the text inside the braces that open at s[start]
+    depth, i = 0, start
+    while True:
+        depth += {'{': 1, '}': -1}.get(s[i], 0)
+        if depth == 0:
+            return s[start + 1:i]
+        i += 1
+
+def _plain(s):
+    # LaTeX cell text to Markdown, for the generated result tables (no number is changed)
+    for a, b in (('\\textsuperscript{\\dag}', '†'), ('\\dag', '†'), ('$\\Delta$', 'Δ'), ('$-$', '−'),
+                 ('\\%', '%'), ('\\&', '&'), ('$', '')):
+        s = s.replace(a, b)
+    s = re.sub(r'\\textit\{([^{}]*)\}', r'*\1*', s)
+    s = re.sub(r'\\textbf\{([^{}]*)\}', r'**\1**', s)
+    return s.replace('|', '\\|').strip()
+
+def tex_table(tex):
+    # a LaTeX-only table of results/ (written by tools/review_checks.py) as a Markdown table
+    caption = _plain(_braced(tex, tex.index('\\caption{') + len('\\caption')))
+    body = tex[tex.index('\\toprule') + len('\\toprule'):tex.index('\\bottomrule')]
+    head, rows = body.split('\\midrule')
+    def cells(line):
+        return [_plain(c) for c in line.split('&')]
+    head_lines = [l for l in (re.sub(r'\\cmidrule\(\w*\)\{[\d-]+\}', '', l).strip() for l in head.split('\\\\')) if l]
+    header = cells(head_lines[-1])
+    for l in head_lines[:-1]:                       # group headers: "Group · column", as the .md tables
+        col = 0
+        for part in l.split('&'):
+            m = re.match(r'\s*\\multicolumn\{(\d+)\}\{\w\}\{([^{}]*)\}\s*$', part)
+            span = int(m.group(1)) if m else 1
+            if m:
+                for j in range(col, col + span):
+                    header[j] = f'{_plain(m.group(2))} · {header[j]}'
+            col += span
+    out = [f'**{caption}**', '']
+    out += ['| ' + ' | '.join(header) + ' |', '| ' + ' | '.join(['---'] * len(header)) + ' |']
+    for l in rows.split('\\\\'):
+        l = l.replace('\\addlinespace', '').strip()
+        if not l:
+            continue
+        m = re.match(r'\\multicolumn\{\d+\}\{\w\}\{(.*)\}$', l)
+        if m:
+            out.append('| ' + _plain(m.group(1)) + ' |' + ' |' * (len(header) - 1))
+            continue
+        c = cells(l)
+        assert len(c) == len(header), (header, c)
+        out.append('| ' + ' | '.join(c) + ' |')
+    num = r'[+−-]?\d[\d,]*\.?\d*'
+    tex_rows = re.sub(r'\\multicolumn\{\d+\}\{\w\}', '', rows).replace('$-$', '-')
+    assert re.findall(num, '\n'.join(out[4:]).replace('−', '-')) == re.findall(num, tex_rows), 'numbers changed'
+    note = re.search(r'\\begin\{minipage\}\{\\linewidth\}\\scriptsize(.*?)\\end\{minipage\}', tex, re.S)
+    if note:
+        out += ['', _plain(note.group(1).replace('\\par', ' '))]
+    return '\n'.join(out)
+
 def table(name):
     md_path, tex_path = TAB / f'{name}.md', TAB / f'{name}.tex'
     if md_path.exists():
         display(Markdown(md_path.read_text(encoding='utf-8')))
     else:
         assert tex_path.exists(), name
-        display(Markdown(f'*Table `{name}` exists as LaTeX only: `results/tables/{name}.tex`.*'))
+        display(Markdown(tex_table(tex_path.read_text(encoding='utf-8'))
+                         + f'\n\n*Shown from `results/tables/{name}.tex`, the only form of this table.*'))
     SHOWN_T.append(name)
 
 def figure(name, title):

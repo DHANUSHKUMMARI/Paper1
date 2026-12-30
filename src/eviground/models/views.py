@@ -75,17 +75,27 @@ def dct_matrix(n: int = 8) -> torch.Tensor:
 VIEW_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": None}
 
 
+DEFAULT_PRECISION = "bf16"  # the precision both final models were trained and evaluated with
+
+
 class ForensicViews(nn.Module):
     """The three M1 views; fixed buffers, no trainable parameters.
 
-    ``eval_precision`` is an evaluation-only switch (precision cause test, ANALYSIS_PLAN 30 Dec
-    2026 evening). ``None`` (the default, and the only value training uses) leaves the views
-    under whatever autocast the caller set: that path is unchanged. ``"bf16"``, ``"fp16"`` or
-    ``"fp32"`` computes the views in their own autocast of that dtype (``"fp32"``: none),
-    whatever the outer autocast is, and returns float32 tensors."""
+    ``precision`` fixes the precision the views are computed in, whatever autocast the caller
+    set: ``"bf16"`` (the default) computes them in their own bf16 autocast, exactly as they were
+    computed under the bf16 autocast of training and of the main record; ``"fp16"`` / ``"fp32"``
+    likewise; ``None`` leaves them under the caller's autocast (the old behaviour, under which
+    fp32 and fp16 runs got other views: the precision cause test, ANALYSIS_PLAN 30 Dec 2026).
+    ``eval_precision``, when set, overrides ``precision`` for one evaluation (``"inherit"``:
+    the caller's autocast). A fixed precision returns float32 tensors."""
 
-    def __init__(self, clip_size: int = 224, dct_block: int = 8) -> None:
+    def __init__(
+        self, clip_size: int = 224, dct_block: int = 8, precision: str | None = DEFAULT_PRECISION
+    ) -> None:
         super().__init__()
+        if precision is not None and precision not in VIEW_DTYPES:
+            raise ValueError(f"precision {precision!r}: one of {sorted(VIEW_DTYPES)} or None")
+        self.precision = precision
         self.eval_precision: str | None = None
         self.clip_size = clip_size
         self.block = dct_block
@@ -132,13 +142,14 @@ class ForensicViews(nn.Module):
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         """``x``: (B, 3, H, W) float in [0, 1]."""
-        if self.eval_precision is None:
+        prec = self.precision if self.eval_precision is None else self.eval_precision
+        if prec == "inherit":
+            prec = None
+        if prec is None:
             return self._views(x)
-        if self.eval_precision not in VIEW_DTYPES:
-            raise ValueError(
-                f"eval_precision {self.eval_precision!r}: one of {sorted(VIEW_DTYPES)}"
-            )
-        dtype = VIEW_DTYPES[self.eval_precision]
+        if prec not in VIEW_DTYPES:
+            raise ValueError(f"eval_precision {prec!r}: one of {sorted(VIEW_DTYPES)} or 'inherit'")
+        dtype = VIEW_DTYPES[prec]
         with torch.autocast(x.device.type, dtype=dtype or torch.float32, enabled=dtype is not None):
             out = self._views(x.float())
         return {k: v.float() for k, v in out.items()}

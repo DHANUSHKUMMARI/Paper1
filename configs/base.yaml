@@ -35,6 +35,7 @@ model:
   clip_size: 224
   head_dropout: 0.1
   edit_threshold: 0.5         # fixed on validation data (test-time rule)
+  view_precision: bf16        # forensic views always in bf16, whatever the outer autocast (cause test, 30 Dec 2026); "inherit" = the old behaviour
   semantic:
     backbone: openai/clip-vit-large-patch14   # transformers CLIPVisionModel, SDPA attention
     revision: 32bd64288804d66eefd0ccbe215aa642df71cc41   # pinned HF commit (resolved in notebook 05, 15 Nov)

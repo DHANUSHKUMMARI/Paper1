@@ -157,9 +157,10 @@ def verdict(comparisons: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
 # ---- the cause test (ANALYSIS_PLAN, 30 Dec 2026 evening) ----
 
 # setting -> (network autocast for runner.set_amp_dtype, ForensicViews.eval_precision)
+# settings 1 and 2: the views followed the network ("inherit") when notebook 43 ran
 CAUSE_SETTINGS = {
-    "bf16_views_bf16_net": ("bf16", None),  # notebook 39's bf16 record
-    "fp32_views_fp32_net": ("fp32", None),  # notebook 39's fp32 record
+    "bf16_views_bf16_net": ("bf16", "bf16"),  # notebook 39's bf16 record
+    "fp32_views_fp32_net": ("fp32", "fp32"),  # notebook 39's fp32 record
     "fp32_views_bf16_net": ("bf16", "fp32"),
     "bf16_views_fp32_net": ("fp32", "bf16"),  # the key setting
 }

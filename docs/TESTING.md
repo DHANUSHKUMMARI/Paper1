@@ -6,6 +6,24 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BD: Stage 1 of the pre-submission review (post hoc, 30 Dec 2026)
+
+- **Plan first:** the ANALYSIS_PLAN amendment of 30 Dec 2026 (216666f, 10:30 UTC; #227) was pushed before any item was computed in the repository. Two additions were also written before computing:
+  - graded mutations (99a36b6), added after reading the mutation code: M1 is built to fall outside v1's tolerance;
+  - the zero-value bucket (eef0987), from Codex on #227.
+- **Code:**
+  - `reporting/review_stage1.py` (items 1-5): every system on the 5,995 images TruFor scored; per-image mean IoU and MCC with source-clustered CIs and paired differences; a polarity-invariant score; our masks gated by our verdict; and drivers (pixel shares, leave-one-out, largest source left out). `run()` takes notebook 20's inputs as `locref.run` does.
+  - `reporting/tile_rate.py` (item 6): SID-Set false-"edited" rate by tile count, with Wilson CIs and a plot. Run with `python -m reporting.tile_rate --runs "<Drive>/Paper 1/runs"`.
+  - `reporting/number_strict.py` (item 7): the decimal-exact rule, the saved P6 claims re-scored, the size of the study's M1 mutants, and graded mutants q·(1 + r). Run with `python -m reporting.number_strict --runs ...`; its output holds claim texts and is not committed.
+- **Local run on read-only Drive copies** (scratchpad driver, the same checks as PR BA):
+  - the dev list hash passed, and the seed-42 P3 rows reproduce 0.3889379408203758;
+  - the DeepLab and TruFor hashes and rebuilt values equal their blocks; the SIDA files reproduce their blocks;
+  - 10,000 resamples, seed 42.
+  - Matched TruFor values reproduce PR BA: ours − TruFor MCC +0.169 [+0.141, +0.198] on 5,995 images; Stuff IoU +0.023 [−0.015, +0.061].
+  - Both CLIs give output identical to the driver's: the tile-rate JSON is identical, and the number check matches in every count.
+- **Tests:** `tests/test_review_stage1.py` (6), `tests/test_tile_rate.py` (5) and `tests/test_number_strict.py` (16). They cover half-up rounding from the decimal form, the strict rule against v1, round-back skips, count claims, the complement counts, gating, leave-one-out and Wilson intervals.
+- **Not changed:** v1 stays the main record; no manuscript text, earlier number, rule or verdict changes; no aggregation rule is chosen (per-tile scores were not saved).
+
 ## PR BC: report scores (post hoc, 29 Dec 2026)
 
 - **Plan first:** the ANALYSIS_PLAN amendment of 29 Dec 2026 (b976c4d, 13:50 UTC) was pushed before any of its items was computed in the repository. Item 6 ("concentrates" claims) was added after seeing the reviewer's counts and is labelled so.

@@ -22,6 +22,20 @@ are read from the result files the notebooks write to Drive.
   - writes the 2,500 frozen images and masks as a verified Drive tar (`runs/cache/tests/opensdid.tar`; each member checked against the list), so the L4 session stages them;
   - writes `runs/opensdid/opensdid_frozen_list.json`, with keys, hashes, cluster, edited share, nearest training distance and file facts, but no pixels.
 - **Checks:** `tests/test_opensdid.py` (8 tests: parse, seeded quota and order independence, the three exclusions, one photo per partial real, quota shortfall, A3 inside against outside and misaligned pairs, the A4 flag, A5, the parquet round trip). The `EVIGROUND_DRY_RUN=1` nbmake run passes, and is added to CI.
+## PR BF: notebook 39, precision check (Stage 3P, batch 1; 30 Dec 2026)
+
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1): cap **1.0 CU**, run first. bfloat16 stays the main record.
+- **Code:** `eviground/eval/precision.py`:
+  - `p1_sample`: the seeded P1 subset, 32 real and 32 generated images per generator with the lowest SHA-256 of `"42:" + uid` (512 in all);
+  - `score`: one record per image with the per-tile class probabilities and boxes, and pixel counts for an image with a mask;
+  - `compare` and `verdict`: the stop rule, "more than 0.01" in P1 mean accuracy or pooled edited IoU, compared at 9 decimals.
+- **Notebook 39** (generator `make_nb39.py`, L4):
+  - checks both checkpoints against the main run's SHA-256 (`48df4d47ee07…`, `adb170e31f5f…`), the frozen `T4_parity` sample and the P1 tar (`b9d659ed5f4e…`);
+  - reads the 600 parity images once from the shards on Drive (no shard staging) and stages the P1 tar;
+  - scores unified/parity, unified/P1 and detection/P1, each in bf16 then fp32;
+  - writes `precision_check_seed42.json` (comparisons, verdict, every record with per-tile scores) and the compute record;
+  - stops itself before the cap.
+- **Checks:** `tests/test_precision.py` (5 tests: seeded sample, pooled IoU, P1 accuracy, the stop rule and its boundary, image mismatch); the generator byte check; the `EVIGROUND_DRY_RUN=1` nbmake run passes (also added to CI). The dry world has no edited validation image, so the pooled-IoU path is covered by the unit tests.
 ## PR BE: Stage 1 follow-up (post hoc, 30 Dec 2026, afternoon)
 
 - **Plan first:** ANALYSIS_PLAN follow-up amendment (6d488c2, 11:55 UTC), pushed before the two new computations. The GenImage tile table was read from its block before the amendment was written; it is a stored value.

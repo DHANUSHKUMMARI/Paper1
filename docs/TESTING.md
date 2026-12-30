@@ -29,6 +29,37 @@ are read from the result files the notebooks write to Drive.
 - **Not checked yet: views on L4, T4 and CPU.** CPU bf16 against GPU bf16 needs GPU time, which needs a cap. The CPU tests here show only that the code paths are identical.
 - **Plan reference:** `configs/base.yaml` gets a new blob hash. The OpenSDID plan fixed `beedb8920c3a`; scoring in bf16 on an L4 gives bit-identical views either way, as the tests show.
 - **Checks:** full `pytest -q` and ruff pass, including `test_pre_pr3_training_step` (the debug config keeps `inherit`).
+
+## PR BH: notebook 41, OpenSDID scoring (Stage 3d) after the cause test: bf16 primary, full-fp32 sensitivity (30 Dec 2026, night)
+
+- **Plan:** the Stage 2 plan (#230) and the 30 Dec night amendment (#241), both written before any scoring.
+- **Cap:** 4.6 CU by balance for OpenSDID (raised from 3.5 by Dhanush after the estimate), stopping with 0.4 to spare.
+  - **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 is excluded (`EXCLUDED_CU`).
+  - **Formula:** `SPENT = 33.59 − balance now − 0.34` and `STOP_AT = 4.6 − SPENT − 0.4`. Balance use is estimated as rate × 1.48.
+- **Gate:** notebook 39's result (`054aa2e0…`) has `stop: true` **and** notebook 43's result (`353954a7…`) says PASS. Both files are checked by SHA-256 and neither is edited. The gate also checks the committed frozen list, the tar, every image and mask, and the checkpoint.
+- **View check on the GPU** (`stage3d.view_check`): on 4 frozen images, fixed bf16 views must equal views inherited under bf16 autocast, bit for bit, or the run stops. The largest CPU-to-GPU view difference is recorded.
+- **Order:**
+  1. ours bf16: network bf16, views `eval_precision="bf16"`;
+  2. TruFor;
+  3. ours **full fp32**: network fp32, views `eval_precision="fp32"` set explicitly;
+  4. bundles (bf16);
+  5. DeepLab v3+ only if 0.3 CU is left.
+- **Saving:**
+  - each system writes per-image JSON lines to Drive every 64 images through `stage3d.ResumableLog`, whose header holds the frozen list, the system and both precisions;
+  - a restart resumes, and a file from another list is refused;
+  - bundles already written are skipped (`evidence._stem` names);
+  - a DeepLab error is recorded as "failed: …";
+  - the stop or an error ends the scoring, but the result, the compute record and the release always run.
+- **Removed:** the TruFor step for the 5 BR-Gen images, which notebook 43 did.
+- **Outcomes** (`reporting.opensdid_outcomes`, 2 tests), for bf16 and for fp32:
+  - pooled MCC, ours − TruFor, with a paired bootstrap CI clustered by photo ("confirmed" only if the lower bound is above 0);
+  - per-image MCC (an undefined value counts as 0);
+  - verdict accuracy by class;
+  - ours − DeepLab in bf16 when DeepLab ran.
+  The reports are not re-run in fp32.
+- **Checks:**
+  - `tests/test_stage3d.py`, 4 tests including the resumable log and the view check;
+  - the dry run, which asserts both precisions on every record and in the result, all 2,500 records per pass, the outcomes, the bundles and a clean resume.
 ## PR BM: the precision cause test result (notebook 43; 30 Dec 2026, night)
 
 - **Recorded in:** ANALYSIS_PLAN (30 Dec night, result) and the compute log. No code change.

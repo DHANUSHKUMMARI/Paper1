@@ -6,6 +6,25 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
+
+- **File:** `docs/frozen/opensdid_frozen_list.json`, byte-identical to Drive `runs/opensdid/opensdid_frozen_list.json` (SHA-256 `a8cb0e94a93c067d6105e3fae99cd7b18a376d04f34c5694be036ac9bb79c7dd`).
+- **What it holds:** keys, SHA-256 of the image and mask bytes, pHash, sizes, format and edited shares. **No pixels.** The `session` block has only the generic Colab paths, and no personal data.
+- **Run:** notebook 40 on main `b6a01b0`, CPU, 0.15 h, 0.012 CU by rate. The balance afterwards was not sent.
+- **Checked here:**
+  - `list_sha256` recomputes to `edd1f1e709c7…`;
+  - 2,500 items: 300 partial fakes, 100 entire fakes and 100 partial reals per generator (flux, sd15, sd2, sd3, sdxl);
+  - 500 distinct source photos among the partial reals;
+  - the closest selected image is at pHash distance 8 from the training index (the rule excludes ≤ 6);
+  - edited shares 1.0% to 98.4%;
+  - tar `8e96c5c920ea…` with 2,500 images and 1,500 masks.
+- **Exclusions:** 3 partial fakes and 1 partial real as near duplicates of a training image.
+- **A3, pixel change outside the mask:** no generator regenerated the background. The median outside-changed share is 0.006 to 0.020, far below the 0.5 rule.
+  - **Limitation:** only 13 to 88 of each generator's 300 pairs are aligned (same size), so A3 rests on those pairs.
+- **A4, file format:** every class is JPEG. Median quality is 85 to 88 in every class, and no class differs from the partial reals by 5 or more, so there is no "possibly affected by file format" label.
+- **A5, source photos:** the 1,500 partial fakes come from 1,500 different photos, with none repeated across generators.
+- **Scoring:** none. OpenSDID waits for the cause-test review (ANALYSIS_PLAN, 30 Dec 2026 evening).
+
 ## PR BG: notebook 40, the OpenSDID freeze (Stage 2 plan with A3-A5; CPU, nothing scored; 30 Dec 2026)
 
 - **Order:** runs only after PR #230 (the plan) is merged. Its frozen list is then committed before any OpenSDID image is scored. It counts against Stage 3d's cap (3.5 CU); CPU, estimate 0.05 CU.

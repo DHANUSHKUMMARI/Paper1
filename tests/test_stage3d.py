@@ -72,7 +72,11 @@ def test_true_regions_matches_notebook_37_rules():
     regions = [{"id": "E1", "bbox": [10, 10, 20, 20]}, {"id": "E2", "bbox": [50, 50, 40, 40]},
                {"id": "E3", "bbox": [-10, -10, 5, 5]}]  # fmt: skip
     t = S.true_regions(mask, regions)
-    assert t["sizes"] == [400, 200] and t["small"] == 1
-    assert t["shares"]["E1"] == 1.0 and t["inside"]["E1"] == [1.0, 0.0]
-    assert t["inside"]["E2"] == [0.0, 200 / 1600] and t["shares"]["E2"] == 200 / 1600
-    assert t["shares"]["E3"] == 0.0 and t["inside"]["E3"] == [0.0, 0.0]
+    assert t["sizes"] == [400, 200]
+    assert t["small"] == 1
+    assert t["shares"]["E1"] == 1.0
+    assert t["inside"]["E1"] == [1.0, 0.0]
+    assert t["inside"]["E2"] == [0.0, 200 / 1600]
+    assert t["shares"]["E2"] == 200 / 1600
+    assert t["shares"]["E3"] == 0.0
+    assert t["inside"]["E3"] == [0.0, 0.0]

@@ -17,7 +17,7 @@ are read from the result files the notebooks write to Drive.
   - every staged image and mask has the list's SHA-256 (`stage3d.check_staged`);
   - the unified checkpoint is the main run's.
 - **Scoring:**
-  - **ours** on all frozen images (`precision.score`: verdict, counts at 0.5, per-tile scores), plus evidence bundles for the partial fakes (`cp8.score_item`);
+  - **ours** on all frozen images (`precision.score`: verdict, counts at 0.5, per-tile scores), plus evidence bundles for all frozen images (`cp8.score_item`), since the plan reports the reports' verdict accuracy on all 2,500;
   - **TruFor** on the partial fakes, after asserting that none is above its pixel limit;
   - **3a:** the 5 skipped BR-Gen images through `stage3d.downscaled` (Lanczos to the limit, even sides, map resized back), labelled "downscaled";
   - **DeepLab v3+** (R2 `final.pt`, SHA-256 recorded) only if at least 0.3 CU is left; otherwise "not run", and a cap stop is reported as incomplete.

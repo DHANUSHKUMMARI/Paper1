@@ -36,7 +36,7 @@ C00 = r"""# 41 · OpenSDID confirmation, scoring (Stage 3d) and TruFor on the 5 
    - verdict and probabilities;
    - pixel counts on the partial fakes, with the mask binarized at > 127;
    - **per-tile class scores** (A6; max over tiles stays the rule);
-   - the evidence bundles of the 1,500 partial fakes, for the reports.
+   - the evidence bundles of all 2,500 images, for the reports (HR-GT on the partial fakes; verdict accuracy on all 2,500, as the plan reports it).
 2. **TruFor** (released weights, whole image, as Tranche 1) on the 1,500 partial fakes.
 3. **3a:** TruFor on the 5 BR-Gen images it skipped for size (one ImageNet photo, five editors). Each is **downscaled** to fit TruFor's measured pixel limit, and its map resized back. These results are labelled "downscaled" and kept apart from the 5,995.
 4. **DeepLab v3+** (our R2 checkpoint) on the 1,500 partial fakes, **only if it fits the cap**. Otherwise it is left out and the result says so.
@@ -73,7 +73,7 @@ D_CAP = 3.5                    # Dhanush, 30 Dec 2026 (batch 1)
 A_CAP = 0.6                    # Dhanush, 30 Dec 2026 (batch 1), run in this session
 RESERVE_CU = 0.1
 RATE = session.CU_RATES['L4']
-EST_CU = 1.0                   # estimate by rate: setup and staging 0.35, ours 0.3, TruFor 0.15, DeepLab 0.2
+EST_CU = 1.05                  # estimate by rate: setup and staging 0.35, ours and bundles 0.35, TruFor 0.15, DeepLab 0.2
 DL_EST_CU = 0.3                # DeepLab starts only if this much is left before the deadline
 BASELINES = ['trufor']
 STAGE_TRIES = 3
@@ -230,7 +230,7 @@ print(f"inputs verified: {len(ROWS_OSD)} images ({len(PARTIAL)} partial fakes) |
 check_cap()"""
 
 C06 = r"""# Cell 6: EviGround on all frozen images (verdict, pixel counts, per-tile scores), then the evidence bundles of
-# the partial fakes for the reports
+# every frozen image, for the reports
 model = runner.load_trained(cfg.model, BEST, DEVICE)
 PRED = runner.joint_predictor(model, None, DEVICE)
 runner.set_amp_dtype('bf16')
@@ -243,11 +243,11 @@ for rec in OURS:
     rec.update(cell=META[rec['uid']]['cell'], cluster=META[rec['uid']]['cluster'])
 SECONDS = {'ours': round(time.time() - t, 1)}
 t = time.time()
-for r in PARTIAL:
+for r in ROWS_OSD:   # all frozen images: the reports' verdict accuracy covers all 2,500
     check_cap()
     cp8.score_item(model, stage3d.opensdid_item(r), DEVICE, AMP, BUNDLES)
 SECONDS['bundles'] = round(time.time() - t, 1)
-print(f"ours: {len(OURS)} images in {SECONDS['ours']} s; bundles for {len(PARTIAL)} partial fakes in {SECONDS['bundles']} s")
+print(f"ours: {len(OURS)} images in {SECONDS['ours']} s; bundles for {len(ROWS_OSD)} images in {SECONDS['bundles']} s")
 del model, PRED
 if torch.cuda.is_available():
     torch.cuda.empty_cache()"""
@@ -341,7 +341,7 @@ if DRY:
     assert sum(counts(r) is not None for r in OURS) == n_p and len(TRUFOR) == n_p
     assert len(A_RECS) == 5 and all(s < 1 for s in A_SCALES.values()), A_SCALES
     assert DL_STATUS == 'done' and len(DEEPLAB) == n_p
-    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == n_p
+    assert len([q for q in BUNDLES.glob('*.json') if not q.name.endswith('.regions.json')]) == len(ROWS_OSD)
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

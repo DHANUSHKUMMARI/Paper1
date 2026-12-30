@@ -1665,6 +1665,64 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
 - **Partial reals:** the 500 partial reals in the sample are real photographs, as before, but mostly not the sources of the sampled fakes. They serve the verdict-accuracy and false-edit secondaries, as planned; nothing paired them with the fakes.
 - **Clusters:** clusters stay the photo id. With 1,500 distinct photos among the partial fakes (A5), the clustered bootstrap is effectively per image for the primary outcome.
 
+### 30 Dec 2026 (night) — result of the precision cause test (notebook 43; read by the rules fixed before the run)
+
+**Run:** notebook 43, L4, main `1cae5b3`. Result file `runs/checkpoints/precision_cause_seed42.json`, SHA-256 `353954a7379a177c86ad243d58e2fc75cd13a9598fd08e402cd8f459308bbc4a`. It did not stop early.
+
+**Reproduction: passed.**
+- **Setting 1 (bf16), all 512 images:** every verdict identical to notebook 39, and the largest probability change is 0 for both models.
+- **Setting 2 (fp32), 8 images:** the largest change is 9.3e-05 (unified) and 3.9e-06 (detection).
+
+**Four settings, 512 P1 images.** Accuracy is the mean over generators; recall is generated recall; "changed" and "agreement" are against the bf16 record.
+
+| Model | Setting (views / network) | Mean P1 accuracy | Generated recall | Changed | Agreement |
+|---|---|---|---|---|---|
+| unified | 1: bf16 / bf16 (record) | 0.8848 | 0.7969 | 0 | 1.0000 |
+| unified | 2: fp32 / fp32 | 0.8652 | 0.7461 | 36 | 0.9297 |
+| unified | 3: fp32 / bf16 | 0.8613 | 0.7383 | 36 | 0.9297 |
+| unified | **4: bf16 / fp32** | **0.8867** | 0.7969 | 4 | 0.9922 |
+| detection | 1: bf16 / bf16 (record) | 0.7891 | 0.5898 | 0 | 1.0000 |
+| detection | 2: fp32 / fp32 | 0.7148 | 0.4375 | 41 | 0.9199 |
+| detection | 3: fp32 / bf16 | 0.7168 | 0.4414 | 42 | 0.9180 |
+| detection | **4: bf16 / fp32** | **0.7832** | 0.5781 | 3 | 0.9941 |
+
+**Reading (pre-registered rules):**
+- **Unified: "the views explain the drop."** Setting 4 − bf16 is +0.0020, and setting 3 − fp32 is −0.0039.
+- **Detection: "the views explain the drop."** Setting 4 − bf16 is −0.0059, and setting 3 − fp32 is +0.0020.
+- **What this shows:** the precision of the forensic views (SRM convolution and block DCT) accounts for the gap. The precision of the network does not.
+
+**PASS rule for adopting the fix: PASS.** Setting 4 is within 0.01 of the bf16 record for both models (+0.0020 and −0.0059).
+
+**Fit with the failed T4 parity gate (fp16, detection P1 0.719 against the 0.721 limit): consistent, not proven.**
+- Under fp16 autocast the views carry much less rounding than in bf16 (the separate 4-photo CPU check: 2-3% against 15-21% of the noise-view signal). So the T4 run is expected to behave like fp32 views.
+- 0.719 lies next to settings 2 and 3 (0.715, 0.717) and well below the bf16 record (0.789 on these 512, 0.7825 on all of P1). This was not tested directly.
+
+**What follows (Dhanush's rules of 30 Dec 2026):**
+- **bf16 stays the main record.** The full fp32 results, with the per-generator losses, are reported in r19.
+- **No detection lead over NPR or AIDE, or on Chameleon, is claimed** unless it holds in both bf16 and fp32.
+- **The fix (a fixed bf16 view step, independent of the outer autocast) comes in its own PR.** The current bf16 path stays bit-identical.
+
+**TruFor on the 5 BR-Gen images it skipped for size (Stage 3a; "downscaled", reported beside the 5,995, not merged).**
+- **Images:** `n03666591_1674_stuff.png` from five editors, each 2,480 × 2,480. Each was downscaled by 0.9793 to fit TruFor's pixel limit of 5,898,240 (L4), and its map resized back.
+- **True edited share:** 0.855 of the image (a "stuff" edit).
+
+| Editor | Verdict | P(edited) | Pixel IoU | Pixel F1 | Predicted share |
+|---|---|---|---|---|---|
+| BrushNet | edited | 0.941 | 0.0021 | 0.0043 | 0.135 |
+| LaMa | real | 0.338 | 0.0002 | 0.0004 | 0.033 |
+| MAT | edited | 0.514 | 0.0002 | 0.0003 | 0.125 |
+| PowerPaint | edited | 0.985 | 0.0001 | 0.0003 | 0.108 |
+| SDXL | real | 0.140 | 0.0000 | 0.0001 | 0.018 |
+
+- **Verdicts:** 3 of 5 are "edited".
+- **Localization:** TruFor marks 3% to 14% of each image, and almost none of those pixels fall inside the true edited region (pixel IoU at most 0.0021). On these "stuff" edits the editor replaced the background, so TruFor's marks miss it. This fits the polarity issue already recorded in Stage 1.
+- **Not saved:** TP/FP/FN/TN counts (the notebook kept only per-image metrics). These 5 can therefore not be pooled into an MCC; they are reported per image.
+
+**Compute.**
+- **By balance:** 0.34 CU (33.58 → 33.24, Dhanush).
+- **By rate:** 0.646 CU (0.236 h).
+- **The notebook's own estimate:** 0.956 by balance, using the 1.48 factor.
+- **Note:** the balance fell by less than the rate count, so 1.48 overstated this run. The 33.24 reading may also lag.
 ### 30 Dec 2026 (night, after the cause test) — OpenSDID scoring: gate, full-fp32 sensitivity pass, view check, order, saving and cap (Dhanush); written before any OpenSDID image is scored
 
 **Status.** The cause test (notebook 43) was approved, and its PASS accepted. bf16 stays the main record. Retraining (E2) is dropped. Nothing here changes the frozen list, the primary outcome or any threshold.

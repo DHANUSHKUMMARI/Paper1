@@ -6,6 +6,17 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BM: the precision cause test result (notebook 43; 30 Dec 2026, night)
+
+- **Recorded in:** ANALYSIS_PLAN (30 Dec night, result) and the compute log. No code change.
+- **Checked here from the result file** (`353954a7…`):
+  - reproduction passed;
+  - the four-setting table for both models;
+  - `cause_verdict` PASS (key setting − bf16: +0.0020 unified, −0.0059 detection);
+  - `cause_reading`: "the views explain the drop" for both models;
+  - TruFor on the 5 images: done, downscaled by 0.9793, per-image metrics only (the counts were not saved).
+- **Compute:** 0.34 CU by balance against 0.646 by rate. The balance factor of 1.48 overstated this run.
+
 ## PR BL: the OpenSDID frozen list (notebook 40's output, committed before any scoring; 30 Dec 2026)
 
 - **File:** `docs/frozen/opensdid_frozen_list.json`, byte-identical to Drive `runs/opensdid/opensdid_frozen_list.json` (SHA-256 `a8cb0e94a93c067d6105e3fae99cd7b18a376d04f34c5694be036ac9bb79c7dd`).

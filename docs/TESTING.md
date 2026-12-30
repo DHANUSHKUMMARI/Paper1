@@ -22,6 +22,12 @@ are read from the result files the notebooks write to Drive.
   - writes the 2,500 frozen images and masks as a verified Drive tar (`runs/cache/tests/opensdid.tar`; each member checked against the list), so the L4 session stages them;
   - writes `runs/opensdid/opensdid_frozen_list.json`, with keys, hashes, cluster, edited share, nearest training distance and file facts, but no pixels.
 - **Checks:** `tests/test_opensdid.py` (8 tests: parse, seeded quota and order independence, the three exclusions, one photo per partial real, quota shortfall, A3 inside against outside and misaligned pairs, the A4 flag, A5, the parquet round trip). The `EVIGROUND_DRY_RUN=1` nbmake run passes, and is added to CI.
+## PR BI: notebook 39, the unified checkpoint SHA-256 corrected (30 Dec 2026)
+
+- **What happened:** notebook 39 stopped at its input gate on the first run, as it should. The checkpoint was right; my constant was wrong. Its 13th character was `c`, while the recorded value is `d` (`48df4d47ee07d6c3…`).
+- **Fix:** the constant now equals the value recorded in `runs/phase_c/block_det_p1.json` (`_provenance.checkpoints.unified_s42`) and in notebook 29's `figures_manifest.json` (chained to `v1.0-results`).
+- **Also checked against `block_det_p1.json`:** the detection SHA-256 and the P1 tar SHA-256 match. Nothing was scored before the stop.
+
 ## PR BF: notebook 39, precision check (Stage 3P, batch 1; 30 Dec 2026)
 
 - **Approved:** Dhanush, 30 Dec 2026 (batch 1): cap **1.0 CU**, run first. bfloat16 stays the main record.

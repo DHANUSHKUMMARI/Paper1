@@ -596,7 +596,6 @@ def stage_shards(
         )
     if not same_pack:  # another pack (or none) was staged here: nothing local can be reused
         _clear_staged(local_dir)
-
     def save(complete: bool = False) -> None:
         _write_marker(marker, index_sha, complete=complete, hashes=hashes)
 

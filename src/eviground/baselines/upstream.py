@@ -189,21 +189,16 @@ def load_checkpoint(path: Path | str) -> Any:
         try:
             return torch.load(path, map_location="cpu", weights_only=True)
         except pickle.UnpicklingError as err:
-            missing = [
-                g
-                for g in torch.serialization.get_unsafe_globals_in_checkpoint(path)
-                if g not in _allowed_names()
-            ]
+            missing = [g for g in torch.serialization.get_unsafe_globals_in_checkpoint(path)
+                       if g not in _allowed_names()]
             raise pickle.UnpicklingError(
                 f"{Path(path).name}: not allowed (all of them, so one rerun shows every one): "
-                f"{missing or 'none listed'}; nothing is scored"
-            ) from err
+                f"{missing or 'none listed'}; nothing is scored") from err
 
 
 def _allowed_names() -> set[str]:
-    return {
-        g[1] if isinstance(g, tuple) else f"{g.__module__}.{g.__qualname__}" for g in SAFE_GLOBALS
-    }
+    return {g[1] if isinstance(g, tuple) else f"{g.__module__}.{g.__qualname__}"
+            for g in SAFE_GLOBALS}
 
 
 def provenance(name: str, path: Path | str, weights: dict[str, Any]) -> dict[str, Any]:

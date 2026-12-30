@@ -6,6 +6,22 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BJ: notebook 42, OpenSDID language-model reports and region truth (Stage 3d part 2; batch 1, 30 Dec 2026)
+
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1). It shares notebook 41's cap of 3.5 CU, counted from `D_BALANCE_START` (the balance before notebook 40). Its estimate is 1.2 CU on a T4, from the Stage 3 cost table.
+- **Input gate:** notebook 41's result scored the committed frozen list and the same `opensdid` tar. Every staged image and mask matches the list (`stage3d.check_staged`). There are 3 bundle files per image, and each bundle's regions are reproduced from its image (`claimflow.region_mismatches`, as notebook 34).
+- **Reports:** Qwen2.5-7B AWQ with verifier v1 on all frozen images, exactly as notebooks 18 and 34 (temperature 0, batch 128). The resume fingerprint covers the bundles, the model and the report code.
+- **Region truth:** `stage3d.true_regions`, numbers only. For each partial fake it records:
+  - each box's share inside the > 127 mask (`verifier.box_inside_fraction`);
+  - the 8-connected components with at least 0.1% of the pixels, plus the count of smaller ones;
+  - each box's share inside each component (notebook 37's rule).
+  It stops if a box's component shares do not add up to its mask share.
+- **Left to the CPU analysis:** both templates and all scores (HR-GT, region error at the 10% rule, image and region recall, the paired template − language-model difference).
+- **Checks:**
+  - `tests/test_stage3d.py` (4 tests; `true_regions` is checked against hand counts);
+  - the generator byte check;
+  - the dry run (mock LLM, fake tar, list and bundles), which is added to CI and checks that a report from another input stops a resume.
+
 ## PR BH: notebook 41, OpenSDID scoring (Stage 3d) and TruFor on 5 BR-Gen images (3a; batch 1, 30 Dec 2026)
 
 - **Approved:** Dhanush, 30 Dec 2026 (batch 1). d cap 3.5 CU, counted from `D_BALANCE_START` (before notebook 40), so the freeze is included; a cap 0.6 CU in the same session.

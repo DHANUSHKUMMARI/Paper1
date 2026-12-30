@@ -87,3 +87,54 @@ def downscaled(predict: Callable[[np.ndarray], Mapping[str, Any]], max_pixels: i
         return {**res, "scale": round(s, 6)}
 
     return run
+
+
+# ---- the reports' region truth (notebook 37's definitions, 29 Dec 2026 amendment item 2b) ----
+
+MIN_SHARE = 0.001  # a true region has at least 0.1% of the image's pixels
+EIGHT = np.ones((3, 3), dtype=int)  # 8-connected components
+
+
+def _box_counts(box, lab: np.ndarray, n: int) -> tuple[np.ndarray, int]:
+    """Mask pixels of each component inside the box, and the box area
+    (``verifier.box_inside_fraction``'s rule: the whole box counts, outside the image too)."""
+    h, w = lab.shape
+    bx0, by0 = int(round(box[0])), int(round(box[1]))
+    bx1, by1 = int(round(box[0] + box[2])), int(round(box[1] + box[3]))
+    area = (bx1 - bx0) * (by1 - by0)
+    x0, y0, x1, y1 = max(0, bx0), max(0, by0), min(w, bx1), min(h, by1)
+    if area <= 0 or x1 <= x0 or y1 <= y0:
+        return np.zeros(n + 1, dtype=np.int64), max(area, 0)
+    return np.bincount(lab[y0:y1, x0:x1].ravel(), minlength=n + 1), area
+
+
+def true_regions(mask: np.ndarray, regions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """For one edited image: each evidence region's box share inside the whole mask
+    (``shares``), and notebook 37's per-component record (``sizes`` of the scored components,
+    ``small`` components below :data:`MIN_SHARE`, ``inside``: region id -> share of its box inside
+    each scored component). Numbers only; no pixel is kept."""
+    from scipy import ndimage
+
+    from eviground.explain import verifier
+
+    mask = np.asarray(mask, dtype=bool)
+    lab, n = ndimage.label(mask, structure=EIGHT)
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)[1:]
+    keep = [k for k in range(n) if sizes[k] >= MIN_SHARE * mask.size]
+    shares, inside = {}, {}
+    for e in regions:
+        cnt, area = _box_counts(e["bbox"], lab, n)
+        whole = 0.0 if area <= 0 else float(cnt[1:].sum()) / area
+        ref = verifier.box_inside_fraction(e["bbox"], mask)
+        if repr(float(ref)) != repr(whole):
+            raise ValueError(f"region {e['id']}: component shares do not add up to the mask share")
+        shares[e["id"]] = whole
+        inside[e["id"]] = [0.0 if area <= 0 else float(cnt[k + 1]) / area for k in keep]
+    return {
+        "pixels": int(mask.size),
+        "mask_share": float(mask.mean()),
+        "sizes": [int(sizes[k]) for k in keep],
+        "small": int(n - len(keep)),
+        "inside": inside,
+        "shares": shares,
+    }

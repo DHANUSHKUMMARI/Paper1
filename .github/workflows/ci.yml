@@ -207,6 +207,11 @@ jobs:
           EVIGROUND_DRY_RUN: "1"
         run: pytest -q --nbmake notebooks/41_opensdid_scoring.ipynb
 
+      - name: Notebook 42 dry run (OpenSDID language-model reports and region truth; mock LLM)
+        env:
+          EVIGROUND_DRY_RUN: "1"
+        run: pytest -q --nbmake notebooks/42_opensdid_reports.ipynb
+
       - name: Notebook 34 dry run (P7 reports and HR-GT on the Claims-Edit rebuild; mock LLM)
         env:
           EVIGROUND_DRY_RUN: "1"

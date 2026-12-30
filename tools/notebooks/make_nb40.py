@@ -30,6 +30,8 @@ C00 = r"""# 40 · OpenSDID: freeze the sample (CPU runtime, nothing scored)
 5. **A4:** file format, JPEG quality and sizes by class and generator.
 6. **A5:** source photos that recur across generators.
 
+It also writes the 2,500 frozen images and masks as a verified tar, `runs/cache/tests/opensdid.tar`, which stays on Drive and is never committed. Each member is checked against the list's SHA-256. The L4 session then stages about 1.5 GB instead of downloading the whole set.
+
 **Result** (send to Claude): `Paper 1/runs/opensdid/opensdid_frozen_list.json` (keys and hashes only, no pixels), `compute_opensdid_freeze.json` and the balance. Claude commits the list; only then does any scoring start."""
 
 C02 = r"""# Cell 2: settings (type CU_BALANCE_START first)
@@ -59,6 +61,8 @@ MANIFEST = paths.runs / 'checkpoints' / 'cp1' / 'manifest_cp1.csv.gz'
 OUT = paths.runs / 'opensdid'
 OUT.mkdir(parents=True, exist_ok=True)
 RESULT = OUT / 'opensdid_frozen_list.json'
+CACHE = paths.runs / 'cache' / 'tests'
+TAR_NAME = 'opensdid'
 DATA = (paths.local_data / 'opensdi') if DRY else Path('/content/opensdi')
 QUOTAS = dict(opensdid.QUOTAS)
 if not DRY:
@@ -116,13 +120,34 @@ with gzip.open(MANIFEST, 'rt', newline='') as fh:
 REF = hashing.as_uint64(REF_PH)
 print(f'training index: {len(REF_SHA)} SHA-256, {REF.size} pHashes')"""
 
-C05 = r"""# Cell 5: select, A3 (pixel change), A4 (file formats), A5 (photo repeats); save the frozen list
+C05 = r"""# Cell 5: select, A3 (pixel change), A4 (file formats), A5 (photo repeats); the frozen images and masks as a
+# verified tar on Drive (so the L4 session stages them instead of downloading the whole set); save the frozen list
 t = time.time()
 SEL = opensdid.select(STORE.keys, STORE, REF, REF_SHA, quotas=QUOTAS)
 ITEMS = SEL['items']
 A3 = opensdid.pixel_changes(ITEMS, STORE)
 A4 = opensdid.formats(ITEMS)
 A5 = opensdid.photo_repeats(ITEMS)
+from eviground.data import testcache
+_files = paths.local_data / 'opensdid_files'
+_files.mkdir(parents=True, exist_ok=True)
+_rows = []
+for k, (r, got) in enumerate(zip(ITEMS, (STORE([r['key']])[r['key']] for r in ITEMS), strict=True)):
+    ext = r['key'].rsplit('.', 1)[-1].lower()
+    img = _files / f'{k:05d}.image.{ext}'
+    img.write_bytes(got['image'])
+    row = {'uid': r['key'], 'path': str(img), 'generator': r['generator'], 'cell': r['cell'], 'cluster': r['cluster'],
+           'label': 'edited' if r['cell'] == 'partial/fake' else ('generated' if r['cell'] == 'entire/fake' else 'real')}
+    if got['mask'] is not None:
+        m = _files / f'{k:05d}.mask.png'
+        m.write_bytes(got['mask'])
+        row['mask_path'] = str(m)
+    _rows.append(row)
+_build = paths.local_data / 'opensdid_build'
+TAR = testcache.publish(testcache.build(_rows, TAR_NAME, _build), _build, CACHE, seed=opensdid.SEED)
+_ent = TAR['entries']
+assert all(_ent[r['key']]['image_sha256'] == r['image_sha256'] for r in ITEMS), 'tar member differs from the list'
+assert all(_ent[r['key']].get('mask_sha256') == r.get('mask_sha256') for r in ITEMS), 'tar mask differs from the list'
 FROZEN = {
     'step': STEP, 'dry_run': DRY, 'dataset': {'repo': opensdid.REPO, 'revision': opensdid.REVISION},
     'rules': {'seed': opensdid.SEED, 'quotas': QUOTAS, 'near_dup_hamming': opensdid.NEAR_DUP,
@@ -130,7 +155,9 @@ FROZEN = {
               'regenerated_share': opensdid.REGENERATED_SHARE, 'quality_gap': opensdid.QUALITY_GAP},
     'training_index': {'sha256': len(REF_SHA), 'phashes': int(REF.size)},
     'excluded': SEL['excluded'], 'images': len(ITEMS), 'list_sha256': opensdid.list_sha256(ITEMS),
-    'a3_pixel_change': A3, 'a4_formats': A4, 'a5_photo_repeats': A5, 'items': ITEMS,
+    'a3_pixel_change': A3, 'a4_formats': A4, 'a5_photo_repeats': A5,
+    'tar': {'name': TAR_NAME, 'tar_sha256': TAR['tar_sha256'], 'images': TAR['images'], 'masks': TAR['masks']},
+    'items': ITEMS,
     'session': info, 'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
 RESULT.write_text(json.dumps(FROZEN, indent=1, default=str))
 print(f'{len(ITEMS)} images frozen in {time.time() - t:.0f} s | list {FROZEN["list_sha256"][:12]}')
@@ -147,6 +174,7 @@ if DRY:
     assert all(r['cell'] != 'partial/fake' or 'mask_sha256' in r for r in ITEMS)
     assert all(v['aligned'] == 2 for v in A3.values()), A3
     assert '4085469.png' not in {r['key'] for r in ITEMS}
+    assert testcache.is_ready(CACHE, TAR_NAME) and TAR['images'] == 20 and TAR['masks'] == 10
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()

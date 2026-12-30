@@ -19,6 +19,7 @@ are read from the result files the notebooks write to Drive.
   - **`ParquetStore`:** reads row groups by key.
 - **Notebook 40** (generator `make_nb40.py`, CPU):
   - downloads the pinned revision `7e233eaf98fc` and reads the training hashes (`train_pool` rows of `manifest_cp1.csv.gz`);
+  - writes the 2,500 frozen images and masks as a verified Drive tar (`runs/cache/tests/opensdid.tar`; each member checked against the list), so the L4 session stages them;
   - writes `runs/opensdid/opensdid_frozen_list.json`, with keys, hashes, cluster, edited share, nearest training distance and file facts, but no pixels.
 - **Checks:** `tests/test_opensdid.py` (8 tests: parse, seeded quota and order independence, the three exclusions, one photo per partial real, quota shortfall, A3 inside against outside and misaligned pairs, the A4 flag, A5, the parquet round trip). The `EVIGROUND_DRY_RUN=1` nbmake run passes, and is added to CI.
 

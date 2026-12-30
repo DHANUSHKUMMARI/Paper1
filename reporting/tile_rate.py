@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 BINS = ((1, 1), (2, 4), (5, 8), (9, 16), (17, None))  # inclusive; None = no upper end
+# the pre-specified bins of `eval.locdiag.tile_bin` (CP3 and notebook 17's `false_edited_real`)
+PRESPECIFIED_BINS = ((1, 1), (2, 4), (5, 9), (10, 16), (17, None))
 CLASSES = ("real", "generated")
 Z = 1.959963984540054  # two-sided 95%
 
@@ -50,7 +52,9 @@ def _rate(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "ci": list(ci) if ci else None}  # fmt: skip
 
 
-def table(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def table(
+    rows: Sequence[Mapping[str, Any]], bins: Sequence[tuple[int, int | None]] = BINS
+) -> dict[str, Any]:
     """Per class: all images, each bin and each exact tile count."""
     out: dict[str, Any] = {}
     for cls in CLASSES:
@@ -60,10 +64,28 @@ def table(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "all": _rate(rs),
             "bins": {
                 bin_label(lo, hi): _rate([r for r in rs if _in_bin(int(r["tiles"]), lo, hi)])
-                for lo, hi in BINS
+                for lo, hi in bins
             },
             "exact": {str(t): _rate([r for r in rs if int(r["tiles"]) == t]) for t in tiles},
         }
+    return out
+
+
+def from_block(block: Mapping[str, Any]) -> dict[str, Any]:
+    """GenImage real images from notebook 17's stored ``false_edited_real`` table (follow-up
+    amendment of 30 Dec 2026, item 1). Notebook 17 appends a copy of every raw real record as a
+    "harmonized" record with the same prediction and tile count, so the stored counts are twice the
+    raw-real counts and the rates are the raw-real rates. Returns halved counts with Wilson CIs."""
+    fe = block["false_edited_real"]
+    out: dict[str, Any] = {}
+    for name, b in [("all", fe), *fe["by_tiles"].items()]:
+        n2, k2 = b["images"], round(b["rate"] * b["images"])
+        if n2 % 2 or k2 % 2:
+            raise ValueError(f"{name}: stored counts {k2}/{n2} are not doubled raw-real counts")
+        n, k = n2 // 2, k2 // 2
+        ci = wilson(k, n)
+        out[name] = {"images": n, "called_edited": k, "rate": k / n if n else None,
+                     "ci": list(ci) if ci else None}  # fmt: skip
     return out
 
 

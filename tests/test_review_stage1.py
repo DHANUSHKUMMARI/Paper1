@@ -64,3 +64,30 @@ def test_pixel_shares_and_leave_one_out():
     w = R.without_source({"a": big, "b": B}, {"a": B, "b": B}, "mcc", meta, "COCO")
     assert w["images"] == 1
     assert math.isclose(w["difference"], 0.0)
+
+
+def test_scope_labels():
+    assert R.scope("p3", "all") == R.ALL_SCOPE
+    assert R.scope("p3", "unseen, region Stuff") == R.UNSEEN_SCOPE
+    assert R.scope("p2", "all") is None
+
+
+def test_region_source_cells(monkeypatch):
+    meta, ours, tru = {}, {}, {}
+    for i, (region, source, method) in enumerate(
+        [("Stuff", "Places", "LaMa"), ("Stuff", "Places", "MAT"), ("Stuff", "Places", "SDXL"),
+         ("Background", "COCO", "LaMa"), ("Background", "COCO", "MAT")]
+    ):  # fmt: skip
+        u = f"u{i}"
+        meta[u] = {"region": region, "source": source, "method": method, "cluster": f"s{i % 2}",
+                   "label_pred": "edited"}  # fmt: skip
+        ours[u], tru[u] = A, B
+    monkeypatch.setattr(R, "_system_counts", lambda m, mo: {"ours": ours, "trufor": tru})
+    cells = R.region_source_cells(meta, {}, n_boot=50, seed=1)
+    assert [(c["region"], c["source"], c["images"]) for c in cells] == [
+        ("Background", "COCO", 2),
+        ("Stuff", "Places", 2),
+    ]  # the seen editor (SDXL) is left out
+    assert cells[0]["scope"] == R.UNSEEN_SCOPE
+    assert cells[0]["trufor"]["pooled_mcc"] == 0.0
+    assert cells[0]["ours_minus_trufor_pooled_mcc"]["estimate"] > 0

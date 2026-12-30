@@ -34,7 +34,8 @@ from eviground.data import hashing, imageinfo
 REPO = "nebula/OpenSDI_test"
 REVISION = "7e233eaf98fcfee4c74c788f0e34d06feb7ad0df"
 GENERATORS = ("flux", "sd15", "sd2", "sd3", "sdxl")
-QUOTAS = {"partial/fake": 300, "entire/fake": 100, "partial/real": 100}
+PARTIAL_FAKE, ENTIRE_FAKE, PARTIAL_REAL = "partial/fake", "entire/fake", "partial/real"
+QUOTAS = {PARTIAL_FAKE: 300, ENTIRE_FAKE: 100, PARTIAL_REAL: 100}
 SEED = 42
 NEAR_DUP = hashing.NEAR_DUP_PRIMARY  # 6
 MASK_THRESHOLD = 127  # white (> 127) = edited
@@ -62,7 +63,7 @@ def order_key(key: str, seed: int = SEED) -> str:
 def counterpart(key: str) -> str | None:
     """The partial real of a partial fake (same generator and id), as a key stem."""
     p = parse(key)
-    if not p or p["cell"] != "partial/fake":
+    if not p or p["cell"] != PARTIAL_FAKE:
         return None
     return f"partial/{p['generator']}/real/{p['photo']}"
 
@@ -126,30 +127,41 @@ def select(
 ) -> dict[str, Any]:
     """The frozen sample: walk each cell in order, skip excluded images (counted by reason)."""
     order = candidates(keys, seed)
-    chosen: list[dict[str, Any]] = []
-    excluded: Counter[str] = Counter()
-    used_real_photos: set[str] = set()
+    state: dict[str, Any] = {
+        "chosen": [],
+        "excluded": Counter(),
+        "used_real_photos": set(),
+        "fetch": fetch,
+        "ref": (ref_phash, ref_sha256),
+        "batch": batch,
+    }
     for gen in GENERATORS:
         for cell, quota in quotas.items():
-            pool, taken, i = order.get((gen, cell), []), 0, 0
-            while taken < quota and i < len(pool):
-                part = pool[i : i + batch]
-                i += batch
-                got = fetch(part)
-                for k in part:
-                    if taken >= quota:
-                        break
-                    rec, why = _judge(k, got[k], ref_phash, ref_sha256, used_real_photos)
-                    if why:
-                        excluded[f"{cell}: {why}"] += 1
-                        continue
-                    if cell == "partial/real":
-                        used_real_photos.add(rec["photo"])
-                    chosen.append(rec)
-                    taken += 1
+            taken = _fill_cell(order.get((gen, cell), []), cell, quota, state)
             if taken < quota:
                 raise ValueError(f"{gen} {cell}: only {taken} of {quota} images after exclusions")
-    return {"items": chosen, "excluded": dict(excluded)}
+    return {"items": state["chosen"], "excluded": dict(state["excluded"])}
+
+
+def _fill_cell(pool: Sequence[str], cell: str, quota: int, state: dict[str, Any]) -> int:
+    """Walk one cell's ordered pool in batches until its quota is met; returns the number taken."""
+    taken, i = 0, 0
+    while taken < quota and i < len(pool):
+        part = pool[i : i + state["batch"]]
+        i += state["batch"]
+        got = state["fetch"](part)
+        for k in part:
+            if taken >= quota:
+                break
+            rec, why = _judge(k, got[k], *state["ref"], state["used_real_photos"])
+            if why:
+                state["excluded"][f"{cell}: {why}"] += 1
+                continue
+            if cell == PARTIAL_REAL:
+                state["used_real_photos"].add(rec["photo"])
+            state["chosen"].append(rec)
+            taken += 1
+    return taken
 
 
 def _judge(
@@ -165,7 +177,7 @@ def _judge(
         "key": key, "generator": p["generator"], "cell": p["cell"], "photo": p["photo"],
         "cluster": p["photo"], "image_sha256": hashlib.sha256(data).hexdigest(),
     }  # fmt: skip
-    if p["cell"] == "partial/fake":
+    if p["cell"] == PARTIAL_FAKE:
         mb = row.get("mask")
         if mb is None:
             return rec, "no mask"
@@ -175,7 +187,7 @@ def _judge(
             return rec, "mask empty or full"
     elif row.get("mask") is not None:
         return rec, "unexpected mask"
-    if p["cell"] == "partial/real" and p["photo"] in used_real_photos:
+    if p["cell"] == PARTIAL_REAL and p["photo"] in used_real_photos:
         return rec, "source photo already used"
     if rec["image_sha256"] in ref_sha256:
         return rec, "exact duplicate of a training image"
@@ -192,7 +204,7 @@ def _judge(
 
 def pixel_changes(items: Sequence[Mapping[str, Any]], fetch: Fetch) -> dict[str, Any]:
     """A3 per generator, on the sampled partial fakes and their partial reals."""
-    fakes = [r for r in items if r["cell"] == "partial/fake"]
+    fakes = [r for r in items if r["cell"] == PARTIAL_FAKE]
     stems = {r["key"]: counterpart(r["key"]) for r in fakes}
     real_keys = fetch_keys_by_stem(stems.values(), fetch)
     per: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -250,20 +262,24 @@ def formats(items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             "median_bytes": statistics.median(r["bytes"] for r in rs),
             "median_pixels": statistics.median(r["width"] * r["height"] for r in rs),
         }
-    flag = []
-    for gen in GENERATORS:
-        real = table.get(f"partial/real/{gen}")
-        for cell in ("partial/fake", "entire/fake"):
-            fake = table.get(f"{cell}/{gen}")
-            if not real or not fake:
-                continue
-            fmt_differs = _shares(real["formats"]) != _shares(fake["formats"])
-            qr, qf = real["median_jpeg_quality"], fake["median_jpeg_quality"]
-            q_differs = qr is not None and qf is not None and abs(qr - qf) >= QUALITY_GAP
-            if fmt_differs or q_differs:
-                flag.append(f"{cell}/{gen}")
+    flag = [
+        f"{cell}/{gen}"
+        for gen in GENERATORS
+        for cell in (PARTIAL_FAKE, ENTIRE_FAKE)
+        if _differs(table.get(f"{PARTIAL_REAL}/{gen}"), table.get(f"{cell}/{gen}"))
+    ]
     return {"table": table, "differs_from_real": flag,
             "verdict_label": "possibly affected by file format" if flag else None}  # fmt: skip
+
+
+def _differs(real: Mapping[str, Any] | None, fake: Mapping[str, Any] | None) -> bool:
+    """A4's rule: a different format share, or median JPEG quality apart by QUALITY_GAP or more."""
+    if not real or not fake:
+        return False
+    if _shares(real["formats"]) != _shares(fake["formats"]):
+        return True
+    qr, qf = real["median_jpeg_quality"], fake["median_jpeg_quality"]
+    return qr is not None and qf is not None and abs(qr - qf) >= QUALITY_GAP
 
 
 def _shares(c: Mapping[str, int]) -> dict[str, float]:
@@ -275,7 +291,7 @@ def photo_repeats(items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """A5: source photos recurring across generators among the sampled partial fakes."""
     gens: dict[str, set[str]] = defaultdict(set)
     for r in items:
-        if r["cell"] == "partial/fake":
+        if r["cell"] == PARTIAL_FAKE:
             gens[r["photo"]].add(r["generator"])
     n = Counter(len(v) for v in gens.values())
     return {"photos": len(gens), "in_2_or_more_generators": sum(v for k, v in n.items() if k >= 2),

@@ -1531,3 +1531,48 @@ Dhanush accepted Stage 1 after an independent recalculation and asked for these 
 - **If pooled and per-image MCC disagree** (opposite signs, or one CI excludes 0 and the other does not), both go into the abstract.
 
 **Not allowed.** No threshold, rule, prompt, checkpoint or sample change after any OpenSDID score is seen. If the run fails part-way, it resumes on the same frozen list.
+
+#### Additions to the Stage 2 plan (Dhanush, 30 Dec 2026; still before any OpenSDID image is scored)
+
+**A1. Report comparison, declared now.**
+- **Main report outcome:** region error at the 10% rule on the 1,500 partial fakes, defined as wrong region claims / checkable region claims (`verifier.hr_gt_counts` rules).
+- **Comparison:** the largest-region template minus the language model (with verifier v1), as a difference of ratios with a paired bootstrap 95% CI (10,000 resamples, seed 42, clustered by source-photo id).
+- **"Template advantage confirmed"** only if the CI is below 0.
+- **Also reported for all three report systems** (largest-region template, language model, original template), because the template makes fewer claims:
+  - HR-GT (verdict plus region claims);
+  - image recall: the share of partial fakes with at least one region claim whose box has ≥ 10% inside the true mask;
+  - region recall: true regions found by a region claim with ≥ 10% of its box inside, where true regions are the 8-connected mask components with at least 0.1% of the image's pixels (notebook 37's definitions).
+
+**A2. Secondary localization systems.**
+- **Systems:** DeepLab v3+ (our R2 checkpoint), RADAR and Mesorch.
+- **Same frozen images and the same metrics** as ours and TruFor: pooled and per-image MCC and IoU, the mark-every-pixel reference, per generator.
+- **When they run:** DeepLab v3+ runs in the Stage 3d session if it fits that cap. RADAR and Mesorch run in Stage 3b, with their own cap.
+- **Overlap statement:**
+  - DeepLab v3+ was trained on our training split, so it shares our training editors (SDXL, FLUX, SD 3.5, SD 2, HunyuanDiT, Kandinsky 2.2).
+  - RADAR's and Mesorch's training data (editors and photo sources) are listed from their papers and repositories before Stage 3b, together with any overlap with OpenSDID's editors or with megalith-10m photos.
+- **If any secondary system beats us:** a higher pooled MCC than ours, with its paired 95% CI excluding 0, or a higher point estimate described as such. The text says so.
+
+**A3. What the editors changed outside the mask (CPU, before scoring).**
+- **Pairs:** each sampled partial fake against its partial real (same id and generator). A pair counts as aligned when the two images have the same size; otherwise it is counted as "not aligned" and skipped.
+- **Measured** on luminance Y (0-255):
+  - the mean |ΔY| inside the binarized mask;
+  - the mean |ΔY| outside it;
+  - the share of outside pixels with |ΔY| > 8.
+- **Reported per generator.**
+- **Rule fixed now:** if the median outside share exceeds 0.5 for a generator, the paper states that this generator also regenerated the area outside the mask, and that localization there measures the mask against a regenerated background.
+- **The primary outcome does not change.**
+
+**A4. File format.**
+- **Reported** by class (partial fake, entire fake, partial real) and generator: file format, JPEG quality (estimated from the quantization tables, `imageinfo.jpeg_quality`), file size and image size.
+- **If real and fake files differ** (a different format share, or median JPEG quality differing by 5 or more), verdict accuracy is labelled "possibly affected by file format".
+
+**A5. Source photos.**
+- **Each source photo is used at most once** among the 500 partial reals: the selection goes in SHA-256 order and skips a photo id already taken.
+- **Reported:** how many source photos recur across generators among the 1,500 partial fakes (intervals stay clustered by photo).
+
+**A6. Per-tile scores.**
+- **Saved:** the per-tile class probabilities and the tile positions, in this run and in the precision check (Stage 3P).
+- **Max over tiles stays the main image rule.** No other rule is chosen on OpenSDID.
+- **Limitation:** the rise in false "edited" calls with tile count (GenImage real images: 1.69% at 1 tile to 22.22% at 17 or more) is stated as a limitation.
+
+**Order.** This plan PR is merged, then the CPU freeze runs and the frozen list (with A3, A4 and A5) is committed. Only then is any OpenSDID image scored.

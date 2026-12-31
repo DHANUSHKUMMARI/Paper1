@@ -113,9 +113,24 @@ def _boot_idx(n: int, n_boot: int, seed: int) -> np.ndarray:
     return np.random.default_rng(seed).integers(0, n, size=(n_boot, n))
 
 
-def ratio_ci(num, den, n_boot: int = N_BOOT, seed: int = SEED) -> list[float] | None:
-    """Image bootstrap 95% CI of sum(num) / sum(den)."""
-    num, den = np.asarray(num, float), np.asarray(den, float)
+def cluster_sums(arrs, clusters=None) -> list[np.ndarray]:
+    """Each array summed within its cluster, clusters in order of first appearance (OpenSDID A1:
+    every interval is clustered by source photo). Resampling these sums is the clustered bootstrap
+    of a ratio of sums; ``None``, or one image per cluster, leaves the image bootstrap unchanged."""
+    arrs = [np.asarray(a, float) for a in arrs]
+    if clusters is None:
+        return arrs
+    keys = list(dict.fromkeys(clusters))
+    if len(keys) == len(arrs[0]) and keys == list(clusters):
+        return arrs
+    pos = {k: i for i, k in enumerate(keys)}
+    idx = np.array([pos[c] for c in clusters], dtype=int)
+    return [np.bincount(idx, weights=a, minlength=len(keys)) for a in arrs]
+
+
+def ratio_ci(num, den, n_boot: int = N_BOOT, seed: int = SEED, clusters=None) -> list[float] | None:
+    """Image (or, with ``clusters``, cluster) bootstrap 95% CI of sum(num) / sum(den)."""
+    num, den = cluster_sums([num, den], clusters)
     if len(num) == 0 or den.sum() == 0:
         return None
     idx = _boot_idx(len(num), n_boot, seed)
@@ -124,9 +139,12 @@ def ratio_ci(num, den, n_boot: int = N_BOOT, seed: int = SEED) -> list[float] | 
     return [float(np.nanpercentile(r, 2.5)), float(np.nanpercentile(r, 97.5))]
 
 
-def paired_diff_ci(num_a, den_a, num_b, den_b, n_boot: int = N_BOOT, seed: int = SEED):
-    """Point and image-paired bootstrap 95% CI of rate(a) - rate(b) on the same images."""
-    arrs = [np.asarray(x, float) for x in (num_a, den_a, num_b, den_b)]
+def paired_diff_ci(
+    num_a, den_a, num_b, den_b, n_boot: int = N_BOOT, seed: int = SEED, clusters=None
+):
+    """Point and image-paired (or, with ``clusters``, cluster-paired) bootstrap 95% CI of
+    rate(a) - rate(b) on the same images."""
+    arrs = cluster_sums((num_a, den_a, num_b, den_b), clusters)
     if len(arrs[0]) == 0 or arrs[1].sum() == 0 or arrs[3].sum() == 0:
         return None
     point = arrs[0].sum() / arrs[1].sum() - arrs[2].sum() / arrs[3].sum()
@@ -138,9 +156,14 @@ def paired_diff_ci(num_a, den_a, num_b, den_b, n_boot: int = N_BOOT, seed: int =
                                          float(np.percentile(diff, 97.5))]}  # fmt: skip
 
 
-def _rate(num, den, n_boot: int, seed: int) -> dict[str, Any]:
+def _rate(num, den, n_boot: int, seed: int, clusters=None) -> dict[str, Any]:
     n, d = int(np.sum(num)), int(np.sum(den))
-    return {"n": n, "of": d, "rate": n / d if d else None, "ci": ratio_ci(num, den, n_boot, seed)}
+    return {"n": n, "of": d, "rate": n / d if d else None,
+            "ci": ratio_ci(num, den, n_boot, seed, clusters)}  # fmt: skip
+
+
+def _clusters(rows: Sequence[Mapping[str, Any]], cluster_of: Mapping[str, Any] | None):
+    return None if cluster_of is None else [cluster_of[r["uid"]] for r in rows]
 
 
 # ---------------------------------------------------------------- summaries
@@ -152,19 +175,22 @@ def summary(
     t: float = MAIN_T,
     n_boot: int = N_BOOT,
     seed: int = SEED,
+    cluster_of: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """HR-GT, verdict errors and region errors of ``rows`` (one per image), with CIs."""
+    """HR-GT, verdict errors and region errors of ``rows`` (one per image), with CIs (clustered
+    when ``cluster_of`` maps each uid to its cluster)."""
     c = [counts(r, share, t) for r in rows]
     col = {k: [x[k] for x in c] for k in c[0]} if c else {}
     if not c:
         return {"images": 0}
+    cl = _clusters(rows, cluster_of)
     return {
         "images": len(rows),
         "checkable": int(sum(col["checkable"])),
         "wrong": int(sum(col["wrong"])),
-        "hr_gt": _rate(col["wrong"], col["checkable"], n_boot, seed),
-        "verdict_error": _rate(col["verdict_wrong"], [1] * len(rows), n_boot, seed),
-        "region_error": _rate(col["region_wrong"], col["region_checkable"], n_boot, seed),
+        "hr_gt": _rate(col["wrong"], col["checkable"], n_boot, seed, cl),
+        "verdict_error": _rate(col["verdict_wrong"], [1] * len(rows), n_boot, seed, cl),
+        "region_error": _rate(col["region_wrong"], col["region_checkable"], n_boot, seed, cl),
     }
 
 
@@ -190,13 +216,15 @@ def claims_per_report(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def image_recall(rows, share, t: float = MAIN_T, n_boot: int = N_BOOT, seed: int = SEED):
-    """2a: share of edited images whose report makes at least one right region claim."""
+def image_recall(rows, share, t: float = MAIN_T, n_boot: int = N_BOOT, seed: int = SEED, *,
+                 edited: Sequence[str] = EDITED_SOURCES, cluster_of=None):  # fmt: skip
+    """2a: share of edited images whose report makes at least one right region claim (``edited``:
+    the parts that have a mask)."""
     out = {}
-    for p in (*EDITED_SOURCES, "all"):
-        sel = [r for r in rows if r["part"] in EDITED_SOURCES and p in ("all", r["part"])]
+    for p in (*edited, "all"):
+        sel = [r for r in rows if r["part"] in edited and p in ("all", r["part"])]
         hit = [int(any(share(r, rid) >= t for rid in r["slots"])) for r in sel]
-        out[p] = _rate(hit, [1] * len(sel), n_boot, seed)
+        out[p] = _rate(hit, [1] * len(sel), n_boot, seed, _clusters(sel, cluster_of))
     return out
 
 
@@ -206,16 +234,20 @@ def region_recall(
     t: float = MAIN_T,
     n_boot: int = N_BOOT,
     seed: int = SEED,
+    *,
+    edited: Sequence[str] = EDITED_SOURCES,
+    cluster_of: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """2b: found true regions / true regions. ``components[uid]`` holds ``sizes`` (pixels of each
     scored component), ``small`` (components below the size floor) and ``inside`` (region id ->
     share of its box inside each scored component)."""
     out = {}
-    for p in (*EDITED_SOURCES, "all"):
-        found, true, small = [], [], 0
+    for p in (*edited, "all"):
+        found, true, small, sel = [], [], 0, []
         for r in rows:
-            if r["part"] not in EDITED_SOURCES or p not in ("all", r["part"]):
+            if r["part"] not in edited or p not in ("all", r["part"]):
                 continue
+            sel.append(r)
             comp = components.get(r["uid"], {"sizes": [], "small": 0, "inside": {}})
             small += int(comp["small"])
             k = len(comp["sizes"])
@@ -223,7 +255,8 @@ def region_recall(
                        for rid in r["slots"]) for j in range(k)]  # fmt: skip
             found.append(sum(hit))
             true.append(k)
-        out[p] = {**_rate(found, true, n_boot, seed), "small_components": small}
+        out[p] = {**_rate(found, true, n_boot, seed, _clusters(sel, cluster_of)),
+                  "small_components": small}  # fmt: skip
     return out
 
 

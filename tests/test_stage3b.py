@@ -53,7 +53,8 @@ def test_radar_official_path_equals_ours_and_polarity(tmp_path, pins):
     with stage3b.pinned():
         p = stage3b.radar_predictor(stage3b.radar_build(root, ckpt, "cpu"), "cpu", SIZE)(example)
     assert stage3b.polarity(p)["high_means_edited"]
-    assert not stage3b.polarity(1.0 - p)["high_means_edited"]  # a flipped map fails; it is never flipped back
+    # a flipped map fails; it is never flipped back
+    assert not stage3b.polarity(1.0 - p)["high_means_edited"]
 
 
 class Odd:  # a type weights_only=True refuses
@@ -126,7 +127,8 @@ def test_score_items_and_upper_bound():
     assert ub["label"].startswith("upper bound") and ub["pooled_mcc"] == pytest.approx(1.0)
     assert ub["pooled_mcc_at_0.5_from_histograms"] == pytest.approx(1.0)
 
-    def shifted(img):  # every score below 0.5: nothing marked at 0.5, but a lower threshold separates
+    # every score below 0.5: nothing marked at 0.5, but a lower threshold separates
+    def shifted(img):
         return predict(img) - 0.25
 
     recs2 = stage3b.score_items(shifted, _items())
@@ -148,7 +150,12 @@ def test_fix_hashes(tmp_path):
 
 
 def _rec(uid, gen, tp, fp, fn, tn):
-    return {"uid": uid, "cluster": uid, "generator": gen, "counts": {"tp": tp, "fp": fp, "fn": fn, "tn": tn}}
+    return {
+        "uid": uid,
+        "cluster": uid,
+        "generator": gen,
+        "counts": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
+    }
 
 
 def test_outcomes_paired_verdicts_and_editors():
@@ -160,12 +167,20 @@ def test_outcomes_paired_verdicts_and_editors():
     worse = [_rec(r["uid"], r["generator"], 40, 40, 50, 865) for r in ours]
     assert out3b.paired(ours, better, n_boot=200)["verdict"].startswith("beats us")
     assert out3b.paired(ours, worse, n_boot=200)["verdict"].startswith("our lead")
-    mixed = [_rec(r["uid"], r["generator"], *((89, 1, 1, 904) if r["generator"] == "flux" else (40, 40, 50, 865)))
-             for r in ours]  # fmt: skip
+    mixed = [
+        _rec(
+            r["uid"],
+            r["generator"],
+            *((89, 1, 1, 904) if r["generator"] == "flux" else (40, 40, 50, 865)),
+        )
+        for r in ours
+    ]
     by = out3b.per_editor(ours, mixed, n_boot=200)
     assert set(by) == {"flux", "sd15"} and out3b.editors_above_us(by) == ["flux"]
     s = out3b.system(ours)
     assert s["images"] == 40 and s["mark_every_pixel"]["pooled_mcc"] == 0.0
     assert s["pooled_iou"] == pytest.approx(80 / 95)
-    assert out3b.verdict({"estimate": -0.01, "lo": -0.03, "hi": 0.01}).startswith("higher point estimate")
+    assert out3b.verdict({"estimate": -0.01, "lo": -0.03, "hi": 0.01}).startswith(
+        "higher point estimate"
+    )
     assert out3b.verdict({"estimate": 0.01, "lo": -0.01, "hi": 0.03}).startswith("ours higher")

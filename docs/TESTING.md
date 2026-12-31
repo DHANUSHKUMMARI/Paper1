@@ -6,6 +6,27 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BW: the full-fp32 detection run, notebooks 45a, 45 and 45b (31 Dec 2026; plan amendment of that day, written before the run)
+
+- **New:**
+  - `src/eviground/eval/fp32det.py`: the confirmation list (ranks 33 to 157 per generator × label, SHA-256 `b311f0d34cb2…`), the TF32 check, the estimate from measured times, the CSV records, the confirmation summary (notebook 43's rule) and the check against notebook 39's fp32 record;
+  - `reporting/fp32_detection.py`: the four systems aligned on the same images, one set of stratified bootstrap draws for every system and difference, the lead rule and the side-by-side table;
+  - `tools/notebooks/make_nb45a.py`, `make_nb45.py`, `make_nb45b.py` and their notebooks: 45a and 45b on a CPU runtime, 45 on an L4 (cap 5.5 CU by balance for the three, 0.4 to spare).
+- **Tests:** `tests/test_fp32_detection.py` (11).
+  - The draws are those of `stats.resample_indices`.
+  - The paired mean-accuracy, generated-recall and per-generator intervals equal `stats.paired_bootstrap_diff` to 1e-12.
+  - The rule's five cases are covered; misaligned images or labels are refused.
+  - The confirmation list has 125 images per cell and none of the 512.
+  - The estimate is the plan's (4.98 by balance for the main pass).
+  - The TF32 flags must be PyTorch's defaults.
+  - Every hash notebook 45a checks is cited in the plan; 45a and 45b have no GPU metadata; 45 is L4.
+- **Dry run** (one CI step, in order), on a fake world with tiny models:
+  - 45a's gate passes; a changed CSV is caught;
+  - 45's guard passes; the main pass stops after one part at a simulated deadline, the next run reuses that part and finishes; the confirmation's guards pass;
+  - 45b recomputes everything from the saved files.
+- No fp32 detection score has been computed on P1.
+
+
 ## PR BU: notebook 44, A1 on OpenSDID on a CPU runtime (31 Dec 2026; plan amendment of that day, items 1-10)
 
 - **New:**

@@ -1994,3 +1994,90 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **No lead is claimed over DeepLab v3+ on SD1.5 or FLUX** (pooled MCC +0.014 on each; point estimates, no per-generator CI).
 - **No lead is claimed over TruFor on FLUX.** TruFor's per-image IoU is above ours (0.183 against 0.157), although our pooled MCC is higher (0.272 against 0.226).
 - **Most entire fakes are called partly edited:** 371 of 500 in the scoring pass, 372 of 500 in the reports. The text says so; each number names its pass.
+
+### 31 Dec 2026 — full-fp32 detection run on P1 against NPR and AIDE with a confirmation of the view fix on 2,000 more images (post hoc; Dhanush); written before any of it runs
+
+**Approved by Dhanush on 31 Dec 2026:** cap **5.5 CU by balance** for notebooks 45a, 45 and 45b together, stopping with **0.4 to spare**. Everything here is post hoc and is labelled so in the text and in every table. The bf16 record stays the main record.
+
+**Rule fixed now, before the run (Dhanush).** A detection lead over NPR or AIDE is claimed only if the paired 95% interval of detection model − baseline lies above 0 in **both** bf16 and fp32.
+- The same rule applies to mean accuracy, to each generator's accuracy and to generated recall, on P1 raw and on P1 harmonized.
+- An interval below 0 in both precisions is reported as a deficit. Any other case is "no lead claimed". When one precision excludes 0 and the other does not, the text says the result depends on the precision.
+- **Not covered:** Chameleon and the unified model get no fp32 detection pass here, so no detection lead is claimed for either.
+
+**What "fp32" means here.**
+- **Network:** no autocast (`runner.set_amp_dtype("fp32")`).
+- **Forensic views:** `ForensicViews.eval_precision = "fp32"`.
+- **CLIP probe:** it runs in the same pass on the same CLIP trunk, so its features are fp32. Its head always computes in fp32 (it casts its inputs to float32). In the bf16 record the probe's features came from the bf16 trunk.
+- **TF32:** PyTorch's defaults, as in notebooks 39 and 43. Matrix multiplications stay in full fp32 (`torch.backends.cuda.matmul.allow_tf32` False). cuDNN may use TF32 for convolutions (`torch.backends.cudnn.allow_tf32` True): the CLIP patch embedding and the SRM convolution of the views. The notebook records both flags and refuses other values, so its fp32 matches notebook 39's fp32 record. Notebook 45a checks on CPU, where no TF32 is used, whether this matters at 0.01 (below). A strict variant without TF32 is not planned: its time is not measured.
+
+**Notebook 45a (CPU runtime, before the GPU is connected).**
+1. **Input check:** SHA-256 of every input, against the values verified from the Drive copies on 31 Dec 2026. Any other file stops it.
+
+   | input | SHA-256 |
+   |---|---|
+   | `p1_detection_seed42.csv` (bf16 record, model and probe) | `a186a6b8e8128ed7…` |
+   | `p1_unified_s42_seed42.csv` (bf16 record, unified model) | `85363a87ec48db6a…` |
+   | `r1_p1r_npr.csv`, `r1_p1r_aide.csv` (raw, notebook 24c) | `e99f6b1fb0dc9275…`, `70a0c53531fd8714…` |
+   | `t1b_p1h_npr.csv`, `t1b_p1h_aide.csv` (harmonized) | `3c67896a7874eea9…`, `be3546ab356d3d97…` |
+   | detection and unified checkpoints | `adb170e31f5f0d33…`, `48df4d47ee07d6c3…` |
+   | `probe_detection.pt` | `54df62607cdf6679…` |
+   | `cp1_data_integrity.json` (harmonization table) | `45e178a8c62620a7…` |
+   | P1 tar | `b9d659ed5f4e6db0…` |
+   | `precision_check_seed42.json` (notebook 39) | `054aa2e05efb432e…` |
+   | `precision_cause_seed42.json` (notebook 43) | `353954a7379a177c…` |
+   | NPR and AIDE blocks, raw (`block_r1_npr_p1r.json`, `block_r1_aide_p1r.json`) | `1589b583297eb679…`, `d4ce08409cb4cfa3…` |
+   | NPR and AIDE blocks, harmonized (`block_t1b_npr_p1h.json`, `block_t1b_aide_p1h.json`) | `9bd796968b107568…`, `43b7d830fce003fd…` |
+   | `eval_subsets.json`, key P1 (the frozen 20,000-image list; the file itself may gain other keys) | list `881098bb04db866d…` |
+
+2. **Same images:** each baseline CSV recomputes its block's table. The four systems cover the same 20,000 raw and 20,000 harmonized images with the same generator and label.
+3. **The lists, from the bf16 record:** notebook 39's 512 (`0839e114fe75…`) and the 2,000 for the confirmation (below, `b311f0d34cb2…`) must reproduce.
+4. **The code path on CPU:** the detection model with its probe, in fp32, on the 8 guard images of notebook 39 (its first 4 generated and first 4 real). It reports the largest class-probability difference against notebook 39's GPU fp32 record and the changed verdicts. This is informational: within 0.01 means the cuDNN TF32 convolutions do not matter at that tolerance. It does not block the run; it is reported either way.
+5. **Gate file** `runs/checkpoints/fp32_detection_gate_seed42.json` with every hash and PASS or FAIL. Notebook 45 refuses to start without a PASS gate whose hashes match its own inputs.
+- **Own cap:** 0.1 CU by balance; estimate 0.04 (about 20 minutes, mostly the CLIP download and the CPU pass).
+
+**Notebook 45 (L4; one or more sessions).**
+- **Guard at the start of every session:** the detection model in full fp32 on notebook 39's 8 guard images must give notebook 39's fp32 verdicts, with every class probability within 0.01. Otherwise the session saves the differences, writes its compute record and releases the runtime. Nothing else runs.
+- **Main pass (in this order):**
+  1. P1 raw, all 20,000 images;
+  2. P1 harmonized, the 10,000 generated images (harmonized as in the main run, seeded per image), with the raw real images copied, as the main run did.
+  - Scoring code: notebook 17's (`runner.joint_predictor` with the probe, `runner.p1_pass`, tiling, threshold 0.5), with the model and its probe in one pass.
+- **Saving and restart:** each block is scored in parts of 1,000 images. Each finished part is written to Drive with its image ids and provenance. A later session reuses a part only when both are unchanged, so it resumes where the last one stopped. Before a part starts, the session checks that it will finish before the stop, using the longest part so far as the margin.
+- **Output:** `runs/phase_c/p1_detection_fp32_seed42.csv`, with the same columns as the bf16 record. Its SHA-256 goes into the result file `runs/checkpoints/fp32_detection_seed42.json`.
+- **The confirmation of the view fix (last, only if it fits the cap):**
+  - **Images:** 2,000 P1 raw images outside notebook 39's 512. For each of the 16 generator × label cells, they are the 125 images ranked 33 to 157 by SHA-256 of "42:" + uid (`precision.p1_sample` with 157 per cell, minus the 512).
+  - **List SHA-256:** `b311f0d34cb2be6c2da68ac4328d01d26cd7ad4a87e8febe7e07474d07820828` (the sorted ids joined by line breaks), fixed now.
+  - **Setting:** bf16 views + fp32 network (notebook 43's key setting), both final models, the model alone, in list order, in parts of 500, saved.
+  - **Guard first:** the same setting on 8 of notebook 43's key-setting images per model must reproduce notebook 43's records within 0.01.
+  - **Rule (as notebook 43's):** PASS if mean P1 accuracy is within 0.01 of the bf16 record on the same 2,000 images, for **both** models. Reported with generated recall, changed verdicts, agreement and the same per generator.
+  - **If FAIL:** it is reported. The precision text says the fix held on the 512 images but not on the 2,000. No other variant is tried without a new plan.
+
+**Notebook 45b (CPU runtime, after notebook 45).**
+- **Systems:** the detection model (`detection`), its CLIP probe (`detection_probe`), NPR and AIDE. bf16 is the record above; fp32 is notebook 45's CSV. NPR and AIDE are their saved scores (released weights, whole image, their own preprocessing); they do not change with our precision.
+- **Sets:** P1 raw (20,000 images) and P1 harmonized (10,000 harmonized generated images and the 10,000 raw real ones).
+- **Metrics:**
+  - mean accuracy (the mean over the 8 generators of per-generator accuracy, real against not real, 1 − P(real) ≥ 0.5);
+  - each generator's accuracy;
+  - generated recall (the share of the 10,000 generated images called not real);
+  - real accuracy (descriptive).
+- **Intervals:** percentile bootstrap, 10,000 resamples, seed 42, stratified by generator × label. A difference resamples the same images for both systems. bf16 and fp32 use the same draws, as they score the same images. The draws are those of `reporting.stats`; a test checks they are identical.
+- **Reported side by side, bf16 and fp32:**
+  - each system's value with its interval;
+  - detection model − NPR and detection model − AIDE (paired), with the rule above;
+  - detection model − its probe in fp32 (descriptive; the bf16 Holm-corrected McNemar test is unchanged and is not redone);
+  - detection fp32 − bf16 (paired, descriptive).
+- **Consistency check (reported):** on notebook 39's 512 images, notebook 45's fp32 raw records against notebook 39's fp32 records: changed verdicts and the largest P(real) difference.
+- **Confirmation result:** read by the rule above.
+- **Output:** `runs/checkpoints/fp32_detection_analysis_seed42.json`.
+- **Own cap:** 0.1 CU by balance; estimate 0.03.
+
+**Estimate, from measured times (L4).**
+- **fp32 against bf16:** notebook 43 scored the 512 images with the detection model in 59.1 s with the fp32 network and 18.6 s in bf16, so fp32 takes **3.18 times** as long.
+- **The bf16 P1 pass with the probe:** notebook 23's detection blocks took 838 s on P1 raw (20,000 images, 88,561 tiles) and 383 s on harmonized (10,000 images, 40,000 tiles).
+- **Main pass in fp32:** about 2,665 s raw and 1,218 s harmonized, **64.7 minutes**.
+- **Setup:** about 9 minutes. Notebook 43's session took 14.1 minutes from the runtime's start, of which 3.3 minutes were scoring and about 2 were TruFor's step. Setup includes the 2.7-minute P1 tar staging.
+- **Session 1:** about 73.7 minutes = 3.36 CU by rate = **4.98 by balance** by the 1.48 rule. The session stops at 5.5 − 0.4 = **5.1 by balance**, 75.5 minutes after the runtime starts. The margin is under 2 minutes, so it may stop before the last part or two of the harmonized block. A second session then resumes them.
+- **Confirmation:** 2 models × 2,000 images × 0.1155 s = 7.7 minutes, plus the guard and the model loads, about 9 minutes. In a second session, with its 9 minutes of setup, that is about 18 minutes = 0.81 by rate = **1.20 by balance** by the rule.
+- **All of it by the rule:** about 6.2, above the 5.5 cap. Between sessions, though, the spend is read from the real balance. The last two GPU notebooks used 0.53 of their rate count (notebook 43: 0.34 by balance for 0.646 by rate; notebook 42 on T4: 0.15 for 0.282).
+  - **If that holds:** session 1 uses about 1.8 by balance. Session 2 then has about 5.5 − 1.8 − 0.4 = 3.3 by the rule, enough for the confirmation.
+  - **If session 1 uses as much as the rule says:** session 2 has about 0.1. The confirmation is then not run. It is reported as "not run: does not fit the cap".
+- **Budget record:** notebook 45a writes the first balance to `runs/checkpoints/fp32_detection_sessions.json`. Each later session reads it and computes its spend as that balance minus the current one, minus `EXCLUDED_CU` (other notebooks run in between).

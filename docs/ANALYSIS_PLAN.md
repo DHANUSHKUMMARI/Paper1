@@ -2213,7 +2213,7 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 
 **For the r19 text (Dhanush, 31 Dec 2026):**
 - Detection is not a main contribution of the paper.
-- The localization lead on OpenSDID is overall, not on every editor (no lead over DeepLab v3+ on SD1.5 or FLUX, or over TruFor on FLUX; the template's lead on FLUX is not clear).
+- The localization lead on OpenSDID is overall, not on every editor (no lead over DeepLab v3+ on SD1.5 or FLUX, or over TruFor on FLUX).
 
 **Confirmation of the view fix** (2,000 P1 images outside the 512; bf16 views with an fp32 network against the bf16 record; notebook 43's rule):
 - Guards against notebook 43's records passed (largest difference 1.5e-4 detection, 3.9e-4 unified).

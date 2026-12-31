@@ -6,6 +6,21 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BS: notebook 42 split, gate on a CPU runtime (42a) and reports on a T4 (31 Dec 2026)
+
+- **Why:** notebook 42's restart stopped during its input gate, which needs no GPU and took over 70 minutes on the T4 (51 in the first session). Dhanush approved moving it to a CPU runtime (ANALYSIS_PLAN, 31 Dec).
+- **`make_nb42a.py` (new), CPU runtime:**
+  - the gate and region truth, with the code unchanged from notebook 42;
+  - it writes `opensdid_reports_gate_seed42.json`, holding the verified inputs, the fingerprint, the classes, plus the evidence records and bundle-file hashes of the images still to report;
+  - a saved report with another fingerprint stops it;
+  - it refuses a GPU runtime and stops itself at 0.4 CU by balance.
+- **`make_nb42.py`, T4:**
+  - checks the gate file (notebook 41's result hash, list, tar, the recomputed fingerprint, the bundle files and records of the images still to report, the region-truth hash, the saved reports), then writes only the missing reports;
+  - `EST_CU` 0.8;
+  - each cell prints the minutes since the runtime started;
+  - its dry run builds the inputs and runs notebook 42a's gate code before reading the gate file.
+- **Checks:** both dry runs pass. Notebook 42a's dry run counts 2 saved reports and 4 to write. It catches a saved report with another fingerprint. Notebook 42's dry run writes the 6 reports and catches a report with another fingerprint. CI runs both dry runs. Full `pytest -q` and ruff pass.
+
 ## PR BR: notebook 42 restart under the 8.0 OpenSDID cap (31 Dec 2026)
 
 - **Why:** the first session stopped at its cap with 2,432 of 2,500 reports written. A restart repeats about 56 minutes of setup and model load. Under 7.0 it would stop after about 39 minutes. Dhanush raised the cap to 8.0 (ANALYSIS_PLAN, 31 Dec).

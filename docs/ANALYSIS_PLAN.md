@@ -1906,3 +1906,16 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **The restart:** same inputs; the gate runs again; the saved reports are kept; the last 68 are written; then the result and the compute record. The region-truth file is rewritten from the same masks.
 - **Estimate:** about 1 hour on a T4 (setup 51 minutes, model 5, reports 1.5): 1.9 CU by balance at rate × 1.48, about 1.1 at the measured ratio. With the balance at 27.87 the notebook stops at 2.22, after about 70 minutes.
 - **Nothing else changes:** prompts, model, verifier, thresholds and the A1 rules are as fixed before any OpenSDID image was scored.
+
+### 31 Dec 2026 — notebook 42's restart stopped in setup; the gate moves to a CPU runtime (notebook 42a); written before either runs
+
+**Restart** (T4, main after #246, cap 8.0): it stopped at its own count of 2.24 against its 2.22 stop, during the input gate, before any report. Nothing on Drive changed: the 2,432 saved reports and the region-truth file are as the first session left them.
+- **Compute, by balance:** 1.21 CU (27.87 → 26.66, Dhanush). OpenSDID so far: 5.38 + 1.21 = **6.59 of 8.0**.
+- **Why it stopped:** the notebook's clock starts when the runtime starts (the machine's uptime). The gate (staging the archive, reading 7,500 bundle files from Drive, re-checking each image's regions, hashing every bundle file) took over 70 minutes instead of 51. The gate needs no GPU. Its time also varies too much to fit a T4 margin.
+- **My error:** the restart had about 10 minutes of margin on one measured session. That was too thin.
+
+**The split** (Dhanush approved, 31 Dec 2026), within the 8.0 cap; nothing that decides a report changes:
+- **Notebook 42a, CPU runtime (0.08 CU/h):** the same gate and region-truth code as notebook 42 before the split. It also reads the saved reports (a report with another fingerprint stops it) and writes a gate file: the verified inputs, the report fingerprint, each image's class, plus the evidence record and bundle-file hashes of each image still without a report. It stops itself at 0.4 CU by balance (estimate 0.3, rate × 1.48).
+- **Notebook 42, T4:** it checks the gate file against notebook 41's result, the committed list, the fingerprint recomputed from the current report code, the bundle files and evidence records of the images still to report, the region-truth file and the saved reports. It then loads the model and writes only the missing reports, then the result and the compute record. Estimate 0.8 by balance (25 minutes at rate × 1.48). Notebook 34, which also installed vLLM, checked 296 bundles and wrote 296 reports, used 0.52 by balance in all. Each cell prints the minutes since the runtime started.
+- **Unchanged:** prompts, model, verifier, thresholds, the fingerprint and the A1 rules.
+- **Budget:** 8.0 − 6.59 − 0.4 = 1.01 before notebook 42a. Notebook 42 refuses to start if its 0.8 estimate does not fit what 42a leaves.

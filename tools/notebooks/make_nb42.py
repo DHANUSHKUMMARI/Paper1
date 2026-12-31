@@ -2,7 +2,8 @@
 for the OpenSDID frozen images, from notebook 41's evidence bundles, plus the region truth the report scores
 need (each region box's share inside the binarized mask; notebook 37's true regions). Plan of 30 Dec 2026
 (PR #230, A1). Same cap as notebook 41: 3.5 CU from the balance before notebook 40 (Dhanush, batch 1).
-Change notebook 42 only here, then run ``python tools/notebooks/make_nb42.py``.
+Since 31 Dec 2026 the input gate and the region truth run first on a CPU runtime (notebook 42a, which writes a gate
+file); this notebook checks that file and writes the reports still missing. Change notebook 42 only here, then run ``python tools/notebooks/make_nb42.py``.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_nb34 import C01  # noqa: E402
+from make_nb42a import FIXTURES, GATE_CHECK, GATE_WRITE, TRUTH_CELL  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/42_opensdid_reports.ipynb"
@@ -19,26 +21,24 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "T4", "provenance
 
 C00 = r"""# 42 · OpenSDID confirmation, part 2: language-model reports and region truth (T4)
 
-**Approved by Dhanush, 30 Dec 2026 (batch 1); runs after notebook 41's restart; Dhanush approved the scoring result on 31 Dec 2026.**
-- **Cap:** it shares OpenSDID's **8.0 CU by balance** with notebooks 40 and 41 (Dhanush raised it from 7.0 on 31 Dec so the restart can finish), and stops with **0.4 to spare**. Notebook 43's 0.34 does not count.
-- **Restart (31 Dec):** the first session stopped at its cap with 2,432 of the 2,500 reports written. Run the notebook again with the balance shown now: the gate runs again, the saved reports are kept and skipped, and the last 68 are written. Setup takes about 50 minutes on a T4.
-- **Estimate inside the notebook:** rate × 1.48, the cautious factor.
+**Approved by Dhanush, 30 Dec 2026 (batch 1); split into two notebooks on 31 Dec 2026 (plan amendment of that day).**
+
+**Run notebook 42a first, on a CPU runtime.** It runs the input gate and the region truth (the slow part, which needs no GPU) and writes `opensdid_reports_gate_seed42.json`. This notebook (T4) only checks that file, loads the model and writes the reports still missing.
+- **Cap:** OpenSDID's **8.0 CU by balance** for notebooks 40, 41, 42a and 42 together, with **0.4 to spare**. Notebook 43's 0.34 does not count. The estimate inside the notebook is rate × 1.48.
+- **Before connecting:** type `CU_BALANCE_START` in cell 2 and set the T4 runtime type, then press Run all at once: the clock starts when the runtime starts.
+- **First Run all:** cell 1 installs vLLM. If it prints **"Runtime -> Restart session, then Run all"**, do exactly that, keeping `CU_BALANCE_START`.
 
 **It refuses to start unless:**
-- notebook 41's result exists, with its bf16 scores and all bundles done;
-- the frozen list and tar it scored match the committed list;
-- each image has an evidence bundle whose regions are reproduced from the image.
+- notebook 42a's gate file is not a dry run, and notebook 41's result, the frozen list and the tar are the ones it checked;
+- the report fingerprint (bundles, model, report code) recomputed here equals the gate file's;
+- each image still to report has the bundle files and evidence record the gate file recorded, and the region-truth file is the one it wrote;
+- the reports saved on Drive are the ones the gate file counted.
 
-**It writes, per image:**
-1. **The language-model report:** Qwen2.5-7B-Instruct AWQ, temperature 0, from the evidence record only, with verifier v1, exactly as notebooks 18 and 34. A stopped run resumes on the same inputs.
-2. **For each partial fake, numbers only, no pixel:**
-   - each region box's share inside the mask (binarized at > 127);
-   - the true regions: 8-connected mask components with at least 0.1% of the image's pixels;
-   - each box's share inside each true region.
+**It writes, per image still missing:** the language-model report (Qwen2.5-7B-Instruct AWQ, temperature 0, from the evidence record only, with verifier v1, exactly as notebooks 18 and 34). A stopped run resumes on the same inputs. Each cell prints the minutes since the runtime started.
 
 Both templates (the largest-region template and the original one) are rebuilt from the same evidence records on CPU, so the analysis scores all three report systems with the same rules (plan A1).
 
-**Results** (send to Claude): `Paper 1/runs/opensdid/opensdid_reports_seed42.json`, the two files beside it, and `compute_opensdid_reports.json`, then the balance."""
+**Results** (send to Claude): `Paper 1/runs/opensdid/opensdid_reports_seed42.json`, the two files beside it, and `compute_opensdid_reports.json`, then the balance. Notebook 42a's files are listed in its own header."""
 
 C02 = r"""# Cell 2: settings (type CU_BALANCE_START and D_BALANCE_START first)
 import collections, datetime, hashlib, json, shutil, sys, tempfile, time
@@ -60,8 +60,8 @@ D_CAP = 8.0                    # OpenSDID, by balance: notebooks 40, 41 and 42 t
 SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
 BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['T4']
-EST_CU = 1.9                   # by balance (rate x 1.48) for the restart: about 1 h on a T4 (setup 51 min, model 5 min, 68 reports 1.5 min,
-                               # as timed in the first session); the first session (2,432 reports) used 1.97 by balance
+EST_CU = 0.8                   # by balance (rate x 1.48): 25 min on a T4 (vLLM install and restart not measured; model 5 min and
+                               # 68 reports 1.5 min as timed in the first session). The gate runs in notebook 42a (CPU)
 BATCH = 128                    # as notebooks 18 and 34
 
 
@@ -70,6 +70,10 @@ def runtime_start():
         return time.time() - float(Path('/proc/uptime').read_text().split()[0])
     except (OSError, ValueError, IndexError):
         return time.time()
+
+
+def since_start():
+    return f'[{(time.time() - T0) / 60:.1f} min since the runtime started]'
 
 
 T0 = time.time() if DRY else runtime_start()
@@ -90,45 +94,26 @@ BUNDLES = paths.runs / 'explain' / f'opensdid_unified_ctx_seed{SEED}'  # noteboo
 FROZEN_REPO = Path(REPO) / 'docs' / 'frozen' / 'opensdid_frozen_list.json'
 GROUNDED_JSONL = OUT / f'opensdid_grounded_reports_seed{SEED}.jsonl'
 TRUTH = OUT / f'opensdid_region_truth_seed{SEED}.json'
+GATE = OUT / f'opensdid_reports_gate_seed{SEED}.json'                   # notebook 42a's
 RESULT = OUT / f'opensdid_reports_seed{SEED}.json'
 COMPUTE_NAME = 'compute_opensdid_reports.json'
 LOCAL = paths.local_data / 'opensdid_reports'
 HF_CACHE = str(paths.cache / 'hf') if DRY else '/content/hf_cache'
 for d in (OUT, LOCAL, BUNDLES):
     d.mkdir(parents=True, exist_ok=True)
-print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| bundles', BUNDLES)"""
+print('commit', info['git_commit'], '| gpu', info.get('gpu_name'), '| bundles', BUNDLES, since_start())"""
 
-C03 = r"""# Cell 3: in the dry run, a small opensdid tar, its frozen list, bundles and notebook 41's result; then the cap
-if DRY:
-    rng = np.random.default_rng(0)
-    src = LOCAL / 'fake'
-    src.mkdir(parents=True, exist_ok=True)
-    _items, _rows = [], []
-    for k, (cell, gen) in enumerate([(c, g) for g in ('sd15', 'flux') for c in opensdid.QUOTAS]):
-        key = f"{cell.split('/')[0]}/{gen}/{cell.split('/')[1]}/{k:03d}.png"
-        img = rng.integers(0, 56, (96, 128, 3), dtype=np.uint8)
-        ip = src / f'{k}.png'; Image.fromarray(img).save(ip)
-        row = {'uid': key, 'path': str(ip)}
-        it = {'key': key, 'generator': gen, 'cell': cell, 'cluster': f'{k:03d}', 'image_sha256': testcache.sha256_file(ip)}
-        prob = np.zeros(img.shape[:2], np.float32)
-        probs = {'real': 0.9, 'generated': 0.05, 'edited': 0.05}
-        if cell == opensdid.PARTIAL_FAKE:
-            m = np.zeros(img.shape[:2], np.uint8); m[24:48, 32:64] = 255; m[80:90, 100:120] = 200
-            mp = src / f'{k}_mask.png'; Image.fromarray(m, 'L').save(mp)
-            row['mask_path'] = str(mp); it['mask_sha256'] = testcache.sha256_file(mp)
-            prob[24:48, 32:64] = 0.9
-            probs = {'real': 0.1, 'generated': 0.05, 'edited': 0.85}
-        rec, rles = evidence.evidence_record(probs, 0.5, prob, prob, img)
-        evidence.save_bundle(BUNDLES, key, rec, rles, {'decoder': prob}, probs, 0.5)
-        _rows.append(row); _items.append(it)
-    _b = LOCAL / 'build'
-    _tar = testcache.publish(testcache.build(_rows, 'opensdid', _b), _b, CACHE, seed=SEED)
-    FROZEN_REPO = LOCAL / 'repo_frozen_list.json'
-    FROZEN_REPO.write_text(json.dumps({'items': _items, 'list_sha256': opensdid.list_sha256(_items),
-                                       'tar': {'name': 'opensdid', 'tar_sha256': _tar['tar_sha256']}}))
-    SCORING.write_text(json.dumps({'dry_run': True, 'status': {'ours_bf16': 'done', 'bundles': 'done (6 written in this session)'},
-                                   'inputs': {'frozen_list_sha256': opensdid.list_sha256(_items),
-                                              'opensdid_tar_sha256': _tar['tar_sha256'], 'images': len(_rows)}}))
+_GATE_NAMES = ("'ROWS', 'RECORDS', 'LABEL_OF', 'CELL_OF', 'BAD', 'TRUE', 'SCORE', 'FROZEN', 'TAR_MAN', 'BUNDLES_SHA', "
+               "'RESUME_FP', 'INPUTS', 'UIDS', 'DONE', 'TODO', 'TODO_FILES', '_files', '_stems'")
+
+
+def _indent(src: str) -> str:
+    return "\n".join("    " + ln if ln else ln for ln in src.splitlines())
+
+
+C03 = (
+    r"""# Cell 3: the cap; in the dry run, a small opensdid tar, its frozen list, bundles, notebook 41's result and
+# notebook 42a's gate file (its code run here)
 GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'T4', f'the reports run on a T4 (float16), as notebooks 18 and 34; the runtime has {GPU}'
@@ -148,67 +133,54 @@ def check_cap():
     return used
 
 
-PREFLIGHT = session.preflight(
+if DRY:
+"""
+    + _indent(FIXTURES) + "\n" + _indent(GATE_CHECK) + "\n" + _indent(TRUTH_CELL) + "\n" + _indent(GATE_WRITE)
+    + "\n    for _n in (" + _GATE_NAMES + "):   # the T4 part reads only the gate file\n"
+    + "        globals().pop(_n, None)\n"
+    + r"""PREFLIGHT = session.preflight(
     {'notebook': '42 OpenSDID reports', 'model': llm.QWEN25_AWQ, 'result file': RESULT, 'cap this session (CU)': CAP},
-    paths={'notebook 41 result': SCORING, 'notebook 41 bundles': BUNDLES, 'frozen list (committed)': FROZEN_REPO},
-    est_cu=EST_CU, cu_left=CU_BALANCE_START)"""
+    paths={'notebook 42a gate file': GATE, 'notebook 41 result': SCORING, 'notebook 41 bundles': BUNDLES,
+           'frozen list (committed)': FROZEN_REPO},
+    est_cu=EST_CU, cu_left=CU_BALANCE_START)
+print(since_start())"""
+)
 
-C04 = r"""# Cell 4: the input gate: notebook 41's list and tar, each image against the list, a bundle per image whose regions
-# are reproduced from its image
+C04 = r"""# Cell 4: notebook 42a's gate file, checked against notebook 41's result, the committed list, the report code,
+# the bundle files and evidence records of the images still to report, and the region-truth file
+GATE_J = json.loads(GATE.read_text())
+assert DRY or not GATE_J['dry_run'], 'notebook 42a gate file is a dry run: run notebook 42a (CPU) first'
 SCORE = json.loads(SCORING.read_text())
-assert DRY or not SCORE.get('dry_run'), 'notebook 41 result is a dry run: stop'
-assert SCORE['status']['ours_bf16'] == 'done' and str(SCORE['status']['bundles']).startswith('done'), \
-    f"notebook 41 did not finish its bf16 scores and bundles ({SCORE['status']}): stop"
 FROZEN = json.loads(FROZEN_REPO.read_text())
-assert SCORE['inputs']['frozen_list_sha256'] == FROZEN['list_sha256'], 'notebook 41 scored another frozen list: stop'
-assert testcache.is_ready(CACHE, 'opensdid'), 'opensdid: no verified tar on Drive'
-TAR_MAN = json.loads(testcache.paths(CACHE, 'opensdid')[1].read_text())
-assert TAR_MAN['tar_sha256'] == SCORE['inputs']['opensdid_tar_sha256'] == FROZEN['tar']['tar_sha256'], \
-    'the tar is not the one notebook 41 scored: stop'
-ROWS = stage3d.check_staged(testcache.stage(CACHE, 'opensdid', LOCAL / 'tar'), FROZEN)
-assert len(ROWS) == SCORE['inputs']['images'], (len(ROWS), SCORE['inputs']['images'])
-sys.path.insert(0, REPO)   # reporting.claimflow: notebook 29's check that a bundle's regions match its image
-from reporting import claimflow
-RECORDS, LABEL_OF, CELL_OF, MASKS, BAD = {}, {}, {}, {}, []
-for r in ROWS:
-    check_cap()
-    b = evidence.load_bundle(BUNDLES, r['uid'])
-    item = stage3d.opensdid_item(r)   # the mask binarized at > 127
-    BAD += claimflow.region_mismatches(r['uid'], b['evidence'], b['regions'], item.image)
-    RECORDS[r['uid']], LABEL_OF[r['uid']], CELL_OF[r['uid']] = b['evidence'], r['label'], r['cell']
-    assert (item.mask is None) == (r['label'] != 'edited'), r['uid']
-    if item.mask is not None:
-        MASKS[r['uid']] = item.mask
-assert not BAD, f'{len(BAD)} stored region values not reproduced from their images: stop ({BAD[:2]})'
-_stems = {evidence._stem(r['uid']) for r in ROWS}
-_files = sorted((p for p in BUNDLES.iterdir() if p.name.split('.')[0] in _stems), key=lambda q: q.name)
-assert len(_files) == 3 * len(ROWS), f'{len(_files)} bundle files for {len(ROWS)} images'
-BUNDLES_SHA = hashlib.sha256(''.join(f'{p.name} {testcache.sha256_file(p)}\n' for p in _files).encode()).hexdigest()
+INPUTS = dict(GATE_J['inputs'])
+assert INPUTS['scoring_result_sha256'] == testcache.sha256_file(SCORING), "notebook 41's result changed after notebook 42a: rerun 42a"
+assert INPUTS['frozen_list_sha256'] == FROZEN['list_sha256'] == SCORE['inputs']['frozen_list_sha256'], 'another frozen list: stop'
+assert INPUTS['opensdid_tar_sha256'] == SCORE['inputs']['opensdid_tar_sha256'] == FROZEN['tar']['tar_sha256'], 'another tar: stop'
+BUNDLES_SHA = INPUTS['bundles_sha256']
 REPORT_CODE = ('src/eviground/explain/prompts.py', 'src/eviground/explain/verifier.py', 'src/eviground/explain/llm.py',
                'src/eviground/explain/variants.py')
 RESUME_FP = hashlib.sha256(json.dumps({'bundles': BUNDLES_SHA, 'model': list(llm.QWEN25_AWQ),
                                        'code': phasec.code_tree(REPO, REPORT_CODE)}, sort_keys=True).encode()).hexdigest()
-INPUTS = {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TAR_MAN['tar_sha256'], 'images': len(ROWS),
-          'by_label': dict(collections.Counter(LABEL_OF.values())), 'bundles_sha256': BUNDLES_SHA,
-          'bundle_files': len(_files), 'scoring_result_sha256': testcache.sha256_file(SCORING),
-          'report_fingerprint': RESUME_FP}
-print('inputs verified:', {k: (v[:16] if isinstance(v, str) and len(v) == 64 else v) for k, v in INPUTS.items()})"""
+assert RESUME_FP == INPUTS['report_fingerprint'], 'the model or report code changed after notebook 42a: stop (tell Claude)'
+UIDS, LABEL_OF, CELL_OF = GATE_J['uids'], GATE_J['label_of'], GATE_J['cell_of']
+assert len(UIDS) == len(set(UIDS)) == INPUTS['images'] == SCORE['inputs']['images'] == len(LABEL_OF)
+GATE_TODO, RECORDS = GATE_J['todo'], GATE_J['records']
+assert set(RECORDS) == set(GATE_TODO) <= set(UIDS) and len(GATE_J['todo_bundle_files']) == 3 * len(GATE_TODO)
+for _name, _sha in GATE_J['todo_bundle_files'].items():
+    assert testcache.sha256_file(BUNDLES / _name) == _sha, f'{_name} changed after notebook 42a: stop'
+for _u in GATE_TODO:
+    _ev = evidence.load_bundle(BUNDLES, _u)['evidence']
+    assert json.dumps(_ev, sort_keys=True, default=str) == json.dumps(RECORDS[_u], sort_keys=True, default=str), _u
+assert testcache.sha256_file(TRUTH) == GATE_J['files']['region_truth']['sha256'], 'the region truth changed after notebook 42a: stop'
+_truth = json.loads(TRUTH.read_text())
+assert _truth['inputs']['bundles_sha256'] == BUNDLES_SHA
+TRUE = _truth['images']
+INPUTS['gate'] = {'file': GATE.name, 'sha256': testcache.sha256_file(GATE)}
+print(f"gate file verified: {len(UIDS)} images, {GATE_J['reports_saved']} reports saved, {len(GATE_TODO)} to write:",
+      GATE_J['todo_by_cell_generator'], since_start())"""
 
-C05 = r"""# Cell 5: the region truth of every partial fake (numbers only; notebook 37's definitions)
-TRUE = {}
-for u, m in MASKS.items():
-    TRUE[u] = stage3d.true_regions(m, RECORDS[u].get('regions', []))
-del MASKS
-TRUTH.write_text(json.dumps({'rule': {'mask': '> 127', 'min_share': stage3d.MIN_SHARE, 'connectivity': 8,
-                                      'box_share': 'verifier.box_inside_fraction (whole box)'},
-                             'inputs': {'bundles_sha256': BUNDLES_SHA, 'frozen_list_sha256': FROZEN['list_sha256']},
-                             'images': TRUE}, indent=0))
-print('partial fakes', len(TRUE), '| true regions', sum(len(t['sizes']) for t in TRUE.values()),
-      '| small components', sum(t['small'] for t in TRUE.values()), '| saved', TRUTH.name)"""
-
-C06 = r"""# Cell 6: language-model reports (Qwen2.5-7B AWQ, evidence JSON only) with verifier v1; first pass and final kept.
-# Resumes on the same inputs only.
-UIDS = [r['uid'] for r in ROWS]
+C06 = r"""# Cell 5: language-model reports (Qwen2.5-7B AWQ, evidence JSON only) with verifier v1; first pass and final kept.
+# Resumes on the same inputs only; writes exactly the reports notebook 42a found missing.
 def saved_reports():
     saved = [json.loads(l) for l in GROUNDED_JSONL.read_text().splitlines() if l.strip()] if GROUNDED_JSONL.is_file() else []
     other = sorted(r['uid'] for r in saved if r.get('fingerprint') != RESUME_FP)
@@ -220,13 +192,14 @@ def saved_reports():
 
 done = {r['uid'] for r in saved_reports()}
 todo = [u for u in UIDS if u not in done]
-print(f'grounded: {len(done)} done earlier, {len(todo)} to go')
+assert set(todo) <= set(GATE_TODO), 'reports are missing that notebook 42a counted as saved: stop (tell Claude)'
+print(f'grounded: {len(done)} done earlier, {len(todo)} to go', since_start())
 t = time.time()
 if todo:
     check_cap()
     LM = llm.MockLLM({1: 'bad_number'}) if DRY else llm.VLLMBackend(llm.QWEN25_AWQ, download_dir=HF_CACHE)
-    SMOKE = [prompts.parse_report(x)['verdict'] for x in LM.generate([prompts.grounded_prompt(RECORDS[u]) for u in UIDS[:4]])]
-    print('smoke test (grounded):', SMOKE)
+    SMOKE = [prompts.parse_report(x)['verdict'] for x in LM.generate([prompts.grounded_prompt(RECORDS[u]) for u in todo[:4]])]
+    print('smoke test (grounded):', SMOKE, since_start())
     if DRY:
         LM = llm.MockLLM({1: 'bad_number'})
     with open(GROUNDED_JSONL, 'a') as fh:
@@ -245,9 +218,9 @@ REPORTS_MIN = round((time.time() - t) / 60, 2)
 FIRST = verifier.first_pass_metrics(GROUNDED.values())
 VERDICTS = dict(collections.Counter((LABEL_OF[u], (GROUNDED[u]['final_report'] or {}).get('verdict')) for u in UIDS))
 N_RETRIED = sum(1 for u in UIDS if GROUNDED[u].get('retries', 0))
-print(f"first pass: {FIRST['claims']} claims | retried {N_RETRIED} | verdicts {VERDICTS}")"""
+print(f"first pass: {FIRST['claims']} claims | retried {N_RETRIED} | verdicts {VERDICTS}", since_start())"""
 
-C07 = r"""# Cell 7: the result file, the compute record (balance), release. The scores are computed on CPU by the analysis.
+C07 = r"""# Cell 6: the result file, the compute record (balance), release. The scores are computed on CPU by the analysis.
 RESULT.write_text(json.dumps({
     'step': STEP, 'dry_run': DRY, 'seed': SEED, 'model': list(llm.QWEN25_AWQ),
     'hardware': {'gpu': GPU or 'cpu', 'dtype': 'float16 (vLLM on the T4), as notebooks 18 and 34'},
@@ -280,6 +253,7 @@ if DRY:
 if not DRY:
     from google.colab import drive as _drive
     _drive.flush_and_unmount()
+print(since_start())
 RELEASED = session.release(DRY)"""
 
 CELLS = [
@@ -288,7 +262,6 @@ CELLS = [
     code("c02", C02),
     code("c03", C03),
     code("c04", C04),
-    code("c05", C05),
     code("c06", C06),
     code("c07", C07),
 ]

@@ -1994,3 +1994,52 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **No lead is claimed over DeepLab v3+ on SD1.5 or FLUX** (pooled MCC +0.014 on each; point estimates, no per-generator CI).
 - **No lead is claimed over TruFor on FLUX.** TruFor's per-image IoU is above ours (0.183 against 0.157), although our pooled MCC is higher (0.272 against 0.226).
 - **Most entire fakes are called partly edited:** 371 of 500 in the scoring pass, 372 of 500 in the reports. The text says so; each number names its pass.
+
+### 31 Dec 2026 — result of notebook 44: A1 on OpenSDID (read by the rules fixed before the run)
+
+**Notebook 44** (CPU runtime, main `c011895`): result `opensdid_a1_seed42.json` (SHA-256 `e64756f59292…`), not a dry run. Stage 2 analysis: pre-registered on 30 Dec 2026 before any OpenSDID image was scored, with items 1-10 fixed before this run; post hoc relative to the v1 results.
+- **Inputs (item 1):** all ten hashes matched (reports `d78ade58426a…`, region truth `96607337566e…`, gate `1d8603dbf8bc…`, frozen list `edd1f1e709c7…`, tar `8e96c5c920ea…`, bundles `a8b7de012203…`, fingerprint `4eaef73deef8…` on all 2,500 reports, notebook 41's result `1a5fc5c509f5…` and scoring pass `0da356f7ee35…`, notebook 42's result `96cf4192b5ee…`). Images: 1,500 partial fakes, 500 entire fakes, 500 partial reals.
+- **Evidence records (item 2):** `opensdid_evidence_records_seed42.jsonl` (2,500 records, `e8fef2f98aa0…`).
+- **Sample check (item 3):** 140 images (100, 20, 20): the slot counts equal `verifier.hr_gt_counts` for all three systems.
+- **Template verdicts (item 4):** no final report missing, none differing from its record, so neither template needed the record's verdict in place of the report's.
+- **Per-image rows (item 10):** `opensdid_a1_per_image_seed42.jsonl` (7,500 rows, `634ea0423b56…`). The primary counts and difference were recomputed from these rows outside the notebook and agree exactly (the CI to within resampling noise).
+- **Compute:** 0.45 h on the CPU runtime; 0.01 CU by balance (26.47 → 26.46, Dhanush); 0.036 by rate.
+
+**Primary outcome (item 6), 10% rule, 1,500 partial fakes (1,500 photos):** region error, largest-region template minus language model = **−0.078, 95% CI [−0.101, −0.055]**. The whole CI is below 0: **Template advantage confirmed.**
+
+**Beside it (item 7), partial fakes, 10% rule (95% CIs clustered by photo):**
+
+| System | Region claims | Reports with no region claim | Region error | Image recall | Region recall (of 2,891) | HR-GT |
+|---|---|---|---|---|---|---|
+| Language model | 1,230 | 620 | 0.259 (319) [0.233, 0.287] | 0.483 [0.457, 0.508] | 0.272 [0.252, 0.293] | 0.287 [0.270, 0.306] |
+| Largest-region template | 1,008 | 492 | 0.182 (183) [0.158, 0.206] | 0.550 [0.525, 0.575] | 0.296 [0.276, 0.318] | 0.258 [0.241, 0.277] |
+| Original template | 2,288 | 492 | 0.322 (736) [0.297, 0.345] | 0.606 [0.581, 0.631] | 0.375 [0.351, 0.400] | 0.317 [0.300, 0.334] |
+
+- The three systems share the verdicts (verdict error 465 of 1,500 for each), so HR-GT differs only through region claims.
+- The largest-region template makes fewer region claims than the language model but puts one on more reports (1,008 against 880). Its image and region recall are also higher, so its lower region error does not come from claiming less often.
+- The original template finds the most true regions and has the highest region error.
+- **Secondary rules (no decision):** template minus language model, region error, −0.064 [−0.087, −0.042] at 25% and −0.060 [−0.084, −0.036] at 50%. Region error at 25% / 50%: language model 0.300 / 0.478, largest-region template 0.236 / 0.418, original template 0.364 / 0.500.
+
+**Descriptive (item 8):**
+- **Whole-image box** (one box per partial fake, the language model's verdicts), 10% rule: region error 0.471, image recall 0.529. At 25% and 50% its region error is 0.747 and 0.935.
+- **Per editor** (300 partial fakes each), region error at 10%, language model / largest-region template: FLUX 0.253 / 0.220, SD1.5 0.324 / 0.206, SD2 0.211 / 0.161, SD3 0.249 / 0.144, SDXL 0.271 / 0.194. Point estimates; no test.
+- **Region claims where there is no mask** (each counts as wrong):
+  - Entire fakes: language model 425 claims on 320 of 500 reports; largest-region template 358 on 358; original template 1,065 on 358.
+  - Partial reals: language model 130 on 94 of 500; largest-region template 118 on 118; original template 234 on 118.
+
+**Verdicts from the two passes (item 5).** These counts come from the two passes of notebook 41 and are not combined with each other in any table.
+- 14 images have a different verdict in the scoring pass and the bundle pass: 6 partial fakes, 7 partial reals and 1 entire fake.
+- **Reason, shown by the numbers for all 14:** P(edited) lies on opposite sides of 0.5 in the two passes. The largest absolute difference in any class probability is 0.091 and the median is 0.0025.
+- The changes partly cancel. Partial fakes called edited: 1,037 in the scoring pass, 1,035 in the bundle pass (4 changed one way and 2 the other). Partial reals called real: 368 and 367. Entire fakes called generated: 117 and 116.
+- A1 uses the bundle pass. Notebook 41's verdict accuracy and confusion stay as recorded.
+
+**Late reports (item 9).** The 68 reports written in notebook 42's second session are all partial reals, so they cannot affect the primary outcome (0 on partial fakes). Verdict accuracy, bundle pass:
+- **All 2,500 images:** 0.607 [0.588, 0.626]. Partial fakes 0.690, entire fakes 0.232, partial reals 0.734.
+- **Without the 68:** 0.600 [0.581, 0.619] of 2,432. Partial reals 0.715 (309 of 432); the other classes are unchanged.
+
+**For the paper (Stage 2; post hoc relative to v1):**
+- On OpenSDID the language model's region claims are less often right than a fixed rule that names the largest confident evidence region: region error 0.259 against 0.182, difference −0.078 [−0.101, −0.055]. The rule also finds more of the edited images and regions. The text does not credit the language model with localization; its claims are checked by the verifier, which is what A1 measures.
+- Each number names its system and its box rule (10% primary; 25% and 50% secondary).
+- The report verdicts are the bundle pass's (1,035 partial fakes called edited). The scoring pass's numbers (1,037) appear only with notebook 41's detection results.
+
+**OpenSDID compute, by balance:** 6.78 before + notebook 44 0.01 = **6.79 of 8.0**.

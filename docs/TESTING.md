@@ -6,6 +6,12 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BV: notebook 44 run, A1 on OpenSDID (31 Dec 2026)
+
+- **Run:** notebook 44 on a CPU runtime (main `c011895`), not a dry run; result `opensdid_a1_seed42.json` (`e64756f59292…`), read from Drive.
+- **Checked here:** the result's hashes against the per-image rows (`634ea0423b56…`) and evidence records (`e8fef2f98aa0…`) downloaded from Drive. The primary counts (319 of 1,230 and 183 of 1,008) and the difference (−0.0778) were recomputed from the per-image rows with separate code; a separate clustered bootstrap gives [−0.100, −0.055] against the notebook's [−0.101, −0.055].
+- Docs only: the result in `ANALYSIS_PLAN.md`, a ledger row in `EXPERIMENT_LOG.md`.
+
 ## PR BU: notebook 44, A1 on OpenSDID on a CPU runtime (31 Dec 2026; plan amendment of that day, items 1-10)
 
 - **New:**

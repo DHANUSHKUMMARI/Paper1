@@ -2016,13 +2016,18 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 | Original template | 2,288 | 492 | 0.322 (736) [0.297, 0.345] | 0.606 [0.581, 0.631] | 0.375 [0.351, 0.400] | 0.317 [0.300, 0.334] |
 
 - The three systems share the verdicts (verdict error 465 of 1,500 for each), so HR-GT differs only through region claims.
-- The largest-region template makes fewer region claims than the language model but puts one on more reports (1,008 against 880). Its image and region recall are also higher, so its lower region error does not come from claiming less often.
+- The largest-region template makes fewer claims (1,008 against 1,230) but on more reports (1,008 against 880). Its image and region recall are also higher.
+- **Post hoc (Dhanush, 31 Dec 2026; computed after the result, from the per-image rows, with the same clustered bootstrap):**
+  - On the 880 reports where both make a region claim, region error is 0.185 (163 of 880) for the largest-region template against 0.259 (319 of 1,230) for the language model: difference −0.074 [−0.097, −0.052].
+  - On the 584 reports where the language model makes exactly one region claim (the template makes one on each), region error is 0.175 (102 of 584) against 0.205 (120 of 584): difference −0.031 [−0.055, −0.007].
 - The original template finds the most true regions and has the highest region error.
 - **Secondary rules (no decision):** template minus language model, region error, −0.064 [−0.087, −0.042] at 25% and −0.060 [−0.084, −0.036] at 50%. Region error at 25% / 50%: language model 0.300 / 0.478, largest-region template 0.236 / 0.418, original template 0.364 / 0.500.
 
 **Descriptive (item 8):**
 - **Whole-image box** (one box per partial fake, the language model's verdicts), 10% rule: region error 0.471, image recall 0.529. At 25% and 50% its region error is 0.747 and 0.935.
+  - At 10% this single box has a higher image recall (0.529) than the language model (0.483). Recall is therefore always given with region error and with the 25% and 50% rules.
 - **Per editor** (300 partial fakes each), region error at 10%, language model / largest-region template: FLUX 0.253 / 0.220, SD1.5 0.324 / 0.206, SD2 0.211 / 0.161, SD3 0.249 / 0.144, SDXL 0.271 / 0.194. Point estimates; no test.
+  - **Post hoc:** the template's lead on FLUX is not clear: difference −0.033 [−0.088, 0.020] (clustered bootstrap, 10,000 resamples, seed 42).
 - **Region claims where there is no mask** (each counts as wrong):
   - Entire fakes: language model 425 claims on 320 of 500 reports; largest-region template 358 on 358; original template 1,065 on 358.
   - Partial reals: language model 130 on 94 of 500; largest-region template 118 on 118; original template 234 on 118.
@@ -2038,7 +2043,9 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **Without the 68:** 0.600 [0.581, 0.619] of 2,432. Partial reals 0.715 (309 of 432); the other classes are unchanged.
 
 **For the paper (Stage 2; post hoc relative to v1):**
-- On OpenSDID the language model's region claims are less often right than a fixed rule that names the largest confident evidence region: region error 0.259 against 0.182, difference −0.078 [−0.101, −0.055]. The rule also finds more of the edited images and regions. The text does not credit the language model with localization; its claims are checked by the verifier, which is what A1 measures.
+- On OpenSDID the language model's region claims are less often right than a fixed rule that names the largest confident evidence region: region error 0.259 against 0.182, difference −0.078 [−0.101, −0.055]. The rule also finds more of the edited images and regions. The text does not credit the language model with localization. The verifier checks claims against the evidence record; A1 checks region claims against the true mask.
+- Image recall is never given without region error and the 25% and 50% rules: at 10% a single whole-image box reaches 0.529 against the language model's 0.483.
+- No template lead is claimed on FLUX (post hoc, −0.033 [−0.088, 0.020]).
 - Each number names its system and its box rule (10% primary; 25% and 50% secondary).
 - The report verdicts are the bundle pass's (1,035 partial fakes called edited). The scoring pass's numbers (1,037) appear only with notebook 41's detection results.
 

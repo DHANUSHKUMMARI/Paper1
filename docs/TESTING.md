@@ -24,6 +24,15 @@ are read from the result files the notebooks write to Drive.
   - `tests/test_stage3d.py` (4 tests; `true_regions` is checked against hand counts);
   - the generator byte check;
   - the dry run (mock LLM, fake tar, list and bundles), which is added to CI and checks that a report from another input stops a resume.
+## PR BO: the OpenSDID scoring result (notebook 41; recorded 31 Dec 2026)
+
+- **Notebook 41 run** (L4, main `eddda2e`, 30 Dec): ours bf16, TruFor and ours full fp32 finished; the bundles stopped at the cap; DeepLab v3+ did not run. Result `opensdid_scoring_seed42.json` `07b60e7f…`; compute 2.73 by balance (33.24 → 30.51), 2.898 by rate.
+- **Checks (CPU, Claude):**
+  - the three per-image files match the SHA-256 values in the result;
+  - every record is on the frozen list (`edd1f1e7…`), with the expected classes and counts;
+  - the primary outcome, per-image MCC and verdict accuracy recomputed with `reporting.opensdid_outcomes` and with a separate MCC agree with the result (CIs to 4 decimals);
+  - the required secondaries (IoU, mark every pixel, per generator with SD1.5 apart, ours gated) computed with `reporting.locref`.
+- **Recorded in:** ANALYSIS_PLAN (31 Dec result section) and EXPERIMENT_LOG. Docs only; no code changes.
 
 ## PR BN: forensic views at a fixed bf16 precision, independent of the outer autocast (the fix after the cause test; 30 Dec 2026)
 

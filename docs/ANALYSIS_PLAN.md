@@ -2208,8 +2208,12 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - The bf16 lead over NPR on harmonized P1 (+0.017) does not hold in fp32 (−0.054): no lead over NPR is claimed on any P1 set.
 - The lead over AIDE on harmonized P1 holds in both precisions (mean accuracy and generated recall).
 - On raw P1 the detection model is below NPR and AIDE in both precisions.
-- The detection model is below its own CLIP probe in both precisions (descriptive; the bf16 Holm McNemar is unchanged).
+- **Detection model minus its CLIP probe, mean accuracy** (descriptive; the bf16 Holm McNemar is unchanged): bf16 raw −0.030 [−0.034, −0.026], harmonized −0.022 [−0.026, −0.018]; fp32 raw −0.088 [−0.092, −0.084], harmonized −0.092 [−0.096, −0.088]. It is below its probe in both precisions.
 - Chameleon and the unified model are not covered: no lead is claimed there.
+
+**For the r19 text (Dhanush, 31 Dec 2026):**
+- Detection is not a main contribution of the paper.
+- The localization lead on OpenSDID is overall, not on every editor (no lead over DeepLab v3+ on SD1.5 or FLUX, or over TruFor on FLUX; the template's lead on FLUX is not clear).
 
 **Confirmation of the view fix** (2,000 P1 images outside the 512; bf16 views with an fp32 network against the bf16 record; notebook 43's rule):
 - Guards against notebook 43's records passed (largest difference 1.5e-4 detection, 3.9e-4 unified).

@@ -20,7 +20,8 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "T4", "provenance
 C00 = r"""# 42 · OpenSDID confirmation, part 2: language-model reports and region truth (T4)
 
 **Approved by Dhanush, 30 Dec 2026 (batch 1); runs after notebook 41's restart; Dhanush approved the scoring result on 31 Dec 2026.**
-- **Cap:** it shares OpenSDID's **7.0 CU by balance** with notebooks 40 and 41, and stops with **0.4 to spare**. Notebook 43's 0.34 does not count.
+- **Cap:** it shares OpenSDID's **8.0 CU by balance** with notebooks 40 and 41 (Dhanush raised it from 7.0 on 31 Dec so the restart can finish), and stops with **0.4 to spare**. Notebook 43's 0.34 does not count.
+- **Restart (31 Dec):** the first session stopped at its cap with 2,432 of the 2,500 reports written. Run the notebook again with the balance shown now: the gate runs again, the saved reports are kept and skipped, and the last 68 are written. Setup takes about 50 minutes on a T4.
 - **Estimate inside the notebook:** rate × 1.48, the cautious factor.
 
 **It refuses to start unless:**
@@ -55,11 +56,12 @@ STEP = 'Stage 3d part 2: OpenSDID language-model reports and region truth (plan 
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 D_BALANCE_START = 33.59        # the balance before notebook 40 ran (Dhanush, 30 Dec 2026)
 EXCLUDED_CU = 0.34             # notebook 43's use, which does not count against OpenSDID
-D_CAP = 7.0                    # OpenSDID, by balance: notebooks 40, 41 and 42 together (Dhanush: 3.5, 4.6 on 30 Dec, 7.0 on 31 Dec)
+D_CAP = 8.0                    # OpenSDID, by balance: notebooks 40, 41 and 42 together (Dhanush: 3.5, 4.6 on 30 Dec, 7.0 then 8.0 on 31 Dec)
 SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
 BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['T4']
-EST_CU = 1.2                   # by balance (rate x 1.48): 2,500 reports on a T4 (Stage 3 cost table 1.2 by rate, cautious)
+EST_CU = 1.9                   # by balance (rate x 1.48) for the restart: about 1 h on a T4 (setup 51 min, model 5 min, 68 reports 1.5 min,
+                               # as timed in the first session); the first session (2,432 reports) used 1.97 by balance
 BATCH = 128                    # as notebooks 18 and 34
 
 

@@ -1892,3 +1892,17 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **OpenSDID so far, by balance:** notebook 40 0.01 + notebook 41 2.73 + 0.67 = **3.41 of 7.0**. That leaves 3.19 before the 0.4 spare for notebook 42.
 
 **Still to run:** notebook 42 (reports and region truth, A1). RADAR and Mesorch belong to Stage 3b.
+
+### 31 Dec 2026 — notebook 42's first session stopped at its cap; the OpenSDID cap is raised to 8.0 for the restart (Dhanush); written before the restart
+
+**First session** (T4, main `a1bd8f3`): it stopped at its own count of 3.30 against its 3.19 stop, with **2,432 of the 2,500 reports written**. Each saved report carries the run's fingerprint (bundles, model, report code), so a restart keeps and skips them. Cell 7 did not run, so no result file or compute record was written.
+- **Times, from the files on Drive:** setup (install, staging, the input gate and the region truth) about 51 minutes; model load and smoke test about 5 minutes; 2,432 reports in about 44 minutes (about 55 per minute).
+- **The 68 missing reports** are the last 68 images in staging order. They are not a random subset, so the reports are finished rather than analysed as 2,432.
+- **Compute, by balance:** 1.97 CU (29.84 → 27.87, Dhanush); about 2.23 by rate at the stop. OpenSDID so far: 3.41 + 1.97 = **5.38**.
+- **My estimate was wrong:** I gave 40–60 minutes from the Stage 3 cost table without checking it against this notebook's setup. The restart estimate below uses the times measured above.
+
+**Cap raised to 8.0 CU by balance** (Dhanush, 31 Dec 2026; from 7.0), for notebooks 40, 41 and 42 together, still with 0.4 to spare and rate × 1.48 inside the notebook.
+- **Why:** under 7.0 the restart would stop after about 39 minutes (1.22 CU left), during setup again.
+- **The restart:** same inputs; the gate runs again; the saved reports are kept; the last 68 are written; then the result and the compute record. The region-truth file is rewritten from the same masks.
+- **Estimate:** about 1 hour on a T4 (setup 51 minutes, model 5, reports 1.5): 1.9 CU by balance at rate × 1.48, about 1.1 at the measured ratio. With the balance at 27.87 the notebook stops at 2.22, after about 70 minutes.
+- **Nothing else changes:** prompts, model, verifier, thresholds and the A1 rules are as fixed before any OpenSDID image was scored.

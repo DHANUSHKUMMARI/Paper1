@@ -67,3 +67,21 @@ def test_view_check_on_cpu():
     out = S.view_check(ForensicViews(), [torch.rand(3, 40, 48, generator=g)], torch.device("cpu"))
     assert out["identical"] is True
     assert out["cpu_vs_device_max_abs"]["trace"] == 0.0
+
+
+def test_true_regions_matches_notebook_37_rules():
+    mask = np.zeros((100, 100), bool)
+    mask[10:30, 10:30] = True  # 400 px: kept
+    mask[60:80, 60:70] = True  # 200 px: kept
+    mask[95, 95] = True  # 1 px < 0.1% of 10,000: small
+    regions = [{"id": "E1", "bbox": [10, 10, 20, 20]}, {"id": "E2", "bbox": [50, 50, 40, 40]},
+               {"id": "E3", "bbox": [-10, -10, 5, 5]}]  # fmt: skip
+    t = S.true_regions(mask, regions)
+    assert t["sizes"] == [400, 200]
+    assert t["small"] == 1
+    assert t["shares"]["E1"] == 1.0
+    assert t["inside"]["E1"] == [1.0, 0.0]
+    assert t["inside"]["E2"] == [0.0, 200 / 1600]
+    assert t["shares"]["E2"] == 200 / 1600
+    assert t["shares"]["E3"] == 0.0
+    assert t["inside"]["E3"] == [0.0, 0.0]

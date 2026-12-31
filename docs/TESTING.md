@@ -15,6 +15,24 @@ are read from the result files the notebooks write to Drive.
   - the DeepLab comparison and its per-generator table were recomputed from `opensdid_deeplab.jsonl` with `reporting.opensdid_outcomes.primary` and `reporting.locref`. They match the notebook exactly.
 - **Checks:** full `pytest -q` passes.
 
+## PR BJ: notebook 42, OpenSDID language-model reports and region truth (Stage 3d part 2; batch 1, 30 Dec 2026)
+
+- **Approved:** Dhanush, 30 Dec 2026 (batch 1). The scoring result of notebook 41 was approved on 31 Dec; notebook 42 runs after notebook 41's restart (PR BP).
+- **Cap:** it shares OpenSDID's 7.0 CU by balance (Dhanush: 3.5, then 4.6, then 7.0 on 31 Dec) with notebooks 40 and 41, and stops with 0.4 to spare. Notebook 43's 0.34 is excluded, and balance use is estimated as rate × 1.48, as in notebook 41.
+- **Estimate:** 1.2 CU, from the Stage 3 cost table.
+- **Gate:** notebook 41's result must show its bf16 scores and all bundles done.
+- **Input gate:** notebook 41's result scored the committed frozen list and the same `opensdid` tar. Every staged image and mask matches the list (`stage3d.check_staged`). There are 3 bundle files per image, and each bundle's regions are reproduced from its image (`claimflow.region_mismatches`, as notebook 34).
+- **Reports:** Qwen2.5-7B AWQ with verifier v1 on all frozen images, exactly as notebooks 18 and 34 (temperature 0, batch 128). The resume fingerprint covers the bundles, the model and the report code.
+- **Region truth:** `stage3d.true_regions`, numbers only. For each partial fake it records:
+  - each box's share inside the > 127 mask (`verifier.box_inside_fraction`);
+  - the 8-connected components with at least 0.1% of the pixels, plus the count of smaller ones;
+  - each box's share inside each component (notebook 37's rule).
+  It stops if a box's component shares do not add up to its mask share.
+- **Left to the CPU analysis:** both templates and all scores (HR-GT, region error at the 10% rule, image and region recall, the paired template − language-model difference).
+- **Checks:**
+  - `tests/test_stage3d.py` (4 tests; `true_regions` is checked against hand counts);
+  - the generator byte check;
+  - the dry run (mock LLM, fake tar, list and bundles), which is added to CI and checks that a report from another input stops a resume.
 ## PR BP: notebook 41 restart under the 7.0 cap, keeping the first session's files (31 Dec 2026)
 
 - **Why:** the first session (30 Dec) stopped at its cap during the bundles; DeepLab v3+ did not run. Dhanush approved the scoring result and raised the OpenSDID cap to 7.0 by balance (ANALYSIS_PLAN, 31 Dec).

@@ -6,6 +6,16 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BO: the OpenSDID scoring result (notebook 41; recorded 31 Dec 2026)
+
+- **Notebook 41 run** (L4, main `eddda2e`, 30 Dec): ours bf16, TruFor and ours full fp32 finished; the bundles stopped at the cap; DeepLab v3+ did not run. Result `opensdid_scoring_seed42.json` `07b60e7f…`; compute 2.73 by balance (33.24 → 30.51), 2.898 by rate.
+- **Checks (CPU, Claude):**
+  - the three per-image files match the SHA-256 values in the result;
+  - every record is on the frozen list (`edd1f1e7…`), with the expected classes and counts;
+  - the primary outcome, per-image MCC and verdict accuracy recomputed with `reporting.opensdid_outcomes` and with a separate MCC agree with the result (CIs to 4 decimals);
+  - the required secondaries (IoU, mark every pixel, per generator with SD1.5 apart, ours gated) computed with `reporting.locref`.
+- **Recorded in:** ANALYSIS_PLAN (31 Dec result section) and EXPERIMENT_LOG. Docs only; no code changes.
+
 ## PR BN: forensic views at a fixed bf16 precision, independent of the outer autocast (the fix after the cause test; 30 Dec 2026)
 
 - **Why:** the cause test passed (ANALYSIS_PLAN, 30 Dec night). The bf16/fp32 gap comes from the precision of the views (SRM conv, block DCT), not the network. Both final models were trained and recorded with bf16 views.

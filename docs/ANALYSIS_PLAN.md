@@ -1776,3 +1776,84 @@ The TruFor step for the 5 BR-Gen images is removed here, since notebook 43 did i
 **Rules for r19 (recorded now).**
 - Write "the precision of the forensic views accounts for the gap".
 - For the T4 parity gate, write "consistent with", never "caused by".
+
+### 31 Dec 2026 — result of the OpenSDID scoring (notebook 41, run 30 Dec; read by the rules fixed before the run)
+
+**Run:** notebook 41, L4, main `eddda2e`. Result `runs/opensdid/opensdid_scoring_seed42.json`, SHA-256 `07b60e7fda6955592fde1a9c4a6c6d0b9934fdfbf787277cca74caf93b20c750`.
+- **Inputs:** frozen list `edd1f1e709c7…`, tar `8e96c5c920ea…`, unified seed 42 `48df4d47ee07…`, TruFor at commit `ae54475df6f4` with weights `953f1f7eda0d…`. The gate passed: notebook 39's STOP (`054aa2e0…`) and notebook 43's PASS (`353954a7…`).
+- **Per-image files** (SHA-256 checked against the result):
+  - `opensdid_ours_bf16_seed42.jsonl` `0da356f7ee35…` (2,500 images; network bf16, views bf16);
+  - `opensdid_ours_fp32_seed42.jsonl` `574a36a48374…` (2,500 images; network fp32, views fp32);
+  - `opensdid_trufor.jsonl` `ef039f2d8036…` (the 1,500 partial fakes).
+- **Checked again on CPU (Claude, 31 Dec):** every record is on the frozen list and every number below was recomputed from these files. A second MCC written separately agrees and the bootstrap CIs agree to 4 decimals.
+- **View check on the L4: passed.** Fixed bf16 views were bit-identical to inherited bf16 views (4 images). For information: the largest CPU-to-L4 difference was 0.33 on the noise view and 0.38 on the frequency view.
+- **Stopped at the cap during the bundles.** Ours bf16, TruFor and ours fp32 finished. The bundles stopped part-way and DeepLab v3+ (A2) did not run. The reports (notebook 42) have not run.
+
+**Primary outcome: confirmed.** Pooled MCC on the 1,500 partial fakes, ours − TruFor, paired bootstrap 95% CI (10,000 resamples, seed 42, clustered by photo id):
+
+| Precision | Ours | TruFor | Ours − TruFor [95% CI] |
+|---|---|---|---|
+| **bf16 (decides)** | 0.3795 | 0.1992 | **+0.1803 [0.1489, 0.2119]** |
+| full fp32 (sensitivity) | 0.3739 | 0.1992 | +0.1747 [0.1437, 0.2059] |
+
+- **The lower bound is above 0 in bf16**, so the BR-Gen MCC lead is confirmed on OpenSDID. It also holds in full fp32, as the r19 rule requires for any lead.
+- **Pooled and per-image MCC agree** (both positive, both CIs exclude 0), so the disagreement rule does not apply.
+
+**Required secondary outcomes** (descriptive; no test). Pooled / per-image, on the partial fakes; undefined per-image MCC counts as 0.
+
+| Set (images) | System | Pooled IoU | Pooled MCC | Per-image IoU | Per-image MCC |
+|---|---|---|---|---|---|
+| All five (1,500) | mark every pixel | 0.1757 | 0 | 0.1764 | 0 |
+| | ours bf16 | 0.2761 | 0.3795 | 0.2323 | 0.2854 |
+| | ours bf16 gated | 0.2717 | 0.3778 | 0.2185 | 0.2592 |
+| | ours fp32 | 0.2542 | 0.3739 | 0.2113 | 0.2675 |
+| | ours fp32 gated | 0.2478 | 0.3700 | 0.1941 | 0.2352 |
+| | TruFor | 0.1359 | 0.1992 | 0.1560 | 0.1643 |
+| SD1.5 apart (300) | mark every pixel | 0.1773 | 0 | 0.1770 | 0 |
+| | ours bf16 | 0.2446 | 0.3445 | 0.1968 | 0.2468 |
+| | ours fp32 | 0.2214 | 0.3373 | 0.1806 | 0.2361 |
+| | TruFor | 0.1264 | 0.1972 | 0.1329 | 0.1403 |
+| Other four (1,200) | ours bf16 | 0.2839 | 0.3880 | 0.2411 | 0.2951 |
+| | ours fp32 | 0.2623 | 0.3828 | 0.2189 | 0.2753 |
+| | TruFor | 0.1382 | 0.1998 | 0.1618 | 0.1703 |
+
+Per generator (300 each), bf16 ours / TruFor / mark every pixel:
+
+| Generator | Pooled MCC (ours / TruFor) | Pooled IoU (ours / TruFor / mark all) | Per-image IoU (ours / TruFor) | Per-image MCC (ours / TruFor) |
+|---|---|---|---|---|
+| FLUX | 0.2717 / 0.2259 | 0.1804 / 0.1681 / 0.1717 | **0.1574 / 0.1825** | 0.2038 / 0.1939 |
+| SD1.5 | 0.3445 / 0.1972 | 0.2446 / 0.1264 / 0.1773 | 0.1968 / 0.1329 | 0.2468 / 0.1403 |
+| SD2.1 | 0.3918 / 0.1261 | 0.2829 / 0.0894 / 0.1990 | 0.2408 / 0.1225 | 0.2908 / 0.1185 |
+| SD3 | 0.4848 / 0.2471 | 0.3867 / 0.1660 / 0.1657 | 0.3362 / 0.2069 | 0.3979 / 0.2262 |
+| SDXL | 0.3909 / 0.2021 | 0.2777 / 0.1343 / 0.1649 | 0.2302 / 0.1354 | 0.2877 / 0.1425 |
+
+- **FLUX is the weak case.** Our pooled IoU (0.180) is barely above marking every pixel (0.172) and TruFor's per-image IoU is above ours (0.183 against 0.157). Our pooled MCC is still higher (0.272 against 0.226). These are point estimates; no per-generator CI was planned.
+- **SD1.5, the one editor outside our training set,** shows the lead as well (pooled MCC 0.345 against 0.197).
+- **Gating by our own verdict** costs little pooled (0.3795 → 0.3778) and more per image (0.2854 → 0.2592), because the 441 partial fakes we call "real" lose their masks.
+
+**Verdict accuracy, ours, all 2,500 images.** A4 found no format difference between real and fake files (all JPEG; median quality 85-88), so no "possibly affected by file format" label applies.
+
+| Precision | Edited (1,500) | Generated (500) | Real (500) |
+|---|---|---|---|
+| bf16 | 0.6913 | 0.2340 | 0.7360 |
+| full fp32 | 0.6213 | 0.2120 | 0.8240 |
+
+- **bf16 confusion** (rows true, columns predicted): edited → 1,037 edited, 441 real, 22 generated; generated → 117 generated, 371 edited, 12 real; real → 368 real, 130 edited, 2 generated.
+- **Generated accuracy by generator (bf16):** FLUX 0.33, SD1.5 0.64, SD2.1 0.14, SD3 0.04, SDXL 0.02. The entire fakes are mostly called "edited", not "real".
+- **Post hoc reading (not pre-registered):** 488 of the 500 entire fakes (97.6%) are called either edited or generated.
+- **Precision moves the verdicts, not the localization:** 259 verdicts (10.4%) change between bf16 and fp32. fp32 calls more images real: 124 partial fakes are right only in bf16 and 51 partial reals are right only in fp32.
+
+**Not yet available:** the bundles are incomplete, DeepLab v3+ (A2) did not run and the reports and region truth (notebook 42, A1) have not run. RADAR and Mesorch belong to Stage 3b.
+
+**Compute.**
+- **By balance:** 2.73 CU (33.24 → 30.51, Dhanush).
+- **By rate:** 2.898 CU (1.058 h on the L4), a balance-to-rate ratio of 0.94.
+- **The notebook's own count** (rate × 1.48) reached 4.29, about 0.1 past its 4.19 stop, because the check runs between steps. The real cost stayed far inside the cap.
+- **OpenSDID so far, by balance:** notebook 40 0.01 + notebook 41 2.73 = 2.74 of 4.6. That leaves 1.46 before the 0.4 spare.
+
+**Approved by Dhanush (31 Dec 2026).** The scoring result above is approved. To finish OpenSDID, the cap is raised from 4.6 to **7.0 CU by balance** (notebooks 40, 41 and 42 together, 0.4 spare, rate × 1.48 inside the notebooks). Written before anything else runs:
+- **Notebook 41 restarts** on the same frozen list. The gate and the L4 view check run again. The scores already on Drive are kept and skipped (`stage3d.ResumableLog`). The remaining bundles are written, and DeepLab v3+ (A2) runs if it fits.
+- **Nothing is overwritten.** The first session's result (`07b60e7f…`) and compute record (`bbc7ac54…`) are kept as `*.session1.json`. The new result records them.
+- **The primary outcome stays as recorded above.** The restart recomputes the outcomes from the same per-image files, so they must match exactly; any difference is reported, not replaced.
+- **Then notebook 42** (reports and region truth, A1) runs under the same cap.
+- **Estimates by balance (rate × 1.48):** the restart about 1.8, notebook 42 about 1.2. This run's real ratio was 0.94, so these are cautious.

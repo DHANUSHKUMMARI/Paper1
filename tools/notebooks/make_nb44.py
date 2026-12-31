@@ -293,7 +293,7 @@ if EVIDENCE_JSONL.is_file() and EVIDENCE_JSONL.read_text() != _text:
     raise RuntimeError(f'{EVIDENCE_JSONL.name} exists with other content: move it aside and rerun (tell Claude)')
 EVIDENCE_JSONL.write_text(_text)
 SHA['evidence_records'] = _sha(EVIDENCE_JSONL)
-print('evidence records', len(RECORDS), '| saved', EVIDENCE_JSONL.name, SHA['evidence_records'][:12], since_start())"""
+print('evidence records', len(RECORDS), '-> written to', EVIDENCE_JSONL.name, SHA['evidence_records'][:12], since_start())"""
 
 C06 = r"""# Cell 6 (items 3-4): the three systems' rows, the template-verdict check and the hr_gt_counts check on a sample
 sys.path.insert(0, REPO)

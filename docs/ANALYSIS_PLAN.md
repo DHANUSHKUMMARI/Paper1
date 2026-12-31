@@ -2137,3 +2137,89 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
   - **If that holds:** session 1 uses about 1.8 by balance. Session 2 then has about 5.5 − 1.8 − 0.4 = 3.3 by the rule, enough for the confirmation.
   - **If session 1 uses as much as the rule says:** session 2 has about 0.1. The confirmation is then not run. It is reported as "not run: does not fit the cap".
 - **Budget record:** notebook 45a writes the first balance to `runs/checkpoints/fp32_detection_sessions.json`. Each later session reads it and computes its spend as that balance minus the current one, minus `EXCLUDED_CU` (other notebooks run in between).
+
+----
+### 31 Dec 2026 — Stage 3b plan: RADAR and Mesorch on the OpenSDID partial fakes, with a fresh estimate (written before any run; post hoc; not approved to run)
+
+**Status.** Plan and estimate only (Dhanush, 31 Dec 2026). Nothing runs until Dhanush approves a cap. Both systems are added after the main results were known, so every number from them is labelled **post hoc** in the text and tables. This section replaces the cost row "b" of the Stage 3 table (5.5 estimate, 8.0 cap, 10,000 images × 2 at a guessed 5 images/s).
+
+**Order.** Each step has its own cost. A step runs only if its estimate fits what is left of the cap.
+1. RADAR on the 1,500 OpenSDID partial fakes of the frozen list (`edd1f1e7…`).
+2. Mesorch on the same 1,500 images.
+3. BR-Gen (P3, 6,000 images): only if the budget allows. It needs its own approval (costs below).
+
+**What was checked before the estimate (31 Dec 2026).**
+
+| | RADAR | Mesorch |
+|---|---|---|
+| Paper | Costanzino et al., "Towards Reliable Identification of Diffusion-based Image Manipulations", NeurIPS 2025, arXiv:2506.05466 | Zhu et al., "Mesoscopic Insights: Orchestrating Multi-scale & Hybrid Architecture for Image Manipulation Localization", AAAI 2025, arXiv:2412.13753 |
+| Code | `alex-costanzino/RADAR-code`, commit `06dba26e8976` | `scu-zjz/Mesorch`, commit `f6c67cf9ebc3`; test pipeline from `imdlbenco` 0.1.46 (PyPI, CC BY 4.0) |
+| Licence | Code and weights: Apache 2.0 (README; `LICENSE.txt`, © 2025 BBC R&D, based on DINOv2). **It loads Depth-Anything-V2-Base (`depth-anything/Depth-Anything-V2-Base-hf`, revision `b1958afc87fb`), which is CC BY-NC 4.0: non-commercial use only.** Our use is non-commercial research. The paper states this. DINOv2 ViT-B/14 with registers comes through `torch.hub` (`facebookresearch/dinov2`, commit `7764ea0f912e`, Apache 2.0) | MIT (`LICENSE`, © 2024 K-Squad) |
+| Official weights | Public Google Drive folder of the first author (linked from the README): `fusion_block_multimodal_15k_10inp_120ep_4bs.pth` (23,646,170 bytes) and `projector_multimodal_15k_10inp_120ep_4bs.pth` (14,208,328 bytes). Depth-Anything-V2-Base `model.safetensors`: SHA-256 `9996d15c334d264c…` (from the Hugging Face LFS record, 389,916,980 bytes) | Public Google Drive folder (linked from the README; Baidu mirror): `mesorch-98.pth` (1,023,886,070 bytes). Mesorch-P (`mesorch_p-118.pth`) is not used |
+| SHA-256 of the weights | **Not yet computed.** The Drive connector reads at most 10 MB and this sandbox cannot reach drive.google.com. The notebook's first step (CPU, before any GPU) downloads each file, writes its SHA-256 and byte count to the gate file; later sessions stop if a file differs. The byte counts above must match | Same |
+
+**Training data and overlap with OpenSDID.**
+- **OpenSDID** (our frozen list): five editors (SD1.5, SD2.1, SDXL, SD3, Flux.1); real photos from megalith-10m (Flickr).
+- **RADAR** was trained on BBC-PAIR-ID: 15,000 OpenImages-v7 photos, each inpainted by 10 editors: SD 1.4, 1.5 and 2.1, SD 3 and 3.5, SDXL, Kandinsky 2.2 and 3.1, FLUX.1 schnell and dev (paper, Sect. 4.1).
+  - All five OpenSDID editor families are among them.
+  - RADAR is therefore described as **"trained on these editor families"**, never as unseen.
+  - The editor versions, prompts and masks differ from OpenSDID's.
+  - Photos: OpenImages and megalith-10m both draw on Flickr. A shared photo is possible and is not checked.
+- **Mesorch** was trained on the CAT-Net protocol (paper, "Training"; `balanced_dataset.json`): CASIA v2, FantasticReality, IMD2020 and tampCOCO (splicing, copy-move and two blended copy-move sets).
+  - These are splicing, copy-move and classical inpainting edits, with no diffusion editor. None of OpenSDID's editors is in its training data.
+  - Photos: tampCOCO uses COCO (Flickr). A shared photo with megalith-10m is possible and is not checked.
+- **Comparison.** The overlap differs for every system: RADAR (all five families), ours and DeepLab v3+ (four of five: SD1.5 is outside our training split) and Mesorch and TruFor (none). Every table states it beside each system.
+
+**Scoring, fixed now (before any score is seen).** Both follow the official code. The changes we make are listed.
+- **RADAR** (`C_infer_single-image.py`):
+  - edge-padded to a square (`SquarePad`), bicubic resize to 896 × 896, ImageNet mean and std;
+  - DINOv2 and Depth-Anything features, fusion block, projector, sigmoid;
+  - bilinear resize to the longer side, then centre-cropped to the image size.
+  - Checkpoint label `multimodal_15k_10inp`, 120 epochs, batch 4 (the README's defaults).
+  - **Precision:** fp32, no autocast, PyTorch's default TF32 settings (matmul off, cuDNN on), as in the official script.
+  - **Changes:** images are converted to RGB first (the script assumes RGB). The script draws a heat map and sets no localization threshold, so **0.5 on the sigmoid** is fixed here: the paper's detection threshold and the threshold used for ours, TruFor and DeepLab v3+.
+- **Mesorch** (IMDL-BenCo `test.py`, `test_mesorch_f1.sh`):
+  - model `Mesorch`, checkpoint `mesorch-98.pth`;
+  - resize to 512 × 512 (`--if_resizing`), IMDL-BenCo's normalisation, sigmoid output;
+  - **threshold 0.5** (the paper's and the script's `PixelF1(threshold=0.5)`).
+  - **Precision:** fp32, as in the script.
+  - **Change:** IMDL-BenCo scores the mask at 512 × 512. Here the map is resized bilinearly to the image size before the threshold, so every system is scored at the true mask's size.
+- **Fidelity check:** neither repository ships a test image with a mask. RADAR is checked by running the official single-image script and our batch path on the same 5 OpenSDID images: the maps must agree within 1e-5. Mesorch is checked the same way against IMDL-BenCo's `test.py` path on 5 images. The run stops on a disagreement.
+- **Never changed after scores are seen:** threshold, resize, checkpoint or precision. A failure to load or run is reported as such. No other setting is tried.
+
+**Metrics.** These are the same as for ours, TruFor and DeepLab v3+ (A2), on the same 1,500 partial fakes against the same binarized true masks.
+- Pooled and per-image MCC and IoU; the mark-every-pixel reference.
+- Per editor: 300 images each.
+- **Paired intervals:** ours minus each system, for pooled and per-image MCC and IoU, using our bf16 record (primary) and our full-fp32 record (sensitivity, already saved). 10,000 resamples, seed 42, clustered by photo id (1,500 distinct photos, so per image in effect). Per-editor intervals are descriptive.
+- No new test and no Holm family: the comparisons are descriptive, with intervals.
+
+**Rule, fixed now: if either beats us, the paper reports it.**
+- **Beats us:** a higher pooled MCC than ours with the paired 95% interval excluding 0. The paper's OpenSDID table and its text say so, beside the overlap statement. The claim "our localization lead on OpenSDID" is then withdrawn for that system.
+- **Higher point estimate, interval includes 0:** reported as such; no lead over that system is claimed.
+- **Per editor:** any editor where a system is above us with the interval excluding 0 is named in the text.
+- These hold in both of our precisions. A result that depends on the precision is reported as depending on it.
+
+**Fresh estimate (L4, 2.74 CU/h; by balance = by rate × 1.48).**
+- **Measured inputs:**
+  - TruFor on the 2,500 OpenSDID images: 1,117.1 s (notebook 41, L4), 0.447 s per image.
+  - Setup about 9 min (notebook 43).
+  - Recent balance use against the rate count: notebook 41 0.94, notebooks 45a, 45 and 45b 0.88. The 1.48 rule is kept.
+- **Per-image assumptions** (not measured; the notebook times the first 50 images and stops early if the projection exceeds the stop):
+  - **RADAR:** two ViT-B/14 encoders at 896 × 896 (4,096 patches each) plus the fusion, in fp32. By our count about 2 TFLOPs per image, about twice TruFor at its input size. Planned at **0.9 s per image**.
+  - **Mesorch:** 125 GFLOPs at 512 × 512 (paper, Table 3). Planned at TruFor's measured **0.45 s per image** as an upper bound: loading and resizing dominate.
+- **Downloads and installs:** RADAR about 4 min (DINOv2 about 0.35 GB, Depth-Anything 0.39 GB, weights 38 MB); Mesorch about 4 min (`imdlbenco`, checkpoint 1.02 GB).
+
+| Step | Minutes | CU by rate | CU by balance (× 1.48) |
+|---|---|---|---|
+| 1. RADAR, OpenSDID 1,500 (setup 9, downloads 4, scoring 22.5, metrics 1) | 36.5 | 1.67 | 2.47 |
+| 2. Mesorch, OpenSDID 1,500, same session (downloads 4, scoring 11.2, metrics 1) | 16.2 | 0.74 | 1.09 |
+| 1 + 2 in one session | 52.7 | 2.41 | **3.56** |
+| 2 alone, own session (+ 9 setup) | 25.2 | 1.15 | 1.70 |
+| 3a. RADAR, BR-Gen 6,000 (staging 3, scoring 90) | 93 | 4.25 | 6.29 |
+| 3b. Mesorch, BR-Gen 6,000 (staging 3, scoring 45) | 48 | 2.19 | 3.24 |
+
+- **Proposed cap for steps 1 and 2:** 4.5 CU by balance. The run stops at 4.1 with 0.4 spare, about 0.5 above the estimate. It uses the session ledger and the balance check (refuses a typed balance not below the last session's, unless overridden in writing). Parts are saved and resume after a stop.
+- **BR-Gen** (steps 3a and 3b, 9.5 by balance together) does not fit with steps 1 and 2 in one cap. It needs its own approval. The balance is 22.78.
+- **CPU first:** the downloads, hashes, the frozen-list check and the fidelity paths are written and dry-run on CPU before the GPU is connected.
+
+**Not run and not claimed:** RADAR's and Mesorch's detection scores; the 500 partial reals and 500 fully generated images (localization is scored on partial fakes only, as in A2); any retraining or fine-tuning.

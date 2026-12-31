@@ -1946,3 +1946,51 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 **OpenSDID compute, by balance:** notebook 40 0.01, notebook 41 2.73 + 0.67, notebook 42 1.97 + 1.21 (both stopped) + 0.15, notebook 42a 0.04 = **6.78 of 8.0**. Of this, 3.18 went to the two notebook 42 sessions that stopped at their cap (the first of them wrote 2,432 reports).
 
 **Still to do:** the A1 analysis on CPU. RADAR and Mesorch belong to Stage 3b.
+
+### 31 Dec 2026 — A1 on OpenSDID: how the report comparison is computed (notebook 44, CPU runtime); written before it runs (Dhanush)
+
+**What runs.** Notebook 44 on a CPU runtime scores the three report systems of A1 (30 Dec) on the 2,500 frozen images. It uses `reporting.report_scores` only; no scoring rule is new. **Cap:** 0.3 CU by balance, inside OpenSDID's 8.0 (6.78 used before it). **Estimate:** 0.1 CU by balance (about 50 minutes). Notebook 42a did more on the same runtime in 40 minutes (0.66 h): the same bundle reads and hashes, plus staging the whole tar and reproducing every region from its image, which notebook 44 does not do. No A1 score is printed or read before the notebook is merged.
+
+1. **Inputs, each checked before anything is scored; any mismatch stops the notebook:**
+   - the reports file (`d78ade58426a…`, the hash in notebook 42's result `96cf4192b5ee…`);
+   - the region truth (`96607337566e…`), the gate file (`1d8603dbf8bc…`) and the committed frozen list (`edd1f1e709c7…`);
+   - the 7,500 bundle files, hashed again (`a8b7de012203…`);
+   - the report fingerprint (`4eaef73deef8…`), recomputed from the bundles, model and report code at the commit that runs; it must be on all 2,500 reports;
+   - exactly one report per frozen image.
+2. **Evidence records:** the 2,500 records are read from the bundles and saved to Drive as one file, `opensdid_evidence_records_seed42.jsonl`, with its SHA-256 in the result.
+3. **Scoring:**
+   - Each slot is scored with its box's share inside the mask, taken from the region truth (`report_scores.region_share`).
+   - **Check on a sample:** 100 partial fakes, 20 entire fakes and 20 partial reals (seed 42) are scored again through `verifier.hr_gt_counts`, with the masks read from the tar. The two must agree on every count, for all three systems, or the notebook stops.
+   - **Intervals:** every interval is clustered by source-photo id, as the Stage 2 plan fixes. `report_scores` gets an optional cluster argument for this; its rules and its earlier outputs do not change (tested). The 1,500 partial fakes come from 1,500 distinct photos, so for the primary outcome this is the same as resampling images.
+4. **Template verdicts:**
+   - `largest_rows` copies the verdict from the language-model report.
+   - The notebook checks, for every image, that the final report exists and that its verdict equals the evidence record's.
+   - If a final report is missing or differs, the record's verdict is used for both templates and the count is reported.
+   - The original template takes its verdict from the record by construction; this is checked too.
+5. **Verdicts from the two passes of notebook 41:**
+   - The **scoring pass** (`precision.score`, `opensdid_ours_bf16_seed42.jsonl` `0da356f7…`) called 1,037 partial fakes edited.
+   - The **bundle pass** (`cp5.explain_image`, one image at a time, written across two sessions) gives the evidence records. The reports' verdicts are the bundle pass's, because the verifier replaces any other verdict; the reports call 1,035 partial fakes edited.
+   - The notebook counts every image whose verdict differs between the two passes, by class. For each such image it gives the three class probabilities from both passes.
+   - **A reason is written only if those numbers show it** (for example, P(edited) on opposite sides of 0.5).
+   - The two sets of numbers are never put in one table. A1 uses the bundle pass; notebook 41's verdict accuracy and confusion stay as recorded.
+6. **Primary outcome (A1, unchanged):**
+   - region error at the 10% rule on the 1,500 partial fakes: the largest-region template minus the language model;
+   - a paired bootstrap 95% CI, clustered by photo;
+   - **"Template advantage confirmed"** only if the whole CI is below 0, otherwise **"not confirmed"**.
+7. **Always given beside it, for all three systems** (language model, largest-region template, original template) on the partial fakes:
+   - the number of region claims and the reports with no region claim;
+   - image recall, region recall and HR-GT.
+   - **Secondary:** the same numbers and the same difference at the 25% and 50% box rules. No decision is attached to them.
+8. **Descriptive, labelled as such:**
+   - the whole-image-box reference (`report_scores.one_whole_box`, the language model's verdicts, each image's mask share);
+   - the same scores per editor (300 partial fakes each), with clustered intervals and no test;
+   - the region claims each system makes on entire fakes and partial reals, which have no mask, so each such claim counts as wrong.
+9. **The 68 late reports** (notebook 42's second session) are all partial reals from SDXL.
+   - They cannot affect the primary outcome, which is on partial fakes only.
+   - Verdict accuracy is given on all 2,500 images and again without the 68.
+10. **Per-image rows** are saved for every system, so everything can be recomputed: `opensdid_a1_per_image_seed42.jsonl`, with its SHA-256 in the result `opensdid_a1_seed42.json`.
+
+**For the paper (Dhanush, 31 Dec 2026; checked against the results recorded above):**
+- **No lead is claimed over DeepLab v3+ on SD1.5 or FLUX** (pooled MCC +0.014 on each; point estimates, no per-generator CI).
+- **No lead is claimed over TruFor on FLUX.** TruFor's per-image IoU is above ours (0.183 against 0.157), although our pooled MCC is higher (0.272 against 0.226).
+- **Most entire fakes are called partly edited:** 371 of 500 in the scoring pass, 372 of 500 in the reports. The text says so; each number names its pass.

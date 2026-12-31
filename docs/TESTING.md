@@ -6,6 +6,18 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BU: notebook 44, A1 on OpenSDID on a CPU runtime (31 Dec 2026; plan amendment of that day, items 1-10)
+
+- **New:**
+  - `reporting/opensdid_a1.py`: the three report systems from `report_scores` rows, the template-verdict check, the `hr_gt_counts` sample check, the decision rule, the two verdict passes and the per-image rows;
+  - `tools/notebooks/make_nb44.py` and `notebooks/44_opensdid_a1_reports.ipynb` (CPU; cap 0.3 CU by balance, estimate 0.1).
+- **Changed:** `report_scores` takes an optional cluster argument (every A1 interval is clustered by photo) and an optional list of masked parts. With neither given, its outputs are unchanged: its own tests pass as before, and with one image per cluster the clustered interval is the image interval, to the bit.
+- **Tests:** `tests/test_opensdid_a1.py` (9). The slot counts must equal `hr_gt_counts`, and a wrong share stops the check. Templates take the record's verdict when a final report is missing or differs. The decision needs the whole CI below 0. Both reasons for a changed verdict are covered. The per-image rows recompute the scores. Every hash notebook 44 checks is cited in the plan, and the notebook has no GPU metadata.
+- **Dry run** (CI step added), on fake inputs:
+  - every check passes, the sample check covers all six images and one changed verdict between the passes is found;
+  - a changed reports file stops the input gate.
+- No A1 score has been computed on OpenSDID.
+
 ## PR BT: notebooks 42a and 42 run, all 2,500 OpenSDID reports (31 Dec 2026)
 
 - **Docs only:** the result section in ANALYSIS_PLAN, two EXPERIMENT_LOG rows.

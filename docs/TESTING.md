@@ -24,6 +24,16 @@ are read from the result files the notebooks write to Drive.
   - `tests/test_stage3d.py` (4 tests; `true_regions` is checked against hand counts);
   - the generator byte check;
   - the dry run (mock LLM, fake tar, list and bundles), which is added to CI and checks that a report from another input stops a resume.
+## PR BP: notebook 41 restart under the 7.0 cap, keeping the first session's files (31 Dec 2026)
+
+- **Why:** the first session (30 Dec) stopped at its cap during the bundles; DeepLab v3+ did not run. Dhanush approved the scoring result and raised the OpenSDID cap to 7.0 by balance (ANALYSIS_PLAN, 31 Dec).
+- **Change (`make_nb41.py`):**
+  - `D_CAP` 7.0; `EST_CU` 1.8 by balance for the restart (setup, the rest of the bundles, DeepLab). With the balance at 30.51, this session stops at 3.86.
+  - **Nothing is overwritten:** before its first save, a restart copies the existing result and compute record to `*.session1.json` (then `session2`, …) and records their SHA-256 under `previous_sessions`.
+  - **Seconds per step add up** over the sessions instead of restarting from 0.
+  - Scores on Drive are skipped (`stage3d.ResumableLog`); bundles already written are skipped (unchanged).
+- **Checks:** the dry run passes, and now also checks that a restart keeps the result and compute record under `session1` names, byte for byte. Full `pytest -q` and ruff pass.
+
 ## PR BO: the OpenSDID scoring result (notebook 41; recorded 31 Dec 2026)
 
 - **Notebook 41 run** (L4, main `eddda2e`, 30 Dec): ours bf16, TruFor and ours full fp32 finished; the bundles stopped at the cap; DeepLab v3+ did not run. Result `opensdid_scoring_seed42.json` `07b60e7f…`; compute 2.73 by balance (33.24 → 30.51), 2.898 by rate.

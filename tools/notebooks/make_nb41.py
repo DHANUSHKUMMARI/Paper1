@@ -1,6 +1,6 @@
 """Generator for ``notebooks/41_opensdid_scoring.ipynb``: Stage 3d, the OpenSDID confirmation's scoring
 session on an L4 (Stage 2 plan, PR #230, and the 30 Dec 2026 night amendment): ours in bf16 (primary) and in
-full fp32 (sensitivity), TruFor, the evidence bundles and DeepLab v3+ if it fits. Cap 4.6 CU by balance for
+full fp32 (sensitivity), TruFor, the evidence bundles and DeepLab v3+ if it fits. Cap 7.0 CU by balance for
 OpenSDID, stopping with 0.4 to spare. Change notebook 41 only here, then run
 ``python tools/notebooks/make_nb41.py``.
 """
@@ -22,8 +22,9 @@ C00 = r"""# 41 · OpenSDID confirmation, scoring (Stage 3d), L4: ours in bf16 an
 
 **Plan:** ANALYSIS_PLAN, the Stage 2 plan (PR #230) and the 30 Dec 2026 (night) amendment. Both were written before any OpenSDID image was scored. Nothing here is tuned, and every result is reported whichever way it goes.
 
-**Cap:** **4.6 CU by balance** for OpenSDID (notebooks 40, 41 and 42 together; raised from 3.5 by Dhanush after the estimate), stopping with **0.4 to spare**.
-- **What counts:** notebook 40's 0.01 counts; notebook 43's 0.34 does not.
+**Cap:** **7.0 CU by balance** for OpenSDID (notebooks 40, 41 and 42 together; Dhanush raised it from 3.5 to 4.6 on 30 Dec and to 7.0 on 31 Dec to finish), stopping with **0.4 to spare**.
+- **What counts:** notebook 40's 0.01 and this notebook's first session (2.73) count; notebook 43's 0.34 does not.
+- **Restart (31 Dec):** the first session stopped at its cap during the bundles. Run the notebook again with the balance shown now: the gate and the view check run again; the scores already on Drive are kept and skipped; the remaining bundles are written; DeepLab v3+ runs if it fits. The first session's result and compute record are kept as `*.session1.json`, and nothing is overwritten.
 - **Inside the notebook:** balance use is estimated cautiously as rate × 1.48.
 
 **It refuses to start unless:**
@@ -80,11 +81,12 @@ STEP = 'Stage 3d: OpenSDID scoring, bf16 (primary) and full fp32 (sensitivity) (
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 D_BALANCE_START = 33.59        # the balance before notebook 40 ran (Dhanush, 30 Dec 2026)
 EXCLUDED_CU = 0.34             # notebook 43's use, which does not count against OpenSDID (Dhanush, 30 Dec 2026)
-D_CAP = 4.6                    # OpenSDID, by balance (Dhanush, 30 Dec 2026; raised from 3.5 after the estimate)
+D_CAP = 7.0                    # OpenSDID, by balance (Dhanush: 3.5, raised to 4.6 on 30 Dec 2026, to 7.0 on 31 Dec to finish)
 SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
 BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['L4']
-EST_CU = 3.5                   # by balance (rate x 1.48; about 2.4 by rate): setup 0.55, ours bf16 0.3, TruFor 0.85, ours fp32 0.8, bundles 0.85, DeepLab 0.15
+EST_CU = 1.8                   # by balance (rate x 1.48; about 1.2 by rate) for the restart of 31 Dec: setup 0.55, the rest of the bundles up to 1.1, DeepLab 0.15
+                               # (the first session, 30 Dec: 3.5 estimated, 2.73 by balance)
 DL_EST_CU = 0.3                # DeepLab starts only if this much (by balance) is left before the stop
 CHUNK = 64                     # images per write to Drive
 VIEW_CHECK_IMAGES = 4
@@ -250,7 +252,25 @@ INPUTS = {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TA
           'unified_sha256': CKPT_SHA, 'deeplab_sha256': DL_SHA, 'trufor': UP['trufor'],
           'precision_check_sha256': PRECISION_SHA, 'precision_cause_sha256': CAUSE_SHA, 'images': len(ROWS_OSD)}
 NOT_RUN, HALTED = 'not run: ', 'stopped: '   # status prefixes
-STATUS, STOPPED, CHECK_VIEWS, SECONDS = dict.fromkeys(LOGS, 'not started'), None, None, {}
+
+
+def keep_previous():
+    # a restart keeps every earlier session's result and compute record under a numbered name; nothing is overwritten
+    kept = []
+    for p in (RESULT, OUT / COMPUTE_NAME):
+        if p.is_file():
+            k = 1
+            while (q := p.with_name(f'{p.stem}.session{k}{p.suffix}')).exists():
+                k += 1
+            shutil.copy2(p, q)
+            kept.append({'file': q.name, 'sha256': testcache.sha256_file(q)})
+    return kept
+
+
+_before = json.loads(RESULT.read_text()) if RESULT.is_file() else {}
+PREVIOUS = keep_previous()
+STATUS, STOPPED, CHECK_VIEWS = dict.fromkeys(LOGS, 'not started'), None, None
+SECONDS = dict(_before.get('seconds') or {})   # seconds per step, added up over the sessions
 STATUS['bundles'] = 'not started'
 HEADER = lambda name: {'frozen_list_sha256': FROZEN['list_sha256'], 'system': name, **PREC[name]}  # noqa: E731
 
@@ -272,6 +292,7 @@ def save():
     RESULT.write_text(json.dumps({
         'step': STEP, 'dry_run': DRY, 'seed': SEED, 'hardware': {'gpu': GPU or 'cpu'}, 'inputs': INPUTS,
         'precisions': PREC, 'view_check': CHECK_VIEWS, 'status': STATUS, 'stopped': STOPPED, 'seconds': SECONDS,
+        'previous_sessions': PREVIOUS,
         'files': {k: {'file': p.name, 'sha256': testcache.sha256_file(p)} for k, p in LOGS.items() if p.is_file()},
         'bundles': str(BUNDLES), 'outcomes': OUTCOMES, 'reports_in_fp32': 'not run (notebook 42 reports are bf16 only)',
         'budget': {'d_cap_cu': D_CAP, 'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT, 'spare_cu': SPARE_CU,
@@ -296,7 +317,7 @@ def score_ours(name, amp, views):
         check_cap()
         recs = precision.score(PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], DEVICE)
         log.add(tidy(r, name) for r in recs)
-    SECONDS[name] = round(time.time() - t, 1)
+    SECONDS[name] = round(SECONDS.get(name, 0) + time.time() - t, 1)
     return log
 
 
@@ -338,7 +359,7 @@ else:
             check_cap()
             recs, _ = wholeimage.score(TF_PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], 'trufor')
             log.add(tidy(r, 'trufor') for r in recs)
-        SECONDS['trufor'] = round(time.time() - t, 1)
+        SECONDS['trufor'] = round(SECONDS.get('trufor', 0) + time.time() - t, 1)
         TRUFOR = log.records
         STATUS['trufor'] = 'done'
         del TF, TF_PRED
@@ -380,7 +401,7 @@ else:
             check_cap()
             cp8.score_item(MODEL, stage3d.opensdid_item(r), DEVICE, AMP, BUNDLES)
             n += 1
-        SECONDS['bundles'] = round(time.time() - t, 1)
+        SECONDS['bundles'] = round(SECONDS.get('bundles', 0) + time.time() - t, 1)
         STATUS['bundles'] = f'done ({n} written in this session)'
     except RuntimeError as e:
         STOPPED = f'bundles: {e}'
@@ -412,7 +433,7 @@ else:
             check_cap()
             recs, _ = wholeimage.score(DL_PRED, [stage3d.opensdid_item(r) for r in todo[i:i + CHUNK]], 'deeplab')
             log.add(tidy(r, 'deeplab') for r in recs)
-        SECONDS['deeplab'] = round(time.time() - t, 1)
+        SECONDS['deeplab'] = round(SECONDS.get('deeplab', 0) + time.time() - t, 1)
         STATUS['deeplab'] = 'done' if len(log.done) == len(PARTIAL) else f'partial: {len(log.done)} of {len(PARTIAL)}'
     except Exception as e:   # recorded, never raised: it does not affect the other systems or the release
         STATUS['deeplab'] = f'failed: {type(e).__name__}: {e}'
@@ -470,6 +491,10 @@ if DRY:
     _again = stage3d.ResumableLog(LOGS['ours_bf16'], HEADER('ours_bf16'))   # a restart resumes: nothing left to do
     assert _again.done == {r['uid'] for r in ROWS_OSD}
     assert all((BUNDLES / f"{evidence._stem(r['uid'])}.json").is_file() for r in ROWS_OSD)   # a restart skips them
+    _first = RESULT.read_bytes()   # a restart keeps this session's result and compute record under numbered names
+    _kept = keep_previous()
+    assert [k['file'] for k in _kept] == [f'{RESULT.stem}.session1.json', 'compute_opensdid_scoring.session1.json'], _kept
+    assert (OUT / _kept[0]['file']).read_bytes() == _first and RESULT.read_bytes() == _first
 print('Now disconnect the runtime, then read the balance.')"""
 
 CELLS = [

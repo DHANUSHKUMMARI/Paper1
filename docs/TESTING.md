@@ -6,6 +6,26 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BZ: Stage 3b, RADAR and Mesorch on the OpenSDID partial fakes, notebooks 46a, 46 and 46b (31 Dec 2026; plan of that day, post hoc, written before any run)
+
+- **New:**
+  - `src/eviground/baselines/stage3b.py`: the pins (commits, revisions, byte counts, Drive ids); downloads and SHA-256 records fixed on first sight; `pinned()`, which forces `weights_only=True` on every `torch.load` (the official scripts' own calls and DINOv2's file too) and points DINOv2 and Depth-Anything at their pinned local copies; RADAR's and Mesorch's predictors and official paths; the fidelity, polarity and upper-bound rules; per-image counts at 0.5 with histograms inside and outside the true mask;
+  - `reporting/stage3b_outcomes.py`: pooled and per-image MCC and IoU, ours minus each system with paired cluster-bootstrap intervals, the plan's reading, per editor;
+  - `src/eviground/baselines/fake3b.py`: tiny fake RADAR and Mesorch repositories and weights (the RADAR script mirrors the official `infer()`) and the dry-run world;
+  - `tools/notebooks/make_nb46a.py`, `make_nb46.py`, `make_nb46b.py` and their notebooks: 46a (CPU) gate; 46 (L4) scoring; 46b (CPU) outcomes. Cap 4.5 CU by balance for the three, 0.4 spare.
+- **Tests:** `tests/test_stage3b.py` (7).
+  - The official RADAR path equals ours to 1e-5 and writes no heat map; high scores mark the bright block of the fake example.
+  - A pickled type outside the safe list is refused inside `pinned()`, even by the script's own load.
+  - A Mesorch checkpoint with a missing weight stops the build.
+  - The fidelity rule: a largest difference of 5e-4 passes (not within 1e-5), 2e-3 fails; one 0.5-label flip in 10,000 pixels passes, two fail; maps of different shapes fail.
+  - On exact maps the counts have no error and the upper bound is labelled; on a map that is right but below 0.5, the upper bound finds a threshold under 0.5 while the result at 0.5 stays 0.
+  - A changed or missing file is caught against the recorded hashes (and in notebook 46a's dry run, a changed weight file).
+  - The Mesorch official path equals ours.
+  - The outcomes' readings cover all four cases.
+- **Dry runs:** `EVIGROUND_DRY_RUN=1 pytest -q --nbmake notebooks/46a_stage3b_gate.ipynb notebooks/46_stage3b_scoring.ipynb notebooks/46b_stage3b_outcomes.ipynb`: 3 passed (in order; CI step added).
+- **Not run:** nothing on a GPU. The real weights, Depth-Anything and the IMDL-BenCo wheel are downloaded only in notebook 46a on Colab; this sandbox cannot reach drive.google.com.
+
+
 ## PR BY: balance check for notebooks 45a, 45 and 45b and every new notebook (31 Dec 2026; Dhanush)
 
 - **New:** `session.check_balance(sessions, typed, override)`. If a saved session exists and the typed balance is not below that session's start, the notebook stops before it spends anything. A written `BALANCE_OVERRIDE` (the display lags, or units were bought) lets it run, and the reason is saved in the ledger.

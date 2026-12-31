@@ -10,8 +10,9 @@ are read from the result files the notebooks write to Drive.
 
 - **New:** `session.check_balance(sessions, typed, override)`. If a saved session exists and the typed balance is not below that session's start, the notebook stops before it spends anything. A written `BALANCE_OVERRIDE` (the display lags, or units were bought) lets it run, and the reason is saved in the ledger.
 - **Changed:** 45a, 45 and 45b call it right after reading the ledger. 45b now also appends its own ledger entry. Every new notebook with a session ledger uses the same check.
+- **Under an override the spend is counted by rate (Dhanush, 31 Dec 2026):** `session.run_spent` sums each earlier session's own estimate (rate × wall time × 1.48, written into its ledger entry at its finish by `session.close_entry`). A session that never finished counts its whole allowance (`stop_at`, saved at its start). The larger of this total and the balance difference is the run's spend, so the stop still works when the display lags or units were bought. A ledger entry with neither field stops the notebook.
 - **Why:** notebook 45's second session was started with session 1's balance, so it counted its spend as 0.
-- **Tests:** `tests/test_fp32_detection.py` (+1): a repeated or higher balance stops; a blank override does not count; a written override passes and is returned. The three dry runs pass.
+- **Tests:** `tests/test_fp32_detection.py` (+2): a repeated or higher balance stops; a blank override does not count; a written override passes and is returned. Under an override with a lagging display or bought units, the rate count (4.95) holds the stop; an entry with neither field stops; `close_entry` writes the estimate into the saved ledger. The three dry runs pass.
 
 
 ## PR BW: the full-fp32 detection run, notebooks 45a, 45 and 45b (31 Dec 2026; plan amendment of that day, written before the run)

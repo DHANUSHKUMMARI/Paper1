@@ -98,13 +98,15 @@ if not DRY:
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
 LEDGER_IN = json.loads(LEDGER.read_text())
 BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
-SPENT = round(LEDGER_IN['sessions'][0]['balance_start'] - CU_BALANCE_START - EXCLUDED_CU, 2)
+SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'], EXCLUDED_CU)
+SPENT = SPEND['spent']   # by balance (by rate under an override)
 STOP_AT = round(min(OWN_CAP, D_CAP - SPENT - SPARE_CU), 2)
 assert EST_CU <= STOP_AT, f'the estimate {EST_CU} CU does not fit: {STOP_AT} CU before the stop (tell Claude)'
 DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
-LEDGER_IN['sessions'].append({'notebook': '45b', 'balance_start': CU_BALANCE_START, 'excluded_cu': EXCLUDED_CU,
-                              'balance_override': BALANCE_CHECK['override'], 'git_commit': info['git_commit'],
-                              'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
+MY_ENTRY = {'notebook': '45b', 'balance_start': CU_BALANCE_START, 'excluded_cu': EXCLUDED_CU,
+            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT, 'git_commit': info['git_commit'],
+            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 
 
@@ -196,6 +198,7 @@ COMPUTE = session.finish(CK, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_st
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
                                 'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT, 'balance_factor': BALANCE_FACTOR,
                                 'analysis_sha256': testcache.sha256_file(ANALYSIS)})
+session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 print('saved', ANALYSIS.name, since_start())
 if DRY:
     _a = json.loads(ANALYSIS.read_text())

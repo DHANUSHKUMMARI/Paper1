@@ -126,7 +126,8 @@ assert LEDGER.is_file() and GATE.is_file(), 'run notebook 45a (CPU gate) first'
 LEDGER_IN = json.loads(LEDGER.read_text())
 BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
 FIRST_BALANCE = LEDGER_IN['sessions'][0]['balance_start']
-SPENT = round(FIRST_BALANCE - CU_BALANCE_START - EXCLUDED_CU, 2)   # the run's use so far, by balance
+SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'], EXCLUDED_CU)
+SPENT = SPEND['spent']                                               # the run's use so far, by balance (by rate under an override)
 STOP_AT = round(D_CAP - SPENT - SPARE_CU, 2)                         # this session stops here, by balance
 SESSION = sum(s['notebook'] == '45' for s in LEDGER_IN['sessions']) + 1
 _done = {v: len(list((PARTS / f'p1_{v}').glob('part_*.json'))) if (PARTS / f'p1_{v}').is_dir() else 0
@@ -154,10 +155,10 @@ def check_cap():
                                f'(cap {D_CAP}, {SPENT} spent, {SPARE_CU} spare). Finished parts are kept; run again to resume')
 
 
-LEDGER_IN['sessions'].append({'notebook': '45', 'session': SESSION, 'balance_start': CU_BALANCE_START,
-                              'excluded_cu': EXCLUDED_CU, 'balance_override': BALANCE_CHECK['override'],
-                              'git_commit': info['git_commit'],
-                              'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
+MY_ENTRY = {'notebook': '45', 'session': SESSION, 'balance_start': CU_BALANCE_START, 'excluded_cu': EXCLUDED_CU,
+            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT, 'git_commit': info['git_commit'],
+            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 PREFLIGHT = session.preflight(
     {'notebook': f'45 fp32 detection run, session {SESSION}', 'result file': RESULT, 'run spent (CU, by balance)': SPENT,
@@ -208,7 +209,7 @@ def save():
                                         'probe': 'fp32 features from the same pass; its head always computes in fp32',
                                         'tf32': TF32},
         'inputs': INPUTS, 'stopped': STOPPED, 'guard': GUARD, 'main': MAIN, 'confirmation': CONF,
-        'budget': {'d_cap_cu': D_CAP, 'spare_cu': SPARE_CU, 'balance_factor': BALANCE_FACTOR, 'first_balance': FIRST_BALANCE,
+        'budget': {'d_cap_cu': D_CAP, 'spare_cu': SPARE_CU, 'balance_factor': BALANCE_FACTOR, 'first_balance': FIRST_BALANCE, 'spend': SPEND,
                    'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT, 'session': SESSION, 'estimates': EST,
                    'used_by_balance_estimate': round(used_by_balance(), 3)},
         'session': info, 'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')},
@@ -351,6 +352,7 @@ COMPUTE = session.finish(CK, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_st
                                 'spare_cu': SPARE_CU, 'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT,
                                 'balance_factor': BALANCE_FACTOR, 'stopped': STOPPED, 'main': MAIN['status'],
                                 'confirmation': CONF['status'], 'result_sha256': testcache.sha256_file(RESULT)})
+session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 print('saved', RESULT.name, '| main', MAIN['status'], '| confirmation', CONF['status'], '|', STOPPED or 'not stopped')
 if not DRY:
     from google.colab import drive as _drive

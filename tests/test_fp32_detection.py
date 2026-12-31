@@ -247,3 +247,30 @@ def test_check_balance_stops_a_repeated_balance_unless_overridden():
             session.check_balance(led, typed, "   ")
     ok = session.check_balance(led, 26.0, "display had not updated")
     assert ok["override"] == "display had not updated"
+
+
+def test_run_spent_counts_by_rate_under_an_override(tmp_path):
+    import json
+
+    from eviground.utils import session
+
+    assert session.run_spent([], 26.0)["spent"] == 0.0
+    led = [{"notebook": "45a", "balance_start": 26.46, "cu_est_balance": 0.05},
+           {"notebook": "45", "balance_start": 26.40, "stop_at": 4.9}]  # fmt: skip
+    assert session.run_spent(led, 25.0, excluded=0.1) == {
+        "spent": 1.36, "by_balance": 1.36, "by_rate": None, "source": "balance"}  # fmt: skip
+    # the display had not moved: by balance 0.06 looks spent; by rate the unfinished
+    # session counts its whole allowance
+    r = session.run_spent(led, 26.40, "display had not updated")
+    assert (r["spent"], r["by_balance"], r["by_rate"]) == (4.95, 0.06, 4.95)
+    # units bought: the balance went up; the rate count still holds the stop
+    assert session.run_spent(led, 126.4, "bought 100 units")["spent"] == 4.95
+    with pytest.raises(RuntimeError, match="cannot be counted by rate"):
+        session.run_spent([{"notebook": "old", "balance_start": 26.0}], 26.0, "lag")
+    data = {"sessions": [dict(led[0])]}
+    ledger = tmp_path / "led.json"
+    t0 = __import__("time").time() - 3600
+    entry = session.close_entry(ledger, data, data["sessions"][0], t0, 2.74, 1.48)
+    assert entry["cu_est_balance"] == pytest.approx(4.055, abs=0.01)
+    saved = json.loads(ledger.read_text())["sessions"][0]
+    assert saved["cu_est_balance"] == entry["cu_est_balance"]

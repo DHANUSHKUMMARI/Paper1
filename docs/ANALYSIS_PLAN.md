@@ -1850,3 +1850,10 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **By rate:** 2.898 CU (1.058 h on the L4), a balance-to-rate ratio of 0.94.
 - **The notebook's own count** (rate × 1.48) reached 4.29, about 0.1 past its 4.19 stop, because the check runs between steps. The real cost stayed far inside the cap.
 - **OpenSDID so far, by balance:** notebook 40 0.01 + notebook 41 2.73 = 2.74 of 4.6. That leaves 1.46 before the 0.4 spare.
+
+**Approved by Dhanush (31 Dec 2026).** The scoring result above is approved. To finish OpenSDID, the cap is raised from 4.6 to **7.0 CU by balance** (notebooks 40, 41 and 42 together, 0.4 spare, rate × 1.48 inside the notebooks). Written before anything else runs:
+- **Notebook 41 restarts** on the same frozen list. The gate and the L4 view check run again. The scores already on Drive are kept and skipped (`stage3d.ResumableLog`). The remaining bundles are written, and DeepLab v3+ (A2) runs if it fits.
+- **Nothing is overwritten.** The first session's result (`07b60e7f…`) and compute record (`bbc7ac54…`) are kept as `*.session1.json`. The new result records them.
+- **The primary outcome stays as recorded above.** The restart recomputes the outcomes from the same per-image files, so they must match exactly; any difference is reported, not replaced.
+- **Then notebook 42** (reports and region truth, A1) runs under the same cap.
+- **Estimates by balance (rate × 1.48):** the restart about 1.8, notebook 42 about 1.2. This run's real ratio was 0.94, so these are cautious.

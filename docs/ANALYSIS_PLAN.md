@@ -1857,3 +1857,38 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **The primary outcome stays as recorded above.** The restart recomputes the outcomes from the same per-image files, so they must match exactly; any difference is reported, not replaced.
 - **Then notebook 42** (reports and region truth, A1) runs under the same cap.
 - **Estimates by balance (rate × 1.48):** the restart about 1.8, notebook 42 about 1.2. This run's real ratio was 0.94, so these are cautious.
+
+### 31 Dec 2026 — result of the notebook 41 restart: the bundles and DeepLab v3+ (A2); read by the rules fixed before the run
+
+**Run:** notebook 41, L4, main `0bf1b6b` (after #243). Result `runs/opensdid/opensdid_scoring_seed42.json`, SHA-256 `1a5fc5c509f5cc47…`; compute record `f17a584e8206e5e9…`.
+- **Nothing was overwritten.** The result records both first-session files under `previous_sessions`: `opensdid_scoring_seed42.session1.json` `07b60e7f…` and `compute_opensdid_scoring.session1.json` `bbc7ac54…`. These are the hashes cited above, checked on the Drive copies.
+- **The gate and the view check passed again:** 4 images, bit-identical. The CPU-against-L4 differences are the same as in the first session (noise 0.33, freq 0.38; information only).
+- **The scores were kept:** the bf16, fp32 and TruFor files have the same SHA-256 as in the first session (`0da356f7…`, `574a36a4…`, `ef039f2d…`).
+- **Every outcome recorded above is unchanged.** The recomputed outcomes are identical to the first session's, field by field. The only addition is the DeepLab comparison.
+- **Bundles:** done; 944 written in this session, the rest in the first. Status "done" means every one of the 2,500 frozen images has a bundle.
+
+**DeepLab v3+ (A2; our R2 checkpoint; trained on our training split, so it shares our training editors: SD1.5 is the only OpenSDID editor outside it).** 1,500 partial fakes, the same images as TruFor; `opensdid_deeplab.jsonl` `f3c7fea3…`. Recomputed on CPU from the per-image file: every number matches the notebook.
+- **Pooled MCC, ours (bf16) − DeepLab:** 0.3795 against 0.3047, **+0.0747 [0.0482, 0.1020]** (paired bootstrap 95% CI, 10,000 resamples, seed 42, clustered by photo id).
+- **Per-image MCC:** 0.2854 against 0.1778, +0.1076 [0.0922, 0.1231].
+- **By the A2 rule, DeepLab does not beat us:** its pooled MCC is lower overall with the CI excluding 0. Its point estimate is also lower for every generator.
+
+| Generator | Pooled MCC (ours / DeepLab) | Pooled IoU (ours / DeepLab / mark all) | Per-image IoU (ours / DeepLab) | Per-image MCC (ours / DeepLab) |
+|---|---|---|---|---|
+| FLUX | 0.2717 / 0.2575 | 0.1804 / 0.1612 / 0.1717 | 0.1574 / 0.1350 | 0.2038 / 0.1598 |
+| SD1.5 | 0.3445 / 0.3302 | 0.2446 / 0.1878 / 0.1773 | 0.1968 / 0.1208 | 0.2468 / 0.1466 |
+| SD2.1 | 0.3918 / 0.2595 | 0.2829 / 0.1427 / 0.1990 | 0.2408 / 0.1212 | 0.2908 / 0.1498 |
+| SD3 | 0.4848 / 0.3745 | 0.3867 / 0.2496 / 0.1657 | 0.3362 / 0.2140 | 0.3979 / 0.2585 |
+| SDXL | 0.3909 / 0.3068 | 0.2777 / 0.1836 / 0.1649 | 0.2302 / 0.1435 | 0.2877 / 0.1742 |
+| All | 0.3795 / 0.3047 | 0.2761 / 0.1837 / 0.1757 | 0.2323 / 0.1469 | 0.2854 / 0.1778 |
+
+- **The margin is small on FLUX and SD1.5** (pooled MCC +0.014 for each). These are point estimates; no per-generator CI was planned.
+- **DeepLab marks nothing on 587 of the 1,500 partial fakes.** Its pooled IoU (0.184) is barely above marking every pixel (0.176) and below it on FLUX (0.161 against 0.172).
+- **Descriptive only:** DeepLab's pooled MCC is above TruFor's overall (0.3047 against 0.1992) and for every generator. No DeepLab − TruFor comparison was planned, so no CI is given.
+
+**Compute.**
+- **By balance:** 0.67 CU (30.51 → 29.84, Dhanush).
+- **By rate:** 0.929 CU (0.339 h on the L4), a balance-to-rate ratio of 0.72.
+- **The start balance entered in the notebook was 30.57,** not the 30.51 recorded after the first session. Its own spent-before figure was therefore 2.68 rather than 2.74. Its stop was 3.92 rather than 3.86. Its own count reached 1.37, far inside either stop.
+- **OpenSDID so far, by balance:** notebook 40 0.01 + notebook 41 2.73 + 0.67 = **3.41 of 7.0**. That leaves 3.19 before the 0.4 spare for notebook 42.
+
+**Still to run:** notebook 42 (reports and region truth, A1). RADAR and Mesorch belong to Stage 3b.

@@ -6,6 +6,15 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BQ: the notebook 41 restart result (31 Dec 2026)
+
+- **Docs only.** ANALYSIS_PLAN (31 Dec, restart result), EXPERIMENT_LOG row and `paper/v4/SELF_CHECK.md` regenerated.
+- **Checked on CPU from the Drive files:**
+  - the first session's result and compute record are kept as `*.session1.json` with the cited hashes;
+  - the recomputed outcomes are identical to the first session's;
+  - the DeepLab comparison and its per-generator table were recomputed from `opensdid_deeplab.jsonl` with `reporting.opensdid_outcomes.primary` and `reporting.locref`. They match the notebook exactly.
+- **Checks:** full `pytest -q` passes.
+
 ## PR BP: notebook 41 restart under the 7.0 cap, keeping the first session's files (31 Dec 2026)
 
 - **Why:** the first session (30 Dec) stopped at its cap during the bundles; DeepLab v3+ did not run. Dhanush approved the scoring result and raised the OpenSDID cap to 7.0 by balance (ANALYSIS_PLAN, 31 Dec).

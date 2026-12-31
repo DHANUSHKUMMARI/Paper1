@@ -2137,3 +2137,92 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
   - **If that holds:** session 1 uses about 1.8 by balance. Session 2 then has about 5.5 − 1.8 − 0.4 = 3.3 by the rule, enough for the confirmation.
   - **If session 1 uses as much as the rule says:** session 2 has about 0.1. The confirmation is then not run. It is reported as "not run: does not fit the cap".
 - **Budget record:** notebook 45a writes the first balance to `runs/checkpoints/fp32_detection_sessions.json`. Each later session reads it and computes its spend as that balance minus the current one, minus `EXCLUDED_CU` (other notebooks run in between).
+
+
+### 31 Dec 2026 — result of notebooks 45a, 45 and 45b: full-fp32 detection on P1 (read by the rule fixed before the run; post hoc)
+
+**Runs** (main `ba5a735`; none a dry run). The bf16 record stays the main record.
+- **45a** (CPU): gate PASS with no problem (`fp32_detection_gate_seed42.json`, `ef8c74785c48…`).
+  - All 16 input hashes matched the plan's.
+  - The four systems cover the same 20,000 raw and 20,000 harmonized images.
+  - Both lists reproduced (512 `0839e114fe75…`, confirmation `b311f0d34cb2…`).
+  - CPU fp32 check on the 8 guard images: no verdict changed, largest difference 5.9e-5 from notebook 39's L4 record (informational).
+- **45** (L4, two sessions): result `fp32_detection_seed42.json` (`af1fa78953cd…` by its compute record).
+  - **Session 1:** the guard passed (largest difference 3.9e-6). It stopped by its own rule after 27 of 30 parts (all 20 raw, 7 of 10 harmonized), 399 s before its stop.
+  - **Session 2:** it reused the 27 parts, scored the last 3 and ran the confirmation.
+  - CSV `p1_detection_fp32_seed42.csv` (80,000 rows, `f761420ba80e…`); confirmation records `fp32_confirm_records_seed42.json` (`63168d440068…`).
+- **45b** (CPU): `fp32_detection_analysis_seed42.json` (`583fe1ed4b2b…`); 10,000 resamples, seed 42.
+- **Session 2 was started with the balance of session 1** (26.46), so it read its spend as 0 and its stop as 5.1. It did not need it: it ran 21 minutes. The run's real spend is inside the cap (below). Notebook 45 does not yet refuse such a balance; a fix is proposed, not made.
+
+**Precision.** Training and the bf16 record: bf16 autocast with bf16 forensic views. This run: the network without autocast, views in fp32 (`eval_precision`), TF32 at PyTorch's defaults (matmul off, cuDNN on), as notebooks 39 and 43. The CLIP probe takes its features from the same pass; its head always computes in fp32 (in the bf16 record its features came from the bf16 trunk). Detection results depend on this precision.
+
+**Checks.**
+- **Against notebook 39 (the 512):** this run's fp32 records reproduce notebook 39's, no verdict changed, largest difference 3.0e-6.
+- **Per-generator sums:** the mean of the eight fp32 per-generator accuracies is the mean accuracy (raw 0.724, harmonized 0.7047). The bf16, NPR and AIDE values equal the stored blocks (detection 0.7825 and 0.7754; NPR 0.8805 and 0.7586; AIDE 0.8717 and 0.6075; probe 0.8128 and 0.7975).
+- The CSVs are above the Drive connector's 10 MB limit, so the intervals were not recomputed outside the notebook.
+
+**Mean accuracy, generated recall and real accuracy** (95% percentile intervals in the JSON):
+
+| Set | System | bf16 mean acc | fp32 mean acc | bf16 generated recall | fp32 generated recall | bf16 real acc | fp32 real acc |
+|---|---|---|---|---|---|---|---|
+| raw | Detection model | 0.7825 | 0.7240 | 0.5679 | 0.4488 | 0.9971 | 0.9992 |
+| raw | Its CLIP probe | 0.8128 | 0.8123 | 0.6444 | 0.6428 | 0.9812 | 0.9818 |
+| raw | NPR | 0.8805 | (same) | 0.9471 | (same) | 0.8140 | (same) |
+| raw | AIDE | 0.8717 | (same) | 0.7441 | (same) | 0.9992 | (same) |
+| harmonized | Detection model | 0.7754 | 0.7047 | 0.5537 | 0.4103 | 0.9971 | 0.9992 |
+| harmonized | Its CLIP probe | 0.7975 | 0.7971 | 0.6139 | 0.6123 | 0.9812 | 0.9818 |
+| harmonized | NPR | 0.7586 | (same) | 0.7033 | (same) | 0.8140 | (same) |
+| harmonized | AIDE | 0.6075 | (same) | 0.2157 | (same) | 0.9992 | (same) |
+
+**fp32 minus bf16** (paired):
+- **Detection model, mean accuracy:** raw −0.0585 [−0.0616, −0.0554]; harmonized −0.0706 [−0.0741, −0.0673].
+- **Detection model, generated recall:** raw −0.1191 [−0.1253, −0.1129]; harmonized −0.1434 [−0.1502, −0.1367].
+- **Probe, mean accuracy:** −0.0005 [−0.0014, 0.0004] on both sets.
+- **Per-generator losses of the detection model** (accuracy, fp32 minus bf16; every interval below 0):
+
+  | Set | ADM | BigGAN | GLIDE | Midjourney | SD1.4 | SD1.5 | VQDM | Wukong |
+  |---|---|---|---|---|---|---|---|---|
+  | raw | −0.041 | −0.070 | −0.088 | −0.123 | −0.006 | −0.008 | −0.066 | −0.067 |
+  | harmonized | −0.040 | −0.079 | −0.102 | −0.134 | −0.023 | −0.027 | −0.062 | −0.098 |
+
+**Detection model minus NPR and AIDE, by the rule** (a lead only if the paired interval is above 0 in both precisions):
+
+| Set | Against | Metric | bf16 | fp32 | Reading |
+|---|---|---|---|---|---|
+| raw | NPR | mean acc | −0.0980 [−0.1035, −0.0925] | −0.1565 [−0.1619, −0.1512] | deficit |
+| raw | NPR | generated recall | −0.3792 [−0.3872, −0.3711] | −0.4983 [−0.5057, −0.4909] | deficit |
+| raw | AIDE | mean acc | −0.0892 [−0.0941, −0.0843] | −0.1477 [−0.1524, −0.1428] | deficit |
+| raw | AIDE | generated recall | −0.1762 [−0.1860, −0.1664] | −0.2953 [−0.3047, −0.2856] | deficit |
+| harmonized | NPR | mean acc | +0.0168 [+0.0102, +0.0232] | −0.0539 [−0.0603, −0.0476] | no lead claimed: depends on the precision |
+| harmonized | NPR | generated recall | −0.1496 [−0.1602, −0.1392] | −0.2930 [−0.3029, −0.2832] | deficit |
+| harmonized | AIDE | mean acc | +0.1679 [+0.1632, +0.1728] | +0.0973 [+0.0927, +0.1017] | **lead** |
+| harmonized | AIDE | generated recall | +0.3380 [+0.3284, +0.3475] | +0.1946 [+0.1856, +0.2033] | **lead** |
+
+**Per generator, by the same rule:**
+- **raw, against NPR:** lead on SD1.4 and SD1.5; Wukong depends on the precision; deficit on the other five.
+- **raw, against AIDE:** no lead. Deficit on ADM, GLIDE, Midjourney and VQDM; BigGAN, SD1.4, SD1.5 and Wukong depend on the precision.
+- **harmonized, against NPR:** lead on BigGAN, SD1.4, SD1.5 and Wukong; VQDM depends on the precision; deficit on ADM, GLIDE and Midjourney.
+- **harmonized, against AIDE:** lead on seven generators; Midjourney depends on the precision.
+
+**Reading.**
+- The bf16 lead over NPR on harmonized P1 (+0.017) does not hold in fp32 (−0.054): no lead over NPR is claimed on any P1 set.
+- The lead over AIDE on harmonized P1 holds in both precisions (mean accuracy and generated recall).
+- On raw P1 the detection model is below NPR and AIDE in both precisions.
+- **Detection model minus its CLIP probe, mean accuracy** (descriptive; the bf16 Holm McNemar is unchanged): bf16 raw −0.030 [−0.034, −0.026], harmonized −0.022 [−0.026, −0.018]; fp32 raw −0.088 [−0.092, −0.084], harmonized −0.092 [−0.096, −0.088]. It is below its probe in both precisions.
+- Chameleon and the unified model are not covered: no lead is claimed there.
+
+**For the r19 text (Dhanush, 31 Dec 2026):**
+- Detection is not a main contribution of the paper.
+- The localization lead on OpenSDID is overall, not on every editor (no lead over DeepLab v3+ on SD1.5 or FLUX, or over TruFor on FLUX).
+
+**Confirmation of the view fix** (2,000 P1 images outside the 512; bf16 views with an fp32 network against the bf16 record; notebook 43's rule):
+- Guards against notebook 43's records passed (largest difference 1.5e-4 detection, 3.9e-4 unified).
+- **Detection model:** mean accuracy 0.7770 against 0.7820 (−0.005); generated recall 0.556 against 0.566; 10 verdicts changed.
+- **Unified model:** 0.8815 against 0.8855 (−0.004); 0.785 against 0.793; 24 verdicts changed.
+- Both within 0.01: **PASS**. The precision of the forensic views accounts for the gap, now on 2,512 images.
+
+**Compute, by balance** (cap 5.5, 0.4 to spare):
+- 45a: 0.11 h on CPU, 0.008 by rate (the balance still read 26.46 when notebook 45 started).
+- 45, both sessions: 1.17 h and 0.35 h on the L4, 3.21 and 0.96 by rate.
+- 45b: 0.16 h on CPU, 0.013 by rate.
+- **Total: 3.68 by balance** (26.46 → 22.78, Dhanush) against 4.19 by rate: a ratio of 0.88, higher than the 0.53 of notebooks 42 and 43. Later estimates keep the 1.48 rule.

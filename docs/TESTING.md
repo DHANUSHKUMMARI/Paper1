@@ -6,6 +6,17 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BT: notebooks 42a and 42 run, all 2,500 OpenSDID reports (31 Dec 2026)
+
+- **Docs only:** the result section in ANALYSIS_PLAN, two EXPERIMENT_LOG rows.
+- **Checked on CPU from the Drive copies:**
+  - notebook 42a's gate file matches the committed list, the tar and notebook 41's result hash;
+  - it records 2,432 saved reports and 68 to write (all partial reals from SDXL), with 204 bundle-file hashes;
+  - notebook 42's result cites the same gate-file hash and fingerprint and covers 2,500 images;
+  - its final verdicts sum to 1,500, 500 and 500 by class;
+  - the region-truth hash agrees in both files.
+- The reports file itself (11.6 MB) is above the Drive connector's download limit, so its hash is taken from the notebook's result, not recomputed here.
+
 ## PR BS: notebook 42 split, gate on a CPU runtime (42a) and reports on a T4 (31 Dec 2026)
 
 - **Why:** notebook 42's restart stopped during its input gate, which needs no GPU and took over 70 minutes on the T4 (51 in the first session). Dhanush approved moving it to a CPU runtime (ANALYSIS_PLAN, 31 Dec).

@@ -6,6 +6,15 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BQ: the notebook 41 restart result (31 Dec 2026)
+
+- **Docs only.** ANALYSIS_PLAN (31 Dec, restart result), EXPERIMENT_LOG row and `paper/v4/SELF_CHECK.md` regenerated.
+- **Checked on CPU from the Drive files:**
+  - the first session's result and compute record are kept as `*.session1.json` with the cited hashes;
+  - the recomputed outcomes are identical to the first session's;
+  - the DeepLab comparison and its per-generator table were recomputed from `opensdid_deeplab.jsonl` with `reporting.opensdid_outcomes.primary` and `reporting.locref`. They match the notebook exactly.
+- **Checks:** full `pytest -q` passes.
+
 ## PR BJ: notebook 42, OpenSDID language-model reports and region truth (Stage 3d part 2; batch 1, 30 Dec 2026)
 
 - **Approved:** Dhanush, 30 Dec 2026 (batch 1). The scoring result of notebook 41 was approved on 31 Dec; notebook 42 runs after notebook 41's restart (PR BP).

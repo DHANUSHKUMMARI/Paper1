@@ -195,6 +195,7 @@ for _n in ('radar', 'mesorch'):
     assert upstream.head(ROOTS[_n]) == GATE_IN['code'][_n]['commit'] == stage3b.PINS[_n]['commit'], f'{_n}: not the gate\'s commit'
     for _w in stage3b.PINS[_n]['weights']:
         FILES[f"{_n}/{_w['file']}"] = stage3b.file_record(W_DIR[_n] / _w['file'], _w['bytes'])
+assert HASHES.is_file(), 'no hash record from notebook 46a: run 46a first (tell Claude)'
 RADAR_CKPT = W_DIR['radar']
 MESORCH_CKPT = W_DIR['mesorch'] / stage3b.PINS['mesorch']['weights'][0]['file']
 TF32 = fp32det.check_tf32()   # PyTorch's defaults (matmul off, cuDNN on), as the official scripts run
@@ -253,7 +254,8 @@ try:
     for _rec in stage3b.hub_checkpoints():
         FILES[f"torch.hub/{_rec['file']}"] = _rec
     HASH_CHECK = stage3b.fix_hashes(FILES, HASHES)
-    assert not HASH_CHECK['recorded_now'], 'no hash record from notebook 46a: stop'
+    if HASH_CHECK['recorded_now']:   # cannot happen after cell 5's check; never scored without 46a's record
+        raise stage3b.Stage3bError('no hash record from notebook 46a: stop (tell Claude)')
     score_system('radar', stage3b.radar_predictor(RADAR, DEVICE, SIZE['radar']))
     STATUS['radar'] = 'done'
 except phasec.StopAtCap as e:

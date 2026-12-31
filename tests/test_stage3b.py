@@ -19,7 +19,7 @@ from reporting import stage3b_outcomes as out3b
 SIZE = 112
 
 
-@pytest.fixture()
+@pytest.fixture
 def pins():
     saved = copy.deepcopy(stage3b.PINS)
     yield

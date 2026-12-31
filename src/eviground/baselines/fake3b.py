@@ -281,9 +281,7 @@ def opensdid_world(local: Path, cache: Path, frozen_path: Path, seed: int = 42) 
     return frozen
 
 
-def nb41_world(
-    frozen: Mapping[str, Any], out: Path, result: Path, logs: Mapping[str, Path]
-) -> dict[str, str]:
+def nb41_world(frozen: Mapping[str, Any], result: Path, logs: Mapping[str, Path]) -> dict[str, str]:
     """Notebook 41's saved records of ours (bf16 and fp32) and its result file, for the partial
     fakes of ``frozen``; returns the SHA-256 of the result file and of each log."""
     from eviground.data import opensdid, testcache

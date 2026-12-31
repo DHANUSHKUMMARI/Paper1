@@ -95,7 +95,7 @@ RESULT = OUT / 'stage3b_outcomes.json'
 COMPUTE_NAME = 'compute_stage3b_outcomes.json'
 if DRY:   # notebook 41's files for the dry world's partial fakes
     FROZEN_REPO = paths.local_data / 'stage3b' / 'repo_frozen_list.json'
-    _sha = fake3b.nb41_world(json.loads(FROZEN_REPO.read_text()), OUT, SCORING_41, OURS)
+    _sha = fake3b.nb41_world(json.loads(FROZEN_REPO.read_text()), SCORING_41, OURS)
     EXPECTED = {'scoring_result': _sha['result'], 'ours_bf16': _sha['ours_bf16']}
 print('commit', info['git_commit'], '| dry run', DRY)"""
 

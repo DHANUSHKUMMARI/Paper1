@@ -6,6 +6,14 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BY: balance check for notebooks 45a, 45 and 45b and every new notebook (31 Dec 2026; Dhanush)
+
+- **New:** `session.check_balance(sessions, typed, override)`. If a saved session exists and the typed balance is not below that session's start, the notebook stops before it spends anything. A written `BALANCE_OVERRIDE` (the display lags, or units were bought) lets it run, and the reason is saved in the ledger.
+- **Changed:** 45a, 45 and 45b call it right after reading the ledger. 45b now also appends its own ledger entry. Every new notebook with a session ledger uses the same check.
+- **Why:** notebook 45's second session was started with session 1's balance, so it counted its spend as 0.
+- **Tests:** `tests/test_fp32_detection.py` (+1): a repeated or higher balance stops; a blank override does not count; a written override passes and is returned. The three dry runs pass.
+
+
 ## PR BW: the full-fp32 detection run, notebooks 45a, 45 and 45b (31 Dec 2026; plan amendment of that day, written before the run)
 
 - **New:**

@@ -50,6 +50,7 @@ from eviground.utils import session
 SEED = 42
 STEP = 'Full-fp32 detection run on P1 and the confirmation of the view fix (post hoc; ANALYSIS_PLAN 31 Dec 2026)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+BALANCE_OVERRIDE = ''           # leave empty; only if the balance really is unchanged since the last session (display lag, units bought): write why
 EXCLUDED_CU = 0.0              # CU used by other notebooks since notebook 45a ran (0 unless you ran one; tell Claude)
 D_CAP = 5.5                    # notebooks 45a, 45 and 45b together, by balance (Dhanush, 31 Dec 2026)
 SPARE_CU = 0.4                 # every session stops with 0.4 CU to spare
@@ -123,6 +124,7 @@ if not DRY:
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
 assert LEDGER.is_file() and GATE.is_file(), 'run notebook 45a (CPU gate) first'
 LEDGER_IN = json.loads(LEDGER.read_text())
+BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
 FIRST_BALANCE = LEDGER_IN['sessions'][0]['balance_start']
 SPENT = round(FIRST_BALANCE - CU_BALANCE_START - EXCLUDED_CU, 2)   # the run's use so far, by balance
 STOP_AT = round(D_CAP - SPENT - SPARE_CU, 2)                         # this session stops here, by balance
@@ -153,7 +155,8 @@ def check_cap():
 
 
 LEDGER_IN['sessions'].append({'notebook': '45', 'session': SESSION, 'balance_start': CU_BALANCE_START,
-                              'excluded_cu': EXCLUDED_CU, 'git_commit': info['git_commit'],
+                              'excluded_cu': EXCLUDED_CU, 'balance_override': BALANCE_CHECK['override'],
+                              'git_commit': info['git_commit'],
                               'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 PREFLIGHT = session.preflight(

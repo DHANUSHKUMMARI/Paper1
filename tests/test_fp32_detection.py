@@ -232,3 +232,18 @@ def test_notebooks_45_check_the_plans_hashes_and_runtimes(monkeypatch):
         assert (
             "D_CAP = 5.5 " in cell and "SPARE_CU = 0.4" in cell and "BALANCE_FACTOR = 1.48" in cell
         )
+
+
+def test_check_balance_stops_a_repeated_balance_unless_overridden():
+    from eviground.utils import session
+
+    assert session.check_balance([], 26.46)["previous_balance"] is None
+    led = [{"notebook": "45a", "balance_start": 26.46}, {"notebook": "45", "balance_start": 26.0}]
+    assert session.check_balance(led, 25.1) == {"previous_balance": 26.0, "override": None}
+    for typed in (26.0, 26.46):
+        with pytest.raises(RuntimeError, match="BALANCE_OVERRIDE"):
+            session.check_balance(led, typed)
+        with pytest.raises(RuntimeError):
+            session.check_balance(led, typed, "   ")
+    ok = session.check_balance(led, 26.0, "display had not updated")
+    assert ok["override"] == "display had not updated"

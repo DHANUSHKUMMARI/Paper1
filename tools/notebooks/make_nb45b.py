@@ -47,6 +47,7 @@ from reporting import fp32_detection, registry, stats
 SEED = 42
 STEP = 'Full-fp32 detection run: the analysis (post hoc; ANALYSIS_PLAN 31 Dec 2026)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+BALANCE_OVERRIDE = ''           # leave empty; only if the balance really is unchanged since the last session (display lag, units bought): write why
 EXCLUDED_CU = 0.0              # CU used by other notebooks since notebook 45a ran (tell Claude)
 D_CAP = 5.5                    # notebooks 45a, 45 and 45b together, by balance (Dhanush, 31 Dec 2026)
 SPARE_CU = 0.4
@@ -96,10 +97,15 @@ if not DRY:
     assert not torch.cuda.is_available(), 'run on a CPU runtime (Runtime -> Change runtime type -> CPU)'
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
 LEDGER_IN = json.loads(LEDGER.read_text())
+BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
 SPENT = round(LEDGER_IN['sessions'][0]['balance_start'] - CU_BALANCE_START - EXCLUDED_CU, 2)
 STOP_AT = round(min(OWN_CAP, D_CAP - SPENT - SPARE_CU), 2)
 assert EST_CU <= STOP_AT, f'the estimate {EST_CU} CU does not fit: {STOP_AT} CU before the stop (tell Claude)'
 DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+LEDGER_IN['sessions'].append({'notebook': '45b', 'balance_start': CU_BALANCE_START, 'excluded_cu': EXCLUDED_CU,
+                              'balance_override': BALANCE_CHECK['override'], 'git_commit': info['git_commit'],
+                              'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
+LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 
 
 def check_cap():

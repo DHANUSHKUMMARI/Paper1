@@ -176,3 +176,26 @@ def release(dry: bool) -> str:
     print("release: unassigning the runtime (outputs are saved)")
     colab.runtime.unassign()
     return "unassigned"
+
+
+def check_balance(
+    sessions: list[Mapping[str, Any]], typed: float, override: str = ""
+) -> dict[str, Any]:
+    """Stop a session whose typed balance is not below the last saved session's start.
+
+    A repeated balance usually means it was not updated, so the session would count its
+    spend as 0 and stop too late. ``override`` (a written reason) lets it run anyway,
+    because Colab's display can lag and units can be bought; the reason is recorded.
+    """
+    if not sessions:
+        return {"previous_balance": None, "override": None}
+    prev = sessions[-1]["balance_start"]
+    reason = (override or "").strip()
+    if typed >= prev and not reason:
+        raise RuntimeError(
+            f"CU_BALANCE_START {typed} is not below the last session's start ({prev}, "
+            f"notebook {sessions[-1].get('notebook')}). Type the balance Colab shows now. If it "
+            "really is unchanged (the display lags, or units were bought), write why in "
+            "BALANCE_OVERRIDE and run again."
+        )
+    return {"previous_balance": prev, "override": reason if typed >= prev else None}

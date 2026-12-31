@@ -6,6 +6,17 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BX: notebooks 45a, 45 and 45b run, the full-fp32 detection run on P1 (31 Dec 2026)
+
+- **Run:** 45a (CPU), 45 (L4, two sessions) and 45b (CPU) on main `ba5a735`, none a dry run. Results read from Drive: gate `ef8c74785c48…`, analysis `583fe1ed4b2b…`, compute records of each notebook.
+- **Checked here:**
+  - every hash in the result files against the gate and the plan;
+  - the mean of the eight per-generator accuracies equals each mean accuracy;
+  - the bf16, NPR and AIDE values equal the stored blocks.
+- **Not checked here:** the intervals. The per-image CSVs are above the Drive connector's 10 MB limit.
+- Docs only: the result in `ANALYSIS_PLAN.md`, ledger rows in `EXPERIMENT_LOG.md`.
+
+
 ## PR BW: the full-fp32 detection run, notebooks 45a, 45 and 45b (31 Dec 2026; plan amendment of that day, written before the run)
 
 - **New:**

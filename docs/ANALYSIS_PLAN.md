@@ -1919,3 +1919,30 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **Notebook 42, T4:** it checks the gate file against notebook 41's result, the committed list, the fingerprint recomputed from the current report code, the bundle files and evidence records of the images still to report, the region-truth file and the saved reports. It then loads the model and writes only the missing reports, then the result and the compute record. Estimate 0.8 by balance (25 minutes at rate × 1.48). Notebook 34, which also installed vLLM, checked 296 bundles and wrote 296 reports, used 0.52 by balance in all. Each cell prints the minutes since the runtime started.
 - **Unchanged:** prompts, model, verifier, thresholds, the fingerprint and the A1 rules.
 - **Budget:** 8.0 − 6.59 − 0.4 = 1.01 before notebook 42a. Notebook 42 refuses to start if its 0.8 estimate does not fit what 42a leaves.
+
+### 31 Dec 2026 — result of notebooks 42a and 42: all 2,500 OpenSDID reports and the region truth (A1)
+
+**Notebook 42a** (CPU runtime, main `7897f53`): result `opensdid_reports_gate_seed42.json` (SHA-256 `1d8603dbf8bc…`), not a dry run.
+- It matched the committed frozen list (`edd1f1e709c7…`), the tar (`8e96c5c920ea…`) and notebook 41's result (`1a5fc5c509f5…`). All 7,500 bundle files (`a8b7de012203…`) and every image's regions passed the gate.
+- **2,432 reports saved** under the report fingerprint `4eaef73deef8…`; **68 to write, all partial reals from SDXL** (the last 68 in staging order).
+- Region truth rewritten from the same masks: `opensdid_region_truth_seed42.json` (`96607337566e…`).
+- **Compute:** 0.66 h on the CPU runtime; 0.04 CU by balance (26.66 → 26.62, Dhanush); 0.053 by rate.
+
+**Notebook 42** (T4, main `7897f53`): result `opensdid_reports_seed42.json` (SHA-256 `96cf4192b5ee…`), not a dry run.
+- It checked the gate file (same hash) and wrote the 68 missing reports in 5.5 minutes, model load included. The reports file `opensdid_grounded_reports_seed42.jsonl` (`d78ade58426a…`) now holds all 2,500, each with the same fingerprint (bundles, model, report code).
+- **The 2,500 reports come from two sessions.** Both used the same model revision, temperature 0, prompts and verifier. The 68 were generated in their own batch: vLLM's greedy decoding can differ slightly with batch composition, which is recorded here and not tested.
+- **First pass (descriptive, as written by the notebook):** 8,044 claims, 7,599 passed (GR 0.9447, HR-E 0.0553); 0 unparsed first answers; 631 reports retried.
+- **Final verdicts by class (counts):**
+
+| True class | locally_edited | fully_generated | real | Total |
+|---|---|---|---|---|
+| Partial fake (edited) | 1,035 | 22 | 443 | 1,500 |
+| Entire fake (generated) | 372 | 116 | 12 | 500 |
+| Partial real (real) | 131 | 2 | 367 | 500 |
+
+- These are the notebook's counts only. The A1 scores (HR-GT for the three report systems, against the region truth) are computed on CPU by the analysis, with the rules fixed before scoring. Nothing here is a claim yet.
+- **Compute:** 0.22 h on the T4; 0.15 CU by balance (26.62 → 26.47, Dhanush); 0.282 by rate.
+
+**OpenSDID compute, by balance:** notebook 40 0.01, notebook 41 2.73 + 0.67, notebook 42 1.97 + 1.21 (both stopped) + 0.15, notebook 42a 0.04 = **6.78 of 8.0**. Of this, 3.18 went to the two notebook 42 sessions that stopped at their cap (the first of them wrote 2,432 reports).
+
+**Still to do:** the A1 analysis on CPU. RADAR and Mesorch belong to Stage 3b.

@@ -6,6 +6,12 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR BR: notebook 42 restart under the 8.0 OpenSDID cap (31 Dec 2026)
+
+- **Why:** the first session stopped at its cap with 2,432 of 2,500 reports written. A restart repeats about 56 minutes of setup and model load. Under 7.0 it would stop after about 39 minutes. Dhanush raised the cap to 8.0 (ANALYSIS_PLAN, 31 Dec).
+- **Change (`make_nb42.py`):** `D_CAP` 8.0; `EST_CU` 1.9 by balance for the restart, from the first session's measured times; the header explains the restart. Inputs, the gate, the model, the prompts and the report-code fingerprint are unchanged, so the saved reports are kept and skipped.
+- **Checks:** with the balance at 27.87 the notebook's stop is 8.0 − 5.38 − 0.4 = 2.22 and the 1.9 estimate fits. The dry run passes. Full `pytest -q` and ruff pass.
+
 ## PR BQ: the notebook 41 restart result (31 Dec 2026)
 
 - **Docs only.** ANALYSIS_PLAN (31 Dec, restart result), EXPERIMENT_LOG row and `paper/v4/SELF_CHECK.md` regenerated.

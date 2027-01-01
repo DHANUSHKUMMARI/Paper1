@@ -18,22 +18,22 @@ from make_nb24b import C01  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/49_batch2_qwen3vl.ipynb"
-META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance": []}}
+META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "T4", "provenance": []}}
 
-C00 = r"""# 49 · Batch 2 (e): Qwen3-VL-8B baseline (3 conditions, paired image by image)
+C00 = r"""# 49 · Batch 2 (e): Qwen3-VL-8B baseline (Kaggle 2×T4 / 1×T4 / Colab T4)
 
-**Plan:** ANALYSIS_PLAN, "1 Jan 2027 — Batch 2 plan" (**post hoc; NOT YET APPROVED for GPU**).
+**Plan:** ANALYSIS_PLAN, "1 Jan 2027 — Batch 2 plan" + "Kaggle T4 execution update" (**post hoc**).
 
-**Proposed cap:** **6.0 CU by balance**, **stop at 5.6 CU** (0.4 CU spare).
+**Runtime:** **Kaggle 2×T4 (32 GB, `float16`, preferred)** or **1×T4 (16 GB, `bitsandbytes` 4-bit NF4 fallback)** (`0.0` Colab CU; wall-clock cap **8.0 h**). Tesla T4 (`sm_75`) has no native bf16, so exact dtype/quantization is recorded in every output JSON.
 
 **Key guarantees:**
-1. **Timing gate:** times all 3 conditions on the first **20 images** and stops immediately if projected balance CU exceeds `STOP_AT`.
+1. **Timing gate:** times all 3 conditions on the first **20 images** and stops immediately if projected time/CU exceeds `WALL_CAP_H` / `STOP_AT`.
 2. **Image-by-image pairing:** runs `image_only`, `image_verdict` and `image_full_record` for image `i` before moving to `i + 1`, appending to `qwen3vl_records.jsonl` after every image. Any cap stop leaves a **100% paired** prefix.
 3. **Exact box-filtering rule:** scores both the main-table rule (`edited_region` + untyped with valid box) and the all-boxes row.
 
-**How to run (only after approval):** set runtime to **L4**, type `CU_BALANCE_START` in cell 2, then **Run all** once."""
+**On Kaggle:** select Accelerator = **GPU T4 × 2** (recommended), enable Internet (for Hugging Face download) or attach weights, and download outputs from `/kaggle/working/Paper1_batch2/qwen3vl/`."""
 
-C02 = r"""# Cell 2: settings (type CU_BALANCE_START before connecting)
+C02 = r"""# Cell 2: settings (auto-detects Kaggle 2xT4 / 1xT4 vs Colab T4 vs dry run)
 import datetime, json, logging, shutil, tempfile, time
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
@@ -41,16 +41,25 @@ from eviground.env import Paths, get_paths, session_info
 from eviground.eval import batch2
 from eviground.utils import session
 
+try:
+    import torch
+    N_GPUS = 0 if DRY else torch.cuda.device_count()
+except Exception:
+    N_GPUS = 0
+
 SEED = 42
 STEP = 'Batch 2 (e): Qwen3-VL-8B on the 486-image MLLM subset (3 paired conditions)'
-CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+PLATFORM = batch2.detect_platform()
+WALL_CAP_H = batch2.KAGGLE_WALL_CAPS_H['e']
+QWEN_CFG = batch2.kaggle_t4_qwen_config(N_GPUS)
+CU_BALANCE_START = None        # Colab only: the balance Colab shows now (ignored on Kaggle)
 BALANCE_OVERRIDE = ''
 D_CAP = batch2.CAPS['e']['cap']
 SPARE_CU = batch2.SPARE_CU
 OWN_CAP = batch2.CAPS['e']['stop']
 BALANCE_FACTOR = batch2.BALANCE_FACTOR
-RATE = session.CU_RATES['L4']
-EST_CU = 3.5                   # preliminary; timing gate on first 20 images decides
+RATE = 0.0 if PLATFORM == 'kaggle' else session.CU_RATES['T4']
+EST_CU = 0.0 if PLATFORM == 'kaggle' else 3.0
 MODEL_ID = batch2.QWEN3VL_MODEL_ID
 CONDITIONS = batch2.QWEN3VL_CONDITIONS
 TIMING_N = batch2.QWEN3VL_TIMING_N
@@ -72,36 +81,48 @@ if DRY:
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
     CU_BALANCE_START = 21.73
     EST_CU = 0.0
-paths.ensure()
-OUT = paths.runs / 'batch2' / 'qwen3vl'
+    OUT = paths.runs / 'batch2' / 'qwen3vl'
+else:
+    if PLATFORM == 'colab':
+        paths.ensure()
+    OUT = batch2.resolve_batch2_out('qwen3vl', platform=PLATFORM, base=paths.runs)
 LEDGER = OUT / 'batch2_e_sessions.json'
 RECORDS = OUT / 'qwen3vl_records.jsonl'
 TIMING = OUT / 'qwen3vl_timing.json'
 SUMMARY = OUT / 'qwen3vl_summary.json'
 COMPUTE_NAME = 'compute_batch2_e.json'
 OUT.mkdir(parents=True, exist_ok=True)
-print('commit', info['git_commit'], '| model', MODEL_ID, '| dry run', DRY)"""
+print('commit', info['git_commit'], '| platform', PLATFORM, '| n_gpus', N_GPUS,
+      '| cfg', QWEN_CFG['quantization'], '| dry run', DRY)"""
 
-C03 = r"""# Cell 3: budget gate and session ledger
-if not DRY:
+C03 = r"""# Cell 3: budget / wall-clock gate and session ledger
+if PLATFORM == 'kaggle' or DRY:
+    STOP_AT = 0.0
+    DEADLINE = T0 + WALL_CAP_H * 3600
+    LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
+    MY_ENTRY = {'notebook': '49', 'platform': PLATFORM, 'wall_cap_h': WALL_CAP_H,
+                'n_gpus': N_GPUS, 'qwen_cfg': QWEN_CFG, 'colab_cu_used': 0.0,
+                'git_commit': info['git_commit'],
+                'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+else:
     assert isinstance(CU_BALANCE_START, (int, float)), 'type CU_BALANCE_START in cell 2'
-LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
-BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
-SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
-STOP_AT = round(min(OWN_CAP, D_CAP - SPEND['spent'] - SPARE_CU), 2)
-assert EST_CU <= STOP_AT, f'estimate {EST_CU} CU exceeds stop {STOP_AT} CU'
-DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
-MY_ENTRY = {'notebook': '49', 'balance_start': CU_BALANCE_START,
-            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT,
-            'git_commit': info['git_commit'],
-            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+    LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
+    BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
+    SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
+    STOP_AT = round(min(OWN_CAP, D_CAP - SPEND['spent'] - SPARE_CU), 2)
+    assert EST_CU <= STOP_AT, f'estimate {EST_CU} CU exceeds stop {STOP_AT} CU'
+    DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+    MY_ENTRY = {'notebook': '49', 'platform': PLATFORM, 'balance_start': CU_BALANCE_START,
+                'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT,
+                'n_gpus': N_GPUS, 'qwen_cfg': QWEN_CFG, 'git_commit': info['git_commit'],
+                'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
 LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 
 
 def check_cap():
     if not DRY and time.time() > DEADLINE:
-        raise RuntimeError(f'stop: reached cap stop of {STOP_AT} CU by balance')"""
+        raise RuntimeError('stop: reached notebook 49 wall-clock / CU cap')"""
 
 C04 = r"""# Cell 4: timing gate (first 20 images) + paired image-by-image execution
 check_cap()
@@ -123,19 +144,23 @@ if DRY:
             }
             records.append(rec)
     timing = batch2.cap_check_timing(
-        max(time.time() - t_start, 0.01), len(uids), 486, RATE, STOP_AT
+        max(time.time() - t_start, 0.01), len(uids), 486, max(RATE, 0.001),
+        max(STOP_AT, 1.0)
     )
     RECORDS.write_text('\n'.join(json.dumps(r) for r in records) + '\n')
 else:
     raise NotImplementedError(
-        'load Qwen/Qwen3-VL-8B-Instruct (record exact revision SHA) and run the frozen 486-image '
-        'MLLM subset image-by-image after approval'
+        f'load {MODEL_ID} with config {QWEN_CFG} (record exact revision SHA) and run the '
+        'frozen 486-image MLLM subset image-by-image'
     )
 
 TIMING.write_text(json.dumps(timing, indent=1))
 complete_uids, dropped = batch2.paired_prefix(records, CONDITIONS)
 summary = {
     'model_id': MODEL_ID,
+    'platform': PLATFORM,
+    'n_gpus': N_GPUS,
+    'qwen_cfg': QWEN_CFG,
     'conditions': list(CONDITIONS),
     'complete_paired_images': len(complete_uids),
     'partial_dropped': dropped,
@@ -148,9 +173,10 @@ print('timing fits cap:', timing['fits'])"""
 
 C05 = r"""# Cell 5: close ledger, write compute record, release runtime
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
-session.finish(OUT, T0, gpu='L4', name=COMPUTE_NAME,
-               balance_start=CU_BALANCE_START, extra={'dry_run': DRY, 'step': STEP})
-session.release(DRY)"""
+session.finish(OUT, T0, gpu='T4', name=COMPUTE_NAME,
+               balance_start=CU_BALANCE_START,
+               extra={'dry_run': DRY, 'step': STEP, 'platform': PLATFORM, 'qwen_cfg': QWEN_CFG})
+session.release(DRY or PLATFORM == 'kaggle')"""
 
 CELLS = [
     md("c00", C00),

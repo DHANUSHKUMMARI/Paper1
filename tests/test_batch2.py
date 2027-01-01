@@ -106,3 +106,16 @@ def test_weak_control_summary_carries_mandatory_label():
     assert s["ours_minus_probe_iou"] == pytest.approx(0.109, abs=1e-4)
     assert s["semantic_only_minus_probe_mcc"] == pytest.approx(0.080, abs=1e-4)
     assert json.loads(json.dumps(s)) == s
+
+
+def test_kaggle_t4_qwen_config():
+    dual = batch2.kaggle_t4_qwen_config(2)
+    assert dual["dtype"] == "float16"
+    assert dual["load_in_4bit"] is False
+    single = batch2.kaggle_t4_qwen_config(1)
+    assert single["load_in_4bit"] is True
+    assert single["quantization"] == "bitsandbytes-nf4-4bit"
+    cpu = batch2.kaggle_t4_qwen_config(0)
+    assert cpu["quantization"] == "dry-run"
+    assert set(batch2.KAGGLE_WALL_CAPS_H) == {"c", "g", "e"}
+

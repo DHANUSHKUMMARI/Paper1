@@ -27,6 +27,11 @@ CAPS: dict[str, dict[str, float]] = {
     "g": {"cap": 1.0, "stop": 0.6},
     "e": {"cap": 6.0, "stop": 5.6},
 }
+KAGGLE_WALL_CAPS_H: dict[str, float] = {
+    "c": 2.0,
+    "g": 2.0,
+    "e": 8.0,
+}
 
 WEAK_CONTROL_LABEL = (
     "weak control: linear patch probe on frozen CLIP ViT-L/14 features without LoRA"
@@ -372,3 +377,60 @@ def save_example_grid(
     fig.savefig(out, dpi=200)
     plt.close(fig)
     return out
+
+
+def detect_platform() -> str:
+    """Detect runtime platform: ``'kaggle'``, ``'colab'``, or ``'local'``."""
+    if Path("/kaggle/working").is_dir():
+        return "kaggle"
+    if Path("/content").is_dir():
+        return "colab"
+    return "local"
+
+
+def resolve_batch2_out(
+    subdir: str, *, platform: str | None = None, base: Path | None = None
+) -> Path:
+    """Return the writable output folder for a Batch 2 notebook on Kaggle, Colab or local."""
+    plat = platform or detect_platform()
+    if plat == "kaggle":
+        out = Path("/kaggle/working/Paper1_batch2") / subdir
+    elif base is not None:
+        out = Path(base) / "batch2" / subdir
+    else:
+        out = Path("runs/batch2") / subdir
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def kaggle_t4_qwen_config(n_gpus: int) -> dict[str, Any]:
+    """Choose safe dtype/quantization for ``Qwen/Qwen3-VL-8B-Instruct`` on Kaggle T4 GPUs.
+
+    Tesla T4 (sm_75) has no native bfloat16:
+    - 2+ T4 GPUs (32 GB VRAM total): full ``float16`` sharded with ``device_map='auto'``.
+    - 1 T4 GPU (16 GB VRAM): 4-bit NF4 quantization via ``bitsandbytes``.
+    - 0 GPUs (CPU/dry run): metadata only.
+    """
+    if n_gpus >= 2:
+        return {
+            "dtype": "float16",
+            "load_in_4bit": False,
+            "device_map": "auto",
+            "quantization": "none",
+            "disclosure": f"float16 sharded across {n_gpus}x T4 (no native bf16 on sm_75)",
+        }
+    if n_gpus == 1:
+        return {
+            "dtype": "float16",
+            "load_in_4bit": True,
+            "device_map": "auto",
+            "quantization": "bitsandbytes-nf4-4bit",
+            "disclosure": "4-bit NF4 quantization on single 16 GB T4 (no native bf16 on sm_75)",
+        }
+    return {
+        "dtype": "none",
+        "load_in_4bit": False,
+        "device_map": "cpu",
+        "quantization": "dry-run",
+        "disclosure": "no GPU detected (dry run / CPU metadata only)",
+    }

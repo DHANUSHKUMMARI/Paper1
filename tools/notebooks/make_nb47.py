@@ -16,23 +16,23 @@ from make_nb24b import C01  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/47_batch2_example_masks.ipynb"
-META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance": []}}
+META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "T4", "provenance": []}}
 
-C00 = r"""# 47 · Batch 2 (c): qualitative example masks (fixed selection + licence manifest)
+C00 = r"""# 47 · Batch 2 (c): qualitative example masks (Kaggle T4 / Colab T4)
 
-**Plan:** ANALYSIS_PLAN, "1 Jan 2027 — Batch 2 plan" (**post hoc; NOT YET APPROVED for GPU**).
+**Plan:** ANALYSIS_PLAN, "1 Jan 2027 — Batch 2 plan" + "Kaggle T4 execution update" (**post hoc**).
 
-**Proposed cap:** **2.5 CU by balance**, **stop at 2.1 CU** (0.4 CU spare).
+**Runtime:** **Kaggle CPU or 1×T4** (`0.0` Colab CU; wall-clock cap **2.0 h**). Colab T4 fallback keeps cap **2.5 CU by balance**, stop at **2.1 CU**.
 
-**What it does (zero images selected by eye; zero dataset pixels leave Drive):**
+**What it does (zero images selected by eye; zero dataset pixels leave Drive/Kaggle outputs):**
 1. loads the saved per-image IoU records for BR-Gen (four unseen editors) and OpenSDID (1,500 partial fakes);
 2. selects **12 images deterministically** (2 success, 2 median, 2 failure per dataset, SHA-256 tie-break; at least 1 `FLUX` failure on OpenSDID);
 3. records each image's **licence metadata** in `example_masks_manifest.json` (incl. CC BY-SA 4.0 for OpenSDID and redistribution restrictions for ImageNet/Places);
-4. renders the comparison grids on Drive only (`example_masks_brgen.png`, `example_masks_opensdid.png`), with RADAR labelled as "released weights, as run by us; failed pre-registered check on its own example".
+4. renders the comparison grids (`example_masks_brgen.png`, `example_masks_opensdid.png`), with RADAR labelled as "released weights, as run by us; failed pre-registered check on its own example".
 
-**How to run (only after approval):** set runtime to **L4** (or CPU if masks are already cached), type `CU_BALANCE_START` in cell 2, then **Run all** once."""
+**On Kaggle:** attach your saved per-image JSON/JSONL records (and cached masks) as a private Kaggle Dataset under `/kaggle/input/`. Outputs go to `/kaggle/working/Paper1_batch2/examples/`."""
 
-C02 = r"""# Cell 2: settings (type CU_BALANCE_START before connecting)
+C02 = r"""# Cell 2: settings (auto-detects Kaggle T4 vs Colab T4 vs dry run)
 import datetime, json, logging, shutil, tempfile, time
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
@@ -43,14 +43,16 @@ from eviground.utils import session
 
 SEED = 42
 STEP = 'Batch 2 (c): qualitative example masks (fixed selection + licence manifest)'
-CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+PLATFORM = batch2.detect_platform()
+WALL_CAP_H = batch2.KAGGLE_WALL_CAPS_H['c']
+CU_BALANCE_START = None        # Colab only: the balance Colab shows now (ignored on Kaggle)
 BALANCE_OVERRIDE = ''
 D_CAP = batch2.CAPS['c']['cap']
 SPARE_CU = batch2.SPARE_CU
 OWN_CAP = batch2.CAPS['c']['stop']
 BALANCE_FACTOR = batch2.BALANCE_FACTOR
-RATE = session.CU_RATES['L4']
-EST_CU = 1.2                   # conservative estimate before first run (by balance)
+RATE = 0.0 if PLATFORM == 'kaggle' else session.CU_RATES['T4']
+EST_CU = 0.0 if PLATFORM == 'kaggle' else 0.8
 
 
 def runtime_start():
@@ -69,34 +71,44 @@ if DRY:
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
     CU_BALANCE_START = 21.73
     EST_CU = 0.0
-paths.ensure()
-OUT = paths.runs / 'batch2' / 'examples'
+    OUT = paths.runs / 'batch2' / 'examples'
+else:
+    if PLATFORM == 'colab':
+        paths.ensure()
+    OUT = batch2.resolve_batch2_out('examples', platform=PLATFORM, base=paths.runs)
 LEDGER = OUT / 'batch2_c_sessions.json'
 MANIFEST = OUT / 'example_masks_manifest.json'
 COMPUTE_NAME = 'compute_batch2_c.json'
 OUT.mkdir(parents=True, exist_ok=True)
-print('commit', info['git_commit'], '| dry run', DRY)"""
+print('commit', info['git_commit'], '| platform', PLATFORM, '| dry run', DRY)"""
 
-C03 = r"""# Cell 3: budget gate and session ledger
-if not DRY:
+C03 = r"""# Cell 3: budget / wall-clock gate and session ledger
+if PLATFORM == 'kaggle' or DRY:
+    STOP_AT = 0.0
+    DEADLINE = T0 + WALL_CAP_H * 3600
+    LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
+    MY_ENTRY = {'notebook': '47', 'platform': PLATFORM, 'wall_cap_h': WALL_CAP_H,
+                'colab_cu_used': 0.0, 'git_commit': info['git_commit'],
+                'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+else:
     assert isinstance(CU_BALANCE_START, (int, float)), 'type CU_BALANCE_START in cell 2'
-LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
-BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
-SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
-STOP_AT = round(min(OWN_CAP, D_CAP - SPEND['spent'] - SPARE_CU), 2)
-assert EST_CU <= STOP_AT, f'estimate {EST_CU} CU exceeds stop {STOP_AT} CU'
-DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
-MY_ENTRY = {'notebook': '47', 'balance_start': CU_BALANCE_START,
-            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT,
-            'git_commit': info['git_commit'],
-            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+    LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
+    BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
+    SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
+    STOP_AT = round(min(OWN_CAP, D_CAP - SPEND['spent'] - SPARE_CU), 2)
+    assert EST_CU <= STOP_AT, f'estimate {EST_CU} CU exceeds stop {STOP_AT} CU'
+    DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+    MY_ENTRY = {'notebook': '47', 'platform': PLATFORM, 'balance_start': CU_BALANCE_START,
+                'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT,
+                'git_commit': info['git_commit'],
+                'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
 LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 
 
 def check_cap():
     if not DRY and time.time() > DEADLINE:
-        raise RuntimeError(f'stop: reached cap stop of {STOP_AT} CU by balance')"""
+        raise RuntimeError('stop: reached notebook 47 wall-clock / CU cap')"""
 
 C04 = r"""# Cell 4: deterministic selection + licence manifest (dry run uses synthetic rows)
 def _load_or_synthetic():
@@ -168,9 +180,10 @@ else:
 
 C06 = r"""# Cell 6: close ledger, write compute record, release runtime
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
-session.finish(OUT, T0, gpu='L4', name=COMPUTE_NAME,
-               balance_start=CU_BALANCE_START, extra={'dry_run': DRY, 'step': STEP})
-session.release(DRY)"""
+session.finish(OUT, T0, gpu='T4', name=COMPUTE_NAME,
+               balance_start=CU_BALANCE_START,
+               extra={'dry_run': DRY, 'step': STEP, 'platform': PLATFORM})
+session.release(DRY or PLATFORM == 'kaggle')"""
 
 CELLS = [
     md("c00", C00),

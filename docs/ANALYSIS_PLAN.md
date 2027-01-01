@@ -2496,3 +2496,16 @@ Total proposed caps across Batch 2: **9.5 CU** (leaving **12.23 CU** if all thre
 - **Scoring:** same box-filtering rule as the main table (claims typed `edited_region` plus untyped claims with a valid box) **and** the all-boxes row (every claim carrying a box). Uses `verifier.hr_gt_counts` / `report_scores` for verdict error, region error, HR-GT and image/region recall, with paired image-bootstrap 95% CIs (10,000 resamples, seed 42) between conditions and against EviGround.
 - **Outputs:** `runs/batch2/qwen3vl_records.jsonl`, `runs/batch2/qwen3vl_summary.json`, `runs/batch2/qwen3vl_timing.json`, `compute_batch2_e.json`.
 
+#### Kaggle T4 execution update (1 Jan 2027, before any run)
+
+To preserve the remaining **21.73 Colab CU**, notebooks **47**, **48** and **49** are configured to run on **Kaggle T4 GPUs** (`0.0` Colab CU; wall-clock caps inside Kaggle's 12 h session limit, `/kaggle/working` for outputs, `/kaggle/input` for attached read-only datasets):
+
+| Item | Notebook | Kaggle hardware | Wall-clock cap | Precision / quantization note |
+|---|---|---|---|---|
+| **c** Example masks | `47_batch2_example_masks.ipynb` | CPU or 1×T4 | **2.0 h** | Renders cached masks; no model rerun needed if masks are attached. |
+| **g** CLIP patch probe (BR-Gen) | `48_batch2_clip_patch_probe.ipynb` | 1×T4 (16 GB) | **2.0 h** | T4 has no native bf16; uses **fp32** (or fp16) and records exact dtype in summary. |
+| **e** Qwen3-VL-8B (3 paired conditions) | `49_batch2_qwen3vl.ipynb` | **2×T4 (32 GB)** preferred, or 1×T4 | **8.0 h** | **2×T4:** `float16` with `device_map="auto"`. **1×T4 fallback:** 4-bit NF4 (`bitsandbytes`); exact dtype/quantization recorded in every output JSON and stated in the paper. |
+
+- All Colab budget/ledger logic remains supported if switched back to `PLATFORM = 'colab'`.
+- Datasets/weights/inputs must be attached as private Kaggle Datasets (or downloaded via Kaggle Secrets — never hardcoded tokens). Outputs saved under `/kaggle/working/Paper1_batch2/` should be downloaded/uploaded back to `MyDrive/Paper 1/runs/batch2/`.
+

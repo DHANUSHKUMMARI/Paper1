@@ -19,15 +19,16 @@ META = {**METADATA, "colab": {"provenance": []}}
 
 C00 = r"""# 46b · Stage 3b outcomes (CPU): RADAR and Mesorch against ours on the OpenSDID partial fakes
 
-**Plan:** ANALYSIS_PLAN, "31 Dec 2026 — Stage 3b plan". **Post hoc.** No model is loaded; it reads notebook 46's records and notebook 41's.
+**Plan:** ANALYSIS_PLAN, "31 Dec 2026 — Stage 3b plan" and "1 Jan 2027 — Stage 3b: RADAR scored with its failed check disclosed". **Post hoc.** No model is loaded; it reads notebook 46's records and notebook 41's.
 
-**Budget:** counts against the same **4.5 CU** cap as notebooks 46a and 46, stopping with 0.4 to spare; it stops at 0.1 at the latest and is estimated at 0.02 CU by balance (about 10 min of CPU).
+**Budget:** counts against the same **4.5 CU** cap as notebooks 46a, 46c and 46, stopping with 0.4 to spare; it stops at 0.1 at the latest and is estimated at 0.03 CU by balance (about 14 min of CPU).
 
 **Runtime: CPU.**
 
 **What it reports, for each system (all at threshold 0.5 unless marked):**
 - pooled and per-image MCC and IoU, with ours minus the system and its paired 95% interval (cluster bootstrap, 10,000 resamples, seed 42), against **ours bf16 (the main record)** and **ours fp32**;
-- the plan's reading of each comparison (a lead only when the interval is above 0; a system above us with the interval below 0 is reported as beating us);
+- the plan's reading of each comparison (a lead only when the interval is above 0; a system above us with the interval below 0 is reported as beating us). **RADAR (1 Jan 2027):** its gate was changed after it failed, so **no lead over RADAR is claimed** whatever the interval; if it beats us the paper says so. Each RADAR result carries the label "released weights, as run by us" and the failed check;
+- the same **without the 5 fidelity images** the gate scored (seen before the rule was changed), and how many images each system leaves with **no pixel at 0.5**;
 - the same per editor (descriptive) and the editors where the system is above us;
 - the **upper bound**: the best single threshold on the pooled histograms, chosen on these same images. It is labelled as such and never replaces the result at 0.5.
 
@@ -53,12 +54,12 @@ SEED = 42
 STEP = 'Stage 3b outcomes (CPU): RADAR and Mesorch against ours on the OpenSDID partial fakes (plan of 31 Dec 2026)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 BALANCE_OVERRIDE = ''          # only if the balance really is unchanged since the last session: write why
-D_CAP = 4.5                    # notebooks 46a, 46 and 46b together, by balance (Dhanush, 31 Dec 2026)
+D_CAP = 4.5                    # notebooks 46a, 46c, 46 and 46b together, by balance (Dhanush, 31 Dec 2026 and 1 Jan 2027)
 SPARE_CU = 0.4
 OWN_CAP = 0.1                  # this CPU notebook stops here at the latest, by balance
 BALANCE_FACTOR = 1.48
 RATE = session.CU_RATES['cpu']
-EST_CU = 0.02                  # by balance: 4 paired comparisons (about 40 s each) and 4 per editor (about 50 s each)
+EST_CU = 0.03                  # by balance: 8 paired comparisons (about 40 s each) and 4 per editor (about 50 s each)
 N_BOOT = 10_000
 EXPECTED = {   # notebook 41's files, as notebook 44 verified them
     'scoring_result': '1a5fc5c509f5cc47e20e30032a8d1d70f51eb4f67a92bf5350e7d30625e8241f',
@@ -133,6 +134,11 @@ PARTIAL_KEYS = {it['key'] for it in FROZEN['items'] if it['cell'] == opensdid.PA
 S46, S41 = json.loads(SCORING_46.read_text()), json.loads(SCORING_41.read_text())
 assert testcache.sha256_file(SCORING_41) == EXPECTED['scoring_result'], 'notebook 41\'s result is not the verified one: stop'
 assert S46['inputs']['frozen_list_sha256'] == FROZEN['list_sha256'], 'notebook 46 scored another frozen list: stop'
+SEEN = S46['seen_uids']   # the gate's 5 fidelity images (1 Jan 2027: also reported without them)
+assert (DRY or len(SEEN) == 5) and SEEN and set(SEEN) <= PARTIAL_KEYS, f'notebook 46 recorded {len(SEEN)} seen images (tell Claude)'
+LEAD_ALLOWED = {'radar': False, 'mesorch': True}   # 1 Jan 2027: no lead over RADAR is ever claimed
+UNSEEN = len(PARTIAL_KEYS - set(SEEN))             # 1,495 on the real run; the dry world's 2 are both seen
+NONE_LEFT = {'images': 0, 'status': 'no partial fake left without the seen images'}
 
 
 def load(path, recorded, header):
@@ -166,19 +172,30 @@ try:
             continue
         recs = RECS[name]
         check_cap()
+        lead = LEAD_ALLOWED[name]
         out = {'status': 'complete' if COMPLETE[name] else f'incomplete: {len(recs)} of {len(PARTIAL_KEYS)} partial fakes',
-               'at_0.5': stage3b_outcomes.system(recs), 'upper_bound': stage3b.upper_bound(recs)}
+               'label': stage3b.RADAR_DISCLOSURE if name == 'radar' else 'Mesorch, released weights, as run by us',
+               'lead_claimable': lead, 'at_0.5': stage3b_outcomes.system(recs),
+               'at_0.5_without_seen': stage3b_outcomes.system(stage3b_outcomes.without(recs, SEEN)) if UNSEEN else NONE_LEFT,
+               'upper_bound': stage3b.upper_bound(recs)}
         for ours in OURS:
             check_cap()
-            out[f'vs_{ours}'] = stage3b_outcomes.paired(RECS[ours], recs, n_boot=N_BOOT, seed=SEED)
+            out[f'vs_{ours}'] = stage3b_outcomes.paired(RECS[ours], recs, n_boot=N_BOOT, seed=SEED, lead_allowed=lead)
             check_cap()
-            out[f'per_editor_vs_{ours}'] = by = stage3b_outcomes.per_editor(RECS[ours], recs, n_boot=N_BOOT, seed=SEED)
+            out[f'without_seen_vs_{ours}'] = stage3b_outcomes.paired(
+                stage3b_outcomes.without(RECS[ours], SEEN), stage3b_outcomes.without(recs, SEEN),
+                n_boot=N_BOOT, seed=SEED, lead_allowed=lead) if UNSEEN else NONE_LEFT
+            check_cap()
+            out[f'per_editor_vs_{ours}'] = by = stage3b_outcomes.per_editor(RECS[ours], recs, n_boot=N_BOOT, seed=SEED,
+                                                                            lead_allowed=lead)
             out[f'editors_above_us_vs_{ours}'] = stage3b_outcomes.editors_above_us(by)
         OUTCOMES[name] = out
         d = out['vs_ours_bf16']['pooled_mcc']
         print(f"{name}: pooled MCC {d['other']:.4f} (ours bf16 {d['ours']:.4f}); ours minus {name} "
               f"{d['difference']['estimate']:+.4f} [{d['difference']['lo']:+.4f}, {d['difference']['hi']:+.4f}] -> "
-              f"{out['vs_ours_bf16']['verdict']} | {out['upper_bound']['label']}: {out['upper_bound']['pooled_mcc']:.4f}")
+              f"{out['vs_ours_bf16']['verdict']} | {out['upper_bound']['label']}: {out['upper_bound']['pooled_mcc']:.4f} | "
+              f"no pixel at 0.5: {out['at_0.5']['images_no_pixel_at_0.5']} images | without the 5 seen: "
+              f"{out['without_seen_vs_ours_bf16']['pooled_mcc']['difference']['estimate'] if UNSEEN else 'none left'}")
 except Exception as e:   # recorded: the compute record and the release still happen
     PROBLEMS.append(f'{type(e).__name__}: {e}')
 OURS_ALONE = {n: stage3b_outcomes.system(RECS[n]) for n in OURS}"""
@@ -187,6 +204,7 @@ C06 = r"""# Cell 6: the result, the compute record and the release (always reach
 RESULT.write_text(json.dumps({
     'step': STEP, 'dry_run': DRY, 'seed': SEED, 'n_boot': N_BOOT, 'post_hoc': True, 'problems': PROBLEMS,
     'main_record': 'ours_bf16', 'threshold': stage3b.THRESHOLD, 'upper_bound_rule': stage3b.UPPER_BOUND_LABEL,
+    'seen_uids': SEEN, 'radar_gate': S46.get('gate'),
     'inputs': {'frozen_list_sha256': FROZEN['list_sha256'], 'scoring_46_sha256': testcache.sha256_file(SCORING_46),
                'scoring_41_sha256': testcache.sha256_file(SCORING_41),
                'files': {n: {'file': p.name, 'sha256': testcache.sha256_file(p)} for n, p in {**OURS, **LOGS}.items() if p.is_file()}},
@@ -212,8 +230,11 @@ if DRY:
     for name in LOGS:
         o = _r['outcomes'][name]
         assert o['status'] == 'complete' and o['upper_bound']['label'].startswith('upper bound')
-        assert {'vs_ours_bf16', 'vs_ours_fp32', 'per_editor_vs_ours_bf16'} <= set(o)
+        assert {'vs_ours_bf16', 'vs_ours_fp32', 'per_editor_vs_ours_bf16', 'without_seen_vs_ours_bf16'} <= set(o)
+        assert o['without_seen_vs_ours_bf16']['images'] == o['vs_ours_bf16']['images'] - len(SEEN) == UNSEEN
+        assert 'images_no_pixel_at_0.5' in o['at_0.5'] and o['lead_claimable'] is (name != 'radar')
         assert set(o['per_editor_vs_ours_bf16']) == {'flux', 'sd15'}
+    assert not _r['outcomes']['radar']['vs_ours_bf16']['verdict'].startswith('our lead')
     print('dry run: all checks passed')
 print('Now disconnect the runtime, then read the balance.')"""
 

@@ -7,6 +7,9 @@
 - The rule fixed before scoring: the other system "beats us" when ours minus it has its whole
   interval below 0 (pooled MCC); a higher point estimate with an interval including 0 is reported
   as such; our lead is claimed only when the interval is above 0.
+- RADAR (1 Jan 2027 amendment): scored after its gate was changed, so no lead over it is ever
+  claimed (``lead_allowed=False``); if it beats us the paper says so. Results are also reported
+  without the 5 images the gate scored (``without``).
 
 A record carries ``uid``, ``cluster``, ``generator`` and ``counts`` = {tp, fp, fn, tn} at 0.5.
 """
@@ -47,6 +50,7 @@ def system(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     ref = locref.mark_all(total)
     return {
         "images": len(counts),
+        "images_no_pixel_at_0.5": sum(c["tp"] + c["fp"] == 0 for c in counts),
         "pooled_mcc": locref.mcc(total)[0],
         "pooled_iou": locref.iou(total),
         "per_image_mcc": float(_per_image(counts, "mcc").mean()),
@@ -56,11 +60,18 @@ def system(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+def without(records: Sequence[Mapping[str, Any]], uids) -> list[Mapping[str, Any]]:
+    """The records minus the given images (the gate's fidelity images)."""
+    drop = set(uids)
+    return [r for r in records if r["uid"] not in drop]
+
+
 def paired(
     ours: Sequence[Mapping[str, Any]],
     other: Sequence[Mapping[str, Any]],
     n_boot: int = stats.N_BOOT,
     seed: int = stats.SEED,
+    lead_allowed: bool = True,
 ) -> dict[str, Any]:
     """Ours minus the other system on the images both scored, paired by uid."""
     theirs = {r["uid"]: r for r in other if r.get("counts")}
@@ -92,16 +103,19 @@ def paired(
                 seed=seed,
             ),
         }
-    out["verdict"] = verdict(out["pooled_mcc"]["difference"])
+    out["verdict"] = verdict(out["pooled_mcc"]["difference"], lead_allowed=lead_allowed)
     return out
 
 
-def verdict(diff: Mapping[str, Any]) -> str:
-    """The plan's rule on ours minus the other system (pooled MCC)."""
+def verdict(diff: Mapping[str, Any], lead_allowed: bool = True) -> str:
+    """The plan's rule on ours minus the other system (pooled MCC). With ``lead_allowed=False``
+    (RADAR, 1 Jan 2027 amendment) a difference above 0 is reported but no lead is claimed."""
     if diff["hi"] < 0:
         return "beats us: the paper says so and withdraws our lead over this system"
     if diff["estimate"] < 0:
         return "higher point estimate than ours, interval includes 0: reported; no lead claimed"
+    if diff["lo"] > 0 and not lead_allowed:
+        return "lower than ours, interval above 0: reported; no lead claimed (its gate was changed)"
     if diff["lo"] > 0:
         return "our lead: interval above 0"
     return "ours higher, interval includes 0: no lead claimed"
@@ -112,6 +126,7 @@ def per_editor(
     other: Sequence[Mapping[str, Any]],
     n_boot: int = stats.N_BOOT,
     seed: int = stats.SEED,
+    lead_allowed: bool = True,
 ) -> dict[str, Any]:
     """The same comparison within each editor (descriptive). An editor with no image scored by
     both (a system stopped early) is reported as such, not compared."""
@@ -123,7 +138,13 @@ def per_editor(
         if not any(r.get("counts") and r["uid"] in scored for r in mine):
             out[g] = {"images": 0, "status": "no image of this editor scored by both"}
             continue
-        out[g] = paired(mine, [r for r in other if r["generator"] == g], n_boot=n_boot, seed=seed)
+        out[g] = paired(
+            mine,
+            [r for r in other if r["generator"] == g],
+            n_boot=n_boot,
+            seed=seed,
+            lead_allowed=lead_allowed,
+        )
     return out
 
 

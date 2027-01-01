@@ -2356,3 +2356,45 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 
 **Cost (inside the approved 4.5 CU Stage 3b cap, by balance, stop at 4.1):** 46a took 41.8 min; 46c adds about 5 min of install and 2 min for the official script on the example. Estimate about 50 min on CPU: 0.07 CU by rate, **about 0.1 by balance**. It stops at 0.3. Its session joins the Stage 3b ledger.
 - After a PASS the whole of Stage 3b comes close to the stop: 46a about 0.08, 46c about 0.1, notebook 46 3.56 plus about 0.34 for the install, 46b about 0.02: about 4.1. If the fresh estimate for notebook 46 does not fit, the PR says so and asks for a cap change before any run.
+
+----
+
+### 1 Jan 2027 — Stage 3b: RADAR scored with its failed check disclosed (Dhanush changed the rule of 1 Jan 2027 after seeing notebook 46c's FAIL and the 5 fidelity images; written before any OpenSDID image is scored; post hoc)
+
+**What happened, stated plainly.**
+- RADAR's pre-registered polarity check **failed twice**: in notebook 46a (Colab's packages, `stage3b_gate.json`) and in notebook 46c (the authors' torch 2.8.0, torchvision 0.23.0 and transformers 4.57.1, `stage3b_gate_authors_versions.json`, gate file SHA-256 `b1656670be47…`). The numbers are identical in both: on its own example the mean score is 3.7e-7 inside the box and 4.3e-8 outside, no pixel reaches 0.5 anywhere and the largest score is 1.1e-6. The official script's own map on the example equals ours exactly (largest difference 0.0).
+- The plan above said that after a second FAIL RADAR is dropped, with no further tries.
+- **Dhanush changed this on 1 Jan 2027, after seeing that result and the per-image results on the 5 fidelity images.** This is a change made after seeing data, not a pre-registered step. Both FAIL files are kept unchanged and are reported.
+
+**Dhanush's reason (checked against the files before writing it here).**
+- The check was meant to test the direction of the map only (that high scores mean edited), so that a flipped map is never scored. The mean score is higher inside the edit on the example (3.7e-7 against 4.3e-8) and inside the true mask on all 5 fidelity images (46c: 3.8e-8 against 2.4e-8; 6.9e-8 against 3.7e-8; 0.68 against 0.066; 1.3e-7 against 5.9e-8; 0.99 against 0.34).
+- The example's XMP metadata names Adobe Photoshop Web (2025.9.1.0), created and saved on 19 May 2025. Photoshop Web is not among the 10 inpainters RADAR was trained on (Stable Diffusion 1.4, 1.5, 2.1, 3 and 3.5, SDXL, Kandinsky 2.2 and 3.1, FLUX.1 schnell and dev; the RADAR paper, arXiv 2506.05466, Section 4.1). Adobe Firefly appears there only in the unseen test set. Which tool made the edit in the example is not stated by the authors.
+- Against it, stated here too: RADAR's paper reports a conservative bias (precision over recall, Appendix D.1), which is consistent with no pixel at 0.5 on an unseen editor, but we did not test why. The change makes RADAR's entry weaker evidence than a system that passed its check.
+
+**The new gate (replaces the polarity rule for RADAR only).**
+- RADAR passes when the **mean score inside the box is above the mean outside** on its own example. The 0.5 share is no longer required.
+- Every other check of the gate stays and must pass: the `weights_only=True` loads, Mesorch's keys, the fidelity rule on the 5 images for both systems and the file hashes recorded by 46a.
+- **Nothing else changes:** threshold 0.5, the weights (SHA-256 as 46a recorded), the preprocessing, fp32 with PyTorch's TF32 defaults, the box and the images. The map is never flipped.
+- Code: `stage3b.amended_gate` applies this to 46c's gate file; notebook 46 refuses to start unless it passes. Notebook 46 also checks the direction once more on the GPU before the first OpenSDID image, with the same rule; if it fails there, nothing is scored.
+
+**Fixed now, before any OpenSDID image is scored by RADAR.**
+- **If RADAR beats us** (pooled MCC higher with the paired 95% interval below 0 for ours minus RADAR), the paper reports it and **our lead claim over RADAR is dropped**.
+- **If RADAR scores lower, we claim no lead over it**, whatever the interval. The code reports "lower than ours, interval above 0: reported; no lead claimed (its gate was changed)" (`stage3b_outcomes.verdict(..., lead_allowed=False)`).
+- A higher RADAR point estimate with an interval including 0 is reported as such, as in the 31 Dec rule.
+- Every RADAR number is labelled **"released weights, as run by us"**, with the failed check beside it: no pixel at 0.5 inside the edit on its own example, notebooks 46a and 46c.
+- Mesorch keeps the 31 Dec rule unchanged (a lead may be claimed over Mesorch only with the interval above 0).
+
+**Also reported (notebook 46b).**
+- Every comparison once more **without the 5 fidelity images** seen before the rule was changed (1,495 images): `without_seen_vs_ours_bf16` and `_fp32` with each system alone on them.
+- **How many images each system leaves with no pixel at 0.5** (`images_no_pixel_at_0.5`), for RADAR, Mesorch and ours.
+- Per editor as before (descriptive), with no lead claimed over RADAR on any editor.
+
+**One session, under the authors' versions.** RADAR and Mesorch are scored in one L4 session (notebook 46) under torch 2.8.0, torchvision 0.23.0 and transformers 4.57.1, installed first as in 46c. Mesorch passed its loads and its fidelity check under these versions in 46c (5 of 5, largest difference 0.0). Notebook 46 refuses to start if the installed versions differ from 46c's record.
+
+**Budget (cap unchanged: 4.5 CU by balance for 46a, 46c, 46 and 46b together, stop at 4.1).**
+- Used so far: 0.05 by balance (22.78 before 46a, 22.73 after 46c). Notebook 46 therefore stops at 4.5 − 0.05 − 0.4 = 4.05.
+- Fresh estimate for notebook 46 (L4, 2.74 CU/h, × 1.48): setup 9, install 5, downloads 8, the example 0.5, RADAR scoring 22.5, Mesorch scoring 11.2, records 2: **58.2 min, 2.66 by rate, 3.93 by balance**. The per-image times are still the 31 Dec assumptions (0.9 s RADAR, 0.45 s Mesorch), not measured on the L4.
+- The Mesorch guard is corrected to what Mesorch still needs when it starts: scoring 11.2 and records 1 min, **0.83 by balance**. The 1.09 of 31 Dec also counted its 4 min of downloads, which notebook 46 does in cell 5 before RADAR; with the 5 min install added, that figure would refuse Mesorch even at the planned pace.
+- Notebook 46b: about 14 min of CPU, **0.03 by balance** (8 paired comparisons instead of 4).
+- Total: 0.05 + 3.93 + 0.03 = **4.01**, under the stop of 4.1. The margin is thin: at the planned pace RADAR ends at about 3.11 and Mesorch needs 0.83, so Mesorch starts only if RADAR runs no more than about 7% slower than planned (0.12 CU, about 1.7 min of L4). If it does not start, what is scored is kept and Mesorch needs its own session (about 26 min with setup and install, about 1.8 by balance), which does not fit the cap: Claude then asks Dhanush before anything else runs.
+- No GPU run until Dhanush confirms.

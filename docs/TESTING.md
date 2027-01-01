@@ -6,6 +6,17 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR CB: Stage 3b, RADAR scored with its failed check disclosed, notebooks 46 and 46b (1 Jan 2027; Dhanush changed the rule after notebook 46c's FAIL; amendment written before any OpenSDID image is scored; post hoc)
+
+- **Notebook 46c run (CPU, commit `53c6e00`):** gate FAIL again on RADAR's polarity only, with numbers identical to 46a (mean 3.7e-7 inside the box against 4.3e-8 outside; largest score 1.1e-6; the official script's map on the example equals ours, largest difference 0.0). Installed torch 2.8.0, torchvision 0.23.0 and transformers 4.57.1. Mesorch loads and fidelity passed (5 of 5, largest difference 0.0). 39.6 min, 0.053 CU by rate; balance 22.76 before and 22.73 after. Read from `stage3b_gate_authors_versions.json` and `compute_stage3b_gate_authors_versions.json` on Drive.
+- **Checked here:** the example's XMP names Adobe Photoshop Web (2025.9.1.0), 19 May 2025; RADAR's paper (arXiv 2506.05466, Section 4.1) lists its 10 training inpainters, none of them Photoshop.
+- **Library:** `stage3b.amended_gate` (only the RADAR polarity problem may be set aside, and only with the mean inside above the mean outside), `stage3b.direction_ok`, `stage3b.seen_uids`, `stage3b.RADAR_DISCLOSURE`; `stage3b_outcomes.verdict/paired/per_editor(..., lead_allowed=False)` never claims a lead; `stage3b_outcomes.without`; `system()` counts `images_no_pixel_at_0.5`.
+- **Notebook 46:** installs and checks the authors' versions first (notebook 46c's cell 1b), reads 46c's gate under the amended rule, keeps and hashes 46a's FAIL file, checks RADAR's direction on the example once more on the GPU before scoring, records the 5 seen images and the disclosure. Estimate 3.93 CU by balance; Mesorch guard corrected to 0.83 (its downloads are done before RADAR).
+- **Notebook 46b:** no lead over RADAR; every comparison also without the 5 seen images; images with no pixel at 0.5; the disclosure label on RADAR's results. Estimate 0.03.
+- **Tests:** `pytest -q tests/test_stage3b.py`: passed (two new tests: the amended gate on 46c's numbers, a flipped map, another problem and a missing polarity; no lead over RADAR, empty images, `without`).
+- **Dry run:** `EVIGROUND_DRY_RUN=1 pytest -q --nbmake notebooks/46a_stage3b_gate.ipynb notebooks/46_stage3b_scoring.ipynb notebooks/46b_stage3b_outcomes.ipynb`: passed. The dry world has 2 partial fakes, both among the seen images, so the "without the seen images" comparison is exercised there only as the empty case; `without` and the no-lead verdict are covered by the unit tests.
+
+
 ## PR CA: Stage 3b, one rerun of the gate under the RADAR authors' package versions, notebook 46c (1 Jan 2027; plan of that day, post hoc, written after notebook 46a's FAIL and before any OpenSDID image was scored)
 
 - **Notebook 46a run (CPU, commit `6b4fdf1`):** gate FAIL on RADAR's polarity only (mean 3.7e-7 inside the box against 4.3e-8 outside; share at 0.5 is 0 on both sides). Loads, hashes and both fidelity checks passed (largest difference 0.0). 41.8 min, 0.056 CU by rate. Read from `stage3b_gate.json` on Drive.

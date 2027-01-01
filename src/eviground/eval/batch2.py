@@ -434,3 +434,104 @@ def kaggle_t4_qwen_config(n_gpus: int) -> dict[str, Any]:
         "quantization": "dry-run",
         "disclosure": "no GPU detected (dry run / CPU metadata only)",
     }
+
+
+def _gdrive_service(secret_value: str) -> Any:
+    """Build a Google Drive v3 client from a Kaggle Secret value (never logged).
+
+    Accepts a service-account JSON string, an authorized-user OAuth JSON string,
+    or a raw OAuth2 bearer access token.
+    """
+    from google.oauth2 import credentials as oauth_creds
+    from google.oauth2 import service_account
+    from googleapiclient.discovery import build
+
+    raw = (secret_value or "").strip()
+    if not raw:
+        raise ValueError("GDRIVE_TOKEN secret is empty")
+    if raw.startswith("{"):
+        info = json.loads(raw)
+        if info.get("type") == "service_account":
+            creds = service_account.Credentials.from_service_account_info(
+                info, scopes=["https://www.googleapis.com/auth/drive"]
+            )
+        else:
+            creds = oauth_creds.Credentials.from_authorized_user_info(
+                info, scopes=["https://www.googleapis.com/auth/drive"]
+            )
+    else:
+        creds = oauth_creds.Credentials(token=raw)
+    return build("drive", "v3", credentials=creds, cache_discovery=False)
+
+
+def pull_drive_files(
+    file_ids: Mapping[str, str],
+    dest_dir: Path | str,
+    secret_value: str,
+) -> dict[str, Path]:
+    """Download required Google Drive files (skipping folder IDs and existing files)."""
+    from googleapiclient.http import MediaIoBaseDownload
+
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    service = _gdrive_service(secret_value)
+    out: dict[str, Path] = {}
+    for name, fid in file_ids.items():
+        if name.endswith("_folder"):
+            continue
+        target = dest / name
+        if target.is_file() and target.stat().st_size > 0:
+            out[name] = target
+            continue
+        req = service.files().get_media(fileId=fid)
+        with open(target, "wb") as fh:
+            downloader = MediaIoBaseDownload(fh, req)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+        out[name] = target
+    return out
+
+
+def push_drive_outputs(
+    out_dir: Path | str,
+    runs_folder_id: str,
+    secret_value: str,
+    *,
+    subfolder: str = "batch2",
+) -> list[str]:
+    """Upload every file in ``out_dir`` to ``runs/<subfolder>/<out_dir.name>/`` on Drive."""
+    from googleapiclient.http import MediaFileUpload
+
+    src = Path(out_dir)
+    if not src.is_dir():
+        return []
+    service = _gdrive_service(secret_value)
+
+    def _ensure_folder(parent_id: str, title: str) -> str:
+        q = (
+            f"'{parent_id}' in parents and name = '{title}' "
+            "and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        )
+        items = service.files().list(q=q, fields="files(id, name)", pageSize=5).execute()
+        files = items.get("files", [])
+        if files:
+            return str(files[0]["id"])
+        meta = {
+            "name": title,
+            "mimeType": "application/vnd.google-apps.folder",
+            "parents": [parent_id],
+        }
+        return str(service.files().create(body=meta, fields="id").execute()["id"])
+
+    batch_id = _ensure_folder(runs_folder_id, subfolder)
+    target_id = _ensure_folder(batch_id, src.name)
+    uploaded: list[str] = []
+    for f in sorted(src.iterdir()):
+        if not f.is_file():
+            continue
+        media = MediaFileUpload(str(f), resumable=True)
+        meta = {"name": f.name, "parents": [target_id]}
+        service.files().create(body=meta, media_body=media, fields="id").execute()
+        uploaded.append(f.name)
+    return uploaded

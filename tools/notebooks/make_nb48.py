@@ -135,8 +135,8 @@ else:
     from PIL import Image
     from transformers import CLIPVisionModel, CLIPImageProcessor
     def _find(name):
-        for r in (Path('/kaggle/input'), paths.runs / 'cp4' / 'probes',
-                  paths.runs / 'cache' / 'tests'):
+        for r in (Path('/kaggle/working/Paper1_inputs'), Path('/kaggle/input'),
+                  paths.runs / 'cp4' / 'probes', paths.runs / 'cache' / 'tests'):
             if not r.is_dir():
                 continue
             p = r / name
@@ -146,6 +146,10 @@ else:
             if hits:
                 return hits[0]
         return None
+    if PLATFORM == 'kaggle':
+        from kaggle_secrets import UserSecretsClient
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        batch2.pull_drive_files(DRIVE_IDS, '/kaggle/working/Paper1_inputs', _gd)
     probe_ckpt = _find('probe_unified.pt')
     br_tar = _find('p3_brgen.tar')
     if probe_ckpt is None:
@@ -213,11 +217,19 @@ SUMMARY.write_text(json.dumps(summary, indent=1))
 print('label:', summary['control_label'])
 print('wrote:', SUMMARY.name)"""
 
-C05 = r"""# Cell 5: close ledger, write compute record, release runtime
+C05 = r"""# Cell 5: close ledger, write compute record, sync to Drive (if GDRIVE_TOKEN set), release
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 session.finish(OUT, T0, gpu='T4', name=COMPUTE_NAME,
                balance_start=CU_BALANCE_START,
                extra={'dry_run': DRY, 'step': STEP, 'platform': PLATFORM, 'dtype': DTYPE})
+if not DRY and PLATFORM == 'kaggle':
+    from kaggle_secrets import UserSecretsClient
+    try:
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        _up = batch2.push_drive_outputs(OUT, DRIVE_IDS['batch2_runs_folder'], _gd)
+        print('uploaded to Drive batch2/:', _up)
+    except Exception as _exc:
+        print('Drive upload skipped:', type(_exc).__name__, _exc)
 session.release(DRY or PLATFORM == 'kaggle')"""
 
 CELLS = [

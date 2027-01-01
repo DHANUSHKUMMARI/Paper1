@@ -132,7 +132,12 @@ def _load_or_synthetic():
                'editor': ('FLUX', 'SD1.5', 'SD2', 'SD3', 'SDXL')[i % 5],
                'iou': float(rng.uniform(0.0, 0.9))} for i in range(30)]
         return br, op
-    roots = [Path('/kaggle/input'), paths.runs / 'opensdid', paths.runs / 'phase_c']
+    roots = [Path('/kaggle/working/Paper1_inputs'), Path('/kaggle/input'),
+             paths.runs / 'opensdid', paths.runs / 'phase_c']
+    if PLATFORM == 'kaggle':
+        from kaggle_secrets import UserSecretsClient
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        batch2.pull_drive_files(DRIVE_IDS, '/kaggle/working/Paper1_inputs', _gd)
     def _find(name):
         for r in roots:
             p = r / name
@@ -221,7 +226,8 @@ else:
                     found.setdefault(base, {})[key] = arr
         return found
     op_tar = None
-    for root in (Path('/kaggle/input'), paths.runs / 'cache' / 'tests'):
+    for root in (Path('/kaggle/working/Paper1_inputs'), Path('/kaggle/input'),
+                 paths.runs / 'cache' / 'tests'):
         if root.is_dir():
             hits = list(root.rglob('opensdid.tar'))
             if hits:
@@ -241,11 +247,19 @@ else:
     )
     print('saved grid:', p_op.name)"""
 
-C06 = r"""# Cell 6: close ledger, write compute record, release runtime
+C06 = r"""# Cell 6: close ledger, write compute record, sync to Drive (if GDRIVE_TOKEN set), release
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 session.finish(OUT, T0, gpu='T4', name=COMPUTE_NAME,
                balance_start=CU_BALANCE_START,
                extra={'dry_run': DRY, 'step': STEP, 'platform': PLATFORM})
+if not DRY and PLATFORM == 'kaggle':
+    from kaggle_secrets import UserSecretsClient
+    try:
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        _up = batch2.push_drive_outputs(OUT, DRIVE_IDS['batch2_runs_folder'], _gd)
+        print('uploaded to Drive batch2/:', _up)
+    except Exception as _exc:
+        print('Drive upload skipped:', type(_exc).__name__, _exc)
 session.release(DRY or PLATFORM == 'kaggle')"""
 
 CELLS = [

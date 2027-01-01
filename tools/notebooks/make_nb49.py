@@ -167,7 +167,8 @@ else:
     except ImportError:
         from transformers import AutoModelForImageTextToText as VLM
     def _find(name):
-        for r in (Path('/kaggle/input'), paths.runs / 'cache'):
+        for r in (Path('/kaggle/working/Paper1_inputs'), Path('/kaggle/input'),
+                  paths.runs / 'cache'):
             if not r.is_dir():
                 continue
             p = r / name
@@ -177,6 +178,10 @@ else:
             if hits:
                 return hits[0]
         return None
+    if PLATFORM == 'kaggle':
+        from kaggle_secrets import UserSecretsClient
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        batch2.pull_drive_files(DRIVE_IDS, '/kaggle/working/Paper1_inputs', _gd)
     p6_tar = _find('p6_images.tar')
     if p6_tar is None:
         raise FileNotFoundError('p6_images.tar not found under Kaggle input or Drive runs/cache')
@@ -247,11 +252,19 @@ SUMMARY.write_text(json.dumps(summary, indent=1))
 print('paired complete:', len(complete_uids), '| partial dropped:', dropped)
 print('timing fits cap:', timing.get('fits'))"""
 
-C05 = r"""# Cell 5: close ledger, write compute record, release runtime
+C05 = r"""# Cell 5: close ledger, write compute record, sync to Drive (if GDRIVE_TOKEN set), release
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 session.finish(OUT, T0, gpu='T4', name=COMPUTE_NAME,
                balance_start=CU_BALANCE_START,
                extra={'dry_run': DRY, 'step': STEP, 'platform': PLATFORM, 'qwen_cfg': QWEN_CFG})
+if not DRY and PLATFORM == 'kaggle':
+    from kaggle_secrets import UserSecretsClient
+    try:
+        _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
+        _up = batch2.push_drive_outputs(OUT, DRIVE_IDS['batch2_runs_folder'], _gd)
+        print('uploaded to Drive batch2/:', _up)
+    except Exception as _exc:
+        print('Drive upload skipped:', type(_exc).__name__, _exc)
 session.release(DRY or PLATFORM == 'kaggle')"""
 
 CELLS = [

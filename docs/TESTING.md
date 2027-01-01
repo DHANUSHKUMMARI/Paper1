@@ -5,6 +5,17 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR CD: Stage 3b runs recorded, notebooks 46 and 46b (1 Jan 2027)
+
+- **Run:** notebook 46 (L4, main `ff82788`) and notebook 46b twice (CPU; run 1 on `ff82788` stopped at its own stop of 0.1, run 2 on `19b2602` complete). Results read from Drive, read-only: `stage3b_scoring.json` (`a72c96bb5ed0…`), `stage3b_outcomes.json` (`0cda959a60cd…`), both compute records, the session ledger and run 1's kept files.
+- **Checked here:**
+  - run 2's RADAR outcomes and our own records equal run 1's, key for key;
+  - both systems complete on all 1,500 partial fakes, no problems recorded;
+  - the RADAR verdicts never claim a lead; `lead_claimable` is false for RADAR only;
+  - the earlier files were kept under the names in the ledger entry.
+- **Not checked here:** the intervals themselves. The per-image files were not recomputed here; they are recorded with their hashes.
+- Docs only: the results in `ANALYSIS_PLAN.md`, five ledger rows in `EXPERIMENT_LOG.md`.
+
 ## PR CC: Stage 3b, notebook 46b's own stop raised from 0.1 to 0.3 CU (1 Jan 2027)
 
 - **Notebook 46 run (L4, commit ff82788):** RADAR and Mesorch both done on all 1,500 partial fakes. RADAR 760.8 s, Mesorch 191.8 s; 0.44 h of L4, 1.21 CU by rate; balance 22.73 to 22.01. The amended check passed on the runtime (mean inside 3.67e-7, above the mean outside, 4.31e-8). All weight hashes matched, and the authors' versions were installed.

@@ -2410,3 +2410,38 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 **The rerun recomputes RADAR too.** With the same seed, RADAR's numbers must equal the first run's; Claude checks this when reading the result. The first run's result and compute record are kept on Drive under a new name (`..._before_<time>.json`), not overwritten.
 
 **Budget (cap unchanged: 4.5 CU by balance for 46a, 46c, 46 and 46b together, stop at 4.1).** Used so far by the balance Colab shows: 0.05 before notebook 46, 0.72 for notebook 46 (22.73 to 22.01) and at most 0.1 for 46b's first run: about 0.87. Notebook 46's compute record gives 1.21 by rate (0.44 h of L4), which is about 1.79 by balance, so the balance shown may not have caught up yet. Even then the total is about 1.94 + 0.20 = 2.14, well under the stop of 4.1.
+
+### 1 Jan 2027 — Stage 3b results: RADAR and Mesorch on the 1,500 OpenSDID partial fakes (notebooks 46 and 46b; post hoc)
+
+**Runs.** Notebook 46 (L4, main `ff82788`, result `a72c96bb5ed0…`) scored both systems under the RADAR authors' package versions (torch 2.8.0, torchvision 0.23.0, transformers 4.57.1). Every weight hash matched. The amended check passed on the runtime (mean inside 3.67e-7, above the mean outside, 4.31e-8). Notebook 46b (CPU, main `19b2602`, result `0cda959a60cd…`) computed the outcomes in its second run. RADAR's outcomes and our own records are identical to its first run, which stopped at its own stop (files kept as `*_before_2027-01-01T132330.json`).
+
+**RADAR is reported only as:** "RADAR, released weights, as run by us; it failed the pre-registered check on its own example (no pixel at 0.5 inside the edit, notebooks 46a and 46c)". No lead over RADAR is claimed (rule of 1 Jan 2027).
+
+**At 0.5, ours (bf16, the main record) minus each system, pooled MCC with paired 95% intervals (10,000 resamples, seed 42):**
+
+| | RADAR (disclosed) | Mesorch |
+|---|---|---|
+| Their pooled MCC (ours 0.379) | 0.187 | 0.116 |
+| Ours minus them | +0.192 [+0.156, +0.228] | +0.264 [+0.230, +0.297] |
+| Without the 5 images seen in the gate (1,495) | +0.195 [+0.158, +0.231] | +0.266 [+0.232, +0.300] |
+| Images with no pixel at 0.5 | 1,222 of 1,500 (1,219 of 1,495 without the seen) | 655 of 1,500 (654 of 1,495) |
+| Verdict | lower than ours, interval above 0: reported; no lead claimed (its gate was changed) | our lead: interval above 0 |
+| Upper bound (threshold chosen on these images; never the main result) | 0.196 at 0.007 | 0.180 at 0.003 |
+
+- **Other measures (bf16):** RADAR per-image MCC +0.242 [+0.226, +0.259], pooled IoU +0.180 [+0.157, +0.203], per-image IoU +0.187 [+0.173, +0.200]. Mesorch +0.220 [+0.202, +0.237], +0.233 [+0.214, +0.252], +0.181 [+0.167, +0.195].
+- **Our fp32 record:** the same verdicts. Pooled MCC ours minus RADAR +0.187 [+0.151, +0.222], minus Mesorch +0.258 [+0.225, +0.290].
+- **Per editor (pooled MCC, ours bf16 minus them; descriptive):**
+  - RADAR: FLUX +0.009 [−0.076, +0.099], interval includes 0. SD1.5 +0.266, SD2 +0.264, SD3 +0.207 and SDXL +0.213, all intervals above 0.
+  - Mesorch: all 5 editors above 0, FLUX the smallest (+0.131 [+0.051, +0.206]).
+  - Neither system is above us on any editor, in either precision.
+- **For the r19 text:**
+  - The RADAR disclosure goes beside every RADAR number.
+  - No lead over RADAR is claimed, overall or per editor.
+  - RADAR marks no pixel at 0.5 on 81% of the partial fakes, consistent with the conservative localisation (precision over recall) its paper reports (Appendix D.1).
+  - Mesorch is reported as "released weights, as run by us".
+
+**Compute, by balance (cap 4.5, stop 4.1):**
+- 46a 0.02 and 46c 0.03.
+- Notebook 46 and 46b's first run together 0.97 (22.73 → 21.76). The display read 22.01 after notebook 46 and had not caught up; 46b's first run used at most its stop of 0.1.
+- 46b's second run 0.03.
+- **Total 1.05** (22.78 → 21.73, Dhanush). By rate: 0.056 + 0.053 + 1.208 + 0.068 + 0.034 = 1.42.

@@ -217,12 +217,18 @@ else:
             for m in tf.getmembers():
                 if not m.isfile():
                     continue
-                stem = Path(m.name).stem
-                base = stem.replace('_mask', '')
+                fname = Path(m.name).name
+                if fname.endswith('.image.png'):
+                    base, key = fname[:-len('.image.png')], 'Input'
+                elif fname.endswith('.mask.png'):
+                    base, key = fname[:-len('.mask.png')], 'GT'
+                else:
+                    stem = Path(m.name).stem
+                    key = 'GT' if stem.endswith('_mask') else 'Input'
+                    base = stem[:-len('_mask')] if stem.endswith('_mask') else stem
                 if base in wanted:
                     data = tf.extractfile(m).read()
                     arr = np.array(Image.open(io.BytesIO(data)))
-                    key = 'GT' if stem.endswith('_mask') else 'Input'
                     found.setdefault(base, {})[key] = arr
         return found
     op_tar = None

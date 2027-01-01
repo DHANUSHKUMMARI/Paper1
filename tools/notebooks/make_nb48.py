@@ -173,15 +173,28 @@ else:
     tp = fp = fn = tn = 0
     ious = []
     with tarfile.open(br_tar, 'r') as tf, open(RECORDS, 'w') as fout:
-        members = {Path(m.name).stem: m for m in tf.getmembers() if m.isfile()}
-        img_stems = sorted(s for s in members if not s.endswith('_mask'))
-        for idx, stem in enumerate(img_stems):
+        members = {m.name: m for m in tf.getmembers() if m.isfile()}
+        pairs = {}
+        for name, m in members.items():
+            if name.endswith('.image.png'):
+                uid = Path(name).name[:-len('.image.png')]
+                pairs.setdefault(uid, {})['image'] = m
+            elif name.endswith('.mask.png'):
+                uid = Path(name).name[:-len('.mask.png')]
+                pairs.setdefault(uid, {})['mask'] = m
+            elif Path(name).stem.endswith('_mask'):
+                uid = Path(name).stem[:-len('_mask')]
+                pairs.setdefault(uid, {})['mask'] = m
+            else:
+                uid = Path(name).stem
+                pairs.setdefault(uid, {})['image'] = m
+        valid_uids = sorted(u for u, d in pairs.items() if 'image' in d and 'mask' in d)
+        assert valid_uids, f'no image/mask pairs matched in {br_tar.name}'
+        print(f'scoring {len(valid_uids)} BR-Gen image/mask pairs on {device}')
+        for idx, stem in enumerate(valid_uids, start=1):
             check_cap()
-            m_key = stem + '_mask'
-            if m_key not in members:
-                continue
-            img = Image.open(io.BytesIO(tf.extractfile(members[stem]).read())).convert('RGB')
-            mask = np.array(Image.open(io.BytesIO(tf.extractfile(members[m_key]).read())).convert('L')) > 127
+            img = Image.open(io.BytesIO(tf.extractfile(pairs[stem]['image']).read())).convert('RGB')
+            mask = np.array(Image.open(io.BytesIO(tf.extractfile(pairs[stem]['mask']).read())).convert('L')) > 127
             inputs = processor(images=img, return_tensors='pt').to(device)
             with torch.no_grad():
                 toks = vision(**inputs).last_hidden_state[:, 1:, :].float()
@@ -201,6 +214,9 @@ else:
             iou = (i_tp / denom) if denom > 0 else 1.0
             ious.append(iou)
             fout.write(json.dumps({'uid': stem, 'tp': i_tp, 'fp': i_fp, 'fn': i_fn, 'tn': i_tn, 'iou': iou}) + '\n')
+            if idx % 1000 == 0:
+                print(f'  scored {idx}/{len(valid_uids)} (mean IoU so far: {np.mean(ious):.4f})')
+    assert len(ious) > 0, 'scored 0 images'
     p_iou = tp / max(tp + fp + fn, 1)
     p_den = ((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn)) ** 0.5
     p_mcc = (tp * tn - fp * fn) / p_den if p_den > 0 else 0.0

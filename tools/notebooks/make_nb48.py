@@ -161,10 +161,14 @@ else:
     clip_id = 'openai/clip-vit-large-patch14'
     processor = CLIPImageProcessor.from_pretrained(clip_id)
     vision = CLIPVisionModel.from_pretrained(clip_id, torch_dtype=torch.float32).to(device).eval()
-    pw = state.get('patch_w') or state.get('w_patch')
-    pb = state.get('patch_b') or state.get('b_patch')
+    head_state = state.get('head', state)
+    pw = head_state.get('patch_w')
+    pb = head_state.get('patch_b')
     if pw is None or pb is None:
-        raise KeyError(f'probe_unified.pt missing patch probe weights; keys={list(state.keys())}')
+        raise KeyError(
+            f'probe_unified.pt missing patch probe weights; '
+            f'keys={list(state.keys())}, head_keys={list(head_state.keys())}'
+        )
     pw, pb = pw.to(device).float(), pb.to(device).float()
     tp = fp = fn = tn = 0
     ious = []

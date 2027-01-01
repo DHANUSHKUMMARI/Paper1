@@ -2509,3 +2509,16 @@ To preserve the remaining **21.73 Colab CU**, notebooks **47**, **48** and **49*
 - All Colab budget/ledger logic remains supported if switched back to `PLATFORM = 'colab'`.
 - Datasets/weights/inputs must be attached as private Kaggle Datasets (or downloaded via Kaggle Secrets — never hardcoded tokens). Outputs saved under `/kaggle/working/Paper1_batch2/` should be downloaded/uploaded back to `MyDrive/Paper 1/runs/batch2/`.
 
+#### 1 Jan 2027 — Batch 2 (g) result: CLIP linear patch probe on BR-Gen (notebook 48; Kaggle T4; post hoc)
+
+- **Label (required everywhere):** **"weak control: linear patch probe on frozen CLIP ViT-L/14 features without LoRA"**.
+- **Runtime:** Kaggle `Tesla T4` (`fp32`, `0.0` Colab CU; `review/remaining-r17` @ `bac034e` with `pw.reshape(-1, 1)` fix).
+- **Inputs pulled via `GDRIVE_TOKEN`:** `probe_unified.pt` (`head.patch_w` shape `(1024, 1)`, `head.patch_b` shape `(1,)`) and `p3_brgen.tar` (6,000 `.image.png`/`.mask.png` pairs).
+- **Outputs uploaded to Google Drive `runs/batch2/clip_patch_probe/`:** `batch2_g_sessions.json`, `clip_patch_probe_brgen.jsonl`, `clip_patch_probe_brgen_summary.json`, `compute_batch2_g.json`.
+- **Results (6,000 BR-Gen images, threshold 0.5, exact pooled counts):**
+  - `tp = 505,868,654`, `fp = 282,564,683`, `fn = 441,956,606`, `tn = 452,280,782`
+  - **Pooled MCC:** **`0.1483`** (vs. EviGround unified `0.254` and DeepLab v3+ `0.160`)
+  - **Pooled IoU:** **`0.4111`** (vs. EviGround unified `0.389` and mark-every-pixel `0.563`)
+  - **Per-image IoU:** **`0.3497`**
+- **Note for r19:** this is a weak control only (linear patch probe without LoRA, not a CLIP ViT-L/14 + light decoder trained with matching augmentation); note the `fp32` T4 precision alongside EviGround's `bf16` main record.
+

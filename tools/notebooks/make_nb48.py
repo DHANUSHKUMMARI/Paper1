@@ -198,7 +198,7 @@ else:
             inputs = processor(images=img, return_tensors='pt').to(device)
             with torch.no_grad():
                 toks = vision(**inputs).last_hidden_state[:, 1:, :].float()
-                logits = (toks @ pw.T + pb).squeeze(-1) if pw.ndim == 2 else (toks @ pw + pb)
+                logits = (toks @ pw.reshape(-1, 1) + pb.reshape(1)).squeeze(-1)
                 grid = int(round(logits.shape[-1] ** 0.5))
                 prob = torch.sigmoid(logits.reshape(1, 1, grid, grid))
                 prob = torch.nn.functional.interpolate(

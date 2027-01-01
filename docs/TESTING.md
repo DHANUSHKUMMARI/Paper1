@@ -5,6 +5,12 @@ runs) run on CPU with synthetic data: no GPU, no Kaggle or Hugging Face access, 
 Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtime) instead; their numbers
 are read from the result files the notebooks write to Drive.
 
+## PR CC: Stage 3b, notebook 46b's own stop raised from 0.1 to 0.3 CU (1 Jan 2027)
+
+- **Notebook 46 run (L4, commit ff82788):** RADAR and Mesorch both done on all 1,500 partial fakes. RADAR 760.8 s, Mesorch 191.8 s; 0.44 h of L4, 1.21 CU by rate; balance 22.73 to 22.01. The amended check passed on the runtime (mean inside 3.67e-7, above the mean outside, 4.31e-8). All weight hashes matched, and the authors' versions were installed.
+- **Notebook 46b first run (CPU, commit ff82788):** stopped at its own stop of 0.1 CU by balance after 50.8 min. RADAR's comparisons finished; Mesorch's did not start. The 14 min estimate was assumed, not measured.
+- **Change:** `OWN_CAP` 0.3 and `EST_CU` 0.20, from the measured time. An earlier run's result and compute record are renamed (`..._before_<time>.json`), never overwritten, and the names are recorded in the new result (`earlier_files_kept`). No analysis change.
+- **Checks:** `pytest -q tests/test_notebook_generators.py tests/test_stage3b.py`; `EVIGROUND_DRY_RUN=1 pytest --nbmake` on notebooks 46a, 46 and 46b in order; `ruff check`.
 
 ## PR CB: Stage 3b, RADAR scored with its failed check disclosed, notebooks 46 and 46b (1 Jan 2027; Dhanush changed the rule after notebook 46c's FAIL; amendment written before any OpenSDID image is scored; post hoc)
 

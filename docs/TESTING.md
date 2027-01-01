@@ -6,6 +6,15 @@ Entries titled as a notebook "run" record real Colab sessions (GPU or CPU runtim
 are read from the result files the notebooks write to Drive.
 
 
+## PR CA: Stage 3b, one rerun of the gate under the RADAR authors' package versions, notebook 46c (1 Jan 2027; plan of that day, post hoc, written after notebook 46a's FAIL and before any OpenSDID image was scored)
+
+- **Notebook 46a run (CPU, commit `6b4fdf1`):** gate FAIL on RADAR's polarity only (mean 3.7e-7 inside the box against 4.3e-8 outside; share at 0.5 is 0 on both sides). Loads, hashes and both fidelity checks passed (largest difference 0.0). 41.8 min, 0.056 CU by rate. Read from `stage3b_gate.json` on Drive.
+- **Checked here (CPU):** the box covers the motorcycle in RADAR's example; Depth-Anything-V2-Base at the pinned revision gives identical last-layer features on the example under transformers 4.57.1 and 5.24.1 (largest difference 0.0).
+- **Files:** `tools/notebooks/make_nb46c.py` and `notebooks/46c_stage3b_rerun.ipynb`: notebook 46a's cells, with torch 2.8.0, torchvision 0.23.0 and transformers 4.57.1 installed and checked first, the gate in `stage3b_gate_authors_versions.json`, and the map's largest score and the official script's map on the example recorded as information. The generator stops if any of 46a's cells it changes no longer contains the text it replaces.
+- **Dry run:** `EVIGROUND_DRY_RUN=1 pytest -q --nbmake notebooks/46c_stage3b_rerun.ipynb`: passed (its own temporary world, so the 46a, 46, 46b run is untouched); also in CI.
+- **Tests:** `pytest -q tests/test_notebook_generators.py` (byte identity of the new notebook): passed.
+
+
 ## PR BZ: Stage 3b, RADAR and Mesorch on the OpenSDID partial fakes, notebooks 46a, 46 and 46b (31 Dec 2026; plan of that day, post hoc, written before any run)
 
 - **New:**

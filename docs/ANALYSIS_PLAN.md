@@ -2138,7 +2138,6 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
   - **If session 1 uses as much as the rule says:** session 2 has about 0.1. The confirmation is then not run. It is reported as "not run: does not fit the cap".
 - **Budget record:** notebook 45a writes the first balance to `runs/checkpoints/fp32_detection_sessions.json`. Each later session reads it and computes its spend as that balance minus the current one, minus `EXCLUDED_CU` (other notebooks run in between).
 
-
 ### 31 Dec 2026 — result of notebooks 45a, 45 and 45b: full-fp32 detection on P1 (read by the rule fixed before the run; post hoc)
 
 **Runs** (main `ba5a735`; none a dry run). The bf16 record stays the main record.
@@ -2226,3 +2225,103 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - 45, both sessions: 1.17 h and 0.35 h on the L4, 3.21 and 0.96 by rate.
 - 45b: 0.16 h on CPU, 0.013 by rate.
 - **Total: 3.68 by balance** (26.46 → 22.78, Dhanush) against 4.19 by rate: a ratio of 0.88, higher than the 0.53 of notebooks 42 and 43. Later estimates keep the 1.48 rule.
+
+----
+### 31 Dec 2026 — Stage 3b plan: RADAR and Mesorch on the OpenSDID partial fakes, with a fresh estimate (written before any run; post hoc; steps 1 and 2 approved 31 Dec 2026)
+
+**Status.** **Approved (Dhanush, 31 Dec 2026): RADAR and Mesorch on the 1,500 OpenSDID partial fakes, cap 4.5 CU by balance, stop at 4.1. BR-Gen is not approved.** The plan changes of the same day (below, marked "31 Dec, before scoring") were written before any image was scored. Nothing runs on a GPU until Dhanush confirms the notebook. Both systems are added after the main results were known, so every number from them is labelled **post hoc** in the text and tables. This section replaces the cost row "b" of the Stage 3 table (5.5 estimate, 8.0 cap, 10,000 images × 2 at a guessed 5 images/s).
+
+**Order.** Each step has its own cost. A step runs only if its estimate fits what is left of the cap.
+1. RADAR on the 1,500 OpenSDID partial fakes of the frozen list (`edd1f1e7…`).
+2. Mesorch on the same 1,500 images.
+3. BR-Gen (P3, 6,000 images): only if the budget allows. It needs its own approval (costs below).
+
+**What was checked before the estimate (31 Dec 2026).**
+
+| | RADAR | Mesorch |
+|---|---|---|
+| Paper | Costanzino et al., "Towards Reliable Identification of Diffusion-based Image Manipulations", NeurIPS 2025, arXiv:2506.05466 | Zhu et al., "Mesoscopic Insights: Orchestrating Multi-scale & Hybrid Architecture for Image Manipulation Localization", AAAI 2025, arXiv:2412.13753 |
+| Code | `alex-costanzino/RADAR-code`, commit `06dba26e89766fbb41440046b6e75262ac89e6d9` | `scu-zjz/Mesorch`, commit `f6c67cf9ebc3d4399b742ae94a8baa51059b2b13`; test transforms from `imdlbenco` 0.1.46 (PyPI wheel, SHA-256 `426d2cdddda8c453…`, CC BY 4.0) |
+| Licence | Code and weights: Apache 2.0 (README; `LICENSE.txt`, © 2025 BBC R&D, based on DINOv2). **It loads Depth-Anything-V2-Base (`depth-anything/Depth-Anything-V2-Base-hf`, revision `b1958afc87fb45a9e3746cb387596094de553ed8`), which is CC BY-NC 4.0: non-commercial use only.** Our use is non-commercial research. The paper states this. DINOv2 ViT-B/14 with registers comes through `torch.hub` (`facebookresearch/dinov2`, commit `7764ea0f912e53c92e82eb78a2a1631e92725fc8`, cloned at that commit and loaded locally, Apache 2.0) | MIT (`LICENSE`, © 2024 K-Squad) |
+| Official weights | Public Google Drive folder of the first author (linked from the README): `fusion_block_multimodal_15k_10inp_120ep_4bs.pth` (23,646,170 bytes) and `projector_multimodal_15k_10inp_120ep_4bs.pth` (14,208,328 bytes). Depth-Anything-V2-Base `model.safetensors`: SHA-256 `9996d15c334d264cfcc29f4318d7d3789a006ecc444782c2fb82f7eaa1acb8bf` (from the Hugging Face LFS record, 389,916,980 bytes) | Public Google Drive folder (linked from the README; Baidu mirror): `mesorch-98.pth` (1,023,886,070 bytes). Mesorch-P (`mesorch_p-118.pth`) is not used |
+| SHA-256 of the weights | **Not yet computed.** The Drive connector reads at most 10 MB and this sandbox cannot reach drive.google.com. Notebook 46a (CPU) downloads each file to Drive and writes its SHA-256 and byte count to the gate file; notebook 46 stops if a file differs. The DINOv2 backbone file that `torch.hub` downloads is hashed the same way. The byte counts above must match | Same |
+
+**Training data and overlap with OpenSDID.**
+- **OpenSDID** (our frozen list): five editors (SD1.5, SD2.1, SDXL, SD3, Flux.1); real photos from megalith-10m (Flickr).
+- **RADAR** was trained on BBC-PAIR-ID: 15,000 OpenImages-v7 photos, each inpainted by 10 editors: SD 1.4, 1.5 and 2.1, SD 3 and 3.5, SDXL, Kandinsky 2.2 and 3.1, FLUX.1 schnell and dev (paper, Sect. 4.1).
+  - All five OpenSDID editor families are among them.
+  - RADAR is therefore described as **"trained on these editor families"**, never as unseen.
+  - The editor versions, prompts and masks differ from OpenSDID's.
+  - Photos: OpenImages and megalith-10m both draw on Flickr. A shared photo is possible and is not checked.
+- **Mesorch** was trained on the CAT-Net protocol (paper, "Training"; `balanced_dataset.json`): CASIA v2, FantasticReality, IMD2020 and tampCOCO (splicing, copy-move and two blended copy-move sets).
+  - These are splicing, copy-move and classical inpainting edits, with no diffusion editor. None of OpenSDID's editors is in its training data.
+  - Photos: tampCOCO uses COCO (Flickr). A shared photo with megalith-10m is possible and is not checked.
+- **Comparison.** The overlap differs for every system: RADAR (all five families), ours and DeepLab v3+ (four of five: SD1.5 is outside our training split) and Mesorch and TruFor (none). Every table states it beside each system.
+
+**Scoring, fixed now (before any score is seen).** Both follow the official code. The changes we make are listed.
+- **RADAR** (`C_infer_single-image.py`):
+  - edge-padded to a square (`SquarePad`), bicubic resize to 896 × 896, ImageNet mean and std;
+  - DINOv2 and Depth-Anything features, fusion block, projector, sigmoid;
+  - bilinear resize to the longer side, then centre-cropped to the image size.
+  - Checkpoint label `multimodal_15k_10inp`, 120 epochs, batch 4 (the README's defaults).
+  - **Precision:** fp32, no autocast, PyTorch's default TF32 settings (matmul off, cuDNN on), as in the official script.
+  - **Changes:** images are converted to RGB first (the script assumes RGB). The script draws a heat map and sets no localization threshold, so **0.5 on the sigmoid** is fixed here: the paper's detection threshold and the threshold used for ours, TruFor and DeepLab v3+.
+- **Mesorch** (IMDL-BenCo `test.py`, `test_mesorch_f1.sh`):
+  - model `Mesorch`, checkpoint `mesorch-98.pth`. At the pinned commit the repository's class is named `MesorchFull` (renamed on 28 Feb 2026 to avoid a clash with IMDL-BenCo's own `Mesorch`) and its `test.py` still imports `Mesorch`, so it fails to import. We build `MesorchFull` from the pinned `mesorch.py`. It is the same network as IMDL-BenCo 0.1.46's `Mesorch`: the two files differ only in comments and relative imports (checked 31 Dec 2026);
+  - the checkpoint's `model` weights are loaded as the script does (`strict=False`); the run stops if any weight of the network is missing. Unexpected keys are recorded;
+  - resize to 512 × 512 (`--if_resizing`: IMDL-BenCo's `get_albu_transforms('resize')`, loaded from the pinned wheel), ImageNet normalisation, sigmoid output;
+  - **threshold 0.5** (the paper's and the script's `PixelF1(threshold=0.5)`).
+  - **Precision:** fp32, as in the script.
+  - **Change:** IMDL-BenCo scores the mask at 512 × 512. Here the map is resized bilinearly to the image size before the threshold, so every system is scored at the true mask's size.
+- **Fidelity check (31 Dec, before scoring; replaces "within 1e-5"):**
+  - **RADAR:** the official `infer()` of `C_infer_single-image.py` is run on 5 OpenSDID partial fakes (the first five of the frozen list's partial fakes), reading each file from disk. Only two things are changed: the weights are loaded with `weights_only=True`; its heat-map writer is replaced so the map is kept instead of drawn. Our path scores the same images from the decoded array.
+  - **Mesorch:** `test.py` does not import at the pinned commit (above), so its path is rebuilt from IMDL-BenCo's loader (`Image.open(path).convert('RGB')`), the wheel's resize transform and the network, then the same bilinear resize. Our path uses the decoded array. This check therefore covers decoding and batching only.
+  - **Both paths use batch size 1** on the same device.
+  - **Pass:** the largest absolute difference between the two maps is at most 1e-3 **and** at least 99.99% of pixels get the same 0.5-threshold label. Whether the largest difference is also within 1e-5 is recorded.
+  - It runs in notebook 46a on CPU, before any GPU. The run stops on a failure.
+- **Polarity check, RADAR (31 Dec, before scoring):** before any OpenSDID image is scored, RADAR is run on the repository's own example, `examples/example_tampered.png` (2048 × 1366). The repository ships no mask for it. By eye, the edit is the red motorcycle (the paper's figure 1 draws the edited region in red on the same colour scale), so a box is fixed now: x 650 to 1420, y 860 to 1230 (pixels).
+  - **High means edited** if the mean score inside the box is above the mean outside it **and** the share of pixels at or above 0.5 is higher inside than outside.
+  - If either fails, nothing is scored and Dhanush is told. The map is never flipped.
+  - For information, the same two numbers are recorded on the 5 fidelity images against their true masks, for both systems.
+- **Weights load (31 Dec, before scoring):** every downloaded checkpoint is loaded with `torch.load(..., weights_only=True)` (`upstream.load_checkpoint`), including the two scripts' own calls (they use `weights_only=False`) and the DINOv2 file that `torch.hub` fetches. Depth-Anything is a safetensors file. If any load fails, the notebook stops, names the types it refused. Dhanush is told. Nothing is loaded another way.
+- **Never changed after scores are seen:** threshold, resize, checkpoint or precision. A failure to load or run is reported as such. No other setting is tried.
+
+**Metrics.** These are the same as for ours, TruFor and DeepLab v3+ (A2), on the same 1,500 partial fakes against the same binarized true masks.
+- Pooled and per-image MCC and IoU; the mark-every-pixel reference.
+- Per editor: 300 images each.
+- **Score histograms and an upper bound (31 Dec, before scoring):** RADAR has no official threshold, so **0.5 stays the main result**. For both systems, each image's record also keeps the histograms of its scores inside and outside the true mask (1,000 bins). From them the best single threshold over the 1,500 images is found and its pooled MCC is reported as **"upper bound: threshold chosen on the evaluation images"**. It never replaces the main result, is never compared with ours as a result and gets no interval.
+- **Paired intervals:** ours minus each system, for pooled and per-image MCC and IoU, using our bf16 record (primary) and our full-fp32 record (sensitivity, already saved). 10,000 resamples, seed 42, clustered by photo id (1,500 distinct photos, so per image in effect). Per-editor intervals are descriptive.
+- No new test and no Holm family: the comparisons are descriptive, with intervals.
+
+**Rule, fixed now: if either beats us, the paper reports it.**
+- **Beats us:** a higher pooled MCC than ours with the paired 95% interval excluding 0. The paper's OpenSDID table and its text say so, beside the overlap statement. The claim "our localization lead on OpenSDID" is then withdrawn for that system.
+- **Higher point estimate, interval includes 0:** reported as such; no lead over that system is claimed.
+- **Per editor:** any editor where a system is above us with the interval excluding 0 is named in the text.
+- These hold in both of our precisions. A result that depends on the precision is reported as depending on it.
+
+**Fresh estimate (L4, 2.74 CU/h; by balance = by rate × 1.48).**
+- **Measured inputs:**
+  - TruFor on the 2,500 OpenSDID images: 1,117.1 s (notebook 41, L4), 0.447 s per image.
+  - Setup about 9 min (notebook 43).
+  - Recent balance use against the rate count: notebook 41 0.94, notebooks 45a, 45 and 45b 0.88. The 1.48 rule is kept.
+- **Per-image assumptions** (not measured; the notebook times the first 50 images and stops early if the projection exceeds the stop):
+  - **RADAR:** two ViT-B/14 encoders at 896 × 896 (4,096 patches each) plus the fusion, in fp32. By our count about 2 TFLOPs per image, about twice TruFor at its input size. Planned at **0.9 s per image**.
+  - **Mesorch:** 125 GFLOPs at 512 × 512 (paper, Table 3). Planned at TruFor's measured **0.45 s per image** as an upper bound: loading and resizing dominate.
+- **Downloads and installs:** RADAR about 4 min (DINOv2 about 0.35 GB, Depth-Anything 0.39 GB, weights 38 MB); Mesorch about 4 min (`imdlbenco`, checkpoint 1.02 GB).
+
+| Step | Minutes | CU by rate | CU by balance (× 1.48) |
+|---|---|---|---|
+| 1. RADAR, OpenSDID 1,500 (setup 9, downloads 4, scoring 22.5, metrics 1) | 36.5 | 1.67 | 2.47 |
+| 2. Mesorch, OpenSDID 1,500, same session (downloads 4, scoring 11.2, metrics 1) | 16.2 | 0.74 | 1.09 |
+| 1 + 2 in one session | 52.7 | 2.41 | **3.56** |
+| 2 alone, own session (+ 9 setup) | 25.2 | 1.15 | 1.70 |
+| 3a. RADAR, BR-Gen 6,000 (staging 3, scoring 90) | 93 | 4.25 | 6.29 |
+| 3b. Mesorch, BR-Gen 6,000 (staging 3, scoring 45) | 48 | 2.19 | 3.24 |
+
+- **Proposed cap for steps 1 and 2:** 4.5 CU by balance. The run stops at 4.1 with 0.4 spare, about 0.5 above the estimate. It uses the session ledger and the balance check (refuses a typed balance not below the last session's, unless overridden in writing). Parts are saved and resume after a stop.
+- **BR-Gen** (steps 3a and 3b, 9.5 by balance together) does not fit with steps 1 and 2 in one cap. It needs its own approval. The balance is 22.78.
+- **CPU first (notebooks 46a and 46):** notebook 46a runs on a CPU runtime: downloads, hashes, the `weights_only` loads, the polarity check and the fidelity check, then a PASS or FAIL gate file. Notebook 46 (L4) refuses to start without a PASS and with any file whose hash differs. 46a counts against the same 4.5 cap (estimated under 0.1 CU by balance).
+- **Intervals on CPU (notebook 46b, added 31 Dec 2026 before any run):** the paired bootstraps take about 40 s per comparison and 50 s per editor table (measured here at 1,500 images and 10,000 resamples), about 6 min in all. On the L4 that is about 0.4 CU by balance, so notebook 46 saves the records and point values only, and notebook 46b (CPU, about 0.02 CU, stop at 0.1) computes the intervals, the per-editor tables and the upper bounds from the saved records, each file checked against its recorded hash. No number or rule changes; it counts against the same 4.5 cap.
+- **Balance check:** notebooks 46a, 46 and 46b use the session ledger and `session.check_balance`. Under a written `BALANCE_OVERRIDE`, the earlier sessions' use is counted by rate (`session.run_spent`), so the stop still works.
+
+**Not run and not claimed:** RADAR's and Mesorch's detection scores; the 500 partial reals and 500 fully generated images (localization is scored on partial fakes only, as in A2); any retraining or fine-tuning.

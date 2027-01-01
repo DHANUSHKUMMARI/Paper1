@@ -235,8 +235,11 @@ def test_amended_gate_sets_aside_only_the_polarity_problem():
         "problems": ["RADAR polarity: high scores do not mark ..."],
     }
     g = stage3b.amended_gate(fail)
-    assert g["pass"] and g["problems"] == [] and g["original_pass"] is False
-    assert g["original_problems"] == fail["problems"] and g["rule"].startswith("1 Jan 2027")
+    assert g["pass"]
+    assert g["problems"] == []
+    assert g["original_pass"] is False
+    assert g["original_problems"] == fail["problems"]
+    assert g["rule"].startswith("1 Jan 2027")
     flipped = {**fail, "polarity": {**pol, "mean_inside": 1e-8}}
     assert stage3b.amended_gate(flipped)["problems"] == [
         "RADAR direction: the mean score inside the box is not above the mean outside"
@@ -253,7 +256,8 @@ def test_radar_outcomes_never_claim_a_lead_and_count_empty_images():
     worse = [_rec(r["uid"], r["generator"], 0, 0, 90, 905) for r in ours]
     assert out3b.paired(ours, worse, n_boot=200)["verdict"].startswith("our lead")
     no_lead = out3b.paired(ours, worse, n_boot=200, lead_allowed=False)["verdict"]
-    assert no_lead.startswith("lower than ours") and "no lead claimed" in no_lead
+    assert no_lead.startswith("lower than ours")
+    assert "no lead claimed" in no_lead
     better = [_rec(r["uid"], r["generator"], 89, 1, 1, 904) for r in ours]
     assert out3b.paired(ours, better, n_boot=200, lead_allowed=False)["verdict"].startswith(
         "beats us"
@@ -263,4 +267,5 @@ def test_radar_outcomes_never_claim_a_lead_and_count_empty_images():
     assert out3b.system(worse)["images_no_pixel_at_0.5"] == 40
     assert out3b.system(ours)["images_no_pixel_at_0.5"] == 0
     kept = out3b.without(ours, ["sd150", "flux3"])
-    assert len(kept) == 38 and {"sd150", "flux3"}.isdisjoint(r["uid"] for r in kept)
+    assert len(kept) == 38
+    assert {"sd150", "flux3"}.isdisjoint(r["uid"] for r in kept)

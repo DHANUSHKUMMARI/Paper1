@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_nb24b import C01, C04  # noqa: E402
-from make_nb46c import C01B  # noqa: E402  (authors' versions, installed before torch)
+from make_nb46c import C01B  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/46_stage3b_scoring.ipynb"

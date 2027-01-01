@@ -83,6 +83,17 @@ def test_pinned_restores_everything_when_the_depth_import_fails(tmp_path, monkey
     assert torch.hub.load is hub
 
 
+def test_pinned_can_be_nested(tmp_path):
+    good = tmp_path / "good.pth"
+    torch.save({"model": {"w": torch.ones(2)}}, good)
+    load = torch.load
+    with stage3b.pinned():
+        with stage3b.pinned():
+            assert torch.load(good, weights_only=False)["model"]["w"].sum() == 2
+        assert torch.load(good, weights_only=False)["model"]["w"].sum() == 2  # outer still works
+    assert torch.load is load
+
+
 def test_mesorch_build_paths_and_missing_weights(tmp_path, pins):
     root, ckpt, _, transform = fake3b.mesorch(tmp_path)
     model, keys = stage3b.mesorch_build(root, ckpt, "cpu", 512)

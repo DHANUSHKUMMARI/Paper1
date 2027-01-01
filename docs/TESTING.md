@@ -14,7 +14,7 @@ are read from the result files the notebooks write to Drive.
   - `src/eviground/baselines/fake3b.py`: tiny fake RADAR and Mesorch repositories and weights (the RADAR script mirrors the official `infer()`) and the dry-run world;
   - `tools/notebooks/make_nb46a.py`, `make_nb46.py`, `make_nb46b.py` and their notebooks: 46a (CPU) gate; 46 (L4) scoring; 46b (CPU) outcomes. Cap 4.5 CU by balance for the three, 0.4 spare.
 - **Changed after the review of 1 Jan 2027 (code only, not a test):** notebooks 46a, 46 and 46b release the runtime even if the compute record or the Drive flush fails; 46a records any failed checkpoint load in the gate instead of stopping; 46 keeps each system's point summary if another one fails.
-- **Tests:** `tests/test_stage3b.py` (9).
+- **Tests:** `tests/test_stage3b.py` (10).
   - The official RADAR path equals ours to 1e-5 and writes no heat map; high scores mark the bright block of the fake example.
   - A pickled type outside the safe list is refused inside `pinned()`, even by the script's own load.
   - A Mesorch checkpoint with a missing weight stops the build.
@@ -22,7 +22,7 @@ are read from the result files the notebooks write to Drive.
   - On exact maps the counts have no error and the upper bound is labelled; on a map that is right but below 0.5, the upper bound finds a threshold under 0.5 while the result at 0.5 stays 0.
   - A changed or missing file is caught against the recorded hashes (and in notebook 46a's dry run, a changed weight file).
   - The Mesorch official steps (written out separately from IMDL-BenCo's dataset code) equal our map at 512 × 512 to 1e-5.
-  - `pinned()` restores `torch.load` and `torch.hub.load` when the Depth-Anything import fails.
+  - `pinned()` restores `torch.load` and `torch.hub.load` when the Depth-Anything import fails, and can be nested.
   - An editor the other system never scored is reported as such; the other editors are still compared.
   - The outcomes' readings cover all four cases.
 - **Dry runs:** `EVIGROUND_DRY_RUN=1 pytest -q --nbmake notebooks/46a_stage3b_gate.ipynb notebooks/46_stage3b_scoring.ipynb notebooks/46b_stage3b_outcomes.ipynb`: 3 passed (in order; CI step added).

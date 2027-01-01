@@ -217,7 +217,8 @@ def pinned(
     ):  # imported before anything is patched: a failed import changes nothing
         from transformers import AutoModelForDepthEstimation as auto
     saved = {"load": torch.load, "hub": torch.hub.load}
-    _TORCH_LOAD = saved["load"]
+    outer = _TORCH_LOAD  # set when nested: keep the original loader, never wrap a wrapper
+    _TORCH_LOAD = outer if outer is not None else saved["load"]
     hub_name = PINS["radar"]["dinov2"]["hub"]
 
     def hub_load(repo, model, *a, **k):
@@ -241,7 +242,7 @@ def pinned(
         yield
     finally:
         torch.load, torch.hub.load = saved["load"], saved["hub"]
-        _TORCH_LOAD = None
+        _TORCH_LOAD = outer
         if depth_saved is not None:
             auto.from_pretrained = depth_saved
 

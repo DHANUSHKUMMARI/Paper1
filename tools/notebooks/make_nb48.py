@@ -29,7 +29,7 @@ Does **not** replace the full control (CLIP ViT-L/14 encoder + light decoder tra
 
 **On Kaggle:** attach BR-Gen and `clip_patch_probe_unified_seed42.pt` as a private Kaggle Dataset under `/kaggle/input/`. Outputs go to `/kaggle/working/Paper1_batch2/clip_patch_probe/`."""
 
-C02 = r"""# Cell 2: settings (auto-detects Kaggle T4 vs Colab T4 vs dry run)
+C02 = r"""# Cell 2: settings + Google Drive import/mount (auto-detects Kaggle T4 vs Colab T4 vs dry run)
 import datetime, json, logging, shutil, tempfile, time
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
@@ -43,6 +43,15 @@ STEP = 'Batch 2 (g): CLIP linear patch probe on BR-Gen (weak control)'
 PLATFORM = batch2.detect_platform()
 WALL_CAP_H = batch2.KAGGLE_WALL_CAPS_H['g']
 DTYPE = 'fp32'                 # T4 (sm_75) has no native bf16; fp32 is recorded in summary
+DRIVE_IDS = {
+    'probe_unified.pt': '1neOiniM3K0oj0nlae0jbSIxZ1cHONITN',
+    'p3_brgen.tar': '1NfTcTGTjSX9EX8NZKfgYcN7nhYAiIOAy',
+    'p3_brgen_manifest.json': '1imfxaV1ajMubaxT69pbe7nRdrpzGfOsl',
+    'batch2_runs_folder': '1M4PHTMkofujmq_sZXZZ0-OQY5CiwNObd',
+}
+if not DRY and PLATFORM == 'colab':
+    from google.colab import drive
+    drive.mount('/content/drive')
 CU_BALANCE_START = None        # Colab only: the balance Colab shows now (ignored on Kaggle)
 BALANCE_OVERRIDE = ''
 D_CAP = batch2.CAPS['g']['cap']
@@ -121,7 +130,7 @@ if DRY:
     summary['dtype'] = DTYPE
     summary['note'] = 'synthetic dry-run numbers only — not experimental results'
 else:
-    probe_ckpt = (Path('/kaggle/input') if PLATFORM == 'kaggle' else paths.runs / 'cp4') / 'clip_patch_probe_unified_seed42.pt'
+    probe_ckpt = (Path('/kaggle/input') if PLATFORM == 'kaggle' else paths.runs / 'cp4' / 'probes') / 'probe_unified.pt'
     if not probe_ckpt.is_file():
         raise FileNotFoundError(
             f'saved patch probe weights not found: {probe_ckpt}; refusing to retrain silently'

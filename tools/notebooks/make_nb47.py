@@ -32,7 +32,7 @@ C00 = r"""# 47 · Batch 2 (c): qualitative example masks (Kaggle T4 / Colab T4)
 
 **On Kaggle:** attach your saved per-image JSON/JSONL records (and cached masks) as a private Kaggle Dataset under `/kaggle/input/`. Outputs go to `/kaggle/working/Paper1_batch2/examples/`."""
 
-C02 = r"""# Cell 2: settings (auto-detects Kaggle T4 vs Colab T4 vs dry run)
+C02 = r"""# Cell 2: settings + Google Drive import/mount (auto-detects Kaggle T4 vs Colab T4 vs dry run)
 import datetime, json, logging, shutil, tempfile, time
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
@@ -45,6 +45,15 @@ SEED = 42
 STEP = 'Batch 2 (c): qualitative example masks (fixed selection + licence manifest)'
 PLATFORM = batch2.detect_platform()
 WALL_CAP_H = batch2.KAGGLE_WALL_CAPS_H['c']
+DRIVE_IDS = {
+    'opensdid_ours_bf16_seed42.jsonl': '1ErfIm1_GeFAHCQrBGUIQqJCdOdfYDqh6',
+    'opensdid.tar': '1Slk3DvzyhEx6ZrZIt6UrP6Jdj6n9eu_S',
+    'p3_brgen.tar': '1NfTcTGTjSX9EX8NZKfgYcN7nhYAiIOAy',
+    'batch2_runs_folder': '1M4PHTMkofujmq_sZXZZ0-OQY5CiwNObd',
+}
+if not DRY and PLATFORM == 'colab':
+    from google.colab import drive
+    drive.mount('/content/drive')
 CU_BALANCE_START = None        # Colab only: the balance Colab shows now (ignored on Kaggle)
 BALANCE_OVERRIDE = ''
 D_CAP = batch2.CAPS['c']['cap']

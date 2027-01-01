@@ -33,7 +33,7 @@ C00 = r"""# 49 · Batch 2 (e): Qwen3-VL-8B baseline (Kaggle 2×T4 / 1×T4 / Cola
 
 **On Kaggle:** select Accelerator = **GPU T4 × 2** (recommended), enable Internet (for Hugging Face download) or attach weights, and download outputs from `/kaggle/working/Paper1_batch2/qwen3vl/`."""
 
-C02 = r"""# Cell 2: settings (auto-detects Kaggle 2xT4 / 1xT4 vs Colab T4 vs dry run)
+C02 = r"""# Cell 2: settings + Google Drive import/mount (auto-detects Kaggle 2xT4 / 1xT4 vs Colab T4 vs dry run)
 import datetime, json, logging, shutil, tempfile, time
 from pathlib import Path
 logging.basicConfig(level=logging.INFO, force=True)
@@ -52,6 +52,14 @@ STEP = 'Batch 2 (e): Qwen3-VL-8B on the 486-image MLLM subset (3 paired conditio
 PLATFORM = batch2.detect_platform()
 WALL_CAP_H = batch2.KAGGLE_WALL_CAPS_H['e']
 QWEN_CFG = batch2.kaggle_t4_qwen_config(N_GPUS)
+DRIVE_IDS = {
+    'p6_images.tar': '1TNfKNgoONU-_63dUOekwCtcngQBEPOeZ',
+    'p6_images_manifest.json': '1oGE8-K-40V9yzLiF5NFhF1Y59nvDiAVU',
+    'batch2_runs_folder': '1M4PHTMkofujmq_sZXZZ0-OQY5CiwNObd',
+}
+if not DRY and PLATFORM == 'colab':
+    from google.colab import drive
+    drive.mount('/content/drive')
 CU_BALANCE_START = None        # Colab only: the balance Colab shows now (ignored on Kaggle)
 BALANCE_OVERRIDE = ''
 D_CAP = batch2.CAPS['e']['cap']

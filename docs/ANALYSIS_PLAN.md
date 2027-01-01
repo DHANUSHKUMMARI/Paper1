@@ -2326,3 +2326,33 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - **Balance check:** notebooks 46a, 46 and 46b use the session ledger and `session.check_balance`. Under a written `BALANCE_OVERRIDE`, the earlier sessions' use is counted by rate (`session.run_spent`), so the stop still works.
 
 **Not run and not claimed:** RADAR's and Mesorch's detection scores; the 500 partial reals and 500 fully generated images (localization is scored on partial fakes only, as in A2); any retraining or fine-tuning.
+
+----
+
+### 1 Jan 2027 — Stage 3b: one rerun of the gate under the RADAR authors' package versions (written after notebook 46a's FAIL and before any OpenSDID image was scored; post hoc; Dhanush asked for this plan on 1 Jan 2027)
+
+**Result of notebook 46a (CPU, commit `6b4fdf1`, `stage3b_gate.json`): FAIL, on RADAR's polarity only.**
+- Passed: every file hashed and recorded (`stage3b_files_sha256.json`); RADAR and Mesorch loaded with `weights_only=True`; Mesorch with no missing or unexpected keys; fidelity on the 5 images for both systems with a largest difference of 0.0.
+- Failed: on its own example RADAR scored under 0.5 everywhere. The mean inside the box was 3.7e-7 and outside 4.3e-8; the share at 0.5 was 0 inside and 0 outside. The rule needs both to be higher inside, so the gate failed. The map was not flipped and nothing was scored.
+- The same shows on OpenSDID (information only): RADAR scored near 0 on 3 of the 5 fidelity images and gave strong maps with higher scores inside the true mask on the other 2.
+- Environment: Colab CPU with torch 2.14.1, transformers 5.24.1 and albumentations 2.0.8; 41.8 min; 0.056 CU by rate.
+
+**Checked here before this plan (CPU, no Colab):**
+- The box (650, 860, 1420, 1230) covers the inserted motorcycle in `examples/example_tampered.png`.
+- Depth-Anything-V2-Base at the pinned revision gives identical last-layer features on the example (largest difference 0.0) under transformers 4.57.1 and 5.24.1, with RADAR's preprocessing at 896.
+- Not checked here: RADAR end to end (its weights are on Google Drive and DINOv2's on a host this session cannot reach).
+
+**The rerun (notebook 46c, CPU):** notebook 46a's cells with three changes only.
+1. torch 2.8.0, torchvision 0.23.0 and transformers 4.57.1 (RADAR's `requirements.txt` at commit `06dba26e`) are installed first from PyPI and checked before anything else runs. huggingface_hub is held below 1.0, as transformers 4.57 requires. DINOv2's hub code stays at the pinned commit `7764ea0f` (the authors do not pin it).
+2. The gate goes to its own file, `stage3b_gate_authors_versions.json`; 46a's FAIL file is kept.
+3. Recorded as information only (no rule uses them): the largest score and the 99th percentile of RADAR's map on the example and the official script's own map on the example compared with ours.
+
+**Unchanged:** the polarity rule (mean and share at 0.5 both higher inside the box), the box, the 0.5 threshold, the fidelity rule and its 5 images, the weights (checked against the SHA-256 that 46a recorded) and the `weights_only=True` loads. The map is never flipped.
+
+**One try, with both outcomes fixed now:**
+- **PASS:** both systems are scored in notebook 46 under these three versions, since the gate was passed under them (Mesorch's fidelity is rechecked in 46c under them). Notebook 46 is changed in a separate PR to read 46c's gate, install the same versions and refuse any other. That PR gives a fresh estimate with the install time (about 5 min on the L4, about 0.34 CU by balance).
+- **FAIL:** RADAR is dropped. The text says that in our runs RADAR did not mark the edited region of its own example, under both Colab's and its authors' package versions and that it was not scored. No further tries. Mesorch alone goes to notebook 46 under Colab's versions (its 46a gate passed), in a separate PR with its own estimate.
+- Either way 46a's FAIL is reported with 46c's result.
+
+**Cost (inside the approved 4.5 CU Stage 3b cap, by balance, stop at 4.1):** 46a took 41.8 min; 46c adds about 5 min of install and 2 min for the official script on the example. Estimate about 50 min on CPU: 0.07 CU by rate, **about 0.1 by balance**. It stops at 0.3. Its session joins the Stage 3b ledger.
+- After a PASS the whole of Stage 3b comes close to the stop: 46a about 0.08, 46c about 0.1, notebook 46 3.56 plus about 0.34 for the install, 46b about 0.02: about 4.1. If the fresh estimate for notebook 46 does not fit, the PR says so and asks for a cap change before any run.

@@ -212,13 +212,13 @@ try:
     with stage3b.pinned(DINO_DIR, DEPTH_DIR):
         RADAR = stage3b.radar_build(ROOTS['radar'], RADAR_CKPT, DEVICE)
     LOADS['radar'] = 'loaded, weights_only=True'
-except (pickle.UnpicklingError, stage3b.Stage3bError, RuntimeError) as e:
+except Exception as e:   # any failed load fails the gate (recorded; nothing is loaded another way)
     LOADS['radar'] = f'failed: {type(e).__name__}: {e}'
     PROBLEMS.append(f'RADAR load: {e} (tell Claude)')
 try:
     MESORCH, MESORCH_KEYS = stage3b.mesorch_build(ROOTS['mesorch'], MESORCH_CKPT, DEVICE, SIZE['mesorch'])
     LOADS['mesorch'] = 'loaded, weights_only=True'
-except (pickle.UnpicklingError, stage3b.Stage3bError, RuntimeError) as e:
+except Exception as e:   # any failed load fails the gate (recorded; nothing is loaded another way)
     LOADS['mesorch'] = f'failed: {type(e).__name__}: {e}'
     PROBLEMS.append(f'Mesorch load: {e} (tell Claude)')
 for _rec in stage3b.hub_checkpoints():
@@ -263,9 +263,12 @@ try:
                                       'seconds_both': round(time.time() - _t, 1)})
             TRUE_MASK['radar'].append({'uid': r['uid'], **stage3b.polarity_mask(ours, item.mask)})
         if MESORCH is not None:
-            ours = stage3b.mesorch_predictor(MESORCH, BENCO_TF, DEVICE)(item.image)
+            # at 512 x 512: IMDL-BenCo's steps written out independently against ours before the resize
+            ours_512 = stage3b.mesorch_predictor(MESORCH, BENCO_TF, DEVICE, raw=True)(item.image)
             official = stage3b.mesorch_official(MESORCH, BENCO_TF, DEVICE, r['path'])
-            FIDELITY['mesorch'].append({'uid': r['uid'], **stage3b.fidelity(official, ours)})
+            FIDELITY['mesorch'].append({'uid': r['uid'], 'compared_at': '512 x 512 (before the resize)',
+                                        **stage3b.fidelity(official, ours_512)})
+            ours = stage3b.mesorch_predictor(MESORCH, BENCO_TF, DEVICE)(item.image)
             TRUE_MASK['mesorch'].append({'uid': r['uid'], **stage3b.polarity_mask(ours, item.mask)})
 except Exception as e:   # recorded: the gate fails, the compute record and the release still happen
     PROBLEMS.append(f'fidelity check: {type(e).__name__}: {e}')
@@ -290,15 +293,19 @@ GATE.write_text(json.dumps({
     'true_mask_information': TRUE_MASK, 'session': info,
     'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}, indent=1, default=str))
 print('gate:', 'PASS' if PASS else 'FAIL', PROBLEMS, '| saved', GATE.name, since_start())
-COMPUTE = session.finish(OUT, T0, gpu='cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
-                         extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
-                                'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
-                                'balance_factor': BALANCE_FACTOR, 'gate_pass': PASS,
-                                'gate_sha256': testcache.sha256_file(GATE)})
-session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
-if not DRY:
-    from google.colab import drive as _drive
-    _drive.flush_and_unmount()
+try:   # the release below is reached even if the record or the Drive flush fails
+    COMPUTE = session.finish(OUT, T0, gpu='cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
+                             extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
+                                    'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
+                                    'balance_factor': BALANCE_FACTOR, 'gate_pass': PASS,
+                                    'gate_sha256': testcache.sha256_file(GATE)})
+    session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
+    if not DRY:
+        from google.colab import drive as _drive
+        _drive.flush_and_unmount()
+except Exception as e:
+    COMPUTE = None
+    print(f'compute record or Drive flush failed: {type(e).__name__}: {e} (tell Claude)')
 RELEASED = session.release(DRY)
 if DRY:
     _g = json.loads(GATE.read_text())

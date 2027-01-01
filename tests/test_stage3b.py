@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import pickle
+import sys
 
 import numpy as np
 import pytest
@@ -73,14 +74,27 @@ def test_pinned_forces_weights_only_on_the_scripts_own_calls(tmp_path):
     assert torch.load is not None and torch.load.__module__.startswith("torch")  # restored
 
 
+def test_pinned_restores_everything_when_the_depth_import_fails(tmp_path, monkeypatch):
+    load, hub = torch.load, torch.hub.load
+    monkeypatch.setitem(sys.modules, "transformers", None)  # the import raises
+    with pytest.raises(ImportError), stage3b.pinned(depth_dir=tmp_path):
+        pass
+    assert torch.load is load
+    assert torch.hub.load is hub
+
+
 def test_mesorch_build_paths_and_missing_weights(tmp_path, pins):
     root, ckpt, _, transform = fake3b.mesorch(tmp_path)
     model, keys = stage3b.mesorch_build(root, ckpt, "cpu", 512)
     assert keys == {"missing": [], "unexpected": []}
     path, arr = _jpeg(tmp_path)
     ours = stage3b.mesorch_predictor(model, transform, "cpu")(arr)
+    assert ours.shape == arr.shape[:2]
+    # the official steps are written out separately and compared at 512 x 512, before the resize
     official = stage3b.mesorch_official(model, transform, "cpu", path)
-    assert ours.shape == arr.shape[:2] and stage3b.fidelity(official, ours)["pass"]
+    ours_512 = stage3b.mesorch_predictor(model, transform, "cpu", raw=True)(arr)
+    assert official.shape == ours_512.shape == (512, 512)
+    assert stage3b.fidelity(official, ours_512)["within_1e-5"]
     state = torch.load(ckpt, weights_only=False)
     state["model"].pop("head.bias")
     torch.save(state, ckpt)
@@ -184,3 +198,12 @@ def test_outcomes_paired_verdicts_and_editors():
         "higher point estimate"
     )
     assert out3b.verdict({"estimate": 0.01, "lo": -0.01, "hi": 0.03}).startswith("ours higher")
+
+
+def test_per_editor_reports_an_editor_the_other_system_never_scored():
+    ours = [_rec(f"{g}{i}", g, 80, 5, 10, 900) for g in ("sd15", "flux") for i in range(20)]
+    stopped = [_rec(r["uid"], "flux", 89, 1, 1, 904) for r in ours if r["generator"] == "flux"]
+    by = out3b.per_editor(ours, stopped, n_boot=200)
+    assert by["sd15"] == {"images": 0, "status": "no image of this editor scored by both"}
+    assert by["flux"]["images"] == 20
+    assert out3b.editors_above_us(by) == ["flux"]

@@ -113,19 +113,24 @@ def per_editor(
     n_boot: int = stats.N_BOOT,
     seed: int = stats.SEED,
 ) -> dict[str, Any]:
-    """The same comparison within each editor (descriptive)."""
+    """The same comparison within each editor (descriptive). An editor with no image scored by
+    both (a system stopped early) is reported as such, not compared."""
     gens = sorted({r["generator"] for r in ours if r.get("counts")})
-    return {
-        g: paired(
-            [r for r in ours if r["generator"] == g],
-            [r for r in other if r["generator"] == g],
-            n_boot=n_boot,
-            seed=seed,
-        )
-        for g in gens
-    }
+    scored = {r["uid"] for r in other if r.get("counts")}
+    out: dict[str, Any] = {}
+    for g in gens:
+        mine = [r for r in ours if r["generator"] == g]
+        if not any(r.get("counts") and r["uid"] in scored for r in mine):
+            out[g] = {"images": 0, "status": "no image of this editor scored by both"}
+            continue
+        out[g] = paired(mine, [r for r in other if r["generator"] == g], n_boot=n_boot, seed=seed)
+    return out
 
 
 def editors_above_us(by_editor: Mapping[str, Any]) -> list[str]:
     """Editors where the other system is above us, interval excluding 0 (named in the text)."""
-    return [g for g, r in by_editor.items() if r["pooled_mcc"]["difference"]["hi"] < 0]
+    return [
+        g
+        for g, r in by_editor.items()
+        if r.get("images") and r["pooled_mcc"]["difference"]["hi"] < 0
+    ]

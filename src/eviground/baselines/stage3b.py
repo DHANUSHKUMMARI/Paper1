@@ -211,6 +211,11 @@ def pinned(
     global _TORCH_LOAD
     import torch
 
+    auto = None
+    if (
+        depth_dir is not None
+    ):  # imported before anything is patched: a failed import changes nothing
+        from transformers import AutoModelForDepthEstimation as auto
     saved = {"load": torch.load, "hub": torch.hub.load}
     _TORCH_LOAD = saved["load"]
     hub_name = PINS["radar"]["dinov2"]["hub"]
@@ -224,9 +229,7 @@ def pinned(
     torch.load = lambda f, *a, **k: safe_load(f)  # noqa: E731
     torch.hub.load = hub_load
     depth_saved = None
-    if depth_dir is not None:
-        from transformers import AutoModelForDepthEstimation as auto
-
+    if auto is not None:
         depth_saved = auto.from_pretrained
         repo_id = PINS["radar"]["depth"]["repo"]
 
@@ -407,10 +410,11 @@ def benco_transform(
 
 
 def mesorch_predictor(
-    model: Any, transform: Callable[..., Mapping[str, Any]], device: Any
+    model: Any, transform: Callable[..., Mapping[str, Any]], device: Any, raw: bool = False
 ) -> Callable[[np.ndarray], np.ndarray]:
     """One H x W x 3 uint8 image -> H x W map: the 512 x 512 sigmoid map, resized bilinearly to the
-    image size (the plan's one change), batch size 1."""
+    image size (the plan's one change), batch size 1. With ``raw`` the 512 x 512 map itself (what
+    the fidelity check compares with the official path)."""
     import torch
 
     def predict(image: np.ndarray) -> np.ndarray:
@@ -420,9 +424,11 @@ def mesorch_predictor(
         with torch.no_grad():
             pred = model(image=x, mask=torch.zeros((1, 1, *x.shape[-2:]), device=device))[
                 "pred_mask"
-            ]
+            ].float()
+            if raw:
+                return pred[0, 0].cpu().numpy()
             prob = torch.nn.functional.interpolate(
-                pred.float(), size=(h, w), mode="bilinear", align_corners=False
+                pred, size=(h, w), mode="bilinear", align_corners=False
             )
         return prob[0, 0].cpu().numpy()
 
@@ -432,13 +438,28 @@ def mesorch_predictor(
 def mesorch_official(
     model: Any, transform: Callable[..., Mapping[str, Any]], device: Any, image_path: Path | str
 ) -> np.ndarray:
-    """IMDL-BenCo's loading (``Image.open(path).convert('RGB')``) then the same steps: the check
-    covers decoding and batching only (``test.py`` does not import at the pinned commit)."""
+    """The 512 x 512 map by IMDL-BenCo's own test steps, written out independently of
+    :func:`mesorch_predictor` (``test.py`` does not import at the pinned commit): ``pil_loader``
+    (RGB), an all-zero "Negative" mask fused to one channel as the dataset does, the wheel's
+    'resize' post-transform on the image and the mask list, a batch dict of size 1 and
+    ``model(**batch)``. The only change: the mask is cast to float32 for the loss."""
+    import torch
     from PIL import Image
 
     with Image.open(image_path) as im:
-        image = np.array(im.convert("RGB"))
-    return mesorch_predictor(model, transform, device)(image)
+        tp_img = np.array(im.convert("RGB"))
+    gt_img = np.zeros((tp_img.shape[0], tp_img.shape[1], 3))
+    gt_img = (np.mean(gt_img, axis=2, keepdims=True) > 127.5) * 1.0
+    gt_img = gt_img.transpose(2, 0, 1)[0]
+    res = transform(image=tp_img, masks=[gt_img])
+    mask = torch.as_tensor(res["masks"][0]).unsqueeze(0)
+    batch = {
+        "image": res["image"].unsqueeze(0).to(device),
+        "mask": mask.unsqueeze(0).float().to(device),
+    }
+    with torch.no_grad():
+        out = model(**batch)
+    return out["pred_mask"][0, 0].float().cpu().numpy()
 
 
 # ---- the checks ----

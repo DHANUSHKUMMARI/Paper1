@@ -139,9 +139,19 @@ def _resize_transform(size: int | None = None):
             / 255.0
         )
         img = (img - np.array(stage3b.IMAGENET["mean"])) / np.array(stage3b.IMAGENET["std"])
+        resized = [  # masks resized too (nearest), as tensors, like albumentations' ToTensorV2
+            torch.from_numpy(
+                np.asarray(
+                    Image.fromarray(np.asarray(m, dtype=np.float32)).resize(
+                        (side, side), Image.NEAREST
+                    )
+                )
+            )
+            for m in masks
+        ]
         return {
             "image": torch.from_numpy(img.transpose(2, 0, 1).astype(np.float32)),
-            "masks": masks,
+            "masks": resized,
         }
 
     return transform
@@ -307,12 +317,13 @@ def nb41_world(frozen: Mapping[str, Any], result: Path, logs: Mapping[str, Path]
                     "generator": it["generator"],
                     "cell": it["cell"],
                     "label": "edited",
-                    "counts": {"tp": tp, "fp": 50, "fn": 768 - tp, "tn": 11_000},
+                    "counts": {"tp": tp, "fp": 50, "fn": 768 - tp, "tn": 96 * 128 - 768 - 50},
                 }
             )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(json.dumps(x) + "\n" for x in lines))
     files = {k: {"file": p.name, "sha256": testcache.sha256_file(p)} for k, p in logs.items()}
+    result.parent.mkdir(parents=True, exist_ok=True)
     result.write_text(json.dumps({"files": files, "dry_run": True}))
     return {"result": testcache.sha256_file(result), **{k: v["sha256"] for k, v in files.items()}}
 

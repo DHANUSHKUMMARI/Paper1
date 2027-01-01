@@ -293,29 +293,32 @@ print('Mesorch:', STATUS['mesorch'], since_start())"""
 C08 = r"""# Cell 8: point summaries without intervals (notebook 46b computes the paired intervals on CPU), the compute record
 # and the release (always reached), then the dry-run checks
 SUMMARIES = {}
-try:
-    for name, p in LOGS.items():
-        if p.is_file():
-            recs = stage3d.ResumableLog(p, HEADER(name)).records
-            if recs:
-                SUMMARIES[name] = {'at_0.5': stage3b_outcomes.system(recs), 'upper_bound': stage3b.upper_bound(recs)}
-                s = SUMMARIES[name]['at_0.5']
-                print(f"{name}: {s['images']} images | pooled MCC {s['pooled_mcc']:.4f} IoU {s['pooled_iou']:.4f} at 0.5 | "
-                      f"{SUMMARIES[name]['upper_bound']['label']}: {SUMMARIES[name]['upper_bound']['pooled_mcc']:.4f} "
-                      f"at {SUMMARIES[name]['upper_bound']['threshold']}")
-except Exception as e:   # recomputed from the saved records by notebook 46b
-    SUMMARIES = {'error': f'{type(e).__name__}: {e}'}
+for name, p in LOGS.items():   # one system's failure keeps the others (notebook 46b recomputes them all)
+    try:
+        recs = stage3d.ResumableLog(p, HEADER(name)).records if p.is_file() else []
+        if recs:
+            SUMMARIES[name] = {'at_0.5': stage3b_outcomes.system(recs), 'upper_bound': stage3b.upper_bound(recs)}
+            s = SUMMARIES[name]['at_0.5']
+            print(f"{name}: {s['images']} images | pooled MCC {s['pooled_mcc']:.4f} IoU {s['pooled_iou']:.4f} at 0.5 | "
+                  f"{SUMMARIES[name]['upper_bound']['label']}: {SUMMARIES[name]['upper_bound']['pooled_mcc']:.4f} "
+                  f"at {SUMMARIES[name]['upper_bound']['threshold']}")
+    except Exception as e:
+        SUMMARIES[name] = {'error': f'{type(e).__name__}: {e}'}
 save(SUMMARIES)
-COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
-                         extra={'git_commit': info['git_commit'], 'session': SESSION, 'est_cu': EST_CU, 'd_cap_cu': D_CAP,
-                                'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
-                                'balance_factor': BALANCE_FACTOR, 'stopped': STOPPED, 'status': STATUS,
-                                'result_sha256': testcache.sha256_file(RESULT)})
-session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
-print('saved', RESULT.name, '| status', STATUS, '|', STOPPED or 'not stopped')
-if not DRY:
-    from google.colab import drive as _drive
-    _drive.flush_and_unmount()
+try:   # the release below is reached even if the record or the Drive flush fails
+    COMPUTE = session.finish(OUT, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
+                             extra={'git_commit': info['git_commit'], 'session': SESSION, 'est_cu': EST_CU, 'd_cap_cu': D_CAP,
+                                    'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
+                                    'balance_factor': BALANCE_FACTOR, 'stopped': STOPPED, 'status': STATUS,
+                                    'result_sha256': testcache.sha256_file(RESULT)})
+    session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
+    print('saved', RESULT.name, '| status', STATUS, '|', STOPPED or 'not stopped')
+    if not DRY:
+        from google.colab import drive as _drive
+        _drive.flush_and_unmount()
+except Exception as e:
+    COMPUTE = None
+    print(f'compute record or Drive flush failed: {type(e).__name__}: {e} (tell Claude)')
 RELEASED = session.release(DRY)
 if DRY:
     _r = json.loads(RESULT.read_text())

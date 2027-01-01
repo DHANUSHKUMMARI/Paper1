@@ -193,14 +193,18 @@ RESULT.write_text(json.dumps({
     'complete': COMPLETE, 'ours': OURS_ALONE, 'outcomes': OUTCOMES, 'session': info,
     'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}, indent=1, default=str))
 print('saved', RESULT.name, '| problems:', PROBLEMS or 'none')
-COMPUTE = session.finish(OUT, T0, gpu='cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
-                         extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
-                                'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
-                                'balance_factor': BALANCE_FACTOR, 'result_sha256': testcache.sha256_file(RESULT)})
-session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
-if not DRY:
-    from google.colab import drive as _drive
-    _drive.flush_and_unmount()
+try:   # the release below is reached even if the record or the Drive flush fails
+    COMPUTE = session.finish(OUT, T0, gpu='cpu', name=COMPUTE_NAME, balance_start=CU_BALANCE_START,
+                             extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
+                                    'spent_before_cu': SPENT, 'spend': SPEND, 'stop_at_cu': STOP_AT,
+                                    'balance_factor': BALANCE_FACTOR, 'result_sha256': testcache.sha256_file(RESULT)})
+    session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
+    if not DRY:
+        from google.colab import drive as _drive
+        _drive.flush_and_unmount()
+except Exception as e:
+    COMPUTE = None
+    print(f'compute record or Drive flush failed: {type(e).__name__}: {e} (tell Claude)')
 RELEASED = session.release(DRY)
 if DRY:
     _r = json.loads(RESULT.read_text())

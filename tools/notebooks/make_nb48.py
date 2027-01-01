@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from make_nb24b import C01  # noqa: E402
+from batch2_cells import C01_BATCH2 as C01  # noqa: E402
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/48_batch2_clip_patch_probe.ipynb"

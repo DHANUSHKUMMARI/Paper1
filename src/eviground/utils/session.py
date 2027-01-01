@@ -176,3 +176,75 @@ def release(dry: bool) -> str:
     print("release: unassigning the runtime (outputs are saved)")
     colab.runtime.unassign()
     return "unassigned"
+
+
+def check_balance(
+    sessions: list[Mapping[str, Any]], typed: float, override: str = ""
+) -> dict[str, Any]:
+    """Stop a session whose typed balance is not below the last saved session's start.
+
+    A repeated balance usually means it was not updated, so the session would count its
+    spend as 0 and stop too late. ``override`` (a written reason) lets it run anyway,
+    because Colab's display can lag and units can be bought; the reason is recorded.
+    """
+    if not sessions:
+        return {"previous_balance": None, "override": None}
+    prev = sessions[-1]["balance_start"]
+    reason = (override or "").strip()
+    if typed >= prev and not reason:
+        raise RuntimeError(
+            f"CU_BALANCE_START {typed} is not below the last session's start ({prev}, "
+            f"notebook {sessions[-1].get('notebook')}). Type the balance Colab shows now. If it "
+            "really is unchanged (the display lags, or units were bought), write why in "
+            "BALANCE_OVERRIDE and run again."
+        )
+    return {"previous_balance": prev, "override": reason if typed >= prev else None}
+
+
+def run_spent(
+    sessions: list[Mapping[str, Any]],
+    typed: float,
+    override: str | None = None,
+    excluded: float = 0.0,
+) -> dict[str, Any]:
+    """The run's use so far, by balance, before this session (Dhanush, 31 Dec 2026).
+
+    Normally the first session's balance minus the typed one (less ``excluded``: spend between
+    sessions that is not this run's). Under a balance override the typed balance cannot be trusted
+    (the display lags, or units were bought), so each earlier session counts its own estimate,
+    rate x wall time x balance factor, written at its finish (``cu_est_balance``); a session that
+    never finished counts its whole allowance (``stop_at``). The larger of the two totals is used,
+    so the stop still holds."""
+    if not sessions:
+        return {"spent": 0.0, "by_balance": 0.0, "by_rate": None, "source": "balance"}
+    by_balance = round(sessions[0]["balance_start"] - typed - excluded, 2)
+    if not override:
+        return {"spent": by_balance, "by_balance": by_balance, "by_rate": None, "source": "balance"}
+    parts = []
+    for s in sessions:
+        v = s.get("cu_est_balance", s.get("stop_at"))
+        if v is None:
+            raise RuntimeError(
+                f"session {s.get('notebook')} ({s.get('utc')}) has neither cu_est_balance nor "
+                "stop_at, so the run's use cannot be counted by rate; type the balance Colab "
+                "shows without an override, or tell Claude"
+            )
+        parts.append(float(v))
+    by_rate = round(sum(parts), 2)
+    return {"spent": max(by_balance, by_rate), "by_balance": by_balance, "by_rate": by_rate,
+            "source": "rate (balance override)"}  # fmt: skip
+
+
+def close_entry(
+    ledger: Path,
+    data: Mapping[str, Any],
+    entry: dict[str, Any],
+    t0: float,
+    rate: float,
+    factor: float,
+) -> dict[str, Any]:
+    """Write this session's estimate by balance (rate x wall time x ``factor``) into its ledger
+    ``entry`` (a dict inside ``data['sessions']``) and save the ledger, for :func:`run_spent`."""
+    entry["cu_est_balance"] = round((time.time() - t0) / 3600 * rate * factor, 3)
+    Path(ledger).write_text(json.dumps(data, indent=1))
+    return entry

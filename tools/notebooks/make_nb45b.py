@@ -47,6 +47,7 @@ from reporting import fp32_detection, registry, stats
 SEED = 42
 STEP = 'Full-fp32 detection run: the analysis (post hoc; ANALYSIS_PLAN 31 Dec 2026)'
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+BALANCE_OVERRIDE = ''           # leave empty; only if the balance really is unchanged since the last session (display lag, units bought): write why
 EXCLUDED_CU = 0.0              # CU used by other notebooks since notebook 45a ran (tell Claude)
 D_CAP = 5.5                    # notebooks 45a, 45 and 45b together, by balance (Dhanush, 31 Dec 2026)
 SPARE_CU = 0.4
@@ -96,10 +97,17 @@ if not DRY:
     assert not torch.cuda.is_available(), 'run on a CPU runtime (Runtime -> Change runtime type -> CPU)'
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
 LEDGER_IN = json.loads(LEDGER.read_text())
-SPENT = round(LEDGER_IN['sessions'][0]['balance_start'] - CU_BALANCE_START - EXCLUDED_CU, 2)
+BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
+SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'], EXCLUDED_CU)
+SPENT = SPEND['spent']   # by balance (by rate under an override)
 STOP_AT = round(min(OWN_CAP, D_CAP - SPENT - SPARE_CU), 2)
 assert EST_CU <= STOP_AT, f'the estimate {EST_CU} CU does not fit: {STOP_AT} CU before the stop (tell Claude)'
 DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+MY_ENTRY = {'notebook': '45b', 'balance_start': CU_BALANCE_START, 'excluded_cu': EXCLUDED_CU,
+            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT, 'git_commit': info['git_commit'],
+            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+LEDGER_IN['sessions'].append(MY_ENTRY)
+LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
 
 
 def check_cap():
@@ -190,6 +198,7 @@ COMPUTE = session.finish(CK, T0, gpu=GPU or 'cpu', name=COMPUTE_NAME, balance_st
                          extra={'git_commit': info['git_commit'], 'est_cu': EST_CU, 'd_cap_cu': D_CAP, 'own_cap_cu': OWN_CAP,
                                 'spent_before_cu': SPENT, 'stop_at_cu': STOP_AT, 'balance_factor': BALANCE_FACTOR,
                                 'analysis_sha256': testcache.sha256_file(ANALYSIS)})
+session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
 print('saved', ANALYSIS.name, since_start())
 if DRY:
     _a = json.loads(ANALYSIS.read_text())

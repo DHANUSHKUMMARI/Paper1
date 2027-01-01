@@ -156,16 +156,84 @@ if DRY:
         max(STOP_AT, 1.0)
     )
     RECORDS.write_text('\n'.join(json.dumps(r) for r in records) + '\n')
+    model_revision = 'dry-run'
 else:
-    raise NotImplementedError(
-        f'load {MODEL_ID} with config {QWEN_CFG} (record exact revision SHA) and run the '
-        'frozen 486-image MLLM subset image-by-image'
-    )
+    import io, tarfile, torch
+    from huggingface_hub import model_info
+    from PIL import Image
+    from transformers import AutoProcessor, BitsAndBytesConfig
+    try:
+        from transformers import Qwen3VLForConditionalGeneration as VLM
+    except ImportError:
+        from transformers import AutoModelForImageTextToText as VLM
+    def _find(name):
+        for r in (Path('/kaggle/input'), paths.runs / 'cache'):
+            if not r.is_dir():
+                continue
+            p = r / name
+            if p.is_file():
+                return p
+            hits = list(r.rglob(name))
+            if hits:
+                return hits[0]
+        return None
+    p6_tar = _find('p6_images.tar')
+    if p6_tar is None:
+        raise FileNotFoundError('p6_images.tar not found under Kaggle input or Drive runs/cache')
+    model_revision = model_info(MODEL_ID).sha
+    load_kw = {'device_map': QWEN_CFG['device_map'], 'revision': model_revision}
+    if QWEN_CFG['load_in_4bit']:
+        load_kw['quantization_config'] = BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_quant_type='nf4', bnb_4bit_compute_dtype=torch.float16
+        )
+    else:
+        load_kw['torch_dtype'] = torch.float16
+    processor = AutoProcessor.from_pretrained(MODEL_ID, revision=model_revision)
+    model = VLM.from_pretrained(MODEL_ID, **load_kw).eval()
+    records = []
+    timing = None
+    t_gate = time.time()
+    with tarfile.open(p6_tar, 'r') as tf, open(RECORDS, 'w') as fout:
+        members = {Path(m.name).stem: m for m in tf.getmembers() if m.isfile() and not m.name.endswith('.json')}
+        uids = batch2.paired_order(list(members.keys()))[:486]
+        for idx, uid in enumerate(uids, start=1):
+            check_cap()
+            img = Image.open(io.BytesIO(tf.extractfile(members[uid]).read())).convert('RGB')
+            verdict = {'label_pred': None, 'p_real': None, 'p_generated': None, 'p_edited': None}
+            ev = {'items': []}
+            for cond in CONDITIONS:
+                prompt = batch2.build_qwen3vl_prompt(cond, verdict=verdict, evidence_record=ev)
+                msgs = [{'role': 'user', 'content': [{'type': 'image', 'image': img}, {'type': 'text', 'text': prompt}]}]
+                text = processor.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+                inputs = processor(text=[text], images=[img], return_tensors='pt').to(model.device)
+                with torch.no_grad():
+                    gen = model.generate(**inputs, max_new_tokens=512, do_sample=False)
+                out_ids = gen[:, inputs['input_ids'].shape[1]:]
+                raw = processor.batch_decode(out_ids, skip_special_tokens=True)[0]
+                rec = {'uid': uid, 'condition': cond, 'model_revision': model_revision, 'raw': raw}
+                records.append(rec)
+                fout.write(json.dumps(rec) + '\n')
+            fout.flush()
+            if idx == TIMING_N and timing is None:
+                elapsed = time.time() - t_gate
+                rate_eff = max(RATE, 1e-6)
+                stop_eff = max(STOP_AT, 1.0) if PLATFORM != 'kaggle' else WALL_CAP_H * rate_eff * BALANCE_FACTOR
+                timing = batch2.cap_check_timing(elapsed, idx, len(uids), rate_eff, stop_eff)
+                TIMING.write_text(json.dumps(timing, indent=1))
+                if PLATFORM == 'kaggle' and timing['projected_hours'] > WALL_CAP_H:
+                    print('timing gate stopped run after', idx, 'paired images:', timing)
+                    break
+                if PLATFORM != 'kaggle' and not timing['fits']:
+                    print('timing gate stopped run after', idx, 'paired images:', timing)
+                    break
+    if timing is None:
+        timing = {'n_done': len(records) // max(len(CONDITIONS), 1), 'fits': True}
 
 TIMING.write_text(json.dumps(timing, indent=1))
 complete_uids, dropped = batch2.paired_prefix(records, CONDITIONS)
 summary = {
     'model_id': MODEL_ID,
+    'model_revision': model_revision,
     'platform': PLATFORM,
     'n_gpus': N_GPUS,
     'qwen_cfg': QWEN_CFG,
@@ -177,7 +245,7 @@ summary = {
 }
 SUMMARY.write_text(json.dumps(summary, indent=1))
 print('paired complete:', len(complete_uids), '| partial dropped:', dropped)
-print('timing fits cap:', timing['fits'])"""
+print('timing fits cap:', timing.get('fits'))"""
 
 C05 = r"""# Cell 5: close ledger, write compute record, release runtime
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)

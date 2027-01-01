@@ -132,19 +132,35 @@ def _load_or_synthetic():
                'editor': ('FLUX', 'SD1.5', 'SD2', 'SD3', 'SDXL')[i % 5],
                'iou': float(rng.uniform(0.0, 0.9))} for i in range(30)]
         return br, op
-    br_path = paths.runs / 'phasec' / 'brgen_per_image_bf16_seed42.json'
-    op_path = paths.runs / 'opensdid' / 'opensdid_ours_bf16.jsonl'
-    if not br_path.is_file() or not op_path.is_file():
-        raise FileNotFoundError(
-            f'missing per-image IoU records: {br_path.name} / {op_path.name}'
-        )
-    br = json.loads(br_path.read_text())
+    roots = [Path('/kaggle/input'), paths.runs / 'opensdid', paths.runs / 'phase_c']
+    def _find(name):
+        for r in roots:
+            p = r / name
+            if p.is_file():
+                return p
+            hits = list(r.rglob(name)) if r.is_dir() else []
+            if hits:
+                return hits[0]
+        return None
+    op_path = _find('opensdid_ours_bf16_seed42.jsonl')
+    if op_path is None:
+        raise FileNotFoundError('opensdid_ours_bf16_seed42.jsonl not found under Kaggle input or Drive runs')
     op = [json.loads(line) for line in op_path.read_text().splitlines() if line.strip()]
+    op = [r for r in op if r.get('mask_iou') is not None or r.get('iou') is not None]
+    for r in op:
+        r.setdefault('iou', r.get('mask_iou', 0.0))
+        r.setdefault('dataset', 'OpenSDID')
+        r.setdefault('source', 'megalith-10m')
+    br_path = _find('brgen_per_image_bf16_seed42.json')
+    if br_path is not None:
+        br = json.loads(br_path.read_text())
+    else:
+        br = []
     return br, op
 
 
 br_rows, op_rows = _load_or_synthetic()
-sel_br = batch2.select_examples(br_rows, per_bucket=2, seed=SEED)
+sel_br = batch2.select_examples(br_rows, per_bucket=2, seed=SEED) if br_rows else []
 sel_op = batch2.select_examples(op_rows, per_bucket=2, seed=SEED, require_flux_failure=True)
 manifest = {
     'plan': 'ANALYSIS_PLAN 1 Jan 2027 — Batch 2 (c)',
@@ -160,7 +176,7 @@ if MANIFEST.is_file():
 MANIFEST.write_text(json.dumps(manifest, indent=1))
 print('selected:', manifest['total_selected'], 'images ->', MANIFEST.name)"""
 
-C05 = r"""# Cell 5: render comparison grids (Drive only; dry run renders synthetic placeholders)
+C05 = r"""# Cell 5: render comparison grids (Drive/Kaggle output only; never committed to Git)
 check_cap()
 if DRY:
     def _mock_panels(rows, cols):
@@ -172,20 +188,58 @@ if DRY:
                        else rng.uniform(0, 1, (32, 32, 3)) for c in cols},
         } for r in rows]
 
-    p_br = batch2.save_example_grid(
-        _mock_panels(sel_br, ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor', 'SIDA-7B']),
-        OUT / 'example_masks_brgen.png',
-        title='BR-Gen qualitative examples (dry run synthetic)',
-    )
+    if sel_br:
+        p_br = batch2.save_example_grid(
+            _mock_panels(sel_br, ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor', 'SIDA-7B']),
+            OUT / 'example_masks_brgen.png',
+            title='BR-Gen qualitative examples (dry run synthetic)',
+        )
+        print('dry-run grid saved:', p_br.name)
     p_op = batch2.save_example_grid(
         _mock_panels(sel_op, ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor',
                               'RADAR (disclosed)', 'Mesorch']),
         OUT / 'example_masks_opensdid.png',
         title='OpenSDID qualitative examples (dry run synthetic)',
     )
-    print('dry-run grids saved:', p_br.name, p_op.name)
+    print('dry-run grid saved:', p_op.name)
 else:
-    print('Manifest written; wire cached mask PNG/NPY arrays before rendering on GPU.')"""
+    import io, tarfile
+    from PIL import Image
+    def _extract_from_tar(tar_path, uids):
+        found = {}
+        wanted = set(str(u) for u in uids)
+        with tarfile.open(tar_path, 'r') as tf:
+            for m in tf.getmembers():
+                if not m.isfile():
+                    continue
+                stem = Path(m.name).stem
+                base = stem.replace('_mask', '')
+                if base in wanted:
+                    data = tf.extractfile(m).read()
+                    arr = np.array(Image.open(io.BytesIO(data)))
+                    key = 'GT' if stem.endswith('_mask') else 'Input'
+                    found.setdefault(base, {})[key] = arr
+        return found
+    op_tar = None
+    for root in (Path('/kaggle/input'), paths.runs / 'cache' / 'tests'):
+        if root.is_dir():
+            hits = list(root.rglob('opensdid.tar'))
+            if hits:
+                op_tar = hits[0]
+                break
+    op_imgs = _extract_from_tar(op_tar, [r['uid'] for r in sel_op]) if op_tar else {}
+    op_cols = ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor',
+               'RADAR (disclosed)', 'Mesorch']
+    op_panels = [{
+        'row_label': f"{r['bucket']}\n{r.get('editor','')}\nIoU={r['iou']:.2f}",
+        'columns': op_cols,
+        'images': {c: op_imgs.get(str(r['uid']), {}).get(c) for c in op_cols},
+    } for r in sel_op]
+    p_op = batch2.save_example_grid(
+        op_panels, OUT / 'example_masks_opensdid.png',
+        title=f'OpenSDID qualitative examples ({batch2.RADAR_DISCLOSURE})',
+    )
+    print('saved grid:', p_op.name)"""
 
 C06 = r"""# Cell 6: close ledger, write compute record, release runtime
 session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)

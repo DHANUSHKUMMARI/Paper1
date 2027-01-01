@@ -119,6 +119,7 @@ def check_cap():
 
 C04 = r"""# Cell 4: score the saved frozen CLIP ViT-L/14 linear patch probe on BR-Gen
 check_cap()
+RECORDS = OUT / 'clip_patch_probe_brgen.jsonl'
 if DRY:
     summary = batch2.weak_control_summary(
         ours_iou=0.389, ours_mcc=0.254,
@@ -130,13 +131,81 @@ if DRY:
     summary['dtype'] = DTYPE
     summary['note'] = 'synthetic dry-run numbers only — not experimental results'
 else:
-    probe_ckpt = (Path('/kaggle/input') if PLATFORM == 'kaggle' else paths.runs / 'cp4' / 'probes') / 'probe_unified.pt'
-    if not probe_ckpt.is_file():
-        raise FileNotFoundError(
-            f'saved patch probe weights not found: {probe_ckpt}; refusing to retrain silently'
-        )
-    # Run eviground.baselines.clip_probe.ProbeHead on the staged BR-Gen 6,000 images here.
-    raise NotImplementedError('attach staged BR-Gen dataloader before running on T4')
+    import io, tarfile, torch
+    from PIL import Image
+    from transformers import CLIPVisionModel, CLIPImageProcessor
+    def _find(name):
+        for r in (Path('/kaggle/input'), paths.runs / 'cp4' / 'probes',
+                  paths.runs / 'cache' / 'tests'):
+            if not r.is_dir():
+                continue
+            p = r / name
+            if p.is_file():
+                return p
+            hits = list(r.rglob(name))
+            if hits:
+                return hits[0]
+        return None
+    probe_ckpt = _find('probe_unified.pt')
+    br_tar = _find('p3_brgen.tar')
+    if probe_ckpt is None:
+        raise FileNotFoundError('probe_unified.pt not found; refusing to retrain silently')
+    if br_tar is None:
+        raise FileNotFoundError('p3_brgen.tar not found under Kaggle input or Drive cache/tests')
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    state = torch.load(probe_ckpt, map_location=device, weights_only=True)
+    clip_id = 'openai/clip-vit-large-patch14'
+    processor = CLIPImageProcessor.from_pretrained(clip_id)
+    vision = CLIPVisionModel.from_pretrained(clip_id, torch_dtype=torch.float32).to(device).eval()
+    pw = state.get('patch_w') or state.get('w_patch')
+    pb = state.get('patch_b') or state.get('b_patch')
+    if pw is None or pb is None:
+        raise KeyError(f'probe_unified.pt missing patch probe weights; keys={list(state.keys())}')
+    pw, pb = pw.to(device).float(), pb.to(device).float()
+    tp = fp = fn = tn = 0
+    ious = []
+    with tarfile.open(br_tar, 'r') as tf, open(RECORDS, 'w') as fout:
+        members = {Path(m.name).stem: m for m in tf.getmembers() if m.isfile()}
+        img_stems = sorted(s for s in members if not s.endswith('_mask'))
+        for idx, stem in enumerate(img_stems):
+            check_cap()
+            m_key = stem + '_mask'
+            if m_key not in members:
+                continue
+            img = Image.open(io.BytesIO(tf.extractfile(members[stem]).read())).convert('RGB')
+            mask = np.array(Image.open(io.BytesIO(tf.extractfile(members[m_key]).read())).convert('L')) > 127
+            inputs = processor(images=img, return_tensors='pt').to(device)
+            with torch.no_grad():
+                toks = vision(**inputs).last_hidden_state[:, 1:, :].float()
+                logits = (toks @ pw.T + pb).squeeze(-1) if pw.ndim == 2 else (toks @ pw + pb)
+                grid = int(round(logits.shape[-1] ** 0.5))
+                prob = torch.sigmoid(logits.reshape(1, 1, grid, grid))
+                prob = torch.nn.functional.interpolate(
+                    prob, size=mask.shape, mode='bilinear', align_corners=False
+                )[0, 0].cpu().numpy()
+            pred = prob >= 0.5
+            i_tp = int((pred & mask).sum())
+            i_fp = int((pred & ~mask).sum())
+            i_fn = int((~pred & mask).sum())
+            i_tn = int((~pred & ~mask).sum())
+            tp += i_tp; fp += i_fp; fn += i_fn; tn += i_tn
+            denom = i_tp + i_fp + i_fn
+            iou = (i_tp / denom) if denom > 0 else 1.0
+            ious.append(iou)
+            fout.write(json.dumps({'uid': stem, 'tp': i_tp, 'fp': i_fp, 'fn': i_fn, 'tn': i_tn, 'iou': iou}) + '\n')
+    p_iou = tp / max(tp + fp + fn, 1)
+    p_den = ((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn)) ** 0.5
+    p_mcc = (tp * tn - fp * fn) / p_den if p_den > 0 else 0.0
+    summary = {
+        'control_label': batch2.WEAK_CONTROL_LABEL,
+        'platform': PLATFORM,
+        'dtype': DTYPE,
+        'images_scored': len(ious),
+        'probe_pooled_iou': round(p_iou, 4),
+        'probe_pooled_mcc': round(p_mcc, 4),
+        'probe_per_image_iou': round(float(np.mean(ious)) if ious else 0.0, 4),
+        'dry_run': False,
+    }
 
 if SUMMARY.is_file():
     session.keep_earlier([SUMMARY], datetime.datetime.now(datetime.timezone.utc).isoformat())

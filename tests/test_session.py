@@ -108,3 +108,21 @@ def test_an_unknown_gpu_has_no_estimate(tmp_path):
     info = session.finish(tmp_path, time.time() - 60, gpu="Some new GPU")
     assert info["cu_estimate"] is None
     assert info["cu"] is None
+
+
+def test_keep_earlier_never_overwrites_a_kept_file(tmp_path):
+    res, comp = tmp_path / "out.json", tmp_path / "compute.json"
+    res.write_text("run 1")
+    comp.write_text("c1")
+    stamp = "2027-01-01T09:00:51+00:00"
+    assert session.keep_earlier([res, comp], stamp) == [
+        "out_before_2027-01-01T090051.json",
+        "compute_before_2027-01-01T090051.json",
+    ]
+    res.write_text("run 2")
+    assert session.keep_earlier([res, tmp_path / "missing.json"], stamp) == [
+        "out_before_2027-01-01T090051_1.json"
+    ]
+    assert (tmp_path / "out_before_2027-01-01T090051.json").read_text() == "run 1"
+    assert (tmp_path / "out_before_2027-01-01T090051_1.json").read_text() == "run 2"
+    assert not res.exists()

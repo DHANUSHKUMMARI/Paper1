@@ -178,6 +178,27 @@ def release(dry: bool) -> str:
     return "unassigned"
 
 
+def keep_earlier(files: list[Path], stamp: str) -> list[str]:
+    """Rename each existing file to ``<stem>_before_<stamp>.json`` and return the new names.
+
+    A name that is already taken gets ``_1``, ``_2`` and so on, so an earlier kept file is never
+    overwritten (``Path.rename`` replaces an existing target on Linux).
+    """
+    kept = []
+    tag = stamp[:19].replace(":", "")
+    for f in files:
+        if not f.is_file():
+            continue
+        new = f.with_name(f"{f.stem}_before_{tag}.json")
+        i = 1
+        while new.exists():
+            new = f.with_name(f"{f.stem}_before_{tag}_{i}.json")
+            i += 1
+        f.rename(new)
+        kept.append(new.name)
+    return kept
+
+
 def check_balance(
     sessions: list[Mapping[str, Any]], typed: float, override: str = ""
 ) -> dict[str, Any]:

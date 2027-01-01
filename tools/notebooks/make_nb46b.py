@@ -21,7 +21,7 @@ C00 = r"""# 46b · Stage 3b outcomes (CPU): RADAR and Mesorch against ours on th
 
 **Plan:** ANALYSIS_PLAN, "31 Dec 2026 — Stage 3b plan" and "1 Jan 2027 — Stage 3b: RADAR scored with its failed check disclosed". **Post hoc.** No model is loaded; it reads notebook 46's records and notebook 41's.
 
-**Budget:** counts against the same **4.5 CU** cap as notebooks 46a, 46c and 46, stopping with 0.4 to spare; it stops at 0.1 at the latest and is estimated at 0.03 CU by balance (about 14 min of CPU).
+**Budget:** counts against the same **4.5 CU** cap as notebooks 46a, 46c and 46, stopping with 0.4 to spare; it stops at 0.3 at the latest and is estimated at 0.20 CU by balance (about 100 min of CPU: the first run, on 1 Jan 2027, took about 50 min for RADAR's comparisons alone and stopped at its old stop of 0.1 before Mesorch). The files of an earlier run are kept under a new name, not overwritten.
 
 **Runtime: CPU.**
 
@@ -56,10 +56,10 @@ CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 BALANCE_OVERRIDE = ''          # only if the balance really is unchanged since the last session: write why
 D_CAP = 4.5                    # notebooks 46a, 46c, 46 and 46b together, by balance (Dhanush, 31 Dec 2026 and 1 Jan 2027)
 SPARE_CU = 0.4
-OWN_CAP = 0.1                  # this CPU notebook stops here at the latest, by balance
+OWN_CAP = 0.3                  # this CPU notebook stops here at the latest, by balance (raised from 0.1 by Dhanush, 1 Jan 2027)
 BALANCE_FACTOR = 1.48
 RATE = session.CU_RATES['cpu']
-EST_CU = 0.03                  # by balance: 8 paired comparisons (about 40 s each) and 4 per editor (about 50 s each)
+EST_CU = 0.20                  # by balance: measured 1 Jan 2027, about 50 min of CPU per system (6 paired comparisons, 10,000 resamples each), 2 systems
 N_BOOT = 10_000
 EXPECTED = {   # notebook 41's files, as notebook 44 verified them
     'scoring_result': '1a5fc5c509f5cc47e20e30032a8d1d70f51eb4f67a92bf5350e7d30625e8241f',
@@ -113,8 +113,12 @@ DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
 MY_ENTRY = {'notebook': '46b', 'balance_start': CU_BALANCE_START, 'balance_override': BALANCE_CHECK['override'],
             'stop_at': STOP_AT, 'git_commit': info['git_commit'],
             'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+# an earlier run's result and compute record are renamed, never overwritten; the names go into the ledger
+KEPT = [] if DRY else session.keep_earlier([RESULT, OUT / COMPUTE_NAME], MY_ENTRY['utc'])
+MY_ENTRY['earlier_files_kept'] = KEPT
 LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
+print('earlier files kept as:', KEPT or 'none')
 
 
 def check_cap():
@@ -202,7 +206,7 @@ OURS_ALONE = {n: stage3b_outcomes.system(RECS[n]) for n in OURS}"""
 
 C06 = r"""# Cell 6: the result, the compute record and the release (always reached), then the dry-run checks
 RESULT.write_text(json.dumps({
-    'step': STEP, 'dry_run': DRY, 'seed': SEED, 'n_boot': N_BOOT, 'post_hoc': True, 'problems': PROBLEMS,
+    'step': STEP, 'dry_run': DRY, 'seed': SEED, 'n_boot': N_BOOT, 'post_hoc': True, 'problems': PROBLEMS, 'earlier_files_kept': KEPT,
     'main_record': 'ours_bf16', 'threshold': stage3b.THRESHOLD, 'upper_bound_rule': stage3b.UPPER_BOUND_LABEL,
     'seen_uids': SEEN, 'radar_gate': S46.get('gate'),
     'inputs': {'frozen_list_sha256': FROZEN['list_sha256'], 'scoring_46_sha256': testcache.sha256_file(SCORING_46),

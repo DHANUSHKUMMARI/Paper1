@@ -2398,3 +2398,15 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - Notebook 46b: about 14 min of CPU, **0.03 by balance** (8 paired comparisons instead of 4).
 - Total: 0.05 + 3.93 + 0.03 = **4.01**, under the stop of 4.1. The margin is thin: at the planned pace RADAR ends at about 3.11 and Mesorch needs 0.83, so Mesorch starts only if RADAR runs no more than about 7% slower than planned (0.12 CU, about 1.7 min of L4). If it does not start, what is scored is kept and Mesorch needs its own session (about 26 min with setup and install, about 1.8 by balance), which does not fit the cap: Claude then asks Dhanush before anything else runs.
 - No GPU run until Dhanush confirms.
+
+### 1 Jan 2027 — Stage 3b: notebook 46b's own stop raised from 0.1 to 0.3 CU (Dhanush, after its first run stopped; budget only, no analysis change)
+
+**What happened.** Notebook 46b's first run (commit ff82788, balance 22.01 at the start) reached its own stop of 0.1 CU by balance after 50.8 min of CPU. RADAR's comparisons were all finished (6 paired comparisons against each of our two records, 10,000 resamples each, as planned); Mesorch's had not started. The plan's estimate of 14 min for both systems was wrong by a factor of about 7: the time per paired comparison was assumed, not measured.
+
+**Change.** Dhanush raised notebook 46b's own stop to **0.3 CU by balance**. Nothing else changes: the same comparisons, the same 10,000 resamples and seed 42, the same verdict rules (no lead is ever claimed over RADAR), the same inputs checked against their recorded hashes.
+
+**Fresh estimate (measured, not assumed).** About 50 min of CPU per system and 2 systems, with setup: about **100 min, 0.20 by balance** (0.08 CU/h × 1.48). The stop of 0.3 allows about 152 min, a margin of about 50%.
+
+**The rerun recomputes RADAR too.** With the same seed, RADAR's numbers must equal the first run's; Claude checks this when reading the result. The first run's result and compute record are kept on Drive under a new name (`..._before_<time>.json`), not overwritten.
+
+**Budget (cap unchanged: 4.5 CU by balance for 46a, 46c, 46 and 46b together, stop at 4.1).** Used so far by the balance Colab shows: 0.05 before notebook 46, 0.72 for notebook 46 (22.73 to 22.01) and at most 0.1 for 46b's first run: about 0.87. Notebook 46's compute record gives 1.21 by rate (0.44 h of L4), which is about 1.79 by balance, so the balance shown may not have caught up yet. Even then the total is about 1.94 + 0.20 = 2.14, well under the stop of 4.1.

@@ -113,14 +113,11 @@ DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
 MY_ENTRY = {'notebook': '46b', 'balance_start': CU_BALANCE_START, 'balance_override': BALANCE_CHECK['override'],
             'stop_at': STOP_AT, 'git_commit': info['git_commit'],
             'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+# an earlier run's result and compute record are renamed, never overwritten; the names go into the ledger
+KEPT = [] if DRY else session.keep_earlier([RESULT, OUT / COMPUTE_NAME], MY_ENTRY['utc'])
+MY_ENTRY['earlier_files_kept'] = KEPT
 LEDGER_IN['sessions'].append(MY_ENTRY)
 LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
-KEPT = []   # an earlier run's result and compute record are renamed, never overwritten
-for _f in (RESULT, OUT / COMPUTE_NAME):
-    if not DRY and _f.is_file():
-        _new = _f.with_name(f"{_f.stem}_before_{MY_ENTRY['utc'][:19].replace(':', '')}.json")
-        _f.rename(_new)
-        KEPT.append(_new.name)
 print('earlier files kept as:', KEPT or 'none')
 
 

@@ -39,7 +39,7 @@ C00 = r"""# 46c · Stage 3b rerun (CPU): notebook 46a's gate once more, under th
 
 **One try.** PASS: notebook 46 scores both systems under these versions (a separate PR). FAIL: RADAR is dropped and reported as such; Mesorch alone goes to notebook 46 under Colab's versions (its 46a gate passed). Either way 46a's FAIL is kept and reported. The map is never flipped.
 
-**Approved (Dhanush, 1 Jan 2027):** this rerun, inside the 4.5 CU Stage 3b cap (by balance, stop at 4.1). This notebook stops at 0.3 at the latest; estimated about 0.1.
+**Approval:** Dhanush asked for this plan on 1 Jan 2027; run it only after he approves the run. It counts against the 4.5 CU Stage 3b cap (by balance, stop at 4.1). This notebook stops at 0.3 at the latest; estimated about 0.1.
 
 **Runtime: CPU** (Runtime → Change runtime type → CPU). About 3 GB of packages are installed first (the torch 2.8.0 wheel from PyPI brings its CUDA libraries, unused here).
 

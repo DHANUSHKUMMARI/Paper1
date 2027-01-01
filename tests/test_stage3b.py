@@ -218,3 +218,49 @@ def test_per_editor_reports_an_editor_the_other_system_never_scored():
     assert by["sd15"] == {"images": 0, "status": "no image of this editor scored by both"}
     assert by["flux"]["images"] == 20
     assert out3b.editors_above_us(by) == ["flux"]
+
+
+def test_amended_gate_sets_aside_only_the_polarity_problem():
+    # notebook 46c's numbers: no pixel at 0.5 anywhere, the mean still higher inside the box
+    pol = {
+        "mean_inside": 3.67e-7,
+        "mean_outside": 4.31e-8,
+        "share_marked_inside": 0.0,
+        "share_marked_outside": 0.0,
+        "high_means_edited": False,
+    }
+    fail = {
+        "pass": False,
+        "polarity": pol,
+        "problems": ["RADAR polarity: high scores do not mark ..."],
+    }
+    g = stage3b.amended_gate(fail)
+    assert g["pass"] and g["problems"] == [] and g["original_pass"] is False
+    assert g["original_problems"] == fail["problems"] and g["rule"].startswith("1 Jan 2027")
+    flipped = {**fail, "polarity": {**pol, "mean_inside": 1e-8}}
+    assert stage3b.amended_gate(flipped)["problems"] == [
+        "RADAR direction: the mean score inside the box is not above the mean outside"
+    ]
+    other = {**fail, "problems": [*fail["problems"], "fidelity: radar 4 of 5 pass (tell Claude)"]}
+    assert stage3b.amended_gate(other)["problems"] == ["fidelity: radar 4 of 5 pass (tell Claude)"]
+    assert not stage3b.amended_gate({**fail, "polarity": None})["pass"]
+    gate = {"fidelity": {"radar": [{"uid": "b"}, {"uid": "a"}], "mesorch": [{"uid": "a"}]}}
+    assert stage3b.seen_uids(gate) == ["a", "b"]
+
+
+def test_radar_outcomes_never_claim_a_lead_and_count_empty_images():
+    ours = [_rec(f"{g}{i}", g, 80, 5, 10, 900) for g in ("sd15", "flux") for i in range(20)]
+    worse = [_rec(r["uid"], r["generator"], 0, 0, 90, 905) for r in ours]
+    assert out3b.paired(ours, worse, n_boot=200)["verdict"].startswith("our lead")
+    no_lead = out3b.paired(ours, worse, n_boot=200, lead_allowed=False)["verdict"]
+    assert no_lead.startswith("lower than ours") and "no lead claimed" in no_lead
+    better = [_rec(r["uid"], r["generator"], 89, 1, 1, 904) for r in ours]
+    assert out3b.paired(ours, better, n_boot=200, lead_allowed=False)["verdict"].startswith(
+        "beats us"
+    )
+    by = out3b.per_editor(ours, worse, n_boot=200, lead_allowed=False)
+    assert all(r["verdict"].startswith("lower than ours") for r in by.values())
+    assert out3b.system(worse)["images_no_pixel_at_0.5"] == 40
+    assert out3b.system(ours)["images_no_pixel_at_0.5"] == 0
+    kept = out3b.without(ours, ["sd150", "flux3"])
+    assert len(kept) == 38 and {"sd150", "flux3"}.isdisjoint(r["uid"] for r in kept)

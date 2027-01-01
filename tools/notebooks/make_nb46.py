@@ -1,7 +1,9 @@
 """Generator for ``notebooks/46_stage3b_scoring.ipynb``: Stage 3b's scoring session on an L4 (ANALYSIS_PLAN,
-31 Dec 2026, post hoc): RADAR, then Mesorch, on the 1,500 OpenSDID partial fakes, at 0.5 with per-image
-score histograms. It refuses to start without notebook 46a's PASS gate and with any file whose hash
-differs. Cap 4.5 CU by balance for notebooks 46a, 46 and 46b together, stopping with 0.4 to spare. The
+31 Dec 2026 and 1 Jan 2027, post hoc): RADAR, then Mesorch, on the 1,500 OpenSDID partial fakes, at 0.5
+with per-image score histograms, under the RADAR authors' package versions. It reads notebook 46c's gate
+under the amended rule of 1 Jan 2027 (Dhanush changed it after the gate FAILED in 46a and 46c: the mean
+score inside the box above the mean outside on RADAR's example) and refuses any file whose hash differs.
+Cap 4.5 CU by balance for notebooks 46a, 46c, 46 and 46b together, stopping with 0.4 to spare. The
 paired intervals are computed on CPU by notebook 46b. Change notebook 46 only here, then run
 ``python tools/notebooks/make_nb46.py``.
 """
@@ -13,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_nb24b import C01, C04  # noqa: E402
+from make_nb46c import C01B  # noqa: E402  (authors' versions, installed before torch)
 from nbgen import METADATA, code, main, md  # noqa: E402
 
 TARGET = "notebooks/46_stage3b_scoring.ipynb"
@@ -20,21 +23,25 @@ META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance
 
 C00 = r"""# 46 · Stage 3b scoring (L4): RADAR, then Mesorch, on the 1,500 OpenSDID partial fakes
 
-**Plan:** ANALYSIS_PLAN, "31 Dec 2026 — Stage 3b plan" with the changes of that day, written before any OpenSDID image was scored by either system. **Post hoc.** Nothing here is tuned; every result is reported whichever way it goes.
+**Plan:** ANALYSIS_PLAN, "31 Dec 2026 — Stage 3b plan" and "1 Jan 2027 — Stage 3b: RADAR scored with its failed check disclosed", both written before any OpenSDID image was scored by either system. **Post hoc.** Nothing here is tuned; every result is reported whichever way it goes.
 
-**Approved (Dhanush, 31 Dec 2026):** **cap 4.5 CU by balance** for notebooks 46a, 46 and 46b together, **stop at 4.1** (0.4 spare). Estimate for this notebook: **3.56 CU by balance** (about 53 min on the L4). BR-Gen is not approved.
+**RADAR's gate was changed after it failed (Dhanush, 1 Jan 2027).** The pre-registered check failed twice (notebooks 46a and 46c): on its own example RADAR marks no pixel at 0.5. The plan said to drop RADAR; Dhanush changed the rule after seeing that result and the 5 fidelity images. The check now needs only the **mean score inside the box above the mean outside** (46c: 3.7e-7 against 4.3e-8). Both FAIL files are kept. Every RADAR number is reported as "released weights, as run by us" with the failed check beside it, and **no lead over RADAR is claimed**.
 
-**Runtime: L4 GPU** (Runtime → Change runtime type → L4). It refuses another GPU.
+**Approved (Dhanush, 31 Dec 2026; unchanged on 1 Jan 2027):** **cap 4.5 CU by balance** for notebooks 46a, 46c, 46 and 46b together (0.05 used by 46a and 46c), **stop at 4.1** (0.4 spare). Estimate for this notebook: **3.93 CU by balance** (about 58 min on the L4). BR-Gen is not approved. **Run only after Dhanush confirms the GPU run.**
+
+**Runtime: L4 GPU** (Runtime → Change runtime type → L4), **fresh**. It refuses another GPU. Cell 1b installs the RADAR authors' versions (torch 2.8.0, torchvision 0.23.0, transformers 4.57.1, about 3 GB) before torch is imported, as in notebook 46c, and stops if torch was already imported.
 
 **It refuses to start unless:**
-- notebook 46a's gate says **PASS** (weights_only loads, polarity, fidelity);
+- notebook 46c's gate passes **under the 1 Jan 2027 rule** (only the RADAR polarity problem may be set aside, and only if the mean inside is above the mean outside; weights_only loads and fidelity must pass) and its installed versions are the ones installed here;
+- notebook 46a's FAIL file is still there (it is kept and hashed);
 - the frozen list and the `opensdid` tar are notebook 40's, image by image;
 - every downloaded file (weights, Depth-Anything, the IMDL-BenCo wheel, DINOv2's file) has the SHA-256 notebook 46a recorded; the code is at the pinned commits;
 - PyTorch's TF32 settings are the defaults (fp32 as the official scripts).
 
 **Order:**
-1. **RADAR** on the 1,500 partial fakes (896 × 896, fp32, threshold 0.5);
-2. **Mesorch** on the same images (512 × 512, fp32, threshold 0.5), **only if its estimate (1.09 CU by balance) still fits** before the stop.
+1. RADAR's direction on its own example, once more on this GPU (same rule; nothing is scored if the mean inside is not above the mean outside);
+2. **RADAR** on the 1,500 partial fakes (896 × 896, fp32, threshold 0.5, never flipped);
+3. **Mesorch** on the same images (512 × 512, fp32, threshold 0.5), **only if what it still needs (0.83 CU by balance: scoring and records; its downloads are done in cell 5) fits** before the stop.
 
 **Timing:** each system's first 50 images are timed. If the rest would pass the stop at that pace, the system stops there; what is scored is kept and resumes in a new session.
 
@@ -69,15 +76,16 @@ sys.path.insert(0, REPO)
 from reporting import stage3b_outcomes
 
 SEED = 42
-STEP = 'Stage 3b scoring (L4): RADAR and Mesorch on the OpenSDID partial fakes (plan of 31 Dec 2026)'
+STEP = ('Stage 3b scoring (L4): RADAR and Mesorch on the OpenSDID partial fakes under the authors\' versions '
+        '(plans of 31 Dec 2026 and 1 Jan 2027; RADAR\'s gate changed after it failed)')
 CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
 BALANCE_OVERRIDE = ''          # only if the balance really is unchanged since the last session: write why
-D_CAP = 4.5                    # notebooks 46a, 46 and 46b together, by balance (Dhanush, 31 Dec 2026)
+D_CAP = 4.5                    # notebooks 46a, 46c, 46 and 46b together, by balance (Dhanush, 31 Dec 2026 and 1 Jan 2027)
 SPARE_CU = 0.4                 # every notebook stops with 0.4 CU to spare
 BALANCE_FACTOR = 1.48          # cautious balance CU per rate CU (notebook 39)
 RATE = session.CU_RATES['L4']
-EST_CU = 3.56                  # by balance (plan): setup 9, downloads 8, RADAR 22.5, Mesorch 11.2, records 2 min
-MESORCH_EST_CU = 1.09          # by balance (plan): Mesorch starts only if this much is left before the stop
+EST_CU = 3.93                  # by balance (plan): setup 9, install 5, downloads 8, example 0.5, RADAR 22.5, Mesorch 11.2, records 2 min
+MESORCH_EST_CU = 0.83          # by balance: scoring 11.2 + records 1 min; its downloads are done in cell 5 (1 Jan 2027)
 CHUNK = 50                     # images per write to Drive; the first chunk of each system is timed
 STAGE_TRIES = 3
 BASELINES = []                 # notebook 24b's staging cell runs with no Tranche 1 baseline
@@ -96,7 +104,12 @@ paths = get_paths()
 if DRY:
     from eviground.env import Paths
     _dry = Path(tempfile.gettempdir()) / 'eviground_stage3b_dry'
-    assert (_dry / 'drive' / 'Paper 1' / 'runs' / 'opensdid' / 'stage3b_gate.json').is_file(), 'run notebook 46a\'s dry run first'
+    _g46a = _dry / 'drive' / 'Paper 1' / 'runs' / 'opensdid' / 'stage3b_gate.json'
+    assert _g46a.is_file(), 'run notebook 46a\'s dry run first'
+    _g46c = _g46a.with_name('stage3b_gate_authors_versions.json')   # the dry world's stand-in for notebook 46c's gate
+    _g = json.loads(_g46a.read_text())
+    _g46c.write_text(json.dumps({**_g, 'installed': INSTALLED, 'author_versions': AUTHOR_VERSIONS,
+                                 'rerun_of': 'stage3b_gate.json (dry run)'}, indent=1))
     paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
     CU_BALANCE_START = 22.70
     EST_CU, MESORCH_EST_CU = 0.0, 0.0
@@ -109,7 +122,8 @@ BASELINE_DIR = paths.runs / 'baselines'
 W_DIR = {'radar': BASELINE_DIR / 'radar', 'mesorch': BASELINE_DIR / 'mesorch'}
 HASHES = BASELINE_DIR / 'stage3b_files_sha256.json'
 LEDGER = OUT / 'stage3b_sessions.json'
-GATE = OUT / 'stage3b_gate.json'
+GATE = OUT / 'stage3b_gate_authors_versions.json'   # notebook 46c's gate, read under the 1 Jan 2027 rule
+GATE_46A = OUT / 'stage3b_gate.json'                 # notebook 46a's FAIL file: kept and hashed, not used
 RESULT = OUT / 'stage3b_scoring.json'
 COMPUTE_NAME = 'compute_stage3b_scoring.json'
 LOGS = {'radar': OUT / 'opensdid_radar.jsonl', 'mesorch': OUT / 'opensdid_mesorch.jsonl'}
@@ -128,9 +142,16 @@ GPU = info.get('gpu_name')
 if not DRY:
     assert session.gpu_type(GPU) == 'L4', f'runs on an L4; the runtime has {GPU}'
     assert isinstance(CU_BALANCE_START, (int, float)), 'type the Colab balance into CU_BALANCE_START (cell 2)'
-assert LEDGER.is_file() and GATE.is_file(), 'run notebook 46a (CPU gate) first'
+assert LEDGER.is_file() and GATE.is_file() and GATE_46A.is_file(), 'notebooks 46a and 46c must have run (both gate files kept)'
 GATE_IN = json.loads(GATE.read_text())
-assert GATE_IN['pass'] is True, f"notebook 46a's gate did not pass: {GATE_IN['problems']} (tell Claude)"
+GATE_RULE = stage3b.amended_gate(GATE_IN)   # 1 Jan 2027: only the RADAR polarity problem may be set aside
+assert GATE_RULE['pass'], f"notebook 46c's gate fails even under the 1 Jan 2027 rule: {GATE_RULE['problems']} (tell Claude)"
+assert GATE_IN['author_versions'] == AUTHOR_VERSIONS and GATE_IN['installed'] == INSTALLED, \
+    f"the versions installed here {INSTALLED} are not notebook 46c's {GATE_IN['installed']} (tell Claude)"
+SEEN = stage3b.seen_uids(GATE_IN)           # the 5 fidelity images, seen before the rule was changed
+assert DRY or len(SEEN) == 5, f'notebook 46c\'s gate lists {len(SEEN)} fidelity images, not 5 (tell Claude)'
+GATES_KEPT = {'46a': {'file': GATE_46A.name, 'sha256': testcache.sha256_file(GATE_46A), 'pass': json.loads(GATE_46A.read_text())['pass']},
+              '46c': {'file': GATE.name, 'sha256': testcache.sha256_file(GATE), 'pass': GATE_IN['pass']}}
 LEDGER_IN = json.loads(LEDGER.read_text())
 BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
 SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
@@ -163,7 +184,8 @@ def since_start():
 PREFLIGHT = session.preflight(
     {'notebook': f'46 Stage 3b scoring, session {SESSION}', 'result file': RESULT, 'run spent (CU, by balance)': SPENT,
      'spend counted by': SPEND['source'], 'this session stops at (CU, by balance)': STOP_AT},
-    paths={'frozen list (committed)': FROZEN_REPO, 'gate (notebook 46a)': GATE}, est_cu=EST_CU, cu_left=CU_BALANCE_START)"""
+    paths={'frozen list (committed)': FROZEN_REPO, 'gate (notebook 46c, 1 Jan 2027 rule)': GATE, 'gate (notebook 46a, FAIL, kept)': GATE_46A},
+    est_cu=EST_CU, cu_left=CU_BALANCE_START)"""
 
 C05 = r"""# Cell 5: the inputs (frozen list, images, code, files, TF32); nothing is scored unless every check passes
 FROZEN = json.loads(FROZEN_REPO.read_text())
@@ -202,6 +224,7 @@ TF32 = fp32det.check_tf32()   # PyTorch's defaults (matmul off, cuDNN on), as th
 HEADER = lambda name: {'frozen_list_sha256': FROZEN['list_sha256'], 'system': name, 'precision': 'fp32, TF32 defaults',  # noqa: E731
                        'image_size': SIZE[name], 'threshold': stage3b.THRESHOLD, 'commit': stage3b.PINS[name]['commit']}
 STATUS, STOPPED, TIMING, SECONDS, HASH_CHECK = dict.fromkeys(LOGS, 'not started'), None, {}, {}, None
+POLARITY_HERE = None   # RADAR's example once more on this GPU (same 1 Jan 2027 rule)
 
 
 def tidy(rec):
@@ -214,6 +237,9 @@ def save(summaries=None):
         'step': STEP, 'dry_run': DRY, 'seed': SEED, 'post_hoc': True, 'hardware': {'gpu': GPU or 'cpu'},
         'inputs': {'frozen_list_sha256': FROZEN['list_sha256'], 'opensdid_tar_sha256': TAR_SHA['opensdid'],
                    'gate_sha256': testcache.sha256_file(GATE), 'images': len(PARTIAL)},
+        'gate': {'rule': GATE_RULE, 'gates_kept': GATES_KEPT, 'polarity_here': POLARITY_HERE},
+        'seen_uids': SEEN, 'radar_disclosure': stage3b.RADAR_DISCLOSURE, 'installed': INSTALLED,
+        'author_versions': AUTHOR_VERSIONS,
         'tf32': TF32, 'hash_check': HASH_CHECK, 'status': STATUS, 'stopped': STOPPED, 'timing_first_chunk': TIMING,
         'seconds': SECONDS, 'image_size': SIZE, 'threshold': stage3b.THRESHOLD,
         'files': {k: {'file': p.name, 'sha256': testcache.sha256_file(p)} for k, p in LOGS.items() if p.is_file()},
@@ -256,7 +282,16 @@ try:
     HASH_CHECK = stage3b.fix_hashes(FILES, HASHES)
     if HASH_CHECK['recorded_now']:   # cannot happen after cell 5's check; never scored without 46a's record
         raise stage3b.Stage3bError('no hash record from notebook 46a: stop (tell Claude)')
-    score_system('radar', stage3b.radar_predictor(RADAR, DEVICE, SIZE['radar']))
+    _pred = stage3b.radar_predictor(RADAR, DEVICE, SIZE['radar'])
+    from PIL import Image
+    with Image.open(ROOTS['radar'] / stage3b.PINS['radar']['example']) as _im:
+        _map = _pred(np.asarray(_im.convert('RGB')))
+    POLARITY_HERE = {**stage3b.polarity(_map), 'map_max': float(_map.max())}
+    print('RADAR example on this runtime:', POLARITY_HERE)
+    if not stage3b.direction_ok(POLARITY_HERE):   # the same 1 Jan 2027 rule; the map is never flipped
+        raise stage3b.Stage3bError('RADAR direction on this runtime: the mean inside the box is not above the mean '
+                                   'outside; nothing is scored (tell Claude)')
+    score_system('radar', _pred)
     STATUS['radar'] = 'done'
 except phasec.StopAtCap as e:
     STOPPED, STATUS['radar'] = f'RADAR: {e}', f'stopped: {e}'
@@ -328,6 +363,8 @@ if DRY:
         assert len(recs) == len(PARTIAL) and all(len(x['hist_pos']) == 1000 and x['counts'] for x in recs), name
         assert _r['summaries_no_interval'][name]['upper_bound']['label'].startswith('upper bound')
     assert _r['hash_check']['recorded_now'] is False and set(TIMING) == set(LOGS)
+    assert _r['gate']['rule']['pass'] and set(_r['gate']['gates_kept']) == {'46a', '46c'} and _r['seen_uids'] == SEEN and SEEN
+    assert _r['gate']['polarity_here'] is not None and _r['radar_disclosure'].startswith('RADAR, released weights')
     assert stage3d.ResumableLog(LOGS['radar'], HEADER('radar')).done == set(META)   # a restart has nothing left to do
     print('dry run: all checks passed')
 print('Now disconnect the runtime, then read the balance. Then run notebook 46b (CPU).')"""
@@ -335,6 +372,7 @@ print('Now disconnect the runtime, then read the balance. Then run notebook 46b 
 CELLS = [
     md("c00", C00),
     code("c01", C01),
+    code("c01b", C01B),
     code("c02", C02),
     code("c03", C03),
     code("c04", C04),

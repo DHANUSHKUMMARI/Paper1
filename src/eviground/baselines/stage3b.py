@@ -510,6 +510,49 @@ def polarity_mask(prob: np.ndarray, mask: np.ndarray) -> dict[str, Any]:
     return _inside_outside(prob, np.asarray(mask, dtype=bool))
 
 
+# ---- the amended gate (ANALYSIS_PLAN, 1 Jan 2027, Dhanush; after 46a and 46c FAILED) ----
+
+AMENDED_RULE = (
+    "1 Jan 2027 amendment (changed by Dhanush after the gate FAILED twice, in notebooks 46a "
+    "and 46c): RADAR's polarity check needs only the mean score inside the box above the mean "
+    "outside on its own example; every other check of the gate is unchanged"
+)
+RADAR_DISCLOSURE = (
+    "RADAR, released weights, as run by us; it failed the pre-registered check on its own example "
+    "(no pixel at 0.5 inside the edit, notebooks 46a and 46c)"
+)
+_POLARITY_PROBLEM = "RADAR polarity:"
+
+
+def direction_ok(rec: dict[str, Any] | None) -> bool:
+    """The amended check: mean inside above mean outside (the 0.5 share is no longer required)."""
+    return rec is not None and rec["mean_inside"] > rec["mean_outside"]
+
+
+def amended_gate(gate: dict[str, Any]) -> dict[str, Any]:
+    """Apply the 1 Jan 2027 rule to a gate file. Only the RADAR polarity problem may be set aside,
+    and only when the mean inside the box is above the mean outside; any other problem still fails
+    the gate."""
+    others = [p for p in gate.get("problems", []) if not p.startswith(_POLARITY_PROBLEM)]
+    problems = list(others)
+    if not direction_ok(gate.get("polarity")):
+        problems.append(
+            "RADAR direction: the mean score inside the box is not above the mean outside"
+        )
+    return {
+        "rule": AMENDED_RULE,
+        "pass": not problems,
+        "problems": problems,
+        "original_pass": bool(gate.get("pass")),
+        "original_problems": list(gate.get("problems", [])),
+    }
+
+
+def seen_uids(gate: dict[str, Any]) -> list[str]:
+    """The fidelity images the gate scored (seen before the rule was changed)."""
+    return sorted({x["uid"] for rows in gate.get("fidelity", {}).values() for x in rows})
+
+
 # ---- scoring, the upper bound and the timing ----
 
 

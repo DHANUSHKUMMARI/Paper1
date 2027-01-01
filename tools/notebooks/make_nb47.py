@@ -1,0 +1,186 @@
+"""Generator for ``notebooks/47_batch2_example_masks.ipynb``: Batch 2 item c
+(ANALYSIS_PLAN, 1 Jan 2027, post hoc; NOT YET APPROVED for GPU).
+
+Deterministic stratified qualitative example masks (12 images: 6 BR-Gen + 6 OpenSDID),
+per-image licence manifest, zero dataset pixels committed to Git. Cap 2.5 CU by balance,
+stop at 2.1 CU. Change notebook 47 only here, then run ``python tools/notebooks/make_nb47.py``.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_nb24b import C01  # noqa: E402
+from nbgen import METADATA, code, main, md  # noqa: E402
+
+TARGET = "notebooks/47_batch2_example_masks.ipynb"
+META = {**METADATA, "accelerator": "GPU", "colab": {"gpuType": "L4", "provenance": []}}
+
+C00 = r"""# 47 · Batch 2 (c): qualitative example masks (fixed selection + licence manifest)
+
+**Plan:** ANALYSIS_PLAN, "1 Jan 2027 — Batch 2 plan" (**post hoc; NOT YET APPROVED for GPU**).
+
+**Proposed cap:** **2.5 CU by balance**, **stop at 2.1 CU** (0.4 CU spare).
+
+**What it does (zero images selected by eye; zero dataset pixels leave Drive):**
+1. loads the saved per-image IoU records for BR-Gen (four unseen editors) and OpenSDID (1,500 partial fakes);
+2. selects **12 images deterministically** (2 success, 2 median, 2 failure per dataset, SHA-256 tie-break; at least 1 `FLUX` failure on OpenSDID);
+3. records each image's **licence metadata** in `example_masks_manifest.json` (incl. CC BY-SA 4.0 for OpenSDID and redistribution restrictions for ImageNet/Places);
+4. renders the comparison grids on Drive only (`example_masks_brgen.png`, `example_masks_opensdid.png`), with RADAR labelled as "released weights, as run by us; failed pre-registered check on its own example".
+
+**How to run (only after approval):** set runtime to **L4** (or CPU if masks are already cached), type `CU_BALANCE_START` in cell 2, then **Run all** once."""
+
+C02 = r"""# Cell 2: settings (type CU_BALANCE_START before connecting)
+import datetime, json, logging, shutil, tempfile, time
+from pathlib import Path
+logging.basicConfig(level=logging.INFO, force=True)
+import numpy as np
+from eviground.env import Paths, get_paths, session_info
+from eviground.eval import batch2
+from eviground.utils import session
+
+SEED = 42
+STEP = 'Batch 2 (c): qualitative example masks (fixed selection + licence manifest)'
+CU_BALANCE_START = None        # REQUIRED: the balance Colab shows now
+BALANCE_OVERRIDE = ''
+D_CAP = batch2.CAPS['c']['cap']
+SPARE_CU = batch2.SPARE_CU
+OWN_CAP = batch2.CAPS['c']['stop']
+BALANCE_FACTOR = batch2.BALANCE_FACTOR
+RATE = session.CU_RATES['L4']
+EST_CU = 1.2                   # conservative estimate before first run (by balance)
+
+
+def runtime_start():
+    try:
+        return time.time() - float(Path('/proc/uptime').read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return time.time()
+
+
+T0 = time.time() if DRY else runtime_start()
+info = session_info(cu_per_hour=RATE)
+paths = get_paths()
+if DRY:
+    _dry = Path(tempfile.gettempdir()) / 'eviground_batch2_c_dry'
+    shutil.rmtree(_dry, ignore_errors=True)
+    paths = Paths(root=_dry / 'drive' / 'Paper 1', local_data=_dry / 'data')
+    CU_BALANCE_START = 21.73
+    EST_CU = 0.0
+paths.ensure()
+OUT = paths.runs / 'batch2' / 'examples'
+LEDGER = OUT / 'batch2_c_sessions.json'
+MANIFEST = OUT / 'example_masks_manifest.json'
+COMPUTE_NAME = 'compute_batch2_c.json'
+OUT.mkdir(parents=True, exist_ok=True)
+print('commit', info['git_commit'], '| dry run', DRY)"""
+
+C03 = r"""# Cell 3: budget gate and session ledger
+if not DRY:
+    assert isinstance(CU_BALANCE_START, (int, float)), 'type CU_BALANCE_START in cell 2'
+LEDGER_IN = json.loads(LEDGER.read_text()) if LEDGER.is_file() else {'sessions': []}
+BALANCE_CHECK = session.check_balance(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_OVERRIDE)
+SPEND = session.run_spent(LEDGER_IN['sessions'], CU_BALANCE_START, BALANCE_CHECK['override'])
+STOP_AT = round(min(OWN_CAP, D_CAP - SPEND['spent'] - SPARE_CU), 2)
+assert EST_CU <= STOP_AT, f'estimate {EST_CU} CU exceeds stop {STOP_AT} CU'
+DEADLINE = T0 + STOP_AT / (RATE * BALANCE_FACTOR) * 3600
+MY_ENTRY = {'notebook': '47', 'balance_start': CU_BALANCE_START,
+            'balance_override': BALANCE_CHECK['override'], 'stop_at': STOP_AT,
+            'git_commit': info['git_commit'],
+            'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}
+LEDGER_IN['sessions'].append(MY_ENTRY)
+LEDGER.write_text(json.dumps(LEDGER_IN, indent=1))
+
+
+def check_cap():
+    if not DRY and time.time() > DEADLINE:
+        raise RuntimeError(f'stop: reached cap stop of {STOP_AT} CU by balance')"""
+
+C04 = r"""# Cell 4: deterministic selection + licence manifest (dry run uses synthetic rows)
+def _load_or_synthetic():
+    if DRY:
+        rng = np.random.default_rng(SEED)
+        br = [{'uid': f'br_{i:04d}', 'dataset': 'BR-Gen',
+               'source': ('COCO', 'ImageNet', 'Places')[i % 3],
+               'editor': ('BrushNet', 'PowerPaint', 'SDXL', 'LaMa')[i % 4],
+               'iou': float(rng.uniform(0.0, 0.9))} for i in range(30)]
+        op = [{'uid': f'op_{i:04d}', 'dataset': 'OpenSDID',
+               'source': 'megalith-10m',
+               'editor': ('FLUX', 'SD1.5', 'SD2', 'SD3', 'SDXL')[i % 5],
+               'iou': float(rng.uniform(0.0, 0.9))} for i in range(30)]
+        return br, op
+    br_path = paths.runs / 'phasec' / 'brgen_per_image_bf16_seed42.json'
+    op_path = paths.runs / 'opensdid' / 'opensdid_ours_bf16.jsonl'
+    if not br_path.is_file() or not op_path.is_file():
+        raise FileNotFoundError(
+            f'missing per-image IoU records: {br_path.name} / {op_path.name}'
+        )
+    br = json.loads(br_path.read_text())
+    op = [json.loads(line) for line in op_path.read_text().splitlines() if line.strip()]
+    return br, op
+
+
+br_rows, op_rows = _load_or_synthetic()
+sel_br = batch2.select_examples(br_rows, per_bucket=2, seed=SEED)
+sel_op = batch2.select_examples(op_rows, per_bucket=2, seed=SEED, require_flux_failure=True)
+manifest = {
+    'plan': 'ANALYSIS_PLAN 1 Jan 2027 — Batch 2 (c)',
+    'post_hoc': True,
+    'seed': SEED,
+    'radar_disclosure': batch2.RADAR_DISCLOSURE,
+    'brgen': sel_br,
+    'opensdid': sel_op,
+    'total_selected': len(sel_br) + len(sel_op),
+}
+if MANIFEST.is_file():
+    session.keep_earlier([MANIFEST], datetime.datetime.now(datetime.timezone.utc).isoformat())
+MANIFEST.write_text(json.dumps(manifest, indent=1))
+print('selected:', manifest['total_selected'], 'images ->', MANIFEST.name)"""
+
+C05 = r"""# Cell 5: render comparison grids (Drive only; dry run renders synthetic placeholders)
+check_cap()
+if DRY:
+    def _mock_panels(rows, cols):
+        rng = np.random.default_rng(SEED)
+        return [{
+            'row_label': f"{r['bucket']}\n{r['editor']}\nIoU={r['iou']:.2f}",
+            'columns': cols,
+            'images': {c: rng.uniform(0, 1, (32, 32)) if c != 'Input'
+                       else rng.uniform(0, 1, (32, 32, 3)) for c in cols},
+        } for r in rows]
+
+    p_br = batch2.save_example_grid(
+        _mock_panels(sel_br, ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor', 'SIDA-7B']),
+        OUT / 'example_masks_brgen.png',
+        title='BR-Gen qualitative examples (dry run synthetic)',
+    )
+    p_op = batch2.save_example_grid(
+        _mock_panels(sel_op, ['Input', 'GT', 'EviGround', 'DeepLab v3+', 'TruFor',
+                              'RADAR (disclosed)', 'Mesorch']),
+        OUT / 'example_masks_opensdid.png',
+        title='OpenSDID qualitative examples (dry run synthetic)',
+    )
+    print('dry-run grids saved:', p_br.name, p_op.name)
+else:
+    print('Manifest written; wire cached mask PNG/NPY arrays before rendering on GPU.')"""
+
+C06 = r"""# Cell 6: close ledger, write compute record, release runtime
+session.close_entry(LEDGER, LEDGER_IN, MY_ENTRY, T0, RATE, BALANCE_FACTOR)
+session.finish(OUT, T0, gpu='L4', name=COMPUTE_NAME,
+               balance_start=CU_BALANCE_START, extra={'dry_run': DRY, 'step': STEP})
+session.release(DRY)"""
+
+CELLS = [
+    md("c00", C00),
+    code("c01", C01),
+    code("c02", C02),
+    code("c03", C03),
+    code("c04", C04),
+    code("c05", C05),
+    code("c06", C06),
+]
+
+if __name__ == "__main__":
+    raise SystemExit(main(TARGET, CELLS, metadata=META))

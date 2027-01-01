@@ -2445,3 +2445,54 @@ Per generator (300 each), bf16 ours / TruFor / mark every pixel:
 - Notebook 46 and 46b's first run together 0.97 (22.73 → 21.76). The display read 22.01 after notebook 46 and had not caught up; 46b's first run used at most its stop of 0.1.
 - 46b's second run 0.03.
 - **Total 1.05** (22.78 → 21.73, Dhanush). By rate: 0.056 + 0.053 + 1.208 + 0.068 + 0.034 = 1.42.
+
+---
+
+### 1 Jan 2027 — Batch 2 plan: qualitative example masks (c), CLIP patch probe on BR-Gen (g) and Qwen3-VL-8B (e) (written before any run; post hoc; NOT YET APPROVED for GPU)
+
+**Status.** Code, notebooks and dry runs only. **No GPU run is approved yet.** Colab balance remaining after Stage 3b: **21.73 CU**.
+
+All three items are **post hoc** (added after the main results were seen) and follow the standing rules:
+- fixed caps by balance, each stopping with **0.4 CU to spare** (`BALANCE_FACTOR = 1.48`; L4 2.74, T4 1.28, CPU 0.08 CU/h);
+- session ledger per item (`check_balance`, `run_spent`, `close_entry`), keeping earlier files via `keep_earlier`;
+- no dataset pixels committed to the public repository (outputs go to Drive `MyDrive/Paper 1/runs/batch2/`);
+- bf16 stays our main record; nothing in earlier tables, rules or verdicts is changed.
+
+| Item | Notebook | Runtime | Proposed cap (by balance) | Stop at | Purpose (r17 review rank) |
+|---|---|---|---|---|---|
+| **c** Example masks | `47_batch2_example_masks.ipynb` | CPU / L4 | **2.5 CU** | **2.1 CU** | Qualitative comparison grid on fixed, non-cherry-picked images (Rank 8) |
+| **g** CLIP patch probe on BR-Gen | `48_batch2_clip_patch_probe.ipynb` | L4 | **1.0 CU** | **0.6 CU** | Weak control for the semantic-only / fusion localization question (Rank 3) |
+| **e** Qwen3-VL-8B (3 conditions) | `49_batch2_qwen3vl.ipynb` | L4 | **6.0 CU** | **5.6 CU** | Current MLLM baseline, paired image by image on the 486-image MLLM subset (Rank 4) |
+
+Total proposed caps across Batch 2: **9.5 CU** (leaving **12.23 CU** if all three run to their full caps; actual estimates are lower). Batch 3 (**f**, DeepLab v3+ retrain, cap 7.0 CU) and deferred items (**S** SIDA-7B text, **h** ablations, **BR-Gen** RADAR/Mesorch) remain unapproved and are stated as limitations unless separately approved.
+
+#### c. Qualitative example masks (notebook 47; cap 2.5 CU, stop 2.1 CU)
+
+- **Selection rule (fixed before viewing any mask):** deterministic stratified selection by saved per-image **IoU** (from the official bf16 seed-42 records, matching the pre-submission review report's primary BR-Gen/DiffSeg30k metric) with **12 images total**:
+  - **BR-Gen (6 images, unseen editors):** 2 successes (highest IoU among `ImageNet` / `Places` / `COCO` strata), 2 median (closest to stratum median IoU), 2 failures (lowest IoU with non-empty prediction or worst missed mask, tie-broken by lowest SHA-256 of `"42:" + uid`).
+  - **OpenSDID partial fakes (6 images, from the frozen 1,500 list):** 2 successes (top IoU), 2 median, 2 failures (lowest IoU, including at least one `FLUX` image because FLUX is the documented weak case).
+- **Columns rendered (on Drive only, never committed):** Input image, Ground-truth mask, EviGround (bf16 seed 42), DeepLab v3+ (R2), TruFor, and — on OpenSDID — RADAR (labelled "released weights, as run by us; failed pre-reg gate") and Mesorch. On BR-Gen, SIDA-7B is included when its saved mask is available.
+- **Licence check (recorded per selected image in `example_masks_manifest.json`):**
+  - OpenSDID: **CC BY-SA 4.0** (source photos from megalith-10m; derived journal figure must carry attribution and share-alike notice — flag for publisher policy before publication).
+  - BR-Gen: source dataset recorded (`COCO` / `ImageNet` / `Places`); ImageNet and Places restrict redistribution of raw images, so the manifest marks `redistribute_raw: false` and `journal_figure_check_required: true`.
+- **Outputs:** `runs/batch2/example_masks_manifest.json`, PNG/PDF grids on Drive, `compute_batch2_c.json`. Zero pixels leave Drive.
+
+#### g. CLIP patch probe on BR-Gen (notebook 48; cap 1.0 CU, stop 0.6 CU)
+
+- **Label (required everywhere):** **"weak control: linear patch probe on frozen CLIP ViT-L/14 features without LoRA"**. It does **not** replace the full control (CLIP ViT-L/14 encoder with a light decoder trained with the same augmentation), which remains a stated limitation.
+- **Method:** reuses `eviground.baselines.clip_probe` (`PatchProbes` / `ProbeHead`) with the pinned frozen CLIP ViT-L/14 features (no LoRA). Uses the saved unified-model patch probe weights when present; otherwise stops with a clear error rather than retraining silently.
+- **Evaluation set:** all **6,000 BR-Gen** images (and the **5,995** TruFor-matched subset, plus the **four unseen editors** and **clean ImageNet + Places** subsets).
+- **Metrics:** pooled and per-image IoU and MCC (10,000-resample paired bootstrap 95% CIs clustered by source photo, seed 42) for **ours (unified, bf16) minus patch probe** and **semantic-only arm minus patch probe**, plus mark-every-pixel reference.
+- **Outputs:** `runs/batch2/clip_patch_probe_brgen.jsonl`, `runs/batch2/clip_patch_probe_brgen_summary.json`, `compute_batch2_g.json`.
+
+#### e. Qwen3-VL-8B baseline on the 486-image MLLM subset (notebook 49; cap 6.0 CU, stop 5.6 CU)
+
+- **Model:** `Qwen/Qwen3-VL-8B-Instruct` (Hugging Face; exact commit revision SHA recorded at runtime before scoring; loaded in bf16, greedy decoding `temperature=0`, `max_new_tokens=512`, batch size 1).
+- **Timing gate (first 20 images):** times all 3 conditions on the first 20 images and projects total runtime for all 486 images. If the projected balance CU exceeds `STOP_AT`, the notebook stops immediately after saving the 20 paired images and reports the projection.
+- **Paired execution order (image by image):** for each image `i` in the frozen 486-image MLLM subset (in deterministic sorted `uid` order), run all **3 conditions** before advancing to image `i + 1`, appending to `qwen3vl_records.jsonl` after every image so any cap stop leaves a **100% paired** prefix:
+  1. `image_only` — the image with the report schema prompt (no detector output).
+  2. `image_verdict` — the image plus EviGround's detector verdict (`label_pred` and class scores `p_real`, `p_generated`, `p_edited`).
+  3. `image_full_record` — the image plus EviGround's full structured evidence record (ID-tagged items, excluding ground truth).
+- **Scoring:** same box-filtering rule as the main table (claims typed `edited_region` plus untyped claims with a valid box) **and** the all-boxes row (every claim carrying a box). Uses `verifier.hr_gt_counts` / `report_scores` for verdict error, region error, HR-GT and image/region recall, with paired image-bootstrap 95% CIs (10,000 resamples, seed 42) between conditions and against EviGround.
+- **Outputs:** `runs/batch2/qwen3vl_records.jsonl`, `runs/batch2/qwen3vl_summary.json`, `runs/batch2/qwen3vl_timing.json`, `compute_batch2_e.json`.
+

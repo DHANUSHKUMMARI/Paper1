@@ -103,15 +103,15 @@ def link_kaggle_shards(input_root: Path | str, dest_dir: Path | str) -> Path:
             if hits:
                 found[fname] = hits[0]
         for src in SHARD_SOURCES:
-            # 1. Explicit <...>/<src>/ directory containing shard-*.tar or *.tar
+            # 1. Explicit <...>/<src>/ directory containing shard-*.tar or shard-* dirs
             for cand in sorted(src_root.rglob(src)):
-                if cand.is_dir() and any(cand.glob("*.tar")):
+                if cand.is_dir() and any(cand.glob("shard-*")):
                     found[src] = cand
                     break
             if src not in found:
-                # 2. Dataset root whose path includes -<src> with shard-*.tar
-                for tar_hit in sorted(src_root.rglob("shard-*.tar")):
-                    parent = tar_hit.parent
+                # 2. Dataset root whose path includes -<src> with shard-*.tar or shard-* dirs
+                for hit in sorted(src_root.rglob("shard-*")):
+                    parent = hit.parent
                     if f"-{src}" in str(parent) or parent.name == src:
                         found[src] = parent
                         break
@@ -135,3 +135,68 @@ def link_kaggle_shards(input_root: Path | str, dest_dir: Path | str) -> Path:
             else:
                 shutil.copy2(target, link)
     return dest
+
+
+class KaggleShardReader:
+    """Drop-in ``ShardReader`` supporting both packed ``.tar`` shards and Kaggle-unpacked
+    ``shard-XXXXX/`` directories (created when Kaggle extracts ``-r tar`` datasets)."""
+
+    def __init__(self, shard_dir: Path | str, rows: Sequence[dict[str, Any]] | None = None) -> None:
+        from eviground.data import pack
+
+        self.shard_dir = Path(shard_dir)
+        self._tar_reader: Any = None
+        self.rows = (
+            list(rows) if rows is not None else pack.read_index(self.shard_dir / pack.INDEX_FILE)
+        )
+        # Map (shard_rel, img_offset) -> sequential index i inside shard-XXXXX/
+        by_shard: dict[str, list[int]] = {}
+        for r in self.rows:
+            by_shard.setdefault(str(r["shard"]), []).append(int(r["img_offset"]))
+        self._idx_map: dict[tuple[str, int], int] = {}
+        for sh, offs in by_shard.items():
+            for i, off in enumerate(sorted(set(offs))):
+                self._idx_map[(sh, off)] = i
+
+    def _unpacked_dir(self, shard_rel: str) -> Path | None:
+        p = self.shard_dir / shard_rel
+        if p.is_file():
+            return None
+        stem_dir = p.with_suffix("")
+        return stem_dir if stem_dir.is_dir() else None
+
+    def read(self, e: dict[str, Any], which: str = "img") -> bytes | None:
+        off, size = e.get(f"{which}_offset"), e.get(f"{which}_size")
+        if off is None or size is None:
+            return None
+        udir = self._unpacked_dir(str(e["shard"]))
+        if udir is None:
+            if self._tar_reader is None:
+                from eviground.data.datasets import ShardReader
+
+                self._tar_reader = ShardReader(self.shard_dir, rows=self.rows)
+            return self._tar_reader.read(e, which)
+        idx = self._idx_map[(str(e["shard"]), int(e["img_offset"]))]
+        if which == "mask":
+            p = udir / f"{idx:06d}.mask.png"
+            return p.read_bytes() if p.is_file() else None
+        fmt = str(e.get("img_format") or "jpg").lower()
+        p = udir / f"{idx:06d}.{fmt}"
+        if not p.is_file():
+            hits = sorted(udir.glob(f"{idx:06d}.*"))
+            hits = [h for h in hits if not h.name.endswith(".mask.png")]
+            if not hits:
+                raise FileNotFoundError(f"missing unpacked shard image {idx:06d} in {udir}")
+            p = hits[0]
+        return p.read_bytes()
+
+    def mask(self, e: dict[str, Any]) -> np.ndarray:
+        import io
+
+        from PIL import Image
+
+        data = self.read(e, "mask")
+        if data is None:
+            return np.zeros((int(e["height"]), int(e["width"])), dtype=bool)
+        with Image.open(io.BytesIO(data)) as m:
+            return np.asarray(m.convert("L")) > 0

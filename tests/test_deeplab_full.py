@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+from PIL import Image
 
 from eviground.baselines import deeplab_full as dlf
 from eviground.data.transforms import Augment
@@ -57,13 +62,40 @@ def test_link_kaggle_shards_nested_mount_layout(tmp_path):
     (idx_ds / "_DONE.json").write_text("{}")
     (idx_ds / "index.parquet").write_bytes(b"PAR1")
     for src in dlf.SHARD_SOURCES:
-        sdir = inp / f"paper1-shards-{src}"
+        sdir = inp / f"paper1-shards-{src}" / "shard-00000"
         sdir.mkdir(parents=True)
-        (sdir / "shard-00000.tar").write_bytes(b"")
+        (sdir / "000000.jpg").write_bytes(b"")
 
     dest = dlf.link_kaggle_shards(tmp_path / "kaggle_input", tmp_path / "shards_nested")
     assert (dest / "_DONE.json").exists()
     assert (dest / "index.parquet").exists()
     for src in dlf.SHARD_SOURCES:
-        assert (dest / src / "shard-00000.tar").exists()
+        assert (dest / src / "shard-00000" / "000000.jpg").exists()
 
+
+def test_kaggle_shard_reader_reads_unpacked_dirs(tmp_path):
+    sh = tmp_path / "shards"
+    sdir = sh / "coco" / "shard-00000"
+    sdir.mkdir(parents=True)
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 16), (10, 20, 30)).save(buf, format="JPEG")
+    (sdir / "000000.jpg").write_bytes(buf.getvalue())
+    mbuf = io.BytesIO()
+    Image.new("L", (16, 16), 255).save(mbuf, format="PNG")
+    (sdir / "000000.mask.png").write_bytes(mbuf.getvalue())
+    (sh / "_DONE.json").write_text("{}")
+
+    row = {
+        "uid": "u0", "source": "coco", "label": "edited", "generator": "", "editors": "",
+        "split": "train", "role": "train", "dataset_split": "train",
+        "shard": "coco/shard-00000.tar", "img_offset": 512, "img_size": len(buf.getvalue()),
+        "img_format": "jpg", "mask_offset": 1024, "mask_size": len(mbuf.getvalue()),
+        "width": 16, "height": 16, "h_action": "keep", "h_quality": 95,
+        "h_subsampling": "4:2:0", "mask_base": "real", "base_type": "real",
+        "valid_crop": True, "mask_rule": "v1",
+    }
+    pq.write_table(pa.Table.from_pylist([row]), sh / "index.parquet")
+
+    reader = dlf.KaggleShardReader(sh)
+    assert reader.read(reader.rows[0], "img") == buf.getvalue()
+    assert reader.mask(reader.rows[0]).all()

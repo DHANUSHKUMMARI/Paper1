@@ -42,7 +42,6 @@ import torch.nn.functional as F
 from PIL import Image
 from eviground.baselines import deeplab as dl, deeplab_full as dlf
 from eviground.data import pack
-from eviground.data.datasets import ShardReader
 from eviground.data.transforms import Augment
 from eviground.env import Paths, get_paths, session_info
 from eviground.eval import batch2
@@ -126,7 +125,7 @@ else:
 
 assert pack.read_done(SHARDS), f'incomplete shards at {SHARDS}'
 INDEX_SHA256 = pack.file_sha256(SHARDS / pack.INDEX_FILE)
-READER = ShardReader(SHARDS)
+READER = dlf.KaggleShardReader(SHARDS)
 TRAIN_ROWS = dlf.full_train_rows(READER.rows)
 assert len(TRAIN_ROWS) > 0, 'no training rows found'
 _mix = {}

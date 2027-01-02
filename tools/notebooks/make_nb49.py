@@ -189,8 +189,35 @@ else:
     else:
         _ev_dir = paths.runs / 'explain' / 'p6_unified_ctx_seed42'
     p6_tar = _find('p6_images.tar')
+    p6_man_path = _find('p6_images_manifest.json')
     if p6_tar is None:
         raise FileNotFoundError('p6_images.tar not found under Kaggle input or Drive runs/cache')
+    flagged_stems = set()
+    if p6_man_path is not None:
+        man_data = json.loads(p6_man_path.read_text())
+        entries = man_data.get('entries', {})
+        if isinstance(entries, dict):
+            for _uid, rec in entries.items():
+                row = rec.get('row', {})
+                if row.get('mask_aspect_mismatch') or row.get('meta', {}).get('mask_aspect_mismatch'):
+                    img_mem = Path(str(rec.get('image', ''))).name
+                    if '.image.' in img_mem:
+                        flagged_stems.add(img_mem.split('.image.')[0])
+        print(f'excluded {len(flagged_stems)} aspect-mismatched stems from manifest')
+
+    def _parse_reply(raw_text):
+        s = raw_text.strip()
+        if s.startswith('```'):
+            s = s.split('\n', 1)[1] if '\n' in s else ''
+            s = s.rsplit('```', 1)[0].strip()
+        try:
+            obj = json.loads(s)
+            if isinstance(obj, dict):
+                return obj.get('verdict'), obj.get('claims', [])
+        except Exception:
+            pass
+        return None, []
+
     model_revision = model_info(MODEL_ID).sha
     load_kw = {'device_map': QWEN_CFG['device_map'], 'revision': model_revision}
     if QWEN_CFG['load_in_4bit']:
@@ -202,23 +229,33 @@ else:
     processor = AutoProcessor.from_pretrained(MODEL_ID, revision=model_revision)
     model = VLM.from_pretrained(MODEL_ID, **load_kw).eval()
     records = []
+    done_uids = set()
+    if RECORDS.is_file():
+        records = [json.loads(ln) for ln in RECORDS.read_text().splitlines() if ln.strip()]
+        done_list, _ = batch2.paired_prefix(records, CONDITIONS)
+        done_uids = set(done_list)
+        if done_uids:
+            print(f'resuming: {len(done_uids)} complete paired images already in {RECORDS.name}')
     timing = None
     t_gate = time.time()
-    with tarfile.open(p6_tar, 'r') as tf, open(RECORDS, 'w') as fout:
+    new_done = 0
+    with tarfile.open(p6_tar, 'r') as tf, open(RECORDS, 'a') as fout:
         members = {}
         for m in tf.getmembers():
             if not m.isfile():
                 continue
             fname = Path(m.name).name
-            if fname.endswith('.image.png'):
-                stem = fname[:-len('.image.png')]
-                members[stem] = m
-        assert members, f'no .image.png members found in {p6_tar.name}'
+            if '.image.' in fname:
+                stem = fname.split('.image.')[0]
+                if stem not in flagged_stems:
+                    members[stem] = m
+        assert members, f'no .image.* members found in {p6_tar.name}'
         ev_files = {p.stem: p for p in _ev_dir.glob('*.json') if not p.name.endswith('.regions.json')}
         uids = [u for u in batch2.paired_order(list(members.keys())) if u[:20] in ev_files][:486]
         assert len(uids) > 0, f'no image stems matched evidence JSONs in {_ev_dir}'
-        print(f'scoring {len(uids)} paired P6 images across {len(CONDITIONS)} conditions')
-        for idx, uid in enumerate(uids, start=1):
+        todo = [u for u in uids if u not in done_uids]
+        print(f'scoring {len(todo)} remaining of {len(uids)} paired P6 images across {len(CONDITIONS)} conditions')
+        for idx, uid in enumerate(todo, start=1):
             check_cap()
             img = Image.open(io.BytesIO(tf.extractfile(members[uid]).read())).convert('RGB')
             ev_doc = json.loads(ev_files[uid[:20]].read_text())
@@ -240,23 +277,31 @@ else:
                     gen = model.generate(**inputs, max_new_tokens=512, do_sample=False)
                 out_ids = gen[:, inputs['input_ids'].shape[1]:]
                 raw = processor.batch_decode(out_ids, skip_special_tokens=True)[0]
-                rec = {'uid': uid, 'condition': cond, 'model_revision': model_revision, 'raw': raw}
+                p_verdict, p_claims = _parse_reply(raw)
+                rec = {
+                    'uid': uid, 'condition': cond, 'model_revision': model_revision,
+                    'verdict': p_verdict,
+                    'claims_main_count': len(batch2.filter_region_claims(p_claims, all_boxes=False)),
+                    'claims_all_count': len(batch2.filter_region_claims(p_claims, all_boxes=True)),
+                    'claims': p_claims, 'raw': raw,
+                }
                 records.append(rec)
                 fout.write(json.dumps(rec) + '\n')
             fout.flush()
+            new_done += 1
             if idx % 50 == 0:
-                print(f'  scored {idx}/{len(uids)} paired images')
-            if idx == TIMING_N and timing is None:
+                print(f'  scored {idx}/{len(todo)} paired images')
+            if new_done == TIMING_N and timing is None and not done_uids:
                 elapsed = time.time() - t_gate
                 rate_eff = max(RATE, 1e-6)
                 stop_eff = max(STOP_AT, 1.0) if PLATFORM != 'kaggle' else WALL_CAP_H * rate_eff * BALANCE_FACTOR
-                timing = batch2.cap_check_timing(elapsed, idx, len(uids), rate_eff, stop_eff)
+                timing = batch2.cap_check_timing(elapsed, new_done, len(todo), rate_eff, stop_eff)
                 TIMING.write_text(json.dumps(timing, indent=1))
                 if PLATFORM == 'kaggle' and timing['projected_hours'] > WALL_CAP_H:
-                    print('timing gate stopped run after', idx, 'paired images:', timing)
+                    print('timing gate stopped run after', new_done, 'paired images:', timing)
                     break
                 if PLATFORM != 'kaggle' and not timing['fits']:
-                    print('timing gate stopped run after', idx, 'paired images:', timing)
+                    print('timing gate stopped run after', new_done, 'paired images:', timing)
                     break
     if timing is None:
         timing = {'n_done': len(records) // max(len(CONDITIONS), 1), 'fits': True}

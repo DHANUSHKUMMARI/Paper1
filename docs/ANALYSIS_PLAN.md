@@ -2522,3 +2522,13 @@ To preserve the remaining **21.73 Colab CU**, notebooks **47**, **48** and **49*
   - **Per-image IoU:** **`0.3497`**
 - **Note for r19:** this is a weak control only (linear patch probe without LoRA, not a CLIP ViT-L/14 + light decoder trained with matching augmentation); note the `fp32` T4 precision alongside EviGround's `bf16` main record.
 
+---
+
+### 2 Jan 2027 — Batch 3 (f) plan: DeepLab v3+ retrained on full training index with matching augmentation (notebook 50; Kaggle T4; written before any run; post hoc)
+
+- **Purpose (r17 review Rank 3):** address the unequal-training-data critique of R2 (`deeplab.py`, which trained only on DiffSeg30k + COCO with horizontal flips). Retrain DeepLab v3+ (`resnet50`, pinned ImageNet weights `smp-hub/resnet50.imagenet@00cb74e366966d59cd9a35af57e618af9f88efe9`) on **all** `split == "train"` rows across our full packed shards (GenImage, SID-Set, DiffSeg30k, COCO) with **matching EviGround augmentation** (`eviground.data.transforms.Augment`: resize 0.5–1.5x, horizontal flip, JPEG 60–100, blur σ 0–2, noise σ 0–3/255).
+- **Training recipe:** 512 × 512 crops (padded pixels masked out of BCE loss), SGD lr 0.01, momentum 0.9, weight decay 5e-4, poly decay 0.9, batch 8, **20,000 iterations**, seed 42; last iteration is the model.
+- **Hardware & precision (Kaggle `GPU T4 x2`, `0.0` Colab CU):** Tesla T4 (`sm_75`) has no native bfloat16, so training and sliding-window inference use **`float16` autocast + `GradScaler`** (recorded explicitly in every output JSON). Wall-clock cap: **10.5 h** per Kaggle session (checkpoints saved every 500 iterations to `last.pt` and synced to Drive `runs/batch3/deeplab_full/` so multi-session resume is seamless).
+- **Evaluation:** sliding 512 × 512 windows (stride 384, threshold 0.5) on **DiffSeg30k held-out editors (P2)**, **BR-Gen (P3, 6,000)**, and **OpenSDID (1,500 partial fakes)**; pooled & per-image IoU and MCC with paired bootstrap 95% CIs against EviGround (`bf16` main record).
+- **Label:** `"DeepLab v3+ (ResNet-50), trained on full training index with matching augmentation; post hoc (Batch 3 f)"`.
+

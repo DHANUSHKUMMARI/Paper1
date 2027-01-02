@@ -53,6 +53,7 @@ PLATFORM = batch2.detect_platform()
 WALL_CAP_H = dlf.KAGGLE_WALL_CAP_H
 DRIVE_IDS = {
     'p2.tar': '1zbBT56uAqGwRgzKkjPXZw8xHjaAHKKIz',
+    'p2_manifest.json': '1j4Ze6LfWDUGIGpNqi79MN25JXGf0y2G-',
     'p3_brgen.tar': '1NfTcTGTjSX9EX8NZKfgYcN7nhYAiIOAy',
     'opensdid.tar': '1Slk3DvzyhEx6ZrZIt6UrP6Jdj6n9eu_S',
     'runs_folder': '1M4PHTMkofujmq_sZXZZ0-OQY5CiwNObd',

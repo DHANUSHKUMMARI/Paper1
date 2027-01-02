@@ -150,12 +150,25 @@ def _load_or_synthetic():
     op_path = _find('opensdid_ours_bf16_seed42.jsonl')
     if op_path is None:
         raise FileNotFoundError('opensdid_ours_bf16_seed42.jsonl not found under Kaggle input or Drive runs')
-    op = [json.loads(line) for line in op_path.read_text().splitlines() if line.strip()]
-    op = [r for r in op if r.get('mask_iou') is not None or r.get('iou') is not None]
-    for r in op:
-        r.setdefault('iou', r.get('mask_iou', 0.0))
-        r.setdefault('dataset', 'OpenSDID')
-        r.setdefault('source', 'megalith-10m')
+    raw_op = [json.loads(line) for line in op_path.read_text().splitlines() if line.strip()]
+    op = []
+    for r in raw_op:
+        if 'header' in r or r.get('cell') not in (None, 'partial/fake'):
+            continue
+        c = r.get('counts')
+        if c and (c.get('tp', 0) + c.get('fp', 0) + c.get('fn', 0)) > 0:
+            iou = c['tp'] / (c['tp'] + c['fp'] + c['fn'])
+        elif r.get('mask_iou') is not None or r.get('iou') is not None:
+            iou = float(r.get('mask_iou', r.get('iou', 0.0)))
+        else:
+            continue
+        op.append({
+            'uid': r['uid'],
+            'dataset': 'OpenSDID',
+            'source': 'megalith-10m',
+            'editor': str(r.get('generator') or r.get('editor') or 'unknown').upper(),
+            'iou': float(iou),
+        })
     br_path = _find('brgen_per_image_bf16_seed42.json')
     if br_path is not None:
         br = json.loads(br_path.read_text())

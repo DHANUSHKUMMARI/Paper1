@@ -55,6 +55,7 @@ QWEN_CFG = batch2.kaggle_t4_qwen_config(N_GPUS)
 DRIVE_IDS = {
     'p6_images.tar': '1TNfKNgoONU-_63dUOekwCtcngQBEPOeZ',
     'p6_images_manifest.json': '1oGE8-K-40V9yzLiF5NFhF1Y59nvDiAVU',
+    'p6_evidence_folder': '11ivrbTMpzRVnHOtCmH1Ga0sfT9TfVgir',
     'batch2_runs_folder': '1M4PHTMkofujmq_sZXZZ0-OQY5CiwNObd',
 }
 if not DRY and PLATFORM == 'colab':
@@ -182,6 +183,11 @@ else:
         from kaggle_secrets import UserSecretsClient
         _gd = UserSecretsClient().get_secret('GDRIVE_TOKEN')
         batch2.pull_drive_files(DRIVE_IDS, '/kaggle/working/Paper1_inputs', _gd)
+        _ev_dir = Path('/kaggle/working/Paper1_inputs/p6_evidence')
+        _n_ev = batch2.pull_drive_folder_json(DRIVE_IDS['p6_evidence_folder'], _ev_dir, _gd)
+        print(f'synced {_n_ev} P6 evidence JSON files')
+    else:
+        _ev_dir = paths.runs / 'explain' / 'p6_unified_ctx_seed42'
     p6_tar = _find('p6_images.tar')
     if p6_tar is None:
         raise FileNotFoundError('p6_images.tar not found under Kaggle input or Drive runs/cache')
@@ -199,13 +205,32 @@ else:
     timing = None
     t_gate = time.time()
     with tarfile.open(p6_tar, 'r') as tf, open(RECORDS, 'w') as fout:
-        members = {Path(m.name).stem: m for m in tf.getmembers() if m.isfile() and not m.name.endswith('.json')}
-        uids = batch2.paired_order(list(members.keys()))[:486]
+        members = {}
+        for m in tf.getmembers():
+            if not m.isfile():
+                continue
+            fname = Path(m.name).name
+            if fname.endswith('.image.png'):
+                stem = fname[:-len('.image.png')]
+                members[stem] = m
+        assert members, f'no .image.png members found in {p6_tar.name}'
+        ev_files = {p.stem: p for p in _ev_dir.glob('*.json') if not p.name.endswith('.regions.json')}
+        uids = [u for u in batch2.paired_order(list(members.keys())) if u[:20] in ev_files][:486]
+        assert len(uids) > 0, f'no image stems matched evidence JSONs in {_ev_dir}'
+        print(f'scoring {len(uids)} paired P6 images across {len(CONDITIONS)} conditions')
         for idx, uid in enumerate(uids, start=1):
             check_cap()
             img = Image.open(io.BytesIO(tf.extractfile(members[uid]).read())).convert('RGB')
-            verdict = {'label_pred': None, 'p_real': None, 'p_generated': None, 'p_edited': None}
-            ev = {'items': []}
+            ev_doc = json.loads(ev_files[uid[:20]].read_text())
+            probs = ev_doc.get('probs', {})
+            ev_body = ev_doc.get('evidence', {})
+            verdict = {
+                'label_pred': ev_body.get('verdict'),
+                'p_real': probs.get('real'),
+                'p_generated': probs.get('generated'),
+                'p_edited': probs.get('edited'),
+            }
+            ev = ev_body
             for cond in CONDITIONS:
                 prompt = batch2.build_qwen3vl_prompt(cond, verdict=verdict, evidence_record=ev)
                 msgs = [{'role': 'user', 'content': [{'type': 'image', 'image': img}, {'type': 'text', 'text': prompt}]}]
@@ -219,6 +244,8 @@ else:
                 records.append(rec)
                 fout.write(json.dumps(rec) + '\n')
             fout.flush()
+            if idx % 50 == 0:
+                print(f'  scored {idx}/{len(uids)} paired images')
             if idx == TIMING_N and timing is None:
                 elapsed = time.time() - t_gate
                 rate_eff = max(RATE, 1e-6)

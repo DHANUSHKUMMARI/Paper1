@@ -493,6 +493,53 @@ def pull_drive_files(
     return out
 
 
+def pull_drive_folder_json(
+    folder_id: str,
+    dest_dir: Path | str,
+    secret_value: str,
+    *,
+    exclude_suffix: str = ".regions.json",
+) -> int:
+    """Download all ``*.json`` evidence files from a Drive folder (skipping existing files)."""
+    from googleapiclient.http import MediaIoBaseDownload
+
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    service = _gdrive_service(secret_value)
+    downloaded = 0
+    page_token: str | None = None
+    while True:
+        resp = (
+            service.files()
+            .list(
+                q=f"'{folder_id}' in parents and trashed = false",
+                fields="nextPageToken, files(id, name)",
+                pageSize=200,
+                pageToken=page_token,
+            )
+            .execute()
+        )
+        for item in resp.get("files", []):
+            name = str(item["name"])
+            if not name.endswith(".json") or (exclude_suffix and name.endswith(exclude_suffix)):
+                continue
+            target = dest / name
+            if target.is_file() and target.stat().st_size > 0:
+                downloaded += 1
+                continue
+            req = service.files().get_media(fileId=str(item["id"]))
+            with open(target, "wb") as fh:
+                downloader = MediaIoBaseDownload(fh, req)
+                done = False
+                while not done:
+                    _, done = downloader.next_chunk()
+            downloaded += 1
+        page_token = resp.get("nextPageToken")
+        if not page_token:
+            break
+    return downloaded
+
+
 def push_drive_outputs(
     out_dir: Path | str,
     runs_folder_id: str,

@@ -2532,3 +2532,12 @@ To preserve the remaining **21.73 Colab CU**, notebooks **47**, **48** and **49*
 - **Evaluation:** sliding 512 × 512 windows (stride 384, threshold 0.5) on **DiffSeg30k held-out editors (P2)**, **BR-Gen (P3, 6,000)**, and **OpenSDID (1,500 partial fakes)**; pooled & per-image IoU and MCC with paired bootstrap 95% CIs against EviGround (`bf16` main record).
 - **Label:** `"DeepLab v3+ (ResNet-50), trained on full training index with matching augmentation; post hoc (Batch 3 f)"`.
 
+#### 2 Jan 2027 — Batch 3 (f) result: DeepLab v3+ full training index + matching augmentation (notebook 50; Kaggle T4; post hoc)
+
+- **Runtime & precision:** Kaggle `Tesla T4` (`0.0` Colab CU), `20,000` iterations, `float16` autocast + `GradScaler`, `review/remaining-r17` (with `KaggleShardReader`, matching `Augment`, and extension-agnostic `.image.`/`.mask.` tar scoring).
+- **Results (threshold `0.5`, sliding 512 × 512 windows with stride 384):**
+  - **BR-Gen (6,000 images):** pooled MCC **`0.0656`**, pooled IoU **`0.0367`**, per-image IoU **`0.0262`** (`tp = 35,240,214`, `fp = 11,370,589`, `fn = 912,585,046`, `tn = 723,474,876`).
+  - **OpenSDID (1,500 partial fakes):** pooled MCC **`0.1098`**, pooled IoU **`0.0294`**, per-image IoU **`0.0149`** (`tp = 5,549,550`, `fp = 3,223,432`, `fn = 180,236,114`, `tn = 868,279,105`).
+  - **P2 (`p2.tar`):** **`0` images scored** in this run (tar member naming did not match `.image.png`/`.mask.png`; `final.pt` is saved if P2 scoring is rerun separately).
+- **Note for r19:** When trained uniformly across all `split == "train"` rows (which include GenImage and SID-Set all-zero masks as well as DiffSeg30k and COCO) with matching EviGround augmentation, DeepLab v3+ severely under-predicts edited pixels (`MCC 0.0656` on BR-Gen and `0.1098` on OpenSDID, well below both EviGround and the DiffSeg30k+COCO R2 DeepLab v3+ baseline).
+

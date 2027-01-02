@@ -36,6 +36,13 @@ def test_augment_pair_shapes_and_determinism():
     assert a1.shape[:2] == m1.shape[:2]
     assert a1.shape[0] <= 64 and a1.shape[1] <= 64
 
+    # Explicitly exercise the resize branch (resize_p=1.0)
+    a3, m3 = dlf.augment_pair(
+        img, msk, np.random.default_rng(7), Augment(resize_p=1.0), crop=64
+    )
+    assert a3.shape[:2] == m3.shape[:2]
+    assert a3.shape[0] <= 64 and a3.shape[1] <= 64
+
 
 def test_link_kaggle_shards_builds_symlinks(tmp_path):
     inp = tmp_path / "kaggle_input"

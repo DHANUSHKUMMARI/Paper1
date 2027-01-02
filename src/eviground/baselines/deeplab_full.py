@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from eviground.data.transforms import Augment, resize_image, resize_mask, scaled_size
+from eviground.data.transforms import Augment, resize_image, resize_mask
 
 CROP = 512
 SEED = 42
@@ -67,9 +67,10 @@ def augment_pair(
     h, w = image.shape[:2]
     scale = aug.scale(rng, w, h, crop)
     if scale != 1.0:
-        nw, nh = scaled_size(w, h, scale)
-        image = resize_image(image, nw, nh)
-        mask = resize_mask(mask, nw, nh)
+        from PIL import Image
+
+        image = np.asarray(resize_image(Image.fromarray(image), scale), dtype=np.uint8)
+        mask = resize_mask(mask > 0, scale).astype(mask.dtype)
         h, w = image.shape[:2]
 
     # Random crop to at most (crop, crop)

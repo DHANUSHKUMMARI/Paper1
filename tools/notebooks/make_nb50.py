@@ -271,10 +271,10 @@ def _score_tar(tar_path, out_jsonl, *, limit=None):
             if not m.isfile():
                 continue
             fname = Path(m.name).name
-            if fname.endswith('.image.png'):
-                pairs.setdefault(fname[:-len('.image.png')], {})['image'] = m
-            elif fname.endswith('.mask.png'):
-                pairs.setdefault(fname[:-len('.mask.png')], {})['mask'] = m
+            if '.mask.' in fname:
+                pairs.setdefault(fname.split('.mask.')[0], {})['mask'] = m
+            elif '.image.' in fname:
+                pairs.setdefault(fname.split('.image.')[0], {})['image'] = m
         uids = sorted(u for u, d in pairs.items() if 'image' in d and 'mask' in d)
         if limit:
             uids = uids[:limit]

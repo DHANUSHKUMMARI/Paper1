@@ -10,6 +10,7 @@ sliding-window inference from :mod:`eviground.baselines.deeplab`, while expandin
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -18,6 +19,7 @@ from eviground.data.transforms import Augment, resize_image, resize_mask, scaled
 
 CROP = 512
 SEED = 42
+SHARD_SOURCES = ("coco", "diffseg30k", "genimage", "sidset")
 LABEL = (
     "DeepLab v3+ (ResNet-50), trained on full training index with matching augmentation; "
     "post hoc (Batch 3 f)"
@@ -84,3 +86,44 @@ def augment_pair(
     if flipped:
         mask = mask[:, ::-1]
     return np.ascontiguousarray(image), np.ascontiguousarray(mask)
+
+
+def link_kaggle_shards(input_root: Path | str, dest_dir: Path | str) -> Path:
+    """Build a zero-copy ``ShardReader`` directory by symlinking from ``/kaggle/input/``."""
+    import os
+
+    src_root = Path(input_root)
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    needed = {"_DONE.json", "index.parquet", *SHARD_SOURCES}
+    found: dict[str, Path] = {}
+    if src_root.is_dir():
+        for ds_dir in sorted(src_root.iterdir()):
+            if not ds_dir.is_dir():
+                continue
+            for name in needed:
+                cand = ds_dir / name
+                if cand.exists() and name not in found:
+                    found[name] = cand
+            # Also handle datasets whose root IS the source folder (e.g. paper1-shards-coco/)
+            for src in SHARD_SOURCES:
+                if ds_dir.name.endswith(f"-{src}") and src not in found:
+                    if any(ds_dir.glob("shard-*.tar")):
+                        found[src] = ds_dir
+    missing = sorted(needed - set(found))
+    if missing:
+        raise FileNotFoundError(f"missing Kaggle shard inputs under {src_root}: {missing}")
+    for name, target in found.items():
+        link = dest / name
+        if link.is_symlink() or link.exists():
+            continue
+        try:
+            os.symlink(target, link, target_is_directory=target.is_dir())
+        except OSError:
+            import shutil
+
+            if target.is_dir():
+                shutil.copytree(target, link)
+            else:
+                shutil.copy2(target, link)
+    return dest

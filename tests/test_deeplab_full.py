@@ -30,3 +30,22 @@ def test_augment_pair_shapes_and_determinism():
     assert np.array_equal(m1, m2)
     assert a1.shape[:2] == m1.shape[:2]
     assert a1.shape[0] <= 64 and a1.shape[1] <= 64
+
+
+def test_link_kaggle_shards_builds_symlinks(tmp_path):
+    inp = tmp_path / "kaggle_input"
+    idx_ds = inp / "paper1-shards-index"
+    idx_ds.mkdir(parents=True)
+    (idx_ds / "_DONE.json").write_text("{}")
+    (idx_ds / "index.parquet").write_bytes(b"PAR1")
+    for src in dlf.SHARD_SOURCES:
+        sdir = inp / f"paper1-shards-{src}" / src
+        sdir.mkdir(parents=True)
+        (sdir / "shard-00000.tar").write_bytes(b"")
+
+    dest = dlf.link_kaggle_shards(inp, tmp_path / "shards")
+    assert (dest / "_DONE.json").exists()
+    assert (dest / "index.parquet").exists()
+    for src in dlf.SHARD_SOURCES:
+        assert (dest / src / "shard-00000.tar").exists()
+

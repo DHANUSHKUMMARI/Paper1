@@ -98,18 +98,23 @@ def link_kaggle_shards(input_root: Path | str, dest_dir: Path | str) -> Path:
     needed = {"_DONE.json", "index.parquet", *SHARD_SOURCES}
     found: dict[str, Path] = {}
     if src_root.is_dir():
-        for ds_dir in sorted(src_root.iterdir()):
-            if not ds_dir.is_dir():
-                continue
-            for name in needed:
-                cand = ds_dir / name
-                if cand.exists() and name not in found:
-                    found[name] = cand
-            # Also handle datasets whose root IS the source folder (e.g. paper1-shards-coco/)
-            for src in SHARD_SOURCES:
-                if ds_dir.name.endswith(f"-{src}") and src not in found:
-                    if any(ds_dir.glob("shard-*.tar")):
-                        found[src] = ds_dir
+        for fname in ("_DONE.json", "index.parquet"):
+            hits = sorted(src_root.rglob(fname))
+            if hits:
+                found[fname] = hits[0]
+        for src in SHARD_SOURCES:
+            # Prefer an explicit <...>/<src>/ directory containing shard-*.tar
+            for cand in sorted(src_root.rglob(src)):
+                if cand.is_dir() and any(cand.glob("shard-*.tar")):
+                    found[src] = cand
+                    break
+            if src not in found:
+                # Fallback: dataset root whose name includes -<src> (e.g. paper1-shards-coco/)
+                for tar_hit in sorted(src_root.rglob("shard-*.tar")):
+                    parent = tar_hit.parent
+                    if f"-{src}" in parent.name or parent.name == src:
+                        found[src] = parent
+                        break
     missing = sorted(needed - set(found))
     if missing:
         raise FileNotFoundError(f"missing Kaggle shard inputs under {src_root}: {missing}")

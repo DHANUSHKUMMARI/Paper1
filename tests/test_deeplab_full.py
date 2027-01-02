@@ -49,3 +49,21 @@ def test_link_kaggle_shards_builds_symlinks(tmp_path):
     for src in dlf.SHARD_SOURCES:
         assert (dest / src / "shard-00000.tar").exists()
 
+
+def test_link_kaggle_shards_nested_mount_layout(tmp_path):
+    inp = tmp_path / "kaggle_input" / "datasets" / "dhanush781"
+    idx_ds = inp / "paper1-shards-index"
+    idx_ds.mkdir(parents=True)
+    (idx_ds / "_DONE.json").write_text("{}")
+    (idx_ds / "index.parquet").write_bytes(b"PAR1")
+    for src in dlf.SHARD_SOURCES:
+        sdir = inp / f"paper1-shards-{src}"
+        sdir.mkdir(parents=True)
+        (sdir / "shard-00000.tar").write_bytes(b"")
+
+    dest = dlf.link_kaggle_shards(tmp_path / "kaggle_input", tmp_path / "shards_nested")
+    assert (dest / "_DONE.json").exists()
+    assert (dest / "index.parquet").exists()
+    for src in dlf.SHARD_SOURCES:
+        assert (dest / src / "shard-00000.tar").exists()
+

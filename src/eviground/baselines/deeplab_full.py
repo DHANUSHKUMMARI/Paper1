@@ -103,21 +103,24 @@ def link_kaggle_shards(input_root: Path | str, dest_dir: Path | str) -> Path:
             if hits:
                 found[fname] = hits[0]
         for src in SHARD_SOURCES:
-            # Prefer an explicit <...>/<src>/ directory containing shard-*.tar
+            # 1. Explicit <...>/<src>/ directory containing shard-*.tar or *.tar
             for cand in sorted(src_root.rglob(src)):
-                if cand.is_dir() and any(cand.glob("shard-*.tar")):
+                if cand.is_dir() and any(cand.glob("*.tar")):
                     found[src] = cand
                     break
             if src not in found:
-                # Fallback: dataset root whose name includes -<src> (e.g. paper1-shards-coco/)
+                # 2. Dataset root whose path includes -<src> with shard-*.tar
                 for tar_hit in sorted(src_root.rglob("shard-*.tar")):
                     parent = tar_hit.parent
-                    if f"-{src}" in parent.name or parent.name == src:
+                    if f"-{src}" in str(parent) or parent.name == src:
                         found[src] = parent
                         break
     missing = sorted(needed - set(found))
     if missing:
-        raise FileNotFoundError(f"missing Kaggle shard inputs under {src_root}: {missing}")
+        sample = [str(p.relative_to(src_root)) for p in sorted(src_root.rglob("*"))[:25]]
+        raise FileNotFoundError(
+            f"missing Kaggle shard inputs under {src_root}: {missing} | sample={sample}"
+        )
     for name, target in found.items():
         link = dest / name
         if link.is_symlink() or link.exists():
